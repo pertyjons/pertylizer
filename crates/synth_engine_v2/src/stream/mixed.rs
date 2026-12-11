@@ -231,6 +231,16 @@ pub enum MixedHistoryPrepareError {
     RestorationCountUnrepresentable,
 }
 
+/// A note-context write replayed at its audible source position during a seek.
+#[derive(Clone, Copy)]
+struct HistoryMagnitude {
+    at: u64,
+    ordinal: usize,
+    slot: NoteSlot,
+    key: MidiNote,
+    velocity: Velocity,
+}
+
 /// Why the bound compiled suffix could not be classified without publishing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum MixedSuffixPrepareError {
@@ -1135,6 +1145,19 @@ pub(crate) enum MixedCompiledPayload {
         key: MidiNote,
         velocity: Velocity,
     },
+    /// The victim fades from this sample. Its successor owns the same physical lane.
+    Fade(MixedNoteToken, FrameCount),
+    ResetLane {
+        token: MixedNoteToken,
+        slot: NoteSlot,
+        key: MidiNote,
+    },
+    ReservedOn {
+        token: MixedNoteToken,
+        slot: NoteSlot,
+        key: MidiNote,
+        velocity: Velocity,
+    },
     /// End the occurrence the token names.
     Off(MixedNoteToken),
     /// A typed per-note update for the occurrence the token names.
@@ -1162,6 +1185,133 @@ struct MixedTokenized {
 enum MixedTokenizeError {
     Schedule(SchedulePrepareError),
     UnexpectedWriter { event_index: usize },
+}
+
+/// Run the shared stealing scheduler with a disposable identity table. Only relative
+/// tokens leave preparation; audio issues every actual generation at publication.
+fn tokenize_steals<E: StampSource>(
+    plan: &CompiledPlan,
+    producer: ProducerId,
+    span: Range,
+    epoch: StreamEpoch,
+    events: &[E],
+) -> Result<MixedTokenized, MixedTokenizeError> {
+    use crate::render::NoteEdge;
+    use crate::schedule::storage as arrays;
+    use MixedTokenizeError::{Schedule, UnexpectedWriter};
+    let mut scratch =
+        crate::identity::IdentityTable::from_admitted_plan(plan).map_err(|source| {
+            Schedule(SchedulePrepareError::Identity {
+                event_index: 0,
+                source,
+            })
+        })?;
+    let stamped = crate::schedule::commit(&mut scratch, plan, epoch, events).map_err(Schedule)?;
+    let token = |identity: NoteIdentity| {
+        u32::from(identity.index())
+            .checked_sub(span.start)
+            .filter(|offset| *offset < span.len)
+            .and_then(|offset| u16::try_from(offset).ok())
+            .map(MixedNoteToken)
+            .ok_or(Schedule(SchedulePrepareError::CompiledRangeMismatch {
+                producer,
+                owned: producer,
+                planned: HeldNoteCount::measured(span.len),
+                actual: HeldNoteCount::NONE,
+            }))
+    };
+    let storage = |error| Schedule(SchedulePrepareError::Storage(error));
+    let mut list =
+        arrays::reserve(stamped.events.len(), "mixed tokenized events").map_err(storage)?;
+    let mut outstanding = arrays::reserve(
+        (span.len as usize).min(events.len()),
+        "mixed outstanding tokens",
+    )
+    .map_err(storage)?;
+    for identity in stamped.outstanding {
+        arrays::push(
+            &mut outstanding,
+            token(identity)?,
+            "mixed outstanding tokens",
+        )
+        .map_err(storage)?;
+    }
+    let mut reserved = None;
+    for (event_index, event) in stamped.events.iter().enumerate() {
+        let payload = match event.payload() {
+            EventPayload::Note {
+                identity,
+                edge:
+                    NoteEdge::On {
+                        slot,
+                        key,
+                        velocity,
+                    },
+            } => {
+                if reserved.take() == Some(identity) {
+                    MixedCompiledPayload::ReservedOn {
+                        token: token(identity)?,
+                        slot,
+                        key,
+                        velocity,
+                    }
+                } else {
+                    MixedCompiledPayload::On {
+                        token: token(identity)?,
+                        slot,
+                        key,
+                        velocity,
+                    }
+                }
+            }
+            EventPayload::Reset { identity } => {
+                let Some(EventPayload::Note {
+                    identity: next,
+                    edge: NoteEdge::On { slot, key, .. },
+                }) = stamped
+                    .events
+                    .get(event_index + 1)
+                    .map(|event| event.payload())
+                else {
+                    return Err(UnexpectedWriter { event_index });
+                };
+                if next != identity {
+                    return Err(UnexpectedWriter { event_index });
+                }
+                reserved = Some(identity);
+                MixedCompiledPayload::ResetLane {
+                    token: token(identity)?,
+                    slot,
+                    key,
+                }
+            }
+            EventPayload::Fade { identity, frames } => {
+                MixedCompiledPayload::Fade(token(identity)?, frames)
+            }
+            EventPayload::Note {
+                identity,
+                edge: NoteEdge::Off,
+            } => MixedCompiledPayload::Off(token(identity)?),
+            EventPayload::Expression {
+                identity,
+                expression,
+            } => MixedCompiledPayload::Expression(token(identity)?, expression),
+            EventPayload::Bend { identity, cents } => {
+                MixedCompiledPayload::Bend(token(identity)?, cents)
+            }
+            _ => return Err(UnexpectedWriter { event_index }),
+        };
+        arrays::push(
+            &mut list,
+            MixedCompiledEvent::new(event.envelope(), payload),
+            "mixed tokenized events",
+        )
+        .map_err(storage)?;
+    }
+    Ok(MixedTokenized {
+        events: list,
+        open: outstanding,
+    })
 }
 
 /// Pair one no-stealing compiled list by token, minting nothing.
@@ -1211,12 +1361,8 @@ fn tokenize_compiled<E: StampSource>(
         HeldNoteCount::measured(capacity),
     )
     .map_err(storage_error)?;
-    let mut sounding: OpenNotes<()> = arrays::fixed_book(
-        quote.events,
-        quote.capacity,
-        crate::ir::StealingPolicy::None,
-    )
-    .map_err(storage_error)?;
+    let mut sounding: OpenNotes<()> =
+        arrays::fixed_book(quote.events, quote.capacity, plan.stealing()).map_err(storage_error)?;
     for (event_index, event) in events.iter().copied().enumerate() {
         let now = event.stamp_time().as_u64();
         match event.stamp_payload() {
@@ -1237,7 +1383,7 @@ fn tokenize_compiled<E: StampSource>(
                 }
                 // Legacy global over-emission is pass two's to report.
                 if sounding
-                    .open_at_with::<arrays::Fixed>(now, note, ())
+                    .open_for_plan_with::<arrays::Fixed>(now, note, (), Some(plan))
                     .map_err(storage_error)?
                     == Opened::Refused
                 {
@@ -1262,7 +1408,7 @@ fn tokenize_compiled<E: StampSource>(
                 if slot.plan() != expected {
                     return Err(foreign(event_index, slot.plan()));
                 }
-                if sounding.find_at(now, note).is_none() {
+                if sounding.find_at(now, note).is_none() && !sounding.taken_at(note) {
                     return Err(Schedule(SchedulePrepareError::UnmatchedExpression {
                         event_index,
                     }));
@@ -1280,6 +1426,10 @@ fn tokenize_compiled<E: StampSource>(
             .map(|event| (event.stamp_time().as_u64(), event.stamp_payload())),
     )
     .map_err(Schedule)?;
+
+    if plan.stealing().steals() {
+        return tokenize_steals(plan, producer, span, epoch, events);
+    }
 
     let over_emitted = |event_index| {
         Schedule(SchedulePrepareError::Identity {
@@ -1421,6 +1571,7 @@ pub struct MixedHistoryCandidate {
 /// snapshot and source indices remain private to a later off-thread builder.
 #[must_use]
 pub struct MixedSuffixCandidate {
+    end: Option<PlanPosition>,
     #[allow(dead_code)]
     history: MixedHistoryCandidate,
     #[allow(dead_code)]
@@ -2059,6 +2210,11 @@ struct MixedIngressJournalEntry {
 enum MixedIngressOutcome {
     /// The onset's identity, or the refusal its handle's tombstone now carries.
     Onset(Result<NoteIdentity, IngressRefused>),
+    Steal {
+        identity: NoteIdentity,
+        victim: LiveOccurrenceId,
+        sustained: bool,
+    },
     /// The audio half's retirement of the handle's cell, or a refused release offer
     /// that leaves the occurrence sounding and its cell held.
     Release(Result<MixedRetired, IngressRefused>),
@@ -2128,7 +2284,9 @@ impl MixedIngressResult {
             (self.request, self.outcome),
             (
                 MixedIngressRequest::Onset { .. },
-                MixedIngressOutcome::Onset(_) | MixedIngressOutcome::Handle(_)
+                MixedIngressOutcome::Onset(_)
+                    | MixedIngressOutcome::Steal { .. }
+                    | MixedIngressOutcome::Handle(_)
             ) | (
                 MixedIngressRequest::Release { .. },
                 MixedIngressOutcome::Release(_)
@@ -2821,6 +2979,17 @@ impl MixedOneShotControl {
         expected: MixedIngressJournalEntry,
     ) -> bool {
         match (result.request, result.outcome) {
+            (
+                MixedIngressRequest::Onset { occurrence, .. },
+                MixedIngressOutcome::Steal {
+                    victim, sustained, ..
+                },
+            ) => {
+                self.occurrence_ledger
+                    .is_pending_from(occurrence, result.id)
+                    && self.occurrence_ledger.is_sounding(victim)
+                    && self.occurrence_ledger.is_sustained(victim) == sustained
+            }
             (MixedIngressRequest::Onset { occurrence, .. }, MixedIngressOutcome::Onset(_)) => self
                 .occurrence_ledger
                 .is_pending_from(occurrence, result.id),
@@ -2957,6 +3126,7 @@ impl MixedOneShotControl {
                     self.last_panic_applied_at = Some(result.request.nominal());
                     self.last_panic_executed_at = Some(panicked.executed_at());
                 }
+                self.occurrence_ledger.forget_recallable_keys();
                 for ended in panicked.ended() {
                     let settled = match ended {
                         occurrence::MixedPanicEnd::Retired(retired) => {
@@ -2981,10 +3151,17 @@ impl MixedOneShotControl {
                     return Ok(Some(result));
                 }
                 let retired = match result.outcome {
-                    MixedIngressOutcome::Release(Ok(retired)) => Some(retired),
+                    MixedIngressOutcome::Release(Ok(retired)) => {
+                        if let occurrence::MixedRetireCause::Recalled { key, .. } = retired.cause {
+                            let restored = self.occurrence_ledger.recall(key);
+                            debug_assert!(restored);
+                        }
+                        Some(retired)
+                    }
                     MixedIngressOutcome::Release(Err(_))
                     | MixedIngressOutcome::Handle(_)
                     | MixedIngressOutcome::Onset(_)
+                    | MixedIngressOutcome::Steal { .. }
                     | MixedIngressOutcome::Sustained(_)
                     | MixedIngressOutcome::PedalDown(_)
                     | MixedIngressOutcome::Lift(_)
@@ -3012,6 +3189,10 @@ impl MixedOneShotControl {
                     MixedIngressOutcome::Lift(Ok(lifted)) => Some(lifted),
                     _ => None,
                 };
+                if let Some(key) = lifted.and_then(|lift| lift.recalled) {
+                    let restored = self.occurrence_ledger.recall(key);
+                    debug_assert!(restored);
+                }
                 for retired in lifted.iter().flat_map(|lifted| lifted.retired()) {
                     let freed = self.occurrence_ledger.retire_sustained(retired);
                     debug_assert!(freed, "a lift retires only sustained cells");
@@ -3035,10 +3216,37 @@ impl MixedOneShotControl {
                 }
             }
             MixedIngressRequest::Onset { occurrence, .. } => {
-                if let MixedIngressOutcome::Onset(outcome) = result.outcome {
-                    let settled =
-                        self.occurrence_ledger
-                            .settle_onset(occurrence, result.id, outcome.is_ok());
+                let accepted = match result.outcome {
+                    MixedIngressOutcome::Steal {
+                        victim, sustained, ..
+                    } => {
+                        let settled = if sustained {
+                            self.occurrence_ledger.retire_sustained(victim)
+                        } else {
+                            use crate::schedule::exact::notes::Articulation;
+                            let recallable = self
+                                .control
+                                .plan
+                                .note_targets()
+                                .get(self.control.live_slot.index())
+                                .is_some_and(|target| {
+                                    matches!(
+                                        target.articulation,
+                                        Articulation::Mono | Articulation::Legato
+                                    )
+                                });
+                            self.occurrence_ledger.stolen(victim, recallable)
+                        };
+                        debug_assert!(settled);
+                        Some(true)
+                    }
+                    MixedIngressOutcome::Onset(result) => Some(result.is_ok()),
+                    _ => None,
+                };
+                if let Some(accepted) = accepted {
+                    let settled = self
+                        .occurrence_ledger
+                        .settle_onset(occurrence, result.id, accepted);
                     debug_assert!(settled, "validated onset remains pending in the ledger");
                 }
             }
@@ -3414,7 +3622,10 @@ pub struct MixedStreamControl {
     compiled_slots: Vec<NoteSlot>,
     /// The live destination bound with this plan; audio's copy is authoritative for
     /// rendering, and continuation checks both against the successor binding.
-    #[cfg(feature = "mixed-transfer-rehearsal")]
+    #[cfg(any(
+        feature = "mixed-transfer-rehearsal",
+        all(test, feature = "simulated-ingress")
+    ))]
     live_slot: NoteSlot,
     partition: Arc<MixedInstancePartition>,
     /// The live controller cells bound with this plan; audio shares the same table.
@@ -3458,6 +3669,7 @@ pub struct MixedStreamAudio {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MixedCompiledTokenState {
     Free,
+    Fading(Option<NoteIdentity>),
     Open(NoteIdentity),
     /// A Panic ended the occurrence at its execution sample and freed its identity. The
     /// list's own `Off` frees the token; its expression and bend edges until then are
@@ -3962,7 +4174,16 @@ impl MixedOneShotControl {
             &crate::looping::LoopAdmissionShape {
                 length,
                 first_wrap,
-                entry_session: groups.checked_add(1).ok_or(LoopShape)?,
+                entry_session: groups
+                    .checked_add(1)
+                    .and_then(|count| {
+                        count.checked_add(if self.control.plan.stealing().steals() {
+                            self.control.compiled_span.len as usize
+                        } else {
+                            0
+                        })
+                    })
+                    .ok_or(LoopShape)?,
                 entry_compiled: &entry_compiled,
                 first_wrap_session: wrap_session(entry.outstanding_count)?,
                 wrap_session: wrap_session(program.end_open)?,
@@ -4331,7 +4552,10 @@ impl MixedStreamControl {
                 compiled_producer: compiled.producer(),
                 compiled_span,
                 compiled_slots: parts.compiled_slots,
-                #[cfg(feature = "mixed-transfer-rehearsal")]
+                #[cfg(any(
+                    feature = "mixed-transfer-rehearsal",
+                    all(test, feature = "simulated-ingress")
+                ))]
                 live_slot: parts.live_slot,
                 partition: parts.partition,
                 #[cfg(any(
@@ -4401,9 +4625,6 @@ impl MixedStreamControl {
     /// Place the bound stream at this control's anchor and pair it by token.
     /// Nothing is minted; the result is discarded or sealed by the caller.
     fn tokenize_bound(&self) -> Result<MixedTokenized, MixedInitialPrepareError> {
-        if self.plan.stealing() != crate::ir::StealingPolicy::None {
-            return Err(MixedInitialPrepareError::UnexpectedSteal);
-        }
         let placed = self.stream.place(self.anchor)?;
         tokenize_compiled(
             &self.plan,
@@ -4674,7 +4895,10 @@ impl MixedJoinedPrepared {
             &audio.renderer,
             ingress_origin,
         ) {
-            Ok(ingress) => ingress,
+            Ok(mut ingress) => {
+                ingress.bind_mixed_stealing(&control.plan, audio.note);
+                ingress
+            }
             Err(error) => {
                 return Err(Box::new(MixedOneShotArmRefusal {
                     reason: error.into(),
@@ -4753,13 +4977,27 @@ impl MixedJoinedPrepared {
         // after their onsets drain, their holds use H-1 of the C - B ordinary places,
         // and the Hth onset needs its note-on and hold. At B = H that needs
         // C - H >= H + 1, so 2H + 1 is the smallest ingress depth that can realize every
-        // declared live hold. H is at most one group here, so the arithmetic is bounded
-        // by 17.
+        // declared live hold. A steal or phrase change also needs room for three
+        // ordinary writes beside the held releases and bend credits.
         #[cfg(any(
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"
         ))]
-        let required = EventCount::measured(live_holds.get() * 2 + 1);
+        let required = {
+            let extended = control
+                .plan
+                .stealing_for_producer(audio.note, Some(test_ingress.producer()))
+                .steals()
+                || control
+                    .plan
+                    .note_targets()
+                    .get(audio.note.index())
+                    .is_some_and(|target| {
+                        target.articulation
+                            != crate::schedule::exact::notes::Articulation::Polyphonic
+                    });
+            EventCount::measured(live_holds.get() * 2 + if extended { 3 } else { 1 })
+        };
         #[cfg(any(
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"
@@ -4796,9 +5034,20 @@ impl MixedJoinedPrepared {
                 .queues()
                 .performance_ingress_capacity();
             let share = profile.limits().events().shares().release_event_share();
-            let required = u32::try_from(groups)
+            let compiled_release = if control.plan.stealing().steals() {
+                span
+            } else {
+                groups
+            };
+            let deferred_live = if control.plan.stealing().steals() {
+                audio.live_minter.span().len
+            } else {
+                0
+            };
+            let required = u32::try_from(compiled_release)
                 .ok()
-                .and_then(|groups| capacity.get().checked_add(groups));
+                .and_then(|groups| capacity.get().checked_add(groups))
+                .and_then(|required| required.checked_add(deferred_live));
             if required.is_none_or(|required| share.get() < required) {
                 return Err(Box::new(MixedOneShotArmRefusal {
                     reason: MixedOneShotArmError::CompiledPanicReleaseShare {
@@ -5265,35 +5514,92 @@ impl MixedStreamControl {
         let prefix_end = stream.partition_point(|event| event.position() < position);
         use crate::schedule::storage as arrays;
         let quote = MixedHistoryStorageQuote::for_control(self, position)?;
-        let mut book =
-            arrays::fixed_book_for(quote.held, quote.capacity, crate::ir::StealingPolicy::None)?;
+        let mut book = arrays::fixed_book_for(quote.book, quote.capacity, plan.stealing())?;
         let mut values = arrays::filled(quote.rows.get(), None, "mixed history values")?;
         let gates = super::gate_rows(plan)?;
+        let steals = plan.stealing().steals();
+        let mut delayed = arrays::reserve(
+            if steals { prefix_end } else { 0 },
+            "mixed history magnitude order",
+        )?;
         for (event_index, event) in stream.iter().take(prefix_end).enumerate() {
             match event.payload() {
                 StampPayload::NoteOn { note, velocity } => {
                     let NoteAddress { slot, key, .. } = note;
-                    match book.open_at_with::<arrays::Fixed>(event.position().as_u64(), note, ())? {
-                        Opened::Admitted => {}
-                        Opened::Refused | Opened::Stole(_) => {
+                    match book.open_for_plan_with::<arrays::Fixed>(
+                        event.position().as_u64(),
+                        note,
+                        (),
+                        Some(plan),
+                    )? {
+                        Opened::Admitted | Opened::Stole(_) => {}
+                        Opened::Refused => {
                             return Err(MixedHistoryPrepareError::ProducerCapacity { event_index });
                         }
                     }
                     super::write_gate(&mut values, &gates, slot, ParameterValue::ONE);
-                    super::write_magnitudes(&mut values, plan, slot, key, velocity);
+                    if steals {
+                        let held = book
+                            .find_at(event.position().as_u64(), note)
+                            .ok_or(MixedHistoryPrepareError::ProducerCapacity { event_index })?;
+                        if held.starts < position.as_u64() {
+                            arrays::push(
+                                &mut delayed,
+                                HistoryMagnitude {
+                                    at: held.starts,
+                                    ordinal: event_index,
+                                    slot,
+                                    key,
+                                    velocity,
+                                },
+                                "mixed history magnitude order",
+                            )?;
+                        }
+                    } else {
+                        super::write_magnitudes(&mut values, plan, slot, key, velocity);
+                    }
                 }
                 StampPayload::NoteOff { note } => {
                     let slot = note.slot;
-                    if !matches!(
-                        book.close_at(event.position().as_u64(), note),
-                        Closed::Paired(_)
-                    ) {
-                        return Err(MixedHistoryPrepareError::UnmatchedRelease { event_index });
+                    match book.close_at(event.position().as_u64(), note) {
+                        Closed::Paired(_) => {}
+                        Closed::DroppedAfterSteal(_) => continue,
+                        Closed::Unmatched => {
+                            return Err(MixedHistoryPrepareError::UnmatchedRelease { event_index });
+                        }
                     }
                     super::write_gate(&mut values, &gates, slot, ParameterValue::ZERO);
                 }
                 // An occurrence's expression and bend end at the boundary. The initial
                 // token pairing already checked their pairing with a note.
+                StampPayload::Expression {
+                    note,
+                    expression: crate::controller::NoteExpression::Legato { key, velocity },
+                } => {
+                    if let Some(held) = book.find_at(event.position().as_u64(), note) {
+                        if steals {
+                            let at = event
+                                .position()
+                                .as_u64()
+                                .saturating_add(held.delay.as_u64());
+                            if at < position.as_u64() {
+                                arrays::push(
+                                    &mut delayed,
+                                    HistoryMagnitude {
+                                        at,
+                                        ordinal: event_index,
+                                        slot: note.slot,
+                                        key,
+                                        velocity,
+                                    },
+                                    "mixed history magnitude order",
+                                )?;
+                            }
+                        } else {
+                            super::write_magnitudes(&mut values, plan, note.slot, key, velocity);
+                        }
+                    }
+                }
                 StampPayload::Expression { .. } | StampPayload::Bend { .. } => {}
                 StampPayload::CrossingGate(_)
                 | StampPayload::Controller(_)
@@ -5301,6 +5607,10 @@ impl MixedStreamControl {
                     return Err(MixedHistoryPrepareError::UnexpectedWriter { event_index });
                 }
             }
+        }
+        delayed.sort_unstable_by_key(|event| (event.at, event.ordinal));
+        for write in delayed {
+            super::write_magnitudes(&mut values, plan, write.slot, write.key, write.velocity);
         }
         let mut open_at_destination =
             arrays::reserve(quote.held.get(), "mixed history open snapshot")?;
@@ -5417,11 +5727,7 @@ impl MixedStreamControl {
         let checked = (|| {
             let quote = MixedSuffixStorageQuote::for_candidate(self, &candidate)?;
             let book = candidate.book.try_copy()?;
-            let suffix = arrays::fixed_book_for(
-                quote.held,
-                quote.capacity,
-                crate::ir::StealingPolicy::None,
-            )?;
+            let suffix = arrays::fixed_book_for(quote.held, quote.capacity, self.plan.stealing())?;
             let included = arrays::reserve(quote.included.get(), "mixed suffix selection")?;
             Ok::<_, crate::schedule::ScheduleStorageError>((book, suffix, included))
         })();
@@ -5445,7 +5751,12 @@ impl MixedStreamControl {
             let now = event.position().as_u64();
             let refused = match event.payload() {
                 StampPayload::NoteOn { note, .. } => {
-                    let opened = match suffix.open_at_with::<arrays::Fixed>(now, note, ()) {
+                    let opened = match suffix.open_for_plan_with::<arrays::Fixed>(
+                        now,
+                        note,
+                        (),
+                        Some(&self.plan),
+                    ) {
                         Ok(opened) => opened,
                         Err(error) => {
                             return Err(Box::new((
@@ -5454,16 +5765,16 @@ impl MixedStreamControl {
                             )));
                         }
                     };
-                    if matches!(opened, Opened::Admitted) {
+                    if !matches!(opened, Opened::Refused) {
                         None
                     } else {
                         Some(MixedSuffixPrepareError::ProducerCapacity { event_index })
                     }
                 }
                 StampPayload::NoteOff { note } => {
-                    if matches!(suffix.close_at(now, note), Closed::Paired(_)) {
+                    if !matches!(suffix.close_at(now, note), Closed::Unmatched) {
                         None
-                    } else if matches!(book.close_at(now, note), Closed::Paired(_)) {
+                    } else if !matches!(book.close_at(now, note), Closed::Unmatched) {
                         omitted_releases += 1;
                         continue;
                     } else {
@@ -5471,9 +5782,9 @@ impl MixedStreamControl {
                     }
                 }
                 StampPayload::Expression { note, .. } | StampPayload::Bend { note, .. } => {
-                    if suffix.find_at(now, note).is_some() {
+                    if suffix.find_at(now, note).is_some() || suffix.taken_at(note) {
                         None
-                    } else if book.find_at(now, note).is_some() {
+                    } else if book.find_at(now, note).is_some() || book.taken_at(note) {
                         omitted_expressions += 1;
                         continue;
                     } else {
@@ -5510,6 +5821,7 @@ impl MixedStreamControl {
         let mut history = candidate;
         history.book = book;
         Ok(MixedSuffixCandidate {
+            end,
             history,
             included,
             included_count: EventCount::measured(included_count),
@@ -5607,7 +5919,7 @@ impl MixedStreamControl {
         // The boundary release ends every old compiled occurrence on audio before
         // this list publishes, so pairing starts from an empty scratch occupancy.
         // No old reservation, copy or generation is consulted or changed.
-        let tokenized = tokenize_compiled(
+        let mut tokenized = tokenize_compiled(
             &self.plan,
             self.compiled_producer,
             self.compiled_span,
@@ -5628,6 +5940,42 @@ impl MixedStreamControl {
                 }
             }
         })?;
+        if let Some(end) = suffix.end
+            && self.plan.stealing().steals()
+        {
+            let duration = end
+                .as_u64()
+                .checked_sub(history.position.as_u64())
+                .ok_or(MixedStampPrepareError::CountUnrepresentable)?;
+            let kept = tokenized.events.partition_point(|event| {
+                event
+                    .envelope()
+                    .time()
+                    .as_u64()
+                    .saturating_sub(history.requested.as_u64())
+                    < duration
+            });
+            // Undo later transitions to recover the exact reservations the wrap ends.
+            // A fading token stays reserved across reset and its delayed successor.
+            for event in tokenized.events[kept..].iter().rev() {
+                match event.payload() {
+                    MixedCompiledPayload::Off(token) => {
+                        arrays::push(&mut tokenized.open, token, "mixed outstanding tokens")
+                            .map_err(storage_error)?
+                    }
+                    MixedCompiledPayload::On { token, .. } => {
+                        let found = tokenized
+                            .open
+                            .iter()
+                            .position(|held| *held == token)
+                            .ok_or(MixedStampPrepareError::CountUnrepresentable)?;
+                        let _closed = tokenized.open.swap_remove(found);
+                    }
+                    _ => {}
+                }
+            }
+            tokenized.events.truncate(kept);
+        }
         let outstanding_count = HeldNoteCount::measured(
             u32::try_from(tokenized.open.len())
                 .map_err(|_| MixedStampPrepareError::CountUnrepresentable)?,
@@ -5839,9 +6187,18 @@ fn admit_one_shot_candidate(
         }
     }
 
+    let reset_count = if plan.stealing().steals() {
+        plan.note_producer_ranges()
+            .get(usize::from(partition.compiled_producer().as_u16()))
+            .ok_or(Refused::CandidateCount)?
+            .get()
+    } else {
+        0
+    };
     let session_needed = candidate
         .restoration_count
-        .checked_add(EventCount::measured(1))
+        .checked_add(EventCount::measured(reset_count))
+        .and_then(|count| count.checked_add(EventCount::measured(1)))
         .ok_or(Refused::CandidateCount)?;
     let session_share = shares.session_event_share();
     if session_needed > session_share {

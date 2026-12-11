@@ -300,7 +300,7 @@ fn logical_exact_crossing_charges_the_worst_case_spans_at_the_loop_share_boundar
 }
 
 #[test]
-fn exact_input_cannot_bypass_the_existing_stealing_refusal() {
+fn exact_loop_reissues_the_stolen_lane_and_cuts_a_fade_at_wrap() {
     let (_, _, profile) = fixture();
     let graph = gated_constant_declaring(crate::ir::PlanDeclarations {
         stealing: crate::ir::StealingPolicy::Oldest {
@@ -308,7 +308,7 @@ fn exact_input_cannot_bypass_the_existing_stealing_refusal() {
         },
         note_producers: vec![crate::ir::NoteProducerDeclaration {
             compiled: true,
-            simultaneous_notes: HeldNoteCount::measured(2),
+            simultaneous_notes: HeldNoteCount::measured(1),
             simultaneous_holds: EventCount::NONE,
         }],
         ..crate::ir::PlanDeclarations::default()
@@ -318,6 +318,8 @@ fn exact_input_cannot_bypass_the_existing_stealing_refusal() {
         .unwrap();
     let mut issuer = ExactNoteIssuer::new().unwrap();
     let note = issuer.issue().unwrap();
+    let second = issuer.issue().unwrap();
+    let third = issuer.issue().unwrap();
     let slot = plan.resolve_note(ENVELOPE).unwrap();
     let key = MidiNote::new(60).unwrap();
     let stream = AdmittedExactCompiledStream::admit(
@@ -334,21 +336,50 @@ fn exact_input_cannot_bypass_the_existing_stealing_refusal() {
                 },
             ),
             ExactPlanEvent::new(
+                PlanPosition::new(24),
+                ExactCompiledPayload::NoteOn {
+                    slot,
+                    key,
+                    note: second,
+                    velocity: Velocity::new(0.5).unwrap(),
+                },
+            ),
+            ExactPlanEvent::new(
                 PlanPosition::new(70),
                 ExactCompiledPayload::NoteOff { slot, key, note },
+            ),
+            ExactPlanEvent::new(
+                PlanPosition::new(110),
+                ExactCompiledPayload::NoteOn {
+                    slot,
+                    key,
+                    note: third,
+                    velocity: Velocity::FULL,
+                },
             ),
         ],
     )
     .unwrap();
-    let original = stream.clone();
-    assert!(matches!(
-        CompiledLoopStream::prepare_exact(
-            plan,
+    for partition in [17, 64, 512] {
+        let mut owner = CompiledLoopStream::prepare_exact(
+            plan.clone(),
             stream.clone(),
             profile,
-            settings(0, 0, PreparedBytes::limit(1_000_000).unwrap())
-        ),
-        Err(LoopPrepareError::Stealing)
-    ));
-    assert_eq!(stream, original);
+            settings(0, 0, PreparedBytes::limit(1_000_000).unwrap()),
+        )
+        .unwrap();
+        let mut samples = [0.0; 1024];
+        for chunk in samples.chunks_mut(partition) {
+            render_no_alloc(&mut owner, chunk);
+        }
+        for pass in 0..7 {
+            let frame = 64 + 127 * pass;
+            assert_eq!(samples[frame], 0.0);
+            assert_eq!(samples[frame + 10], 1.0);
+            assert!(samples[frame + 40] < samples[frame + 30]);
+            assert_eq!(samples[frame + 80], 0.5);
+            assert!(samples[frame + 125] < samples[frame + 115]);
+        }
+        assert_eq!(owner.renderer.diagnostics().orphan_note_events(), 0);
+    }
 }

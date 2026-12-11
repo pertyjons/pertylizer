@@ -62,7 +62,7 @@ impl Shape {
                 target.node.index() < records
                     && matches!(target.rate, crate::plan::ControlRate::Quantum)
             })
-            .count();
+            .try_fold(0, |sum, target| add(sum, target.processing_rate.factor()))?;
         let quanta = add(max_block.div_ceil(quantum), 1)?;
         let identities = plan
             .note_producer_ranges()

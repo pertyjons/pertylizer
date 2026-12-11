@@ -164,6 +164,7 @@ pub struct MultimodeFilterState {
     s: [f32; 4],
     /// Current note MIDI key number (`60.0` = C4 before the first note-on).
     pub(crate) key_number: f32,
+    velocity_multiplier: f32,
     /// Effective cutoff in Hz corresponding to `last_g` (`0.0` before first frame).
     last_cutoff_hz: f32,
     /// Cached TPT prewarp coefficient `tan(pi * last_cutoff_hz / rate)`.
@@ -183,6 +184,7 @@ impl MultimodeFilterState {
         Self {
             s: [0.0; 4],
             key_number: KEY_TRACKING_REFERENCE_NOTE,
+            velocity_multiplier: 1.0,
             last_cutoff_hz: 0.0,
             last_g: 0.0,
         }
@@ -191,6 +193,7 @@ impl MultimodeFilterState {
     /// Clear integrator state and cached cutoff on voice reset, returning key to C4.
     #[inline]
     pub(crate) fn reset(&mut self) {
+        self.velocity_multiplier = 1.0;
         self.s = [0.0; 4];
         self.key_number = KEY_TRACKING_REFERENCE_NOTE;
         self.last_cutoff_hz = 0.0;
@@ -213,6 +216,14 @@ impl MultimodeFilterState {
         if normalized_key.is_finite() {
             self.key_number = (normalized_key * 127.0).round().clamp(0.0, 127.0);
         }
+    }
+
+    pub(crate) fn set_velocity(
+        &mut self,
+        sensitivity: crate::quantities::NormalizedValue,
+        velocity: crate::quantities::Velocity,
+    ) {
+        self.velocity_multiplier = (-4.0 * sensitivity.as_f32() * (1.0 - velocity.as_f32())).exp2();
     }
 
     /// Return cached `tan(pi * eff_cutoff / rate_hz)`, recomputing only on movement.
@@ -277,6 +288,7 @@ impl MultimodeFilterState {
         } else {
             base_cutoff * (total_st / 12.0).exp2()
         };
+        let scaled_cutoff = scaled_cutoff * self.velocity_multiplier;
         let eff_cutoff = if scaled_cutoff.is_finite() {
             scaled_cutoff
                 .max(MIN_EFFECTIVE_CUTOFF_HZ)

@@ -62,7 +62,7 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md) | A rendering stream moves to a new mapping through one activation value adopted whole at a quantum boundary |
 | [ADR-0055](../decisions/ADR-0055-refuse-unimplemented-loop-playback.md) | A loop-bearing activation is refused at the runtime offer until sample-exact wrapping exists; the interval cannot become active-but-unenforced state |
 | [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | Full V2 catalogue rewrite; ADR-0040 clause 1's V1 dependency allowance is withdrawn, and all twelve V1/non-V2 workspace crates plus `synth_v1_import` are excluded from V2 normal/build closures (`synth_core_v2`, `synth_script_v2`, `synth_engine_v2`, `synth_project_v2`) |
-| [ADR-0106](../decisions/ADR-0106-instrument-oversampling.md) | Instrument voice-sum exit, rate and latency, pending qualification |
+| [ADR-0106](../decisions/ADR-0106-instrument-oversampling.md) | Instrument voice-sum exit, qualified conversion filters and composed latency |
 
 ## Invariants
 
@@ -773,6 +773,10 @@ storage assigned to compiled signal lifetimes.
     address — the sampler — receives both edges through the binding below.
     [ADR-0025](../decisions/ADR-0025-tuning-representation-and-ownership.md) selects the shape
     and this states what implementation must do.
+
+    Under [ADR-0107](../decisions/ADR-0107-instrument-velocity-filter.md), a native instrument's multimode
+    filters receive each voice's own note velocity at onset. Before the final cutoff limits, scale the
+    resolved cutoff by 2^(−4 × instrument sensitivity × (1 − velocity)). A voice reset restores unity.
 
     **The key identity is a keyboard position in `0..=127`, validated rather than clamped.**
     `synth_core::MidiNote::new` replaces a value above 127 with 127, which is the silent
@@ -2046,9 +2050,47 @@ resetting another instance; reset touching unwritten history storage; a memory o
 reset-scratch charge below the allocation; overflow accepted as an exact latency;
 a zero-latency plan producing different samples.
 
+#### Instrument note allocation
+
+Each producer has its own held keys and its own voice grant. Compiled and
+live input can each sound one note on a mono or legato instrument or one
+unison stack. Releasing a compiled note must preserve a concurrent live note.
+
+Mono gives the most recently pressed key priority. An overlapping press
+retriggers the voice. Releasing the active key retriggers the latest still
+held key at its original velocity. Legato uses the same priority and
+fallback, with one continuous gate across overlaps. It updates tuned pitch,
+key tracking and velocity at the change frame and preserves envelope,
+sampler position and per-note bend. Two overlapping notes at the same
+pitch and velocity must sound like one long note in Legato.
+
+The keyed compiled and offline inputs resolve physical presses at preparation.
+Exact streams carry the resulting phrase edges and reject simultaneous open
+notes on an articulated target. Live mono, legato and unison use the
+occurrence-based mixed owner. The exclusive simulated ingress API returns
+a physical voice identity and refuses these targets before adopting its store.
+
+On live input the current key's channel owns its sustain and bend.
+If its pedal is down when the key is released, it stays current until a
+new press or that channel's pedal lift. On lift, mono and legato recall
+the newest physically held key at its original velocity and its channel's
+current bend. A released key can sustain but cannot be recalled.
+Panic clears the live phrase's recall candidates.
+
+Unison retriggers all voices granted to that producer together. The newest
+press supersedes earlier presses. Releasing the active key ends the stack.
+The detune field gives the total span in cents, with the two outer voices
+at half the span below and above the tuned pitch. A singleton stays in tune. Even-width stacks straddle
+the tuned pitch.
+For stereo spread s and lane position t evenly spaced from −1 to +1,
+the equal-power angle is (1 + t × s) × π/4. The left gain is
+1 + s × (cos(angle) − 1) and the right gain uses sin(angle). A singleton
+uses unit gains. At zero detune and spread a pair of identical deterministic
+voices must sum to twice the single-voice output.
+
 #### Instrument oversampling
 
-P08-R001 requires the following before the first non-unity instrument can render.
+The instrument voice-sum exit implements the P08-R001 contract below.
 
 - Compile the instrument's factor (1, 2 or 4) into the plan. Voice DSP and its
   sum run at the effective rate. A signal in the island holds factor × Q interleaved frames at its channel

@@ -272,9 +272,33 @@ pub(super) fn normalized_disposition(
         serde_json::from_value::<NodeId>(serde_json::json!(original.ordinal().to_string())).unwrap()
     };
     use owned_patch::Disposition as D;
+    use synth_project_v2::document::StealingStrategy;
     match disposition {
         D::UnqualifiedWholePerformance => RuntimeDisposition::UnqualifiedWholePerformance,
         D::NativeConfiguredNoteResources => RuntimeDisposition::NativeConfiguredNoteResources,
+        D::OldestEligibleStealing {
+            instrument,
+            authored,
+        } => {
+            let source = inverse
+                .get(&EntityIdentity::of(*instrument))
+                .expect("stealing diagnostic must belong to a copied source instrument");
+            assert_eq!(
+                source.kind(),
+                EntityKind::Instrument,
+                "copied source must be an instrument"
+            );
+            let authored = match authored {
+                StealingStrategy::Quietest => OldestEligibleChoice::Quietest,
+                StealingStrategy::LowestPriority => OldestEligibleChoice::LowestPriority,
+                other => panic!("unexpected authored oldest-eligible choice: {other:?}"),
+            };
+            RuntimeDisposition::OldestEligibleStealing {
+                source: serde_json::from_value(serde_json::json!(source.ordinal().to_string()))
+                    .unwrap(),
+                authored,
+            }
+        }
         D::V1InertPlacementGain(placement) => {
             assert_eq!(*placement, harness_placement);
             assert!(!inverse.contains_key(&EntityIdentity::of(*placement)));
@@ -552,7 +576,7 @@ fn qualify_actual_native_instrument_packages() {
         .expect("explicit native probe output");
     assert!(std::fs::metadata(&input_path).unwrap().len() <= 64 * 1024 * 1024);
     let input: ProbeInput = serde_json::from_slice(&std::fs::read(input_path).unwrap()).unwrap();
-    assert_eq!(input.format, ProbeFormat::NativeInstrumentsV1);
+    assert_eq!(input.format, ProbeFormat::NativeInstrumentsV2);
     assert_eq!(input.host, ProbeHost::Native12TetStereo44100A4);
     assert_eq!(input.cases.len(), 68);
     let mut names = BTreeSet::new();
@@ -762,4 +786,87 @@ fn disposition_normalization_rejects_foreign_placement_and_unqualified_note_scop
         std::panic::catch_unwind(|| normalized_disposition(&unsupported, &inverse, placement.id))
             .is_err()
     );
+}
+
+#[test]
+fn stealing_receipts_require_a_source_instrument() {
+    use synth_project_v2::document::StealingStrategy;
+    let (data, _) = owned_patch_cases::fixture();
+    let instrument = data.instruments[0].id;
+    let placement = data.placements[0].id();
+    let destination = AllocationAuthority::open(data.allocation.clone())
+        .begin()
+        .allocate::<InstrumentId>()
+        .unwrap();
+    let inverse = BTreeMap::from([(
+        EntityIdentity::of(destination),
+        EntityIdentity::of(instrument),
+    )]);
+    for (choice, authored) in [
+        (StealingStrategy::Quietest, OldestEligibleChoice::Quietest),
+        (
+            StealingStrategy::LowestPriority,
+            OldestEligibleChoice::LowestPriority,
+        ),
+    ] {
+        let (mut project, assets) = owned_patch_cases::fixture();
+        project.instruments[0].performance.stealing_strategy = choice;
+        let snapshot = owned_patch_cases::capture(project, assets);
+        let package = positive_control_package_from(&snapshot);
+        let source = self::instrument(&package).id;
+        let ProbeOutcome::Compiled(compiled) = run_package(package) else {
+            panic!("native stealing choice must compile on the preset probe");
+        };
+        assert!(
+            compiled
+                .dispositions
+                .contains(&RuntimeDisposition::OldestEligibleStealing { source, authored })
+        );
+        let diagnostic = owned_patch::Disposition::OldestEligibleStealing {
+            instrument: destination,
+            authored: choice,
+        };
+        assert_eq!(
+            normalized_disposition(&diagnostic, &inverse, placement),
+            RuntimeDisposition::OldestEligibleStealing {
+                source: instrument,
+                authored
+            }
+        );
+        let wrong_kind = BTreeMap::from([(
+            EntityIdentity::of(destination),
+            EntityIdentity::of(placement),
+        )]);
+        let invalid_choice = owned_patch::Disposition::OldestEligibleStealing {
+            instrument: destination,
+            authored: StealingStrategy::Oldest,
+        };
+        for (offered, mapping, expected) in [
+            (
+                &diagnostic,
+                &BTreeMap::new(),
+                "must belong to a copied source instrument",
+            ),
+            (
+                &diagnostic,
+                &wrong_kind,
+                "copied source must be an instrument",
+            ),
+            (
+                &invalid_choice,
+                &inverse,
+                "unexpected authored oldest-eligible choice",
+            ),
+        ] {
+            let panic =
+                std::panic::catch_unwind(|| normalized_disposition(offered, mapping, placement))
+                    .unwrap_err();
+            let message = panic
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap();
+            assert!(message.contains(expected), "{message}");
+        }
+    }
 }

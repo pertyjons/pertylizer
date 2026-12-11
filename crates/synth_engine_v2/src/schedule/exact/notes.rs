@@ -20,12 +20,22 @@ use crate::{
     time::PlanPosition,
 };
 
+/// How this producer articulates overlapping intervals on one note target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Articulation {
+    Polyphonic,
+    Mono,
+    Legato,
+    Unison,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ExactNoteTarget {
     slot: NoteSlot,
     key: MidiNote,
     velocity: Velocity,
+    articulation: Articulation,
 }
 impl ExactNoteTarget {
     pub const fn new(slot: NoteSlot, key: MidiNote, velocity: Velocity) -> Self {
@@ -33,6 +43,7 @@ impl ExactNoteTarget {
             slot,
             key,
             velocity,
+            articulation: Articulation::Polyphonic,
         }
     }
     pub const fn slot(self) -> NoteSlot {
@@ -57,6 +68,8 @@ pub use storage::ProjectedNoteStorageQuote;
 /// Ordering traversal/count is private. Targets must not derive identity from it.
 /// Callback/comparator allocation and side effects are the caller's responsibility.
 pub trait ProjectedNoteIntent {
+    /// Include capacity for held-note fallback in the pre-projection quote.
+    const ADMITS_MONOPHONIC: bool = false;
     type LogicalKey: Ord + ?Sized;
     fn logical_key(&self) -> &Self::LogicalKey;
     fn target(&self) -> Option<ExactNoteTarget>;
@@ -180,14 +193,18 @@ pub enum ExactNoteBuildError {
     Reference(#[from] ExactReferenceError),
     #[error(transparent)]
     Admission(#[from] ExactNoteAdmissionFailure),
+    #[error("input {input:?} requests monophonic priority without declaring construction capacity")]
+    UnquotedMono { input: ProjectionInputIndex },
     #[error("inconsistent prepared note input {input:?}")]
     InconsistentInput { input: ProjectionInputIndex },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EdgeKind {
     Release,
     Start,
+    Repitch(ProjectionInputIndex),
+    PhraseEnd(ProjectionInputIndex),
 }
 struct Edge {
     position: PlanPosition,
@@ -229,7 +246,7 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
     let count = positive
         .checked_mul(2)
         .ok_or(ExactNoteBuildError::EventCountOverflow)?;
-    if count > limits.events.get() {
+    if !T::ADMITS_MONOPHONIC && count > limits.events.get() {
         return Err(ExactNoteBuildError::Events {
             required: ExactNoteEventCount::new(count),
             capacity: limits.events,
@@ -272,14 +289,22 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
                     "projected logical keys",
                 )?,
             }
-            let target = source.target();
-            if let Some(target) = target {
+            let mut target = source.target();
+            if let Some(target) = &mut target {
                 if target.slot.plan() != plan.id() {
                     return Err(ExactNoteBuildError::ForeignTarget {
                         input,
                         expected: plan.id(),
                         actual: target.slot.plan(),
                     });
+                }
+                target.articulation = plan
+                    .note_targets()
+                    .get(target.slot.index())
+                    .ok_or(ExactNoteBuildError::InconsistentInput { input })?
+                    .articulation;
+                if target.articulation != Articulation::Polyphonic && !T::ADMITS_MONOPHONIC {
+                    return Err(ExactNoteBuildError::UnquotedMono { input });
                 }
             } else if matches!(disposition, IntervalProjectionDisposition::Interval(_)) {
                 return Err(ExactNoteBuildError::MissingTarget { input });
@@ -324,9 +349,137 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
     }
     // The input position makes this a total key; stability of the sort is not
     // an implicit policy. References never participate in ordering or seeds.
-    edges.sort_unstable_by_key(|edge| (edge.position, edge.kind, edge.tick, edge.input.get()));
+    edges.sort_unstable_by_key(|edge| {
+        (
+            edge.position,
+            matches!(edge.kind, EdgeKind::Start),
+            edge.tick,
+            edge.input.get(),
+        )
+    });
+    let mono = targets
+        .iter()
+        .flatten()
+        .any(|target| target.articulation != Articulation::Polyphonic);
+    let mut work = work;
+    // At most an off and an on per authored edge. Count the actual output
+    // before reserving so an event limit equal to the exact count succeeds.
+    let mut expanded = if mono {
+        arrays::reserve(
+            count
+                .checked_mul(2)
+                .ok_or(ExactNoteBuildError::EventCountOverflow)?,
+            "mono transitions",
+        )?
+    } else {
+        Vec::new()
+    };
+    if mono {
+        let mut held = arrays::reserve(positive, "mono held notes")?;
+        for edge in &edges {
+            let input = edge.input;
+            let target =
+                targets[input.get()].ok_or(ExactNoteBuildError::InconsistentInput { input })?;
+            let mut transition = |kind, origin| {
+                arrays::push(
+                    &mut expanded,
+                    Edge {
+                        position: edge.position,
+                        tick: edge.tick,
+                        kind,
+                        input: origin,
+                    },
+                    "mono transitions",
+                )
+            };
+            if target.articulation == Articulation::Polyphonic {
+                transition(edge.kind, input)?;
+                continue;
+            }
+            let visits = held
+                .len()
+                .checked_mul(4)
+                .and_then(|n| n.checked_add(1))
+                .and_then(|n| n.checked_add(work.get()))
+                .filter(|n| *n <= limits.work.get())
+                .ok_or(ExactNoteBuildError::Work {
+                    capacity: limits.work,
+                })?;
+            work = ProjectionWork::new(visits);
+            let latest = |held: &[(ProjectionInputIndex, ProjectionInputIndex)]| {
+                held.iter().rev().copied().find(|(index, _)| {
+                    targets[index.get()]
+                        .is_some_and(|other| plan.same_phrase_scope(other.slot, target.slot))
+                })
+            };
+            let previous = latest(&held);
+            match edge.kind {
+                EdgeKind::Start => {
+                    let anchor = previous.map_or(input, |(_, anchor)| anchor);
+                    if target.articulation == Articulation::Unison {
+                        if let Some((old, _)) = previous {
+                            transition(EdgeKind::Release, old)?;
+                            held.retain(|(source, _)| *source != old);
+                        }
+                        arrays::push(&mut held, (input, input), "mono held notes")?;
+                        transition(EdgeKind::Start, input)?;
+                        continue;
+                    }
+                    arrays::push(&mut held, (input, anchor), "mono held notes")?;
+                    if let Some((old, _)) = previous {
+                        if target.articulation == Articulation::Legato {
+                            transition(EdgeKind::Repitch(anchor), input)?;
+                            continue;
+                        }
+                        transition(EdgeKind::Release, old)?;
+                    }
+                    transition(EdgeKind::Start, input)?;
+                }
+                EdgeKind::Release => {
+                    let Some(index) = held.iter().position(|(old, _)| *old == input) else {
+                        if target.articulation == Articulation::Unison {
+                            continue;
+                        }
+                        return Err(ExactNoteBuildError::InconsistentInput { input });
+                    };
+                    let (_, anchor) = held.remove(index);
+                    if previous.is_some_and(|(old, _)| old == input) {
+                        let resumed = latest(&held);
+                        if target.articulation == Articulation::Legato {
+                            if let Some((resumed, _)) = resumed {
+                                transition(EdgeKind::Repitch(anchor), resumed)?;
+                            } else {
+                                transition(EdgeKind::PhraseEnd(anchor), input)?;
+                            }
+                        } else {
+                            transition(EdgeKind::Release, input)?;
+                            if let Some((resumed, _)) = resumed {
+                                transition(EdgeKind::Start, resumed)?;
+                            }
+                        }
+                    }
+                }
+                EdgeKind::Repitch(_) | EdgeKind::PhraseEnd(_) => {
+                    return Err(ExactNoteBuildError::InconsistentInput { input });
+                }
+            }
+        }
+        edges = expanded;
+    }
+    let count = edges.len();
+    if count > limits.events.get() {
+        return Err(ExactNoteBuildError::Events {
+            required: ExactNoteEventCount::new(count),
+            capacity: limits.events,
+        });
+    }
     let mut events = arrays::reserve(count, "projected events")?;
     let mut event_inputs = arrays::reserve(count, "projected origins")?;
+    let mut current = if mono {
+        arrays::filled(dispositions.len(), None, "mono sounding references")?
+    } else {
+        Vec::new()
+    };
     for edge in edges {
         let missing = || ExactNoteBuildError::InconsistentInput { input: edge.input };
         let target = targets
@@ -339,7 +492,49 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
             .copied()
             .flatten()
             .ok_or_else(missing)?;
+        let note = if target.articulation == Articulation::Mono {
+            let cell = &mut current[edge.input.get()];
+            match edge.kind {
+                EdgeKind::Start => {
+                    // The first activation owns the retained source reference.
+                    // A fallback starts a new exact occurrence of the same input.
+                    let active = if cell.is_some() {
+                        issuer.issue()?
+                    } else {
+                        note
+                    };
+                    *cell = Some(active);
+                    active
+                }
+                EdgeKind::Release => cell.ok_or_else(missing)?,
+                _ => return Err(missing()),
+            }
+        } else {
+            note
+        };
         let payload = match edge.kind {
+            EdgeKind::Repitch(anchor) | EdgeKind::PhraseEnd(anchor) => {
+                let root = targets[anchor.get()].ok_or_else(missing)?;
+                let occurrence = references[anchor.get()].ok_or_else(missing)?;
+                references[edge.input.get()] = Some(occurrence);
+                if matches!(edge.kind, EdgeKind::PhraseEnd(_)) {
+                    ExactCompiledPayload::NoteOff {
+                        slot: root.slot,
+                        key: root.key,
+                        note: occurrence,
+                    }
+                } else {
+                    ExactCompiledPayload::Expression {
+                        slot: root.slot,
+                        key: root.key,
+                        note: occurrence,
+                        expression: crate::controller::NoteExpression::Legato {
+                            key: target.key,
+                            velocity: target.velocity,
+                        },
+                    }
+                }
+            }
             EdgeKind::Start => ExactCompiledPayload::NoteOn {
                 slot: target.slot,
                 key: target.key,

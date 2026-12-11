@@ -703,7 +703,7 @@ fn qualify_actual_native_template_packages() {
         .expect("native template outcome path");
     assert!(std::fs::metadata(&input).unwrap().len() <= 64 * 1024 * 1024);
     let input: TemplateProbeInput = serde_json::from_slice(&std::fs::read(input).unwrap()).unwrap();
-    assert_eq!(input.format, TemplateProbeFormat::NativeTemplatesV1);
+    assert_eq!(input.format, TemplateProbeFormat::NativeTemplatesV2);
     assert_eq!(input.host, TemplateBaseHost::Native12TetStereo44100A4);
     assert_eq!(input.cases.len(), 12);
     let mut controls = Vec::new();

@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ProbeFormat {
-    #[serde(rename = "pertylizer.native_instrument_runtime_probe.v1")]
-    NativeInstrumentsV1,
+    #[serde(rename = "pertylizer.native_instrument_runtime_probe.v2")]
+    NativeInstrumentsV2,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ProbeHost {
@@ -56,8 +56,26 @@ pub(crate) struct Compiled {
     pub(crate) authored_nodes: usize,
     pub(crate) rendered_frames: usize,
     pub(crate) maximum_absolute_sample: f32,
+    #[serde(deserialize_with = "preset_dispositions")]
     pub(crate) dispositions: Vec<RuntimeDisposition>,
 }
+fn preset_dispositions<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Vec<RuntimeDisposition>, D::Error> {
+    let entries = Vec::<RuntimeDisposition>::deserialize(reader)?;
+    if entries
+        .iter()
+        .filter(|entry| matches!(entry, RuntimeDisposition::OldestEligibleStealing { .. }))
+        .nth(1)
+        .is_some()
+    {
+        return Err(serde::de::Error::custom(
+            "preset has only one instrument stealing choice",
+        ));
+    }
+    Ok(entries)
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum UnsupportedOwner {
@@ -67,11 +85,22 @@ pub(crate) enum UnsupportedOwner {
     Graph,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OldestEligibleChoice {
+    Quietest,
+    LowestPriority,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum RuntimeDisposition {
     UnqualifiedWholePerformance,
     NativeConfiguredNoteResources,
+    OldestEligibleStealing {
+        source: synth_project_v2::identity::InstrumentId,
+        authored: OldestEligibleChoice,
+    },
     /// The one explicit host placement has unity gain. The development compiler
     /// reports that it does not apply placement gain; no source field is lost.
     HarnessUnityPlacementGainNotApplied,

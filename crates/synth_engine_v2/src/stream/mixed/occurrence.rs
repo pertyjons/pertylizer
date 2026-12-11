@@ -183,6 +183,7 @@ pub(super) enum MixedOccurrenceState {
     /// A tombstone for a key-down occurrence Panic ended, carrying the identity the
     /// Panic group released. The key-up is consumed and counted.
     Panicked(NoteIdentity),
+    Stolen(NoteIdentity),
     /// A tombstone for a key-down occurrence a whole-owner reset ended, carrying the
     /// identity the reset group released. The fading owner serves no command after the
     /// reset boundary, so its key-up never reaches this table.
@@ -201,10 +202,15 @@ pub(super) enum MixedOccurrenceState {
 pub(super) enum MixedRetireCause {
     /// The release took the occurrence's reserved queue place and ends this identity.
     Released(NoteIdentity),
+    Recalled {
+        ended: NoteIdentity,
+        key: LiveOccurrenceId,
+    },
     /// The onset had been refused; the release was consumed and counted.
     AfterRefusal(IngressRefused),
     /// Panic had already ended this identity; the release was consumed and counted.
     AfterPanic(NoteIdentity),
+    AfterSteal(NoteIdentity),
 }
 
 /// The audio half's acknowledgement that a cell is retired and may be reused.
@@ -219,11 +225,13 @@ pub(super) struct MixedRetired {
 /// occurrence retires none.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct MixedLifted {
+    pub(super) recalled: Option<LiveOccurrenceId>,
     members: [Option<LiveOccurrenceId>; RELEASE_GROUP_CAPACITY],
 }
 
 impl MixedLifted {
     pub(super) const NONE: Self = Self {
+        recalled: None,
         members: [None; RELEASE_GROUP_CAPACITY],
     };
 
@@ -576,6 +584,8 @@ enum LedgerSound {
     Sounding,
     Refused,
     Panicked,
+    Stolen,
+    Recallable,
 }
 
 /// One handle's reservation state and its independently collected audio state.
@@ -731,6 +741,12 @@ impl MixedOccurrenceLedger {
         occurrence: LiveOccurrenceId,
         cause: MixedRetireCause,
     ) -> bool {
+        if let MixedRetireCause::Recalled { key, .. } = cause {
+            return self.is_sounding(occurrence) && self.latest_recallable() == Some(key);
+        }
+        if matches!(cause, MixedRetireCause::Released(_)) && self.latest_recallable().is_some() {
+            return false;
+        }
         matches!(
             (self.sound_of(occurrence), cause),
             (Some(LedgerSound::Sounding), MixedRetireCause::Released(_))
@@ -739,6 +755,10 @@ impl MixedOccurrenceLedger {
                     MixedRetireCause::AfterRefusal(_)
                 )
                 | (Some(LedgerSound::Panicked), MixedRetireCause::AfterPanic(_))
+                | (
+                    Some(LedgerSound::Stolen | LedgerSound::Recallable),
+                    MixedRetireCause::AfterSteal(_)
+                )
         )
     }
 
@@ -749,7 +769,12 @@ impl MixedOccurrenceLedger {
     /// A lift retires exactly the collected sounding cells whose keys are up
     /// under this scope's pedal, in cell order.
     pub(super) fn can_retire_lift(&self, scope: MixedLiveScope, lifted: &MixedLifted) -> bool {
-        Self::dense(&lifted.members)
+        lifted.recalled
+            == lifted
+                .retired()
+                .next()
+                .and_then(|_| self.latest_recallable())
+            && Self::dense(&lifted.members)
             && lifted
                 .retired()
                 .eq(self.cells.iter().enumerate().filter_map(|(index, cell)| {
@@ -842,13 +867,70 @@ impl MixedOccurrenceLedger {
     /// Mark a key-down occurrence ended by a collected Panic. Its exact
     /// key-up must still retire the held cell later.
     pub(super) fn tombstone(&mut self, occurrence: LiveOccurrenceId) -> bool {
+        self.end_key_down(occurrence, LedgerSound::Panicked)
+    }
+    pub(super) fn recall(&mut self, occurrence: LiveOccurrenceId) -> bool {
+        if let Some(CellUse::Held(generation, held)) = self.cell_mut(occurrence)
+            && *generation == occurrence.generation
+            && held.sound == LedgerSound::Recallable
+        {
+            held.sound = LedgerSound::Sounding;
+            true
+        } else {
+            false
+        }
+    }
+    fn latest_recallable(&self) -> Option<LiveOccurrenceId> {
+        self.cells
+            .iter()
+            .enumerate()
+            .filter_map(|(index, cell)| {
+                let CellUse::Held(generation, held) = cell else {
+                    return None;
+                };
+                if held.sound != LedgerSound::Recallable {
+                    return None;
+                }
+                Some((
+                    held.opened_by.0,
+                    LiveOccurrenceId {
+                        cell: LiveOccurrenceCell(u32::try_from(index).ok()?),
+                        generation: *generation,
+                    },
+                ))
+            })
+            .max_by_key(|(order, _)| *order)
+            .map(|(_, key)| key)
+    }
+
+    pub(super) fn forget_recallable_keys(&mut self) {
+        for cell in &mut self.cells {
+            if let CellUse::Held(_, held) = cell
+                && held.sound == LedgerSound::Recallable
+            {
+                held.sound = LedgerSound::Stolen;
+            }
+        }
+    }
+
+    pub(super) fn stolen(&mut self, occurrence: LiveOccurrenceId, recallable: bool) -> bool {
+        self.end_key_down(
+            occurrence,
+            if recallable {
+                LedgerSound::Recallable
+            } else {
+                LedgerSound::Stolen
+            },
+        )
+    }
+    fn end_key_down(&mut self, occurrence: LiveOccurrenceId, cause: LedgerSound) -> bool {
         match self.cell_mut(occurrence) {
             Some(CellUse::Held(generation, held))
                 if *generation == occurrence.generation
                     && held.sound == LedgerSound::Sounding
                     && held.hold != LedgerHold::Sustained =>
             {
-                held.sound = LedgerSound::Panicked;
+                held.sound = cause;
                 true
             }
             Some(_) | None => false,
@@ -944,7 +1026,6 @@ impl MixedOccurrenceLedger {
         true
     }
 
-    #[cfg(test)]
     pub(super) fn is_sustained(&self, occurrence: LiveOccurrenceId) -> bool {
         matches!(
             self.cell(occurrence),
@@ -1203,8 +1284,16 @@ impl MixedPedalLedger {
 }
 
 /// One occupied audio cell: the occurrence's scope and what it names.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HeldKey {
+    order: MixedIngressCommandId,
+    key: crate::quantities::MidiNote,
+    velocity: crate::quantities::Velocity,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Occupant {
+    held_key: Option<HeldKey>,
     scope: MixedLiveScope,
     state: MixedOccurrenceState,
 }

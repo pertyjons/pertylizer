@@ -34,6 +34,7 @@ impl NativeIntent {
     }
 }
 impl ProjectedNoteIntent for NativeIntent {
+    const ADMITS_MONOPHONIC: bool = true;
     type LogicalKey = LogicalNoteOccurrence;
     fn logical_key(&self) -> &Self::LogicalKey {
         self.source.shaped_intent().occurrence()
@@ -59,12 +60,17 @@ impl NativeIntent {
             let transpose_note = |note: synth_core_v2::MidiNote,
                                   semitones: synth_core_v2::Semitones|
              -> Option<synth_core_v2::MidiNote> {
-                let shifted = i16::from(note.as_u8()) + semitones.as_f32().round() as i16;
+                let offset = semitones.as_f32().round();
+                // No key on the MIDI keyboard can survive a larger offset.
+                if !(-127.0..=127.0).contains(&offset) {
+                    return None;
+                }
+                let shifted = i16::from(note.as_u8()) + offset as i16;
                 u8::try_from(shifted)
                     .ok()
                     .and_then(|raw| synth_core_v2::MidiNote::new(raw).ok())
             };
-            // Bounds were checked before this shared typed primitive. V1's
+            // V1's
             // arrangement fallback differs from the instance's rejecting transpose.
             let placed_key = transpose_note(note.pitch(), placed.transpose.as_semitones())
                 .unwrap_or(note.pitch());

@@ -1,6 +1,6 @@
 # Native catalogue completion
 
-Status: **accepted 2026-12-07 under [ADR-0104](decisions/ADR-0104-v2-catalogue-and-crate-independence.md).**
+Status: **complete, 2026-12-11.** Accepted 2026-12-07 under [ADR-0104](decisions/ADR-0104-v2-catalogue-and-crate-independence.md).
 It changes no persisted format or host limit, and it does not lift the Phase
 10D stop on native-format application integration. Its dependency changes are
 governed by ADR-0104: the V2 crates lose `synth_core`, `synth_script`, and the
@@ -16,6 +16,21 @@ and orders the work. It extends the development path of the
 [owned patch integration](phase-10a-owned-patch-integration.md) and
 [native DSP integration](phase-10a-native-dsp-integration.md) frames; it does
 not reopen Phase 10A.
+
+## Completion record
+
+The [closure review](reviews/native-catalogue-completion.md) records the audit, repairs and checks.
+Stage 11 is the final stage. Across stages 0–11 the register accounts for
+all 558 fields on 73 types: 514 played, 33 references, one presentation
+field and ten observation settings. The executable register probe covers
+548 fields and records no refused alternatives or remaining inert fields.
+The four observer types have a separate runtime owner under ADR-0027.
+
+The standalone host accepts 44 of 68 built-in presets and all 12 templates.
+Of the 24 excluded presets, 20 first report an oscilloscope and four first
+report a target port or domain. These inventory results describe the pinned
+host. Native-format integration in the shipping application remains with
+Phase 10D.
 
 ## Why this plan exists
 
@@ -325,6 +340,24 @@ Observer modules (Oscilloscope, Signal monitor, Spectrum analyzer, Level meter)
 are not in this plan: REV-P10A assigns observation runtime, subscriptions and
 their consumers to 10E and Phase 11 under ADR-0027, and their settings are
 classified in stage 1 as observation fields.
+
+## Stage 11 execution laws
+
+Mono and legato select the latest physically held key in each producer's own
+voice grant. Unison plays the grant as a stack. Sustain, channel bend,
+repeated keys and transport cuts follow the
+[instrument allocation contract](specs/spec-sound-core-render-contract.md#instrument-note-allocation).
+Oldest, Quietest and LowestPriority select the oldest eligible voice. SameNote
+prefers the latest held occurrence of that key on the same target. A grouped
+instrument can take only its own producer's lanes.
+
+Transposition admits the resulting MIDI key across the full playable range.
+Velocity sensitivity applies the approved four-octave cutoff curve described in
+[ADR-0107](decisions/ADR-0107-instrument-velocity-filter.md).
+A native channel sidechain reads the selected channel at its saved tap position
+and feeds enabled insert-compressor detectors; an instantaneous feedback cycle
+is refused. Instrument oversampling converts the sum before those taps and
+inserts, as specified by [ADR-0106](decisions/ADR-0106-instrument-oversampling.md).
 
 ## Stage 10 execution laws
 

@@ -16,6 +16,7 @@ fn held(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct MixedHistoryStorageQuote {
+    pub(super) book: ScheduleEventCount,
     pub(super) held: ScheduleEventCount,
     pub(super) capacity: HeldNoteCount,
     pub(super) rows: PreparationEntries,
@@ -47,6 +48,11 @@ impl MixedHistoryStorageQuote {
         restoration: PreparationEntries,
     ) -> Result<Self, ScheduleStorageError> {
         let held = held(prefix, capacity)?;
+        let book = if plan.stealing().steals() {
+            prefix
+        } else {
+            held
+        };
         let rows = PreparationEntries::new(plan.parameter_targets().len());
         let retained = arrays::add(
             arrays::add(
@@ -55,6 +61,19 @@ impl MixedHistoryStorageQuote {
             )?,
             arrays::bytes::<TimedEvent>(restoration.get())?,
         )?;
+        let retained = if plan.stealing().steals() {
+            arrays::add(
+                retained,
+                arrays::bytes::<OpenNote<()>>(
+                    prefix
+                        .get()
+                        .checked_mul(2)
+                        .ok_or(ScheduleStorageError::Layout)?,
+                )?,
+            )?
+        } else {
+            retained
+        };
         let construction = arrays::add(
             arrays::add(
                 retained,
@@ -62,7 +81,16 @@ impl MixedHistoryStorageQuote {
             )?,
             super::super::gate_rows_backing_bound(plan)?,
         )?;
+        let construction = if plan.stealing().steals() {
+            arrays::add(
+                construction,
+                arrays::bytes::<HistoryMagnitude>(prefix.get())?,
+            )?
+        } else {
+            construction
+        };
         Ok(Self {
+            book,
             held,
             capacity,
             rows,
@@ -98,11 +126,21 @@ impl MixedSuffixStorageQuote {
             .len()
             .checked_sub(history.prefix_end)
             .ok_or(ScheduleStorageError::Layout)?;
-        Self::for_shape(
+        let mut quote = Self::for_shape(
             ScheduleEventCount::new(count),
             HeldNoteCount::measured(control.compiled_span.len),
             history.book.retained_backing_bytes()?,
-        )
+        )?;
+        if control.plan.stealing().steals() {
+            quote.held = quote.included;
+            quote.construction = arrays::add(
+                quote.construction,
+                arrays::bytes::<OpenNote<()>>(
+                    count.checked_mul(2).ok_or(ScheduleStorageError::Layout)?,
+                )?,
+            )?;
+        }
+        Ok(quote)
     }
     pub fn for_shape(
         included: ScheduleEventCount,
@@ -148,11 +186,33 @@ impl MixedStampStorageQuote {
         control: &MixedStreamControl,
         suffix: &MixedSuffixCandidate,
     ) -> Result<Self, ScheduleStorageError> {
-        Self::for_shape(
+        let mut quote = Self::for_shape(
             ScheduleEventCount::new(suffix.included.len()),
             PreparationEntries::new(suffix.history.restoration.len()),
             HeldNoteCount::measured(control.compiled_span.len),
-        )
+        )?;
+        if control.plan.stealing().steals() {
+            let capacity = HeldNoteCount::measured(control.compiled_span.len);
+            let tokens = initial_storage::TokenStorageQuote::for_shape(quote.selected, capacity)?
+                .with_stealing(&control.plan)?;
+            let extra = quote
+                .selected
+                .get()
+                .checked_mul(2)
+                .ok_or(ScheduleStorageError::Layout)?;
+            quote.combined = ScheduleEventCount::new(
+                quote
+                    .combined
+                    .get()
+                    .checked_add(extra)
+                    .ok_or(ScheduleStorageError::Layout)?,
+            );
+            let added = arrays::bytes::<MixedCompiledEvent>(extra)?;
+            quote.retained_new = arrays::add(quote.retained_new, added)?;
+            quote.construction =
+                arrays::add(quote.construction, arrays::add(tokens.construction, added)?)?;
+        }
+        Ok(quote)
     }
 
     pub fn for_shape(

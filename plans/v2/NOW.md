@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -18,101 +18,12 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
-## Native catalogue completion (ADR-0104) — active
+## Native catalogue completion (ADR-0104) — complete
 
-On 2026-12-07 the maintainer accepted
-[ADR-0104](decisions/ADR-0104-v2-catalogue-and-crate-independence.md) and
-[native-catalogue-completion.md](native-catalogue-completion.md). Every native
-V2 module is written in V2, ADR-0040 clause 1's `synth_dsp` dependency
-allowance is withdrawn immediately, and Stage 0 isolates V2 crates onto
-`synth_core_v2` and `synth_script_v2` while moving V1 import into
-`synth_v1_import`. This does not lift the Phase 10D stop below on native-format
-application integration. Completed and merged to `main`: all of Stage 0
-(Slice 0.1 `synth_core` inventory, Slice 0.2 `synth_core_v2`, Slices 0.3a–0.3e
-V2/probe/Studio migration off `synth_core`, Slice 0.3f `synth_v1_import`
-extraction and `ProjectFileRoot` decoupling, Slice 0.4 `synth_script_v2`
-extraction and `synth_engine_v2` V1 removal, and Slice 0.5 final normal/build
-V1 dependency removal and `crate_boundary` closure across all four V2 crates,
-both standalone probes, and Studio; `synth_project_v2` retains only its two
-pinned dev-only comparison oracles `synth_core` and `synth_sequencer`),
-Stage 1 (register honesty: typed `PlaybackClass` and `CatalogueStage` across all
-558 fields / 73 node variants, bit-for-bit audio counterfactual probes, and
-confirmed `PitchTracker` confidence normalization), and Stage 2 (native V2
-`Oscillator`: all 6 waveforms, frequency/detune/octave/phase, exponential and
-linear FM, cross-modulation, PolyBLEP/MinBLEP/Raw anti-aliasing, stereo unison
-1–7 with detune/spread/seeded random phase, and `out`/`out_l`/`out_r`/`phase`
-outputs; `glide_time` stays refused until Stage 7), and Stage 3 (native V2
-`MultimodeFilter`: all 7 modes Lowpass/Highpass/Bandpass/Notch/Peak/LowShelf/
-HighShelf, all 5 models Standard/Fluid/Screamer/Acid/Karlsen, key tracking,
-drive, morph, resonance up to `1.0`, quantum-rate Mod Matrix cutoff/resonance,
-and direct `cutoff_cv`/`res_cv` with `envelope_amount` and `cutoff_mod`), and
-Stage 4 (native V2 `Envelope` shaping under
-[ADR-0105](decisions/ADR-0105-envelope-curves-and-time-scale.md), amending
-ADR-0042: power-curve progress shaping on `attack_curve`, `decay_curve`, and
-`release_curve` with bit-for-bit linear fast path at `0.0`, plus `time_scale`
-on resolved attack/decay/release durations), and Stage 5 (`VoiceAmplifier`
-`level` with `Smoothing::Quantum` closing `P05-R001` via the pre-declared A/B
-measurement — `-60.59 dB` HF energy and `0.866x` peak delta vs `-31.43 dB` /
-`6.604x` unsmoothed, bit-identical across `37/64/256/512`-frame host blocks —
-plus `cv_bipolar`, stereo `out_l`/`out_r` outputs, and per-voice deterministic
-24-bit first-order error-feedback noise-shaped quantization (`H(z) = 1 - z^-1`,
-without additive RNG noise; downstream mix/insert stages remain float32) on
-`VoiceOutput`; `Glitch Pad` built-in preset unlocked; adding
-`VOICE_AMPLIFIER_LEVEL` raises the post-Stage-5 session-event share by `+1` per
-instrument with a `VoiceAmplifier` relative to `EVD-0021`'s baseline (`29->30`,
-`33->34`, `64->66`, still well under the `128`-event share limit)), and Stage 6
-(native V2 `Lfo`: `tempo_sync` + `sync_division` via typed `BeatDivision` and
-`LfoTempoSync` — beat-locked to active transport when free-running, accumulating
-at synced rate when held or retriggered, refusing tempo-changing transport —
-`retrigger` wired to voice `restart_on_assignment` (explicit unversioned native
-V2 semantic decision approved by the maintainer 2026-12-09), seeded
-`SampleAndHold` and bidirectional C1 cosine `SmoothRandom` (`LfoSeed`, with
-per-voice instance decorrelation and fail-closed `SeedlessRandomWaveform` when
-`seed` is `None`), and stationary `rate = 0`), and Stage 7 (per-sample
-log2-frequency pitch glide across all 7 executable oscillator kinds plus
-instrument/scope glide inheritance on all 15 pitched voice generators:
-`PreparedPitchGlide` + `PitchGlideState` in `voice/glide.rs`, `ScopeTuning`
-glide on `GraphIrBuilder::tuning_with_glide`, per-oscillator `glide_time > 0`
-overriding instrument glide `glide_override.unwrap_or(default_glide)`, first
-note after construction or `ControlIndex::RESET` snapping cleanly, zero-glide
-bit-identical fast path, and bit-for-bit partition invariance across
-`37/64/256/512`-frame host blocks), and Stage 8 (Modulation, direct LFO
-cables, and hosted + standalone Scripts: `ModulationTiming::PreviousQuantum`
-1Q capture + `IrModulationSource::Parameter` layers + `IrNodeKind::AuxEnvelope`
-+ `IrNodeKind::MonoSum`/`ControlSum` fan-in + `Lfo` `retrigger`/`rate_cv`
-inputs + `KineticModulator` `vel`/`acc` outputs + `VoiceAmplifier.pan`
-(`BipolarAdditive`) + `Oscillator.level` (`LinearGain` /
-`PhysicalLinearAdditive`); all 6 `MacroSource`s via derived `NoteSource` /
-`Controller` nodes, all executable control signal sources, physical parameter
-layer sources, all registered Mod Matrix destinations including `Script` knobs,
-hosted `ModMatrixSlot::script` at unity scale, and standalone
-`NodeDefinition::Script` (`Control`, `AudioMono`, `AudioStereo`) with
-multi-instrument `ScriptProgram::remap_nodes`; built-in preset coverage rose
-from 1 to 11/68 including `Spacey Bass`, `Acid Bass`, `Auto-Wah Bass`,
-`Waveshaper Lead`, `Screamer Lead`, `Unison Sync Lead`, `Velocity Pad`,
-`Kinetic Pluck`, `Euclidean Texture`, and `Granular Storm`, and built-in
-template coverage rose from 5 to 8/12 including `Basic Synth Voice`, `Dual
-Envelope`, and `Subtractive 101`; register totals remain 407 Played, 33
-Reference, 100 Refused, 7 DeclaredInert, 1 Presentation, 10 Observation, with 3
-executable fields retaining `probe_refusals`). On 2026-12-08 and 2026-12-09 the
-maintainer also recorded direction decisions in
-[native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs)
-for Stage 4 (codified in ADR-0105), Stage 5 (now closed with `P05-R001`),
-Stage 6 (native V2 `lfo.retrigger` = voice assignment retrigger, now closed),
-Stage 8 (1Q delayed modulation, destination laws, hosted + standalone Scripts,
-now closed), and Stage 9 (constant-power stereo `out_l`/`out_r` plus
-arithmetic-mean `out` on `granular_osc`, noting the deliberate `-3.01 dB`
-center shift on `out`). Stage 9 adds native Noise, MSEG, Wavetable,
-Mixer and Audio input, and completes granular freeze and stereo spread.
-Stage 10 adds Reverb, Chorus, EQ and Limiter, restores shimmer feedback,
-and executes stereo, ping-pong and transport-synchronized delay. Sampler
-loops can reflect at both endpoints. The register now has 512 Played, 33
-Reference, 2 DeclaredInert, 1 Presentation and 10 Observation fields. The
-standalone host compiles 44/68 presets and 12/12 templates. Next is Stage 11,
-instrument settings. [ADR-0106](decisions/ADR-0106-instrument-oversampling.md) fixes the oversampling contract.
-Implementation and qualification remain open under `P08-R001`.
-See [native catalogue completion](native-catalogue-completion.md).
-
+The [catalogue completion record](native-catalogue-completion.md#completion-record)
+covers stages 0–11, the register totals and the standalone-host inventory.
+Stage 11 closes P08-R001 for the instrument voice-sum exit. The observation
+runtime belongs to 10E and Phase 11 under ADR-0027.
 
 ## Phase 10D — paused before native-format app integration
 
@@ -425,7 +336,7 @@ must establish its fidelity disposition before lifting its diagnostic.
 
 | ID | Residual | Pull-forward rule |
 |---|---|---|
-| P08-R001 | Oversampling and rate islands remain unbuilt; saved nonunity oversampling is diagnosed and excludes a parity verdict. | The first Sound Core rate-extension slice, before any nonunity-rate node or saved oversampling consumer, must implement and qualify ADR-0106 for instrument voice islands; other rate boundaries still require their own conversion, history and latency contract and qualification. Phase 9 inherits this before such an expansion. |
+| P08-R001 | Closed for the instrument voice-sum exit by Stage 11 under ADR-0106. | Additional rate boundaries require their own conversion, history and latency contract and qualification. |
 | P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback, additional distortion modes remain refused by name. | The first lowering slice for each named route must define its law, explicit graph representation and a same-input V1 oracle before lifting that refusal. Stage 10 qualifies stereo, ping-pong and tempo-following delay. Native fan-in and explicit shared feedback already exist; no saved feedback boundary is inferred. |
 
 ## Phase 9 — active

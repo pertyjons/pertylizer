@@ -440,6 +440,14 @@ pub enum ExactCompiledStreamError {
         /// The note-on that first opened it.
         note_on_index: usize,
     },
+    /// An already articulated monophonic producer cannot open two simultaneous notes.
+    #[error("exact event {event_index} overlaps the articulated note opened at {note_on_index}")]
+    OverlappingPhrase {
+        /// Position of the second attack.
+        event_index: usize,
+        /// Position of the still-open attack.
+        note_on_index: usize,
+    },
     /// A release or per-note event names a reference no earlier note-on opened.
     #[error("exact compiled event {event_index} names a reference no earlier note-on opened")]
     UnknownReference {
@@ -606,7 +614,7 @@ impl AdmittedExactCompiledStream {
                     });
                 }
                 if matches!(event.payload(), ExactCompiledPayload::NoteOn { .. }) {
-                    match lifetimes
+                    let position = match lifetimes
                         .binary_search_by(|entry| storage::reference_cmp(entry.reference, note))
                     {
                         Ok(position) => {
@@ -618,21 +626,33 @@ impl AdmittedExactCompiledStream {
                                 note_on_index: first.lifetime.note_on_index,
                             });
                         }
-                        Err(position) => storage::insert(
-                            &mut lifetimes,
-                            position,
-                            storage::LifetimeEntry {
-                                reference: note,
-                                lifetime: Lifetime {
-                                    note_on_index: event_index,
-                                    slot,
-                                    key,
-                                    released: None,
-                                },
-                            },
-                            "exact lifetimes",
-                        )?,
+                        Err(position) => position,
+                    };
+                    if plan.note_targets().get(slot.index()).is_some_and(|target| {
+                        target.articulation != notes::Articulation::Polyphonic
+                    }) && let Some(open) = lifetimes.iter().find(|entry| {
+                        plan.same_phrase_scope(entry.lifetime.slot, slot)
+                            && entry.lifetime.released.is_none()
+                    }) {
+                        return Err(ExactCompiledStreamError::OverlappingPhrase {
+                            event_index,
+                            note_on_index: open.lifetime.note_on_index,
+                        });
                     }
+                    storage::insert(
+                        &mut lifetimes,
+                        position,
+                        storage::LifetimeEntry {
+                            reference: note,
+                            lifetime: Lifetime {
+                                note_on_index: event_index,
+                                slot,
+                                key,
+                                released: None,
+                            },
+                        },
+                        "exact lifetimes",
+                    )?;
                 } else {
                     let position = lifetimes
                         .binary_search_by(|entry| storage::reference_cmp(entry.reference, note))

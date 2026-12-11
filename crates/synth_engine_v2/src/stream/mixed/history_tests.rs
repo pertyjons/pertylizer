@@ -482,6 +482,40 @@ fn mixed_plan_with_spans(
     live_notes: HeldNoteCount,
     live_holds: EventCount,
 ) -> CompiledPlan {
+    mixed_plan_with_policy(
+        compiled_first,
+        compiled_notes,
+        live_notes,
+        live_holds,
+        crate::ir::StealingPolicy::None,
+    )
+}
+
+fn mixed_plan_with_policy(
+    compiled_first: bool,
+    compiled_notes: HeldNoteCount,
+    live_notes: HeldNoteCount,
+    live_holds: EventCount,
+    stealing: crate::ir::StealingPolicy,
+) -> CompiledPlan {
+    mixed_performance_plan(
+        compiled_first,
+        compiled_notes,
+        live_notes,
+        live_holds,
+        stealing,
+        crate::ir::VoiceAllocation::Polyphonic,
+    )
+}
+
+pub(super) fn mixed_performance_plan(
+    compiled_first: bool,
+    compiled_notes: HeldNoteCount,
+    live_notes: HeldNoteCount,
+    live_holds: EventCount,
+    stealing: crate::ir::StealingPolicy,
+    allocation: crate::ir::VoiceAllocation,
+) -> CompiledPlan {
     let compiled = NoteProducerDeclaration {
         compiled: true,
         simultaneous_notes: compiled_notes,
@@ -552,9 +586,12 @@ fn mixed_plan_with_spans(
             (OUTPUT, PortId::FIRST),
             SignalDomain::Audio,
         )
-        .tuning(
+        .instrument_performance(
             ExecutionScope::Voice,
             crate::tuning::PreparedTuning::equal_temperament().expect("tuning"),
+            Seconds::ZERO,
+            crate::oversampling::InstrumentRate::Base,
+            allocation,
         )
         .declaring(PlanDeclarations {
             note_producers: if compiled_first {
@@ -562,6 +599,7 @@ fn mixed_plan_with_spans(
             } else {
                 vec![live, compiled]
             },
+            stealing,
             held_notes: HeldNoteCount::measured(4),
             ..PlanDeclarations::default()
         })
@@ -570,6 +608,123 @@ fn mixed_plan_with_spans(
     compile(&ir, &RenderConfig::new(mixed_profile()))
         .into_plan()
         .expect("plan")
+}
+
+#[test]
+fn compiled_steal_stamps_the_replacement_inside_its_own_range_in_either_order() {
+    for compiled_first in [true, false] {
+        let plan = mixed_plan_with_policy(
+            compiled_first,
+            HeldNoteCount::measured(1),
+            HeldNoteCount::measured(2),
+            EventCount::measured(2),
+            crate::ir::StealingPolicy::Oldest {
+                fade: FrameCount::new(8),
+            },
+        );
+        let slot = plan.resolve_note(ENVELOPE).expect("note slot");
+        let on = |at, note| {
+            PlanEvent::new(
+                PlanPosition::new(at),
+                CompiledPayload::NoteOn {
+                    slot,
+                    key: key(note),
+                    velocity: Velocity::FULL,
+                },
+            )
+        };
+        let off = |at, note| {
+            PlanEvent::new(
+                PlanPosition::new(at),
+                CompiledPayload::NoteOff {
+                    slot,
+                    key: key(note),
+                },
+            )
+        };
+        let events = [on(0, 60), on(16, 61), off(32, 60), off(48, 61)];
+        let stream = AdmittedCompiledStream::admit(&plan, &events).expect("compiled stream");
+        let binding = MixedTargetAdmission::admit(plan, stream, slot).expect("mixed plan");
+        let prepared = MixedJoinedStream::open(
+            binding,
+            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+        )
+        .expect("joined owner")
+        .prepare_initial()
+        .expect("prepared steal");
+        let token = MixedNoteToken(0);
+        let stamps: Vec<_> = prepared
+            .events
+            .iter()
+            .map(|event| event.envelope.time().as_u64())
+            .collect();
+        assert_eq!(stamps, [0, 16, 24, 24, 56]);
+        let edges: Vec<_> = prepared.events.iter().map(|event| event.payload).collect();
+        assert_eq!(
+            edges,
+            [
+                MixedCompiledPayload::On {
+                    token,
+                    slot,
+                    key: key(60),
+                    velocity: Velocity::FULL
+                },
+                MixedCompiledPayload::Fade(token, FrameCount::new(8)),
+                MixedCompiledPayload::ResetLane {
+                    token,
+                    slot,
+                    key: key(61)
+                },
+                MixedCompiledPayload::ReservedOn {
+                    token,
+                    slot,
+                    key: key(61),
+                    velocity: Velocity::FULL
+                },
+                MixedCompiledPayload::Off(token)
+            ]
+        );
+        assert!(prepared.outstanding.is_empty());
+    }
+}
+
+#[cfg(feature = "simulated-ingress")]
+pub(super) fn arm_performance(
+    allocation: crate::ir::VoiceAllocation,
+    stealing: crate::ir::StealingPolicy,
+) -> (MixedOneShotControl, MixedOneShotAudio) {
+    let plan = mixed_performance_plan(
+        true,
+        HeldNoteCount::measured(2),
+        HeldNoteCount::measured(2),
+        EventCount::measured(2),
+        stealing,
+        allocation,
+    );
+    let note = plan.resolve_note(ENVELOPE).unwrap();
+    let events = [PlanEvent::new(
+        PlanPosition::new(10),
+        CompiledPayload::NoteOn {
+            slot: note,
+            key: key(72),
+            velocity: Velocity::FULL,
+        },
+    )];
+    let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
+    let binding = MixedTargetAdmission::admit(plan, stream, note).unwrap();
+    let prepared = MixedJoinedStream::open(
+        binding,
+        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+    )
+    .unwrap()
+    .prepare_initial()
+    .unwrap();
+    let history = prepared
+        .prepare_history(SampleTime::new(64), PlanPosition::new(10))
+        .unwrap();
+    let suffix = prepared.prepare_suffix(history).unwrap();
+    let candidate = prepared.stamp_suffix(suffix).unwrap();
+    prepared.arm_one_shot(candidate, &mixed_profile()).unwrap()
 }
 
 fn restore(candidate: &MixedHistoryCandidate, slot: ParameterSlot) -> ScopedParameterRestore {
@@ -832,9 +987,10 @@ fn private_mixed_ingress_counts_each_resource_and_preserves_release_slot() {
         .offer_live_note_off(SampleTime::ZERO, identity)
         .expect("queued release");
     let bend = crate::quantities::Cents::new(25.0).expect("bend");
-    let protected = audio
+    let (protected, prior) = audio
         .offer_live_note_on_inheriting(SampleTime::ZERO, key(49), Velocity::FULL, Some(bend))
         .expect("onset reserves its release slot");
+    assert!(prior.is_none());
     assert_eq!(
         audio.offer_test_note_on(SampleTime::ZERO, key(50), Velocity::FULL),
         Err(IngressRefused::Dropped {

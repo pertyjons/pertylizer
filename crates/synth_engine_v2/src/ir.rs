@@ -13,9 +13,11 @@
 
 mod resources;
 mod storage;
+pub(crate) mod unison;
 pub(crate) mod voice_groups;
 pub use resources::IrResourceStorageQuote;
 pub(crate) use resources::NoteIsland;
+pub use unison::UnisonSettings;
 pub use voice_groups::{VoiceGroup, VoiceGroupError, VoiceGroupGrant, VoiceGroupStorageQuote};
 #[cfg(test)]
 mod resource_original;
@@ -2036,12 +2038,36 @@ impl std::fmt::Debug for GraphIr {
 /// declares a pitch destination and no tuning, because choosing one here would be this
 /// crate deciding what a project sounds like — which is the authored model's job and Phase
 /// 10A's.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[must_use]
+pub enum VoiceAllocation {
+    #[default]
+    Polyphonic,
+    Mono,
+    Legato,
+    Unison(UnisonSettings),
+}
+
+impl VoiceAllocation {
+    pub const fn articulation(self) -> crate::schedule::exact::notes::Articulation {
+        use crate::schedule::exact::notes::Articulation;
+        match self {
+            Self::Polyphonic => Articulation::Polyphonic,
+            Self::Mono => Articulation::Mono,
+            Self::Legato => Articulation::Legato,
+            Self::Unison(_) => Articulation::Unison,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct ScopeTuning {
     scope: ExecutionScope,
     tuning: PreparedTuning,
     glide: crate::quantities::Seconds,
+    rate: crate::oversampling::InstrumentRate,
+    allocation: VoiceAllocation,
 }
 
 impl ScopeTuning {
@@ -2051,6 +2077,8 @@ impl ScopeTuning {
             scope,
             tuning,
             glide: crate::quantities::Seconds::ZERO,
+            rate: crate::oversampling::InstrumentRate::Base,
+            allocation: VoiceAllocation::Polyphonic,
         }
     }
 
@@ -2120,6 +2148,18 @@ impl GraphIr {
             .map(|id| self.output_count(*id))
             .fold(0, usize::saturating_add)
     }
+    pub(crate) fn decimator_ports(&self) -> usize {
+        self.voice_sum_sources()
+            .iter()
+            .filter(|id| {
+                self.scope_of(**id).is_some_and(|scope| {
+                    self.scope_rate(scope) != crate::oversampling::InstrumentRate::Base
+                })
+            })
+            .map(|id| self.output_count(*id))
+            .fold(0, usize::saturating_add)
+    }
+
     /// Output regions for an instance are reserved together in declaration order.
     pub(crate) fn routed_output(
         &self,
@@ -2443,6 +2483,16 @@ impl GraphIr {
             .map_or(crate::quantities::Seconds::ZERO, ScopeTuning::glide)
     }
 
+    /// Relative voice processing rate. Scopes without an instrument declaration run at unity.
+    pub fn scope_rate(&self, scope: ExecutionScope) -> crate::oversampling::InstrumentRate {
+        self.tunings
+            .iter()
+            .find(|entry| entry.scope == scope)
+            .map_or(crate::oversampling::InstrumentRate::Base, |entry| {
+                entry.rate
+            })
+    }
+
     /// The plan's nodes, in declaration order.
     pub fn nodes(&self) -> &[IrNode] {
         &self.nodes
@@ -2580,7 +2630,13 @@ impl GraphIr {
             .summaries
             .iter()
             .filter(|summary| summary.playable)
-            .map(|summary| WritesPerNote::with_magnitudes(summary.magnitudes))
+            .map(|summary| {
+                WritesPerNote::at_least(
+                    WritesPerNote::with_magnitudes(summary.magnitudes)
+                        .get()
+                        .saturating_mul(self.stack_width(summary.scope)),
+                )
+            })
             .max()
             .unwrap_or(WritesPerNote::GATE_ONLY)
     }
@@ -2643,7 +2699,21 @@ impl GraphIr {
         // The slots and buffers of a voice-scope node exist once per instance: voice-local
         // parameter state, one row per instance of each control.
         let slots = self.nodes.iter().fold(0_u64, |total, node| {
-            let per_instance = self.slot_bytes(node.kind());
+            let rate = self.scope_rate(node.scope());
+            let extra = (u64::from(rate.multiplier()) - 1) * crate::render::slot::RAMP_BUFFER_BYTES;
+            let quantum_rows = self.descriptor(node.kind()).map_or(0, |descriptor| {
+                descriptor
+                    .controls
+                    .iter()
+                    .filter(|control| {
+                        control.law.admits_writes()
+                            && matches!(control.rate, crate::plan::ControlRate::Quantum)
+                    })
+                    .count() as u64
+            });
+            let per_instance = self
+                .slot_bytes(node.kind())
+                .saturating_add(quantum_rows.saturating_mul(extra));
             let instances = if node.scope().is_voice() { voices } else { 1 };
             total.saturating_add(per_instance.saturating_mul(instances))
         });
@@ -2660,9 +2730,30 @@ impl GraphIr {
         // the renderer's slab is sized by the same figure; `a_delays_history_is_charged_as_the_
         // renderer_allocates_it` holds the two equal.
         let history = self.nodes.iter().fold(0_u64, |total, node| {
-            let per_instance = crate::node::history_bytes(node.kind(), rate);
+            let processing = self.scope_rate(node.scope());
+            let per_instance =
+                crate::node::history_bytes(node.kind(), processing.effective(rate).unwrap_or(rate));
             let instances = if node.scope().is_voice() { voices } else { 1 };
             total.saturating_add(per_instance.saturating_mul(instances))
+        });
+        let history = self.voice_sum_sources().iter().fold(history, |total, id| {
+            let Some(node) = self.node(*id) else {
+                return total;
+            };
+            let frames = self.scope_rate(node.scope()).history() as u64;
+            let channels = self.descriptor(node.kind()).map_or(0, |descriptor| {
+                descriptor
+                    .ports
+                    .iter()
+                    .filter(|port| port.direction() == crate::validate::PortDirection::Output)
+                    .map(|port| port.layout().channels() as u64)
+                    .sum::<u64>()
+            });
+            total.saturating_add(
+                frames
+                    .saturating_mul(channels)
+                    .saturating_mul(size_of::<f32>() as u64),
+            )
         });
         (
             PreparedBytes::measured(
@@ -2676,6 +2767,21 @@ impl GraphIr {
         )
     }
 
+    pub(crate) fn timing(&self, node: &IrNode, base: SampleRate) -> crate::node::NodeTiming {
+        let factor = self.scope_rate(node.scope());
+        let mut timing =
+            crate::node::timing_of(node.kind(), factor.effective(base).unwrap_or(base));
+        let divisor = u64::from(factor.multiplier());
+        timing.latency = crate::time::FrameCount::new(timing.latency.as_u64() / divisor);
+        timing.tail = timing.tail.and_then(|tail| {
+            let base_tail = crate::time::FrameCount::new(tail.as_u64().div_ceil(divisor));
+            // Upstream nodes can keep producing input to the exit filter after
+            // excitation stops. Include its history even with intervening voice nodes.
+            base_tail.checked_add(factor.tail())
+        });
+        timing
+    }
+
     /// The longest tail any node of this plan declares at `rate` (`SOUND-INV-033`): `Some`
     /// of the maximum where every kernel-bearing node states one, `None` where any keeps
     /// signal without a stated rule — a plan with a filter or an envelope today — so a
@@ -2686,9 +2792,7 @@ impl GraphIr {
             .iter()
             .filter(|node| node.kind().is_source())
             .try_fold(crate::time::FrameCount::ZERO, |longest, node| {
-                crate::node::timing_of(node.kind(), rate)
-                    .tail
-                    .map(|tail| longest.max(tail))
+                self.timing(node, rate).tail.map(|tail| longest.max(tail))
             })
     }
 
@@ -2742,7 +2846,17 @@ impl GraphIr {
             .filter(|node| node.scope().is_voice() && self.descriptor(node.kind()).is_some())
             .count();
         let sums = self.voice_sum_port_count();
-        WritesPerNote::at_least(u32::try_from(voice_nodes.saturating_add(sums)).unwrap_or(u32::MAX))
+        let stack = self
+            .tunings()
+            .iter()
+            .map(|t| self.stack_width(t.scope()))
+            .max()
+            .unwrap_or(1);
+        WritesPerNote::at_least(
+            u32::try_from(voice_nodes.saturating_add(sums))
+                .unwrap_or(u32::MAX)
+                .saturating_mul(stack),
+        )
     }
 
     pub fn voice_instances(&self) -> VoiceCount {
@@ -3065,14 +3179,47 @@ impl GraphIrBuilder {
     /// State the tuning and instrument-level pitch glide duration for one execution scope
     /// (ADR-0104 Stage 7).
     pub fn tuning_with_glide(
-        mut self,
+        self,
         scope: ExecutionScope,
         tuning: PreparedTuning,
         glide: crate::quantities::Seconds,
     ) -> Self {
+        self.instrument_scope(
+            scope,
+            tuning,
+            glide,
+            crate::oversampling::InstrumentRate::Base,
+        )
+    }
+
+    /// Declare the tuning, glide and processing rate of one instrument's voice graph.
+    pub fn instrument_scope(
+        self,
+        scope: ExecutionScope,
+        tuning: PreparedTuning,
+        glide: crate::quantities::Seconds,
+        rate: crate::oversampling::InstrumentRate,
+    ) -> Self {
+        self.instrument_performance(scope, tuning, glide, rate, VoiceAllocation::Polyphonic)
+    }
+
+    pub fn instrument_performance(
+        mut self,
+        scope: ExecutionScope,
+        tuning: PreparedTuning,
+        glide: crate::quantities::Seconds,
+        rate: crate::oversampling::InstrumentRate,
+        allocation: VoiceAllocation,
+    ) -> Self {
         storage::record(
             &mut self.tunings,
-            ScopeTuning::new(scope, tuning).with_glide(glide),
+            ScopeTuning {
+                scope,
+                tuning,
+                glide,
+                rate,
+                allocation,
+            },
             "builder tunings",
             self.storage.is_some(),
             &mut self.fault,
@@ -3236,11 +3383,19 @@ impl GraphIrBuilder {
             })
             .max(1);
         for program in &self.scripts {
-            let instances = self
+            let scope = self
                 .nodes
                 .iter()
                 .find(|node| node.id() == program.node())
-                .map_or(1, |node| if node.scope().is_voice() { voices } else { 1 });
+                .map_or(ExecutionScope::Global, |node| node.scope());
+            let instances = if scope.is_voice() { voices } else { 1 };
+            let rate = self
+                .tunings
+                .iter()
+                .find(|entry| entry.scope() == scope)
+                .map_or(crate::oversampling::InstrumentRate::Base, |entry| {
+                    entry.rate
+                });
             self.declarations
                 .programs
                 .retain(|declared| declared.id() != program.work().id());
@@ -3256,7 +3411,7 @@ impl GraphIrBuilder {
             };
             storage::push(
                 &mut self.declarations.programs,
-                program.work_for(instances),
+                program.work_for(instances, rate),
                 "normalized Script work",
             )?;
         }

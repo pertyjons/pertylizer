@@ -29,22 +29,28 @@ fn accepts_compiled<B: ProspectiveBindings>(
     event: MixedCompiledEvent,
 ) -> bool {
     match event.payload {
-        MixedCompiledPayload::On { slot, .. } => bindings.accepts_note(slot),
+        MixedCompiledPayload::On { slot, .. }
+        | MixedCompiledPayload::ReservedOn { slot, .. }
+        | MixedCompiledPayload::ResetLane { slot, .. } => bindings.accepts_note(slot),
         MixedCompiledPayload::Restore(restore) => {
             bindings.accepts_parameter(restore.slot())
                 && old.has_restoration(restore.slot(), restore.instances())
                 && new.has_restoration(bindings.parameter(restore.slot()), restore.instances())
         }
-        MixedCompiledPayload::Off(_)
+        MixedCompiledPayload::Fade(_, _)
+        | MixedCompiledPayload::Off(_)
         | MixedCompiledPayload::Expression(_, _)
         | MixedCompiledPayload::Bend(_, _) => true,
     }
 }
 fn apply_compiled<B: ProspectiveBindings>(bindings: B, event: &mut MixedCompiledEvent) {
     match &mut event.payload {
-        MixedCompiledPayload::On { slot, .. } => *slot = bindings.note(*slot),
+        MixedCompiledPayload::On { slot, .. }
+        | MixedCompiledPayload::ReservedOn { slot, .. }
+        | MixedCompiledPayload::ResetLane { slot, .. } => *slot = bindings.note(*slot),
         MixedCompiledPayload::Restore(restore) => restore.apply_plan_bindings(bindings),
-        MixedCompiledPayload::Off(_)
+        MixedCompiledPayload::Fade(_, _)
+        | MixedCompiledPayload::Off(_)
         | MixedCompiledPayload::Expression(_, _)
         | MixedCompiledPayload::Bend(_, _) => {}
     }

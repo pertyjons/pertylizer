@@ -471,9 +471,19 @@ fn gate_rows_backing_bound(
 /// into it names nothing a caller can look at. Every variant that carries one is rewritten,
 /// which is why this matches exhaustively rather than reaching for a field: a variant added
 /// later with an index has to answer for itself here.
-fn rebase(error: SchedulePrepareError, sources: &[usize]) -> SchedulePrepareError {
+pub(crate) fn rebase(error: SchedulePrepareError, sources: &[usize]) -> SchedulePrepareError {
     let at = |index: usize| sources.get(index).copied().unwrap_or(index);
     match error {
+        SchedulePrepareError::Phrase(crate::schedule::PhraseError::Unmatched {
+            event_index,
+            slot,
+            key,
+        }) => SchedulePrepareError::Phrase(crate::schedule::PhraseError::Unmatched {
+            event_index: at(event_index),
+            slot,
+            key,
+        }),
+        SchedulePrepareError::Phrase(crate::schedule::PhraseError::Storage(_)) => error,
         SchedulePrepareError::UnmatchedRelease { event_index } => {
             SchedulePrepareError::UnmatchedRelease {
                 event_index: at(event_index),
@@ -1071,6 +1081,23 @@ impl StreamControl {
                         // A bend in the history moves a note the boundary release ends; the
                         // catch-up restores the destination's override, never a note's own
                         // layer, so there is nothing of it to carry.
+                        StampPayload::Expression {
+                            note,
+                            expression: crate::controller::NoteExpression::Legato { key, velocity },
+                        } => {
+                            if before_anchor
+                                .find_at(event.position().as_u64(), note)
+                                .is_some_and(|held| {
+                                    event
+                                        .position()
+                                        .as_u64()
+                                        .saturating_add(held.delay.as_u64())
+                                        < anchor.position().as_u64()
+                                })
+                            {
+                                write_magnitudes(&mut values, &self.plan, note.slot, key, velocity);
+                            }
+                        }
                         StampPayload::Bend { .. } | StampPayload::Expression { .. } => {}
                         StampPayload::NoteOn { note, velocity } => {
                             let NoteAddress { slot, key, .. } = note;
@@ -1085,11 +1112,13 @@ impl StreamControl {
                             if let Some(depth) = open_at_anchor.get_mut(slot.index()) {
                                 *depth = depth.saturating_add(1);
                             }
-                            match before_anchor.open_at_with::<crate::schedule::storage::Fixed>(
-                                event.position().as_u64(),
-                                note,
-                                (),
-                            )? {
+                            match before_anchor
+                                .open_for_plan_with::<crate::schedule::storage::Fixed>(
+                                    event.position().as_u64(),
+                                    note,
+                                    (),
+                                    Some(&self.plan),
+                                )? {
                                 crate::schedule::Opened::Admitted => {}
                                 // The book's `Refused` is the minter's over-emission, which
                                 // the history never reaches `stamp_into` to have reported —
@@ -1182,10 +1211,11 @@ impl StreamControl {
                     // The suffix's own steals are `stamp_into`'s to perform; the book here
                     // only has to agree with it about which notes are open, which it does by
                     // holding the same rule.
-                    let _ = in_suffix.open_at_with::<crate::schedule::storage::Fixed>(
+                    let _ = in_suffix.open_for_plan_with::<crate::schedule::storage::Fixed>(
                         event.position().as_u64(),
                         note,
                         (),
+                        Some(&self.plan),
                     )?;
                 }
                 StampPayload::NoteOff { note } => {
@@ -1663,10 +1693,11 @@ impl StreamControl {
             if position < interval.start() {
                 match event.addressed() {
                     StampPayload::NoteOn { note, .. } => {
-                        let _ = before.open_at_with::<crate::schedule::storage::Fixed>(
+                        let _ = before.open_for_plan_with::<crate::schedule::storage::Fixed>(
                             position.as_u64(),
                             note,
                             (),
+                            Some(&self.plan),
                         )?;
                     }
                     StampPayload::NoteOff { note } => {
@@ -1691,10 +1722,11 @@ impl StreamControl {
                         position,
                         "loop admission positions",
                     )?;
-                    match inside.open_at_with::<crate::schedule::storage::Fixed>(
+                    match inside.open_for_plan_with::<crate::schedule::storage::Fixed>(
                         position.as_u64(),
                         note,
                         (),
+                        Some(&self.plan),
                     )? {
                         // A steal ends one note as it starts another: the count is unmoved.
                         // Its **expansion** is charged where it lands (ADR-0058 clause 7): a
@@ -1703,7 +1735,12 @@ impl StreamControl {
                         // release displaced likewise. An independent read found only the
                         // authored position charged.
                         crate::schedule::Opened::Stole(victim) => {
-                            match inside.steal_shape(&victim, slot, key) {
+                            match crate::schedule::OpenNotes::steal_shape(
+                                self.plan.stealing_for(slot),
+                                &victim,
+                                slot,
+                                key,
+                            ) {
                                 crate::schedule::StealShape::Retrigger => {
                                     crate::schedule::storage::push(
                                         &mut positions,
@@ -1712,7 +1749,6 @@ impl StreamControl {
                                     )?
                                 }
                                 crate::schedule::StealShape::FadeThenStart(fade) => {
-                                    inside.delay_newest(fade);
                                     if let Ok(starts) = position.checked_add(fade) {
                                         crate::schedule::storage::push(
                                             &mut positions,

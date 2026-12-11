@@ -126,7 +126,14 @@ pub(super) fn admit_projected_notes<T: ProjectedNoteIntent>(
     }
     // The input position makes this a total key; stability of the sort is not
     // an implicit policy. References never participate in ordering or seeds.
-    edges.sort_unstable_by_key(|edge| (edge.position, edge.kind, edge.tick, edge.input.get()));
+    edges.sort_unstable_by_key(|edge| {
+        (
+            edge.position,
+            matches!(edge.kind, EdgeKind::Start),
+            edge.tick,
+            edge.input.get(),
+        )
+    });
     let mut events = Vec::with_capacity(count);
     let mut event_inputs = Vec::with_capacity(count);
     for edge in edges {
@@ -142,6 +149,7 @@ pub(super) fn admit_projected_notes<T: ProjectedNoteIntent>(
             .flatten()
             .ok_or_else(missing)?;
         let payload = match edge.kind {
+            EdgeKind::Repitch(_) | EdgeKind::PhraseEnd(_) => unreachable!("polyphonic reference"),
             EdgeKind::Start => ExactCompiledPayload::NoteOn {
                 slot: target.slot,
                 key: target.key,

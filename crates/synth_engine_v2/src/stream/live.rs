@@ -10,6 +10,9 @@ impl StreamControl {
 
     /// Offer a live note-on into a producer's ingress store.
     ///
+    /// Articulated targets require physical key occurrences, channel ownership and
+    /// recall. The mixed live owner under `mixed-transfer-rehearsal` tracks these.
+    ///
     /// The off-thread half owns the minter, so the offer is made here rather than on the
     /// store: an identity minted from any other table is one the renderer refuses as
     /// foreign, and this is what makes that unrepresentable.
@@ -25,11 +28,6 @@ impl StreamControl {
         key: crate::quantities::MidiNote,
         velocity: crate::quantities::Velocity,
     ) -> Result<NoteIdentity, crate::ingress::IngressRefused> {
-        // The authoritative minter may not move while a candidate holds a snapshot of it,
-        // and a mint is exactly a move. Refused rather than allowed to rewind: ADR-0050
-        // clause 8 scopes activation to a stream whose note producers are compiled, so a
-        // live producer beside a pending activation is out of scope, not supported.
-        self.latch_store(store)?;
         // **Before the mint and before the hold**, because a slot that names another plan is
         // not a shortage to recover from — it is an offer that would play the wrong note.
         // The renderer does not re-check this: `note_target` applies the slot's index to
@@ -40,7 +38,34 @@ impl StreamControl {
                 stream: self.plan.id(),
             });
         }
-        let identity = store.offer_note_on(&mut self.minter, time, note, key, velocity)?;
+        if self
+            .plan
+            .note_targets()
+            .get(note.index())
+            .is_none_or(|target| {
+                target.articulation != crate::schedule::exact::notes::Articulation::Polyphonic
+            })
+        {
+            return Err(crate::ingress::IngressRefused::OccurrenceOwnerRequired { slot: note });
+        }
+        // The authoritative minter may not move while a candidate holds a snapshot of it,
+        // and a mint is exactly a move. Refused rather than allowed to rewind: ADR-0050
+        // clause 8 scopes activation to a stream whose note producers are compiled, so a
+        // live producer beside a pending activation is out of scope, not supported.
+        self.latch_store(store)?;
+        let policy = self
+            .plan
+            .stealing_for_producer(note, Some(store.producer()));
+        let identity = store.offer_note_on(
+            &mut self.minter,
+            policy,
+            crate::ingress::LiveOnset {
+                time,
+                note,
+                key,
+                velocity,
+            },
+        )?;
         self.live_notes_open =
             HeldNoteCount::measured(self.live_notes_open.get().saturating_add(1));
         Ok(identity)

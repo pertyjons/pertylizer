@@ -1927,10 +1927,14 @@ impl Rig {
 
     /// Step 3: pump until the bridge is idle or faults.
     fn pump(&mut self) {
+        self.pump_until(|_| false);
+    }
+
+    fn pump_until(&mut self, stop: impl Fn(&Self) -> bool) {
         if !self.bridge {
             return;
         }
-        loop {
+        while !stop(self) {
             let step = self.control.pump(&mut self.control_port);
             self.observe_stage();
             match step {

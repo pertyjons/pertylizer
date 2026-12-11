@@ -779,6 +779,8 @@ pub trait Renderer {
 
 #[derive(Clone, Copy, Debug, Default)]
 struct PrepassMarks {
+    /// Voice group whose deferred reset follows an earlier fade.
+    faded_note: Option<crate::plan::NoteSlot>,
     reset: bool,
     assignments: crate::time::VoiceAssignments,
 }
@@ -1084,7 +1086,8 @@ impl PreparedRenderer {
         for target in plan.parameter_targets() {
             storage.push(
                 &mut parameter_slots,
-                slot::SlotState::prepared(target.law, target.unit, target.smoothing, target.base),
+                slot::SlotState::prepared(target.law, target.unit, target.smoothing, target.base)
+                    .at_rate(target.processing_rate),
                 "renderer parameter slots",
             )?;
         }
@@ -1105,7 +1108,7 @@ impl PreparedRenderer {
             if matches!(target.rate, crate::plan::ControlRate::Quantum)
                 && let Some(count) = per_node.get_mut(target.node.index())
             {
-                *count = storage::add(*count, 1)?;
+                *count = storage::add(*count, target.processing_rate.factor())?;
             }
         }
         let mut ramp_starts =
@@ -1131,7 +1134,7 @@ impl PreparedRenderer {
                         "renderer ramp offsets",
                     )?;
                     if let Some(count) = placed.get_mut(node) {
-                        *count = storage::add(*count, 1)?;
+                        *count = storage::add(*count, target.processing_rate.factor())?;
                     }
                 }
                 crate::plan::ControlRate::Sample => {

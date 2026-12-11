@@ -3254,10 +3254,11 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "report_source_node_and_budget_failures_poison_completion",
                 "parameter_binding_version_and_location_errors_refuse_conversion",
                 "intermediate_boolean_and_choice_defaults_are_explicit_in_version_two",
+                "non_zero_v1_envelope_curves_report_adr_0105_playback_difference",
                 "version_two_wire_shape_and_exact_budget_are_pinned",
                 "patch_wire_rejection_preserves_authored_values_with_repair_evidence",
             ][..],
-            "test result: ok. 13 passed; 0 failed; 0 ignored",
+            "test result: ok. 14 passed; 0 failed; 0 ignored",
         ),
         (
             "sampler_resources",

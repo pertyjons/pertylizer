@@ -497,7 +497,7 @@ fn session_admission_checks_exact_capacity_one_over_and_initial_suffix_junction(
 }
 
 #[test]
-fn retained_storage_budget_and_stealing_policy_refuse_during_preparation() {
+fn empty_stealing_pass_and_plain_pass_require_the_same_retained_storage() {
     let profile = HostProfile::harness(
         SampleRate::new(48_000.0).unwrap(),
         FrameCount::new(512),
@@ -538,15 +538,15 @@ fn retained_storage_budget_and_stealing_policy_refuse_during_preparation() {
         build(crate::ir::StealingPolicy::None, required.get() - 1),
         Err(LoopPrepareError::Storage { .. })
     ));
-    assert!(matches!(
+    assert!(
         build(
             crate::ir::StealingPolicy::Oldest {
                 fade: FrameCount::new(128)
             },
             required.get()
-        ),
-        Err(LoopPrepareError::Stealing)
-    ));
+        )
+        .is_ok()
+    );
 }
 
 #[test]

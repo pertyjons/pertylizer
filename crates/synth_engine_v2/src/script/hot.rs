@@ -1,6 +1,6 @@
 //! Allocation-free VM invocation over numeric bindings.
 use super::{ParameterRead, PreparedInput, ScriptVoiceId};
-use crate::node::kernels::{self, ControlIndex, InputBuffer, NodeIo, NodeState, PreparedNode};
+use crate::node::kernels::{ControlIndex, InputBuffer, NodeIo, NodeState, PreparedNode};
 
 pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Script { program, rate, .. } = prepared else {
@@ -72,7 +72,7 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             control
                 .scalar()
                 .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
-                && usize::from(control.offset.as_u16()) == frame
+                && control.frame() == frame
         }) {
             registers.reset(0, seed.as_u64());
             *first_sample = true;
@@ -112,7 +112,10 @@ fn input_value(
 ) -> f32 {
     match input {
         PreparedInput::NoteField(_) => 0.0,
-        PreparedInput::Local(index) => kernels::ramp_of(io.ramps, usize::from(index.as_u8()))
+        PreparedInput::Local(index) => io
+            .timeline
+            .rate
+            .ramp(io.ramps, usize::from(index.as_u8()))
             .get(frame)
             .copied()
             .unwrap_or(0.0),

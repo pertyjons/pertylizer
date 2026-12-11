@@ -259,6 +259,7 @@ impl PreparedGlobalMigration {
                 .ok_or(GlobalMigrationError::Storage)?;
             if old_scope != new_scope
                 || left.role() != right.role()
+                || left.processing_rate != right.processing_rate
                 || !eligible(prepared)
                 || note_driven(old, *old_node)
                 || note_driven(new, *new_node)

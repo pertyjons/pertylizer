@@ -4,15 +4,17 @@
     feature = "mixed-transfer-rehearsal"
 ))]
 use super::RELEASE_GROUP_CAPACITY;
-use super::{ExhaustedResource, IngressEntry, IngressRefused, PendingStart, PerformanceIngress};
+use super::{
+    ExhaustedResource, IngressEntry, IngressRefused, LiveOnset, PendingStart, PerformanceIngress,
+};
 #[cfg(any(
     all(test, feature = "simulated-ingress"),
     feature = "mixed-transfer-rehearsal"
 ))]
-use crate::{identity::LiveRangeMinter, quantities::Cents};
+use crate::{identity::LiveRangeMinter, plan::NoteSlot, quantities::Cents};
 use crate::{
     identity::{IdentityError, IdentityTable, NoteIdentity, Resolution},
-    plan::{NoteSlot, ParameterSlot},
+    plan::ParameterSlot,
     quantities::{EventCount, ParameterValue},
     render::{EventEnvelope, EventPayload, NoteEdge, TimedEvent},
     time::{SampleTime, StreamEpoch, TimeSource},
@@ -64,6 +66,7 @@ impl PerformanceIngress {
         all(test, feature = "simulated-ingress"),
         feature = "mixed-transfer-rehearsal"
     ))]
+    #[cfg(test)]
     pub(crate) fn offer_mixed_note_on(
         &mut self,
         minter: &mut LiveRangeMinter,
@@ -73,6 +76,23 @@ impl PerformanceIngress {
         velocity: crate::quantities::Velocity,
         inherited: Option<Cents>,
     ) -> Result<NoteIdentity, IngressRefused> {
+        self.offer_mixed_onset(minter, time, note, key, velocity, inherited)
+            .map(|(identity, _)| identity)
+    }
+
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    pub(crate) fn offer_mixed_onset(
+        &mut self,
+        minter: &mut LiveRangeMinter,
+        time: SampleTime,
+        note: NoteSlot,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
+        inherited: Option<Cents>,
+    ) -> Result<(NoteIdentity, Option<NoteIdentity>), IngressRefused> {
         // A named policy retains the source's original plan. A foreign target
         // is a structural refusal, before any shortage counter or time check.
         // The legacy mixed owner supplies its one already-bound note target.
@@ -85,6 +105,45 @@ impl PerformanceIngress {
             });
         }
         self.admit(time)?;
+        if self.stealing.steals() {
+            self.sweep_releases(time, |id| minter.release(id));
+            let candidate = minter.steal_candidate(self.stealing, note, key, &|index| {
+                self.pending.get(usize::from(index)).is_some_and(|record| {
+                    record.is_none_or(|record| record.started && record.ends.is_none())
+                })
+            });
+            if let Some((victim, retrigger)) = candidate {
+                if inherited.is_some()
+                    && (!self.mixed_bend_credits_free(1)
+                        || (!retrigger && self.expression_len >= self.delayed_expressions.len()))
+                {
+                    return Err(IngressRefused::MixedBendCredit);
+                }
+                let identity = self.finish_steal(
+                    self.stealing,
+                    LiveOnset {
+                        time,
+                        note,
+                        key,
+                        velocity,
+                    },
+                    true,
+                    victim,
+                    retrigger,
+                    || {
+                        if minter.release(victim) != Resolution::Live {
+                            return None;
+                        }
+                        minter.mint_keyed(note, key).ok()
+                    },
+                )?;
+                let _consumed = self.take_stolen(victim);
+                if let Some(cents) = inherited {
+                    self.enqueue_mixed_pitch(time, identity, cents, MixedBendOrigin::Inherited);
+                }
+                return Ok((identity, Some(victim)));
+            }
+        }
         if self.holds_outstanding >= self.hold_entitlement {
             self.counters.dropped_hold = self.counters.dropped_hold.saturating_add(1);
             return Err(IngressRefused::Dropped {
@@ -128,6 +187,82 @@ impl PerformanceIngress {
         if let Some(cents) = inherited {
             self.enqueue_mixed_bend(time, identity, cents, MixedBendOrigin::Inherited);
         }
+        Ok((identity, None))
+    }
+
+    /// Reassign the single live phrase after its key priority changes. The phrase
+    /// keeps its release reservation, including when a mono edge mints a generation.
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    pub(crate) fn offer_mixed_phrase(
+        &mut self,
+        minter: &mut LiveRangeMinter,
+        onset: LiveOnset,
+        old: NoteIdentity,
+        legato: bool,
+        pitch: Option<Cents>,
+    ) -> Result<NoteIdentity, IngressRefused> {
+        let LiveOnset {
+            time,
+            note: target,
+            key,
+            velocity,
+        } = onset;
+        self.admit(time)?;
+        if minter.resolve(old) != Resolution::Live {
+            return Err(IngressRefused::OrphanRelease { identity: old });
+        }
+        let entries = if legato { 1 } else { 2 };
+        if !self.room_for_entries(entries + usize::from(pitch.is_some()), 0) {
+            self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
+            return Err(IngressRefused::Dropped {
+                resource: ExhaustedResource::Slot,
+            });
+        }
+        let identity = if legato {
+            self.enqueue_entry(
+                time,
+                EventPayload::Expression {
+                    identity: old,
+                    expression: crate::controller::NoteExpression::Legato { key, velocity },
+                },
+                false,
+            );
+            old
+        } else {
+            let identity = minter.replace_phrase(old, target, key).ok_or_else(|| {
+                self.counters.dropped_identity = self.counters.dropped_identity.saturating_add(1);
+                IngressRefused::Dropped {
+                    resource: ExhaustedResource::Identity,
+                }
+            })?;
+            self.enqueue_entry(
+                time,
+                EventPayload::Note {
+                    identity: old,
+                    edge: NoteEdge::Off,
+                },
+                false,
+            );
+            self.enqueue_entry(
+                time,
+                EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::On {
+                        slot: target,
+                        key,
+                        velocity,
+                    },
+                },
+                false,
+            );
+            identity
+        };
+        if let Some(cents) = pitch {
+            self.enqueue_entry(time, EventPayload::Bend { identity, cents }, false);
+        }
         Ok(identity)
     }
 
@@ -143,6 +278,12 @@ impl PerformanceIngress {
         identity: NoteIdentity,
     ) -> Result<(), IngressRefused> {
         self.admit(time)?;
+        if self.stealing.steals() {
+            self.sweep_releases(time, |id| minter.release(id));
+            if let Some(result) = self.defer_release(time, identity, minter.resolve(identity)) {
+                return result;
+            }
+        }
         if self.holds_outstanding == EventCount::NONE
             || minter.release(identity) != Resolution::Live
         {
@@ -189,6 +330,7 @@ impl PerformanceIngress {
         if members.len() > RELEASE_GROUP_CAPACITY {
             return Err(IngressRefused::MixedBendFanout);
         }
+        let mut delayed = 0;
         for (index, identity) in members.iter().copied().enumerate() {
             if members
                 .get(..index)
@@ -196,17 +338,32 @@ impl PerformanceIngress {
             {
                 return Err(IngressRefused::MixedBendFanout);
             }
+            if self
+                .pending
+                .get(usize::from(identity.index()))
+                .is_some_and(|cell| {
+                    cell.is_some_and(|pending| pending.identity == identity && !pending.started)
+                })
+            {
+                delayed += 1;
+            }
             if minter.resolve(identity) != Resolution::Live {
                 self.counters.orphan_expressions =
                     self.counters.orphan_expressions.saturating_add(1);
                 return Err(IngressRefused::OrphanExpression { identity });
             }
         }
-        if !self.mixed_bend_credits_free(members.len()) {
+        if delayed
+            > self
+                .delayed_expressions
+                .len()
+                .saturating_sub(self.expression_len)
+            || !self.mixed_bend_credits_free(members.len())
+        {
             return Err(IngressRefused::MixedBendCredit);
         }
         for identity in members.iter().copied() {
-            self.enqueue_mixed_bend(time, identity, cents, MixedBendOrigin::Ordinary);
+            self.enqueue_mixed_pitch(time, identity, cents, MixedBendOrigin::Ordinary);
         }
         self.last_accepted = Some(match self.last_accepted {
             Some(last) if last > time => last,
@@ -258,6 +415,37 @@ impl PerformanceIngress {
     ))]
     fn mixed_bend_credits_free(&self, entries: usize) -> bool {
         self.mixed_bend_queued.saturating_add(entries) <= self.mixed_bend_budget
+    }
+
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    fn enqueue_mixed_pitch(
+        &mut self,
+        time: SampleTime,
+        identity: NoteIdentity,
+        cents: Cents,
+        origin: MixedBendOrigin,
+    ) {
+        if let Some(Some(pending)) = self.pending.get(usize::from(identity.index()))
+            && pending.identity == identity
+            && !pending.started
+        {
+            let at = pending.starts.max(time);
+            let event = TimedEvent::new(
+                Self::envelope_for(self.epoch, at, self.time_source),
+                EventPayload::Bend { identity, cents },
+            );
+            if let Some(cell) = self.delayed_expressions.get_mut(self.expression_head) {
+                *cell = Some(event);
+                self.expression_head = (self.expression_head + 1) % self.delayed_expressions.len();
+                self.expression_len += 1;
+                self.mixed_bend_queued += 1;
+            }
+        } else {
+            self.enqueue_mixed_bend(time, identity, cents, origin);
+        }
     }
 
     /// Append one credit-charged bend entry. The caller has checked the budget.
@@ -318,6 +506,15 @@ impl PerformanceIngress {
             } else {
                 cursor + 1
             };
+        }
+        let mut delayed = self.expression_tail;
+        for _ in 0..self.expression_len {
+            if self.delayed_expressions[delayed]
+                .is_none_or(|event| matches!(event.payload(), EventPayload::Bend { .. }))
+            {
+                marked += 1;
+            }
+            delayed = (delayed + 1) % self.delayed_expressions.len();
         }
         MixedBendBudget {
             budget: self.mixed_bend_budget,
@@ -396,16 +593,18 @@ impl PerformanceIngress {
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"
         ))]
-        let ordinary = self.len.saturating_sub(self.mixed_bend_queued);
+        let ordinary = self
+            .len
+            .saturating_add(self.expression_len)
+            .saturating_sub(self.mixed_bend_queued);
         #[cfg(not(any(
             all(test, feature = "simulated-ingress"),
             feature = "mixed-transfer-rehearsal"
         )))]
-        let ordinary = self.len;
+        let ordinary = self.len.saturating_add(self.expression_len);
         let needed = ordinary
             .saturating_add(unstarted.saturating_mul(2))
             .saturating_add(waiting_bends)
-            .saturating_add(self.expression_len)
             .saturating_add(self.holds_outstanding.get() as usize)
             .saturating_add(entries)
             .saturating_add(holds);
@@ -477,11 +676,15 @@ impl PerformanceIngress {
     pub(crate) fn offer_note_on(
         &mut self,
         table: &mut IdentityTable,
-        time: SampleTime,
-        note: NoteSlot,
-        key: crate::quantities::MidiNote,
-        velocity: crate::quantities::Velocity,
+        policy: crate::ir::StealingPolicy,
+        onset: LiveOnset,
     ) -> Result<NoteIdentity, IngressRefused> {
+        let LiveOnset {
+            time,
+            note,
+            key,
+            velocity,
+        } = onset;
         self.admit(time)?;
         self.sweep(table, time);
 
@@ -500,8 +703,8 @@ impl PerformanceIngress {
             // held. The taken note's release will not be queued — it is counted at this
             // boundary — so its hold goes with its voice to the note that takes it, and no
             // reservation is spent.
-            if self.stealing.steals() && table.is_full(self.producer) {
-                return self.steal(table, time, note, key, velocity, true);
+            if policy.steals() && table.note_grant_full(self.producer, note) {
+                return self.steal(table, policy, onset, true);
             }
             self.counters.dropped_hold = self.counters.dropped_hold.saturating_add(1);
             return Err(IngressRefused::Dropped {
@@ -514,7 +717,9 @@ impl PerformanceIngress {
         // neither the slot nor the hold either.
         let identity = match table.mint_keyed(self.producer, note, key) {
             Ok(identity) => identity,
-            Err(IdentityError::ProducerOverEmitted { .. }) if self.stealing.steals() => {
+            Err(
+                IdentityError::ProducerOverEmitted { .. } | IdentityError::GroupCapacity { .. },
+            ) if policy.steals() => {
                 // ADR-0058 clause 6 at the live boundary: every index is held, so the policy
                 // names the note to take. The victim is released in the minter and the mint
                 // retried onto the index it freed — the only free one — and the note-on
@@ -522,7 +727,7 @@ impl PerformanceIngress {
                 // node and key, or a fade from here and a start `fade` frames on, deferred.
                 // A hold was still free, so the new note takes its own and the taken note's
                 // stays outstanding until its release arrives.
-                return self.steal(table, time, note, key, velocity, false);
+                return self.steal(table, policy, onset, false);
             }
             Err(
                 IdentityError::ProducerOverEmitted { .. }
@@ -569,12 +774,11 @@ impl PerformanceIngress {
     fn steal(
         &mut self,
         table: &mut IdentityTable,
-        time: SampleTime,
-        note: NoteSlot,
-        key: crate::quantities::MidiNote,
-        velocity: crate::quantities::Velocity,
+        policy: crate::ir::StealingPolicy,
+        onset: LiveOnset,
         transfer_hold: bool,
     ) -> Result<NoteIdentity, IngressRefused> {
+        let LiveOnset { note, key, .. } = onset;
         // A voice waiting to start, or in the tail before its displaced release, is not
         // taken: its slot here is occupied. With none eligible the note-on is a shortage.
         // Eligible: no deferred record, or one that has started and is not in the tail
@@ -587,7 +791,7 @@ impl PerformanceIngress {
             Some(Some(record)) => record.started && record.ends.is_none(),
             None => false,
         };
-        let Some(victim) = table.victim(self.producer, self.stealing, note, key, &eligible) else {
+        let Some(victim) = table.victim(self.producer, policy, note, key, &eligible) else {
             self.counters.dropped_identity = self.counters.dropped_identity.saturating_add(1);
             return Err(IngressRefused::Dropped {
                 resource: ExhaustedResource::Identity,
@@ -603,32 +807,58 @@ impl PerformanceIngress {
             });
         }
         let victim_note = table.note_of(victim);
-        let retrigger = matches!(self.stealing, crate::ir::StealingPolicy::SameNote { .. })
+        let retrigger = matches!(policy, crate::ir::StealingPolicy::SameNote { .. })
             && victim_note == Some(note)
             && self.stolen_key_matches(table, victim, key);
-        // A retrigger is two ring entries; a fade is one and a deferred start. Checked before
-        // anything is released, so a refusal leaves the minter as it was.
-        let entries = if retrigger { 2 } else { 1 };
+        let producer = self.producer;
+        self.finish_steal(policy, onset, transfer_hold, victim, retrigger, || {
+            if table.release(victim) != Resolution::Live {
+                return None;
+            }
+            table.mint_keyed(producer, note, key).ok()
+        })
+    }
+
+    fn finish_steal(
+        &mut self,
+        policy: crate::ir::StealingPolicy,
+        onset: LiveOnset,
+        transfer_hold: bool,
+        victim: NoteIdentity,
+        retrigger: bool,
+        replace_victim_identity: impl FnOnce() -> Option<NoteIdentity>,
+    ) -> Result<NoteIdentity, IngressRefused> {
+        let LiveOnset {
+            time,
+            note,
+            key,
+            velocity,
+        } = onset;
+        // A retrigger publishes off/on. A fade publishes fade/reset/on, even when
+        // the last two events wait outside the ring for their destination quantum.
+        let entries = if retrigger { 2 } else { 3 };
         if !self.room_for_entries(entries, usize::from(!transfer_hold)) {
             self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
             return Err(IngressRefused::Dropped {
                 resource: ExhaustedResource::Slot,
             });
         }
-        if table.release(victim) != Resolution::Live {
+        let fade = policy.fade().unwrap_or(crate::time::FrameCount::ZERO);
+        let Ok(starts) = time.checked_add(if retrigger {
+            crate::time::FrameCount::ZERO
+        } else {
+            fade
+        }) else {
             self.counters.dropped_identity = self.counters.dropped_identity.saturating_add(1);
             return Err(IngressRefused::Dropped {
                 resource: ExhaustedResource::Identity,
             });
-        }
-        let identity = match table.mint_keyed(self.producer, note, key) {
-            Ok(identity) => identity,
-            Err(_) => {
-                self.counters.dropped_identity = self.counters.dropped_identity.saturating_add(1);
-                return Err(IngressRefused::Dropped {
-                    resource: ExhaustedResource::Identity,
-                });
-            }
+        };
+        let Some(identity) = replace_victim_identity() else {
+            self.counters.dropped_identity = self.counters.dropped_identity.saturating_add(1);
+            return Err(IngressRefused::Dropped {
+                resource: ExhaustedResource::Identity,
+            });
         };
         // The taken note's own release is still to come; when it does it is counted, not
         // treated as an orphan, and it discharges the hold its note-on reserved.
@@ -670,16 +900,6 @@ impl PerformanceIngress {
             );
             return Ok(identity);
         }
-        let fade = self
-            .stealing
-            .fade()
-            .unwrap_or(crate::time::FrameCount::ZERO);
-        let Ok(starts) = time.checked_add(fade) else {
-            self.counters.dropped_identity = self.counters.dropped_identity.saturating_add(1);
-            return Err(IngressRefused::Dropped {
-                resource: ExhaustedResource::Identity,
-            });
-        };
         self.enqueue_entry(
             time,
             EventPayload::Fade {
@@ -688,8 +908,27 @@ impl PerformanceIngress {
             },
             false,
         );
+        // A zero-frame fade shares its stamp with the attack. Keep all three events
+        // in ring order, including any earlier onsets offered for this same sample.
+        if fade == crate::time::FrameCount::ZERO {
+            self.enqueue_entry(time, EventPayload::Reset { identity }, false);
+            self.enqueue_entry(
+                time,
+                EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::On {
+                        slot: note,
+                        key,
+                        velocity,
+                    },
+                },
+                false,
+            );
+            return Ok(identity);
+        }
         if let Some(slot) = self.pending.get_mut(usize::from(identity.index())) {
             *slot = Some(PendingStart {
+                delay: fade,
                 identity,
                 note,
                 key,
@@ -733,6 +972,10 @@ impl PerformanceIngress {
         self.stolen_next = (self.stolen_next + 1) % capacity;
     }
 
+    pub(crate) fn count_release_after_steal(&mut self) {
+        self.counters.released_after_steal = self.counters.released_after_steal.saturating_add(1);
+    }
+
     fn take_stolen(&mut self, identity: NoteIdentity) -> Option<bool> {
         for slot in &mut self.stolen_with_hold {
             if *slot == Some(identity) {
@@ -753,6 +996,16 @@ impl PerformanceIngress {
     /// forget those the drain has finished with. Run at each offer, where the minter is at
     /// hand: the drain cannot touch it.
     fn sweep(&mut self, table: &mut IdentityTable, now: SampleTime) {
+        self.sweep_releases(now, |id| table.release(id));
+    }
+    fn sweep_releases(
+        &mut self,
+        now: SampleTime,
+        mut release: impl FnMut(NoteIdentity) -> Resolution,
+    ) {
+        if self.pending_len == 0 {
+            return;
+        }
         for index in 0..self.pending.len() {
             let Some(Some(mut pending)) = self.pending.get(index).copied() else {
                 continue;
@@ -764,7 +1017,7 @@ impl PerformanceIngress {
                 continue;
             }
             if !pending.table_released {
-                let _ = table.release(pending.identity);
+                let _ = release(pending.identity);
                 pending.table_released = true;
             }
             if let Some(slot) = self.pending.get_mut(index) {
@@ -808,10 +1061,7 @@ impl PerformanceIngress {
             && pending.identity == identity
             && !pending.started
         {
-            let fade = self
-                .stealing
-                .fade()
-                .unwrap_or(crate::time::FrameCount::ZERO);
+            let fade = pending.delay;
             // A displaced time the clock cannot hold is past every horizon.
             let Ok(at) = time.checked_add(fade) else {
                 self.counters.beyond_horizon = self.counters.beyond_horizon.saturating_add(1);
@@ -886,11 +1136,8 @@ impl PerformanceIngress {
             identity,
             expression,
         };
-        if pending.is_some() {
-            let fade = self
-                .stealing
-                .fade()
-                .unwrap_or(crate::time::FrameCount::ZERO);
+        if let Some(pending) = pending {
+            let fade = pending.delay;
             let Ok(at) = time.checked_add(fade) else {
                 self.counters.beyond_horizon = self.counters.beyond_horizon.saturating_add(1);
                 return Err(IngressRefused::BeyondHorizon {
@@ -936,6 +1183,37 @@ impl PerformanceIngress {
     /// room, so the release spends the hold and is written even when the queue is
     /// otherwise full — the queue is sized so that the notes a producer may hold open are
     /// exactly the releases it may owe.
+    fn defer_release(
+        &mut self,
+        time: SampleTime,
+        identity: NoteIdentity,
+        resolution: Resolution,
+    ) -> Option<Result<(), IngressRefused>> {
+        let index = usize::from(identity.index());
+        if let Some(Some(pending)) = self.pending.get_mut(index)
+            && pending.identity == identity
+            && pending.ends.is_none()
+        {
+            if resolution != Resolution::Live {
+                self.counters.orphan_releases = self.counters.orphan_releases.saturating_add(1);
+                return Some(Err(IngressRefused::OrphanRelease { identity }));
+            }
+            // The index is **not** freed here: the voice is committed until the displaced
+            // release lands, and `sweep` frees it then.
+            let fade = pending.delay;
+            let Ok(ends) = time.checked_add(fade) else {
+                self.counters.orphan_releases = self.counters.orphan_releases.saturating_add(1);
+                return Some(Err(IngressRefused::OrphanRelease { identity }));
+            };
+            pending.ends = Some(ends);
+            self.last_accepted = Some(time.max(self.last_accepted.unwrap_or(time)));
+            self.holds_outstanding =
+                EventCount::measured(self.holds_outstanding.get().saturating_sub(1));
+            return Some(Ok(()));
+        }
+        None
+    }
+
     pub(crate) fn offer_note_off(
         &mut self,
         table: &mut IdentityTable,
@@ -971,10 +1249,8 @@ impl PerformanceIngress {
         // ADR-0058 clause 5: the release of a note a steal ended. Nothing to release — the
         // voice belongs to the note that took it — but the hold its note-on reserved is
         // discharged, and it is counted under its own name rather than as an orphan.
-        let index = usize::from(identity.index());
         if let Some(held_reservation) = self.take_stolen(identity) {
-            self.counters.released_after_steal =
-                self.counters.released_after_steal.saturating_add(1);
+            self.count_release_after_steal();
             if held_reservation {
                 self.holds_outstanding =
                     EventCount::measured(self.holds_outstanding.get().saturating_sub(1));
@@ -987,28 +1263,8 @@ impl PerformanceIngress {
         }
         // A release for a note whose start the steal deferred is displaced with it, so the
         // note keeps its authored length and its release never precedes its start.
-        if let Some(Some(pending)) = self.pending.get_mut(index)
-            && pending.identity == identity
-            && pending.ends.is_none()
-        {
-            if table.resolve(identity) != Resolution::Live {
-                self.counters.orphan_releases = self.counters.orphan_releases.saturating_add(1);
-                return Err(IngressRefused::OrphanRelease { identity });
-            }
-            // The index is **not** freed here: the voice is committed until the displaced
-            // release lands, and `sweep` frees it then.
-            let fade = self
-                .stealing
-                .fade()
-                .unwrap_or(crate::time::FrameCount::ZERO);
-            let Ok(ends) = time.checked_add(fade) else {
-                self.counters.orphan_releases = self.counters.orphan_releases.saturating_add(1);
-                return Err(IngressRefused::OrphanRelease { identity });
-            };
-            pending.ends = Some(ends);
-            self.holds_outstanding =
-                EventCount::measured(self.holds_outstanding.get().saturating_sub(1));
-            return Ok(());
+        if let Some(result) = self.defer_release(time, identity, table.resolve(identity)) {
+            return result;
         }
         if table.release_for(self.producer, identity) != Resolution::Live {
             self.counters.orphan_releases = self.counters.orphan_releases.saturating_add(1);

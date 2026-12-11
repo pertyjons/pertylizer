@@ -26,17 +26,39 @@ impl CompiledAdmissionStorageQuote {
         plan: &CompiledPlan,
         events: ScheduleEventCount,
     ) -> Result<Self, ScheduleStorageError> {
-        let retained = storage::bytes::<PlanEvent>(events.get())?;
+        let expanded = if articulation::required(plan) {
+            events
+                .get()
+                .checked_mul(2)
+                .ok_or(ScheduleStorageError::Layout)?
+        } else {
+            events.get()
+        };
+        let retained = storage::bytes::<PlanEvent>(expanded)?;
         let positions = storage::bytes::<PlanPosition>(events.get())?;
         let book = if plan.has_voice_group_policy() {
-            ScheduleStorageQuote::for_plan(plan, events)?.validation_backing_bound()
+            ScheduleStorageQuote::for_plan(plan, ScheduleEventCount::new(expanded))?
+                .validation_backing_bound()
         } else {
             crate::quantities::PreparedBytes::NONE
         };
         // The group book is dropped before copying retained events. Positions
         // remain alive until the admitted value is returned.
+        let construction = if expanded > events.get() {
+            let press = storage::add(
+                storage::bytes::<articulation::Press>(events.get())?,
+                storage::bytes::<Option<usize>>(events.get())?,
+            )?;
+            let scan = storage::add(storage::bytes::<PlanPosition>(expanded)?, book)?;
+            storage::add(
+                storage::add(positions, retained)?,
+                storage::add(storage::bytes::<usize>(expanded)?, press.max(scan))?,
+            )?
+        } else {
+            storage::add(positions, book.max(retained))?
+        };
         Ok(Self {
-            construction: storage::add(positions, book.max(retained))?,
+            construction,
             retained,
         })
     }
@@ -82,7 +104,7 @@ pub(crate) fn check<T: Copy>(
             held = held
                 .checked_add(1)
                 .ok_or(IdentityError::GroupPolicyLayout)?;
-            if held >= grant.notes().get() {
+            if held >= grant.notes().get() && !grant.stealing().steals() {
                 return Err(IdentityError::GroupCapacity {
                     producer,
                     instrument,
@@ -119,11 +141,14 @@ pub(crate) fn preflight(
                         source,
                     }
                 })?;
-                if book.open_at_with::<storage::Fixed>(now, note, ())? != Opened::Admitted {
-                    return Err(SchedulePrepareError::Identity {
-                        event_index,
-                        source: IdentityError::GroupPolicyLayout,
-                    });
+                match book.open_for_plan_with::<storage::Fixed>(now, note, (), Some(plan))? {
+                    Opened::Admitted | Opened::Stole(_) => {}
+                    Opened::Refused => {
+                        return Err(SchedulePrepareError::Identity {
+                            event_index,
+                            source: IdentityError::GroupPolicyLayout,
+                        });
+                    }
                 }
             }
             StampPayload::NoteOff { note } if book.close_at(now, note) == Closed::Unmatched => {
@@ -155,13 +180,19 @@ pub(super) fn admit(plan: &CompiledPlan, events: &[PlanEvent]) -> Result<(), Com
                         source,
                     }
                 })?;
-                if book.open_at_with::<storage::Fixed>(now, NoteAddress::keyed(slot, key), ())?
-                    == Opened::Refused
-                {
-                    return Err(CompiledStreamError::GroupIdentity {
-                        event_index,
-                        source: IdentityError::GroupPolicyLayout,
-                    });
+                match book.open_for_plan_with::<storage::Fixed>(
+                    now,
+                    NoteAddress::keyed(slot, key),
+                    (),
+                    Some(plan),
+                )? {
+                    Opened::Admitted | Opened::Stole(_) => {}
+                    Opened::Refused => {
+                        return Err(CompiledStreamError::GroupIdentity {
+                            event_index,
+                            source: IdentityError::GroupPolicyLayout,
+                        });
+                    }
                 }
             }
             CompiledPayload::NoteOff { slot, key } => {
@@ -174,7 +205,7 @@ pub(super) fn admit(plan: &CompiledPlan, events: &[PlanEvent]) -> Result<(), Com
             }
             CompiledPayload::Bend { slot, key, .. }
             | CompiledPayload::Expression { slot, key, .. } => {
-                if book.find(now, slot, key).is_none() {
+                if book.find(now, slot, key).is_none() && !book.taken(slot, key) {
                     return Err(CompiledStreamError::GroupedLifetime {
                         event_index,
                         fault: GroupedLifetimeFault::Expression,

@@ -97,10 +97,14 @@ impl GroupPolicy {
         let _quote = IdentityGroupStorageQuote::for_plan(plan)?;
         let mut targets = storage::reserve(plan.note_targets().len(), "identity group targets")?;
         for target in plan.note_targets() {
-            if target.voice_group.is_none() {
+            if target.scope_instrument.is_none() {
                 return Err(IdentityError::GroupPolicyLayout);
             }
-            storage::push(&mut targets, target.voice_group, "identity group targets")?;
+            storage::push(
+                &mut targets,
+                target.scope_instrument,
+                "identity group targets",
+            )?;
         }
         let mut grants =
             storage::reserve(plan.voice_group_grants().len(), "identity group grants")?;

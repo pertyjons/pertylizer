@@ -8,8 +8,8 @@ use synth_project_v2::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum TemplateProbeFormat {
-    #[serde(rename = "pertylizer.native_template_runtime_probe.v1")]
-    NativeTemplatesV1,
+    #[serde(rename = "pertylizer.native_template_runtime_probe.v2")]
+    NativeTemplatesV2,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +121,7 @@ pub(crate) struct TemplateCompiled {
     pub(crate) authored_host_nodes: usize,
     pub(crate) rendered_frames: usize,
     pub(crate) maximum_absolute_sample: f32,
+    #[serde(deserialize_with = "template_dispositions")]
     pub(crate) dispositions: Vec<TemplateRuntimeDisposition>,
     pub(crate) influence: TemplateInfluence,
 }
@@ -130,6 +131,27 @@ pub(crate) struct TemplateCompiled {
 pub(crate) enum TemplateRuntimeDisposition {
     Compiler { scope: RuntimeDisposition },
     HostModulationContainer,
+}
+
+// The shared compiler vocabulary includes instrument dispositions. Unhosted
+// template packages own no instrument, so a complete receipt cannot claim one.
+fn template_dispositions<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Vec<TemplateRuntimeDisposition>, D::Error> {
+    let entries = Vec::<TemplateRuntimeDisposition>::deserialize(reader)?;
+    if entries.iter().any(|entry| {
+        matches!(
+            entry,
+            TemplateRuntimeDisposition::Compiler {
+                scope: RuntimeDisposition::OldestEligibleStealing { .. }
+            }
+        )
+    }) {
+        return Err(serde::de::Error::custom(
+            "unhosted template owns no source instrument",
+        ));
+    }
+    Ok(entries)
 }
 
 #[derive(Debug, Serialize, Deserialize)]

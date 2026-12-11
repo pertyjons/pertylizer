@@ -43,6 +43,38 @@ pub struct EnvelopeTimeScaleError(pub f32);
 /// Why a plan was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {
+    #[error("voice allocation requires a voice scope, got {scope:?}")]
+    AllocationScope { scope: crate::ir::ExecutionScope },
+    #[error("node {node} requires host audio input at the base rate")]
+    InstrumentAudioInput { node: crate::ir::NodeId },
+    #[error("unison detune in {scope:?} produces an unrepresentable frequency")]
+    UnisonPitch { scope: crate::ir::ExecutionScope },
+    #[error("instrument scope {scope:?} cannot process at {rate:?} times base rate {base:?}")]
+    InstrumentRate {
+        scope: crate::ir::ExecutionScope,
+        rate: crate::oversampling::InstrumentRate,
+        base: crate::quantities::SampleRate,
+    },
+    #[error(
+        "edge {edge:?} from {from:?} to {to:?} crosses an unsupported instrument rate boundary"
+    )]
+    InstrumentRateCrossing {
+        edge: crate::ir::EdgeId,
+        from: crate::ir::NodeId,
+        to: crate::ir::NodeId,
+    },
+    #[error("script input from {source_node} to {target} crosses an instrument rate boundary")]
+    InstrumentScriptCrossing {
+        source_node: crate::ir::NodeId,
+        target: crate::ir::NodeId,
+    },
+    #[error("modulation from {source_node} to {target} crosses an instrument rate boundary")]
+    InstrumentModulationCrossing {
+        source_node: crate::ir::NodeId,
+        target: crate::ir::NodeId,
+    },
+    #[error("node {node} has fractional base-frame latency in its instrument scope")]
+    FractionalInstrumentLatency { node: crate::ir::NodeId },
     /// A cold-start table could not be initialized in its quoted backing.
     #[error("prepared record {record:?} has inconsistent history storage")]
     InvalidHistoryStorage { record: crate::plan::PreparedSlot },

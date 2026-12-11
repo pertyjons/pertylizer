@@ -768,7 +768,12 @@ impl StreamControl {
                         // release displaced likewise. An independent read found only the
                         // authored position charged.
                         crate::schedule::Opened::Stole(victim) => {
-                            match inside.steal_shape(&victim, slot, key) {
+                            match crate::schedule::OpenNotes::steal_shape(
+                                self.plan.stealing(),
+                                &victim,
+                                slot,
+                                key,
+                            ) {
                                 crate::schedule::StealShape::Retrigger => positions.push(position),
                                 crate::schedule::StealShape::FadeThenStart(fade) => {
                                     inside.delay_newest(fade);

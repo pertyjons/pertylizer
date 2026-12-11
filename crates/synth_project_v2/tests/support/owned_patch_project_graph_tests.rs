@@ -392,18 +392,111 @@ fn whole_project_raw_ir_keeps_both_instruments_and_one_master_after_the_sum() {
 }
 
 #[test]
-fn a_grouped_plan_refuses_an_authored_oldest_policy() {
+fn muted_source_changes_a_second_channels_detector_between_pre_and_post_fader() {
+    use crate::owned_patch_cases::{effect_storage_fixture, render};
+    use synth_project_v2::document::{AudioTap, AudioTapOwner, TapPosition};
+
+    let fixture = effect_storage_fixture();
+    let mut data = fixture.document().candidate();
+    second_instrument(&mut data);
+    let mut compressor = data.master.effects.nodes.pop().unwrap();
+    data.master.effect_order.clear();
+    let NodeDefinition::Compressor(settings) = &mut compressor.definition else {
+        unreachable!()
+    };
+    settings.sidechain_enabled = true;
+    data.instruments[0].channel.mix.mute = true;
+    let source = AudioTapOwner::Channel(data.instruments[0].channel.id);
+    let detector = compressor.id;
+    data.instruments[1].channel.insert_order.push(detector);
+    data.instruments[1].channel.inserts.nodes.push(compressor);
+
+    let render_tap = |position| {
+        let mut data = data.clone();
+        data.instruments[1].performance.sidechain = Some(AudioTap {
+            owner: source,
+            position,
+        });
+        let capture = capture(data, fixture.assets().clone());
+        let program = super::super::compile(
+            &capture,
+            &requests(&capture),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .unwrap();
+        render(&program, 2048)
+    };
+    let before = render_tap(TapPosition::PreFader);
+    assert_eq!(before, render_tap(TapPosition::PostEffects));
+    let after = render_tap(TapPosition::PostFader);
+    assert!(after.iter().any(|sample| *sample != 0.0));
+    assert_ne!(before, after);
+}
+
+#[test]
+fn grouped_instruments_keep_separate_stealing_policies() {
     let previous = grouped();
     let mut data = previous.document().candidate();
-    let instance = &mut data.instruments[0];
-    instance.performance.stealing_strategy = StealingStrategy::Oldest;
-    let id = instance.id;
+    data.instruments[0].performance.stealing_strategy = StealingStrategy::Oldest;
+    data.instruments[0].performance.max_voices = 1.try_into().unwrap();
+    let authority = AllocationAuthority::open(data.allocation.clone());
+    let mut batch = authority.begin();
+    let mut second = data.patterns[0].notes[0].clone();
+    second.id = batch.allocate().unwrap();
+    second.start = synth_project_v2::notes::ClipTick::new(1);
+    second.pitch = synth_core_v2::MidiNote::new(72).unwrap();
+    data.patterns[0].note_order.push(second.id);
+    data.patterns[0].notes.push(second);
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
     let snapshot = capture(data, previous.assets().clone());
-    assert!(matches!(
-        prepare(&snapshot, &requests(&snapshot), profile(), &limits(), MixPolicy::FloatHeadroom),
-        Err(Fault::Unsupported { owner, field: "allocation/stealing policy" })
-            if owner == EntityIdentity::of(id)
-    ));
+    let program = super::super::compile(
+        &snapshot,
+        &requests(&snapshot),
+        profile(),
+        limits(),
+        MixPolicy::FloatHeadroom,
+    )
+    .unwrap();
+    let audio = crate::owned_patch_cases::render(&program, 2048);
+    let selected = requests(&snapshot);
+    let isolated = selected
+        .iter()
+        .map(|one| {
+            let single = super::super::compile(
+                &snapshot,
+                std::slice::from_ref(one),
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom,
+            )
+            .unwrap();
+            crate::owned_patch_cases::render(&single, 2048)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(isolated.len(), 2);
+    assert!(
+        isolated
+            .iter()
+            .all(|voice| voice.iter().any(|sample| *sample != 0.0))
+    );
+    for ((mixed, a), b) in audio.iter().zip(&isolated[0]).zip(&isolated[1]) {
+        assert_eq!(*mixed, a + b);
+    }
+    let grants = program.plan().voice_group_grants();
+    for instance in &snapshot.document().data().instruments {
+        let owner =
+            LogicalInstrumentIdentity::new(namespace(&snapshot), instance.id.as_u64()).unwrap();
+        let grant = grants
+            .iter()
+            .find(|grant| grant.instrument() == owner)
+            .unwrap();
+        assert_eq!(
+            grant.stealing(),
+            stealing_policy(instance, VoiceOwnership::Exclusive).unwrap()
+        );
+    }
 }
 
 #[test]

@@ -423,6 +423,7 @@ pub struct NodeStep {
     host_input: bool,
     in_place_safe: bool,
     role: NodeRole,
+    pub(crate) processing_rate: crate::oversampling::InstrumentRate,
 }
 
 /// Immutable after admission; sized for every YAMS source without widening each plan operation.
@@ -472,6 +473,7 @@ impl NodeStep {
             host_input: false,
             in_place_safe,
             role: NodeRole::Unclassified,
+            processing_rate: crate::oversampling::InstrumentRate::Base,
         };
         // Ordered by slot index until the arena has run. Lowering's slots are virtual and
         // have no offset yet; [`Self::remap`] resolves the order again over the regions
@@ -1109,6 +1111,8 @@ pub enum ParameterWritePolicy {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ParameterTarget {
+    pub(crate) unison: Option<crate::ir::unison::UnisonLane>,
+    pub(crate) processing_rate: crate::oversampling::InstrumentRate,
     /// Compiled once for every sampler trigger in a directly addressed island.
     pub(crate) sampler_cut: SamplerTransportCut,
     pub write_policy: ParameterWritePolicy,
@@ -1295,10 +1299,11 @@ pub(crate) enum NoteGateDelivery {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct NoteTarget {
+    pub(crate) articulation: crate::schedule::exact::notes::Articulation,
     pub(crate) delivery: NoteGateDelivery,
-    /// Named policy owner when this plan declares instrument producer grants.
+    /// Instrument voice scope, shared by every playable target in the phrase.
     /// This is metadata, not a source's authority to mint a note.
-    pub(crate) voice_group: Option<crate::logical::LogicalInstrumentIdentity>,
+    pub(crate) scope_instrument: Option<crate::logical::LogicalInstrumentIdentity>,
     /// Which node instance.
     pub node: NodeSlot,
     /// The control a note edge moves, always at [`ControlRate::Sample`].
@@ -1505,17 +1510,45 @@ impl CompiledPlan {
         &self.voice_group_grants
     }
 
+    pub(crate) fn same_phrase_scope(&self, a: NoteSlot, b: NoteSlot) -> bool {
+        // Both slots have already passed the plan-provenance check.
+        self.note_targets
+            .get(a.index())
+            .zip(self.note_targets.get(b.index()))
+            .is_some_and(|(a, b)| {
+                a.articulation == b.articulation && a.scope_instrument == b.scope_instrument
+            })
+    }
+
     /// The policy owner of an actual target in this plan, never a foreign slot.
     pub fn note_voice_group(
         &self,
         slot: NoteSlot,
     ) -> Option<crate::logical::LogicalInstrumentIdentity> {
-        if slot.plan() != self.id {
+        if slot.plan() != self.id || !self.has_voice_group_policy() {
             return None;
         }
         self.note_targets
             .get(slot.index())
-            .and_then(|target| target.voice_group)
+            .and_then(|target| target.scope_instrument)
+    }
+
+    pub(crate) fn stealing_for(&self, slot: NoteSlot) -> crate::ir::StealingPolicy {
+        self.stealing_for_producer(slot, self.compiled_note_producer())
+    }
+
+    pub(crate) fn stealing_for_producer(
+        &self,
+        slot: NoteSlot,
+        producer: Option<crate::identity::ProducerId>,
+    ) -> crate::ir::StealingPolicy {
+        self.note_voice_group(slot)
+            .and_then(|instrument| {
+                self.voice_group_grants().iter().find(|grant| {
+                    grant.instrument() == instrument && Some(grant.producer()) == producer
+                })
+            })
+            .map_or(self.stealing(), |grant| grant.stealing())
     }
 
     /// Build a synthetic future declaration for the mixed binding refusal test.
@@ -1964,7 +1997,16 @@ impl CompiledPlan {
             return crate::quantities::WritesPerNote::GATE_ONLY;
         }
         crate::quantities::WritesPerNote::at_least(
-            u32::try_from(self.instance_groups.len()).unwrap_or(u32::MAX),
+            u32::try_from(self.instance_groups.len())
+                .unwrap_or(u32::MAX)
+                .saturating_mul(
+                    self.parameter_targets
+                        .iter()
+                        .filter_map(|row| row.unison)
+                        .map(|lane| u32::from(lane.last - lane.first) + 1)
+                        .max()
+                        .unwrap_or(1),
+                ),
         )
     }
 
@@ -2413,7 +2455,21 @@ impl CompiledPlan {
         self.note_targets
             .iter()
             .map(|target| {
-                crate::quantities::WritesPerNote::with_magnitudes(
+                let first = target.parameter.index();
+                let width = self
+                    .parameter_targets
+                    .get(first)
+                    .and_then(|row| {
+                        self.parameter_targets
+                            .get(first..first.saturating_add(row.instances.get() as usize))
+                    })
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|row| row.unison)
+                    .map(|lane| u32::from(lane.last) - u32::from(lane.first) + 1)
+                    .max()
+                    .unwrap_or(1);
+                let writes = crate::quantities::WritesPerNote::with_magnitudes(
                     u32::try_from(target.magnitudes.len())
                         .unwrap_or(u32::MAX)
                         .saturating_add(
@@ -2439,7 +2495,8 @@ impl CompiledPlan {
                                 .try_into()
                                 .unwrap_or(u32::MAX),
                         ),
-                )
+                );
+                crate::quantities::WritesPerNote::at_least(writes.get().saturating_mul(width))
             })
             .max()
             .unwrap_or(crate::quantities::WritesPerNote::GATE_ONLY)

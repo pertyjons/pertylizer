@@ -32,12 +32,48 @@ fn default_settings() -> MultimodeFilterSettings {
         model: FilterModel::Standard,
         cutoff: Hertz::new(1_000.0).unwrap(),
         resonance: NormalizedValue::new(0.0).unwrap(),
+        velocity_sensitivity: crate::quantities::NormalizedValue::ZERO,
         key_tracking: NormalizedValue::ZERO,
         drive: Gain::UNITY,
         envelope_amount: BipolarValue::ZERO,
         cutoff_mod: BipolarValue::ZERO,
         morph: NormalizedValue::ZERO,
     }
+}
+
+#[test]
+fn filter_overload_preserves_the_held_notes_velocity() {
+    let settings = MultimodeFilterSettings {
+        resonance: NormalizedValue::FULL,
+        velocity_sensitivity: NormalizedValue::FULL,
+        ..default_settings()
+    };
+    let prepared =
+        PreparedMultimodeFilter::new(settings, SampleRate::new(44_100.0).unwrap()).unwrap();
+    let mut state = MultimodeFilterState::initial();
+    state.set_velocity(settings.velocity_sensitivity, Velocity::new(0.5).unwrap());
+    let mut fresh = state;
+    let input = |sample| MultimodeFilterFrameInputs {
+        input: sample,
+        cutoff_hz: 20_000.0,
+        resonance: 1.0,
+        ..MultimodeFilterFrameInputs::default()
+    };
+    let mut recovered = false;
+    for _ in 0..64 {
+        if state.frame(&prepared, input(f32::MAX)) == 0.0 {
+            recovered = true;
+            break;
+        }
+    }
+    assert!(
+        recovered,
+        "the overload fixture must exercise the recovery path"
+    );
+    assert_eq!(
+        state.frame(&prepared, input(0.5)),
+        fresh.frame(&prepared, input(0.5))
+    );
 }
 
 /// Measure steady-state RMS gain of `settings` on a sine at `freq_hz`.

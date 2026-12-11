@@ -163,6 +163,7 @@ impl Resources {
         };
         u64::from(self.reached_mono_output && layout.channels() > 1)
             .saturating_add(sums)
+            .saturating_add(ir.decimator_ports() as u64)
             .saturating_add(self.input_records.0)
     }
     pub(super) fn backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {

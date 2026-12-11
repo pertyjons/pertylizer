@@ -43,6 +43,8 @@ fn resolve_binding(
         .ok_or(ContinuationError::Plan)?;
     if destination.plan() != new.id
         || destination.index() >= new.note_targets.len()
+        || old.note_targets[address.slot.index()].articulation
+            != new.note_targets[destination.index()].articulation
         || (matches!(scope, NoteBindingScope::StructuralVoices) && !local_target(new, destination))
     {
         return Err(ContinuationError::Binding);

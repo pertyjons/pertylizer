@@ -378,7 +378,7 @@ fn managed_replacement_abort_keeps_old_audio_and_retains_never_rendered_successo
 fn failed_successor() -> RecordingOwner<ManagedNativeProgram, NativeBackend> {
     let (mut data, assets) = fixture();
     // Valid authored data, intentionally unsupported by the actual dev compiler.
-    data.instruments[0].performance.oversampling = serde_json::from_str("\"two\"").unwrap();
+    data.instruments[0].performance.max_voices = 1024_u32.try_into().unwrap();
     let mut successor = owner(
         service_from_candidate(data, assets),
         ledger(u64::MAX),

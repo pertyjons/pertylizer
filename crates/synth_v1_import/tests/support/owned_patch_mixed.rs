@@ -4,10 +4,14 @@ use synth_engine_v2::{
     host::mixed_targets::MixedTargetAdmission, quantities::HeldNoteCount, stream::MixedJoinedStream,
 };
 fn fixture() -> (ProjectSnapshot, owned_patch::NativeProgram) {
+    sampler_fixture(120)
+}
+
+fn sampler_fixture(first_duration: u16) -> (ProjectSnapshot, owned_patch::NativeProgram) {
     let mut recipe = dsp_recipe(MidiNote::A4);
     recipe.voices = 4.try_into().unwrap();
     recipe.notes = json!([
-        {"id":0,"start":0,"duration":120,"pitch":69,"velocity":0.25},
+        {"id":0,"start":0,"duration":first_duration,"pitch":69,"velocity":0.25},
         {"id":1,"start":60,"duration":120,"pitch":69,"velocity":0.875}
     ]);
     let snapshot = captured_source_with_recipe(CapturedSource::FreshProject, Some(&recipe));
@@ -413,4 +417,54 @@ fn host_split_refuses_invalid_totals_and_compiled_overload_without_rewriting_the
     .unwrap();
     assert_eq!(render(&retry, 4096), before);
     assert_eq!(render(&retained, 4096), before);
+}
+
+#[test]
+fn monophonic_and_unison_producers_sum_independently_across_the_compiled_seek() {
+    use synth_project_v2::document::AllocationMode;
+    // A fresh compiled attack after the cut must sound even in legato mode.
+    let (snapshot, _) = sampler_fixture(45);
+    for mode in [
+        AllocationMode::Mono,
+        AllocationMode::Legato,
+        AllocationMode::Unison,
+    ] {
+        let mut data = snapshot.document().candidate();
+        data.instruments[0].performance.allocation_mode = mode;
+        let snapshot = capture(data, snapshot.assets().clone());
+        let compiled = compile_mixed(&snapshot);
+        let mut expected = Vec::new();
+        let mut alone = arm(&compiled);
+        let _receipts = advance(&mut alone, 4096, 64, &mut expected);
+        let mut previous = None;
+        for partition in [17, 256] {
+            let mut both = arm(&compiled);
+            let _accepted = both
+                .control
+                .submit_note_on(
+                    &mut both.control_port,
+                    MixedSourceNoteOn {
+                        at: SampleTime::ZERO,
+                        channel: synth_engine_v2::quantities::MidiChannel::CH1,
+                        key: synth_engine_v2::quantities::MidiNote::new(69).unwrap(),
+                        velocity: synth_engine_v2::quantities::Velocity::FULL,
+                    },
+                )
+                .unwrap();
+            let mut samples = Vec::new();
+            let receipts = advance(&mut both, 4096, partition, &mut samples);
+            assert_eq!(receipts.len(), 1);
+            let after_seek = 256 * 2..4096 * 2;
+            assert!(
+                expected[after_seek.clone()]
+                    .iter()
+                    .any(|sample| *sample != 0.0)
+            );
+            assert_ne!(samples[after_seek.clone()], expected[after_seek]);
+            if let Some(first) = previous.as_ref() {
+                assert_eq!(&samples, first);
+            }
+            previous = Some(samples);
+        }
+    }
 }

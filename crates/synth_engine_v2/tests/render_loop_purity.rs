@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 95] = [
+const REGION: [&str; 96] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -73,6 +73,7 @@ const REGION: [&str; 95] = [
     "src/stream/crossing/hot.rs",
     "src/time/timeline.rs",
     "src/time/assignments.rs",
+    "src/oversampling/hot.rs",
     "src/recording/hot.rs",
     "src/recording/pcm/hot.rs",
     "src/recording/pcm/source/hot.rs",
@@ -1047,6 +1048,17 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "flat_map",
         // Bounded iterator cardinality; does not collect or allocate.
         "count",
+        // Prepared plan policy and producer ID are Copy field reads. The exclusive
+        // live offer selects its policy by walking immutable, admission-bounded grants.
+        "stealing",
+        "producer",
+        "stealing_for_producer",
+        // Mixed phrase recall walks the preallocated occurrence cells. These
+        // iterator reductions return one copied identity or held key.
+        "max_by_key",
+        "find_map",
+        // Local FnOnce in finish_steal; callers replace an identity in the fixed minter.
+        "replace_victim_identity",
         // StealingPolicy Copy variant/field reads and Midi1Input's validated enum read.
         "steals",
         "fade",
@@ -1080,6 +1092,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "exclusive_gate",
         "checked",
         "note_targets",
+        // CompiledPlan reads the immutable grouped_voice_policy boolean for a prepass mark.
+        "has_voice_group_policy",
         // CompiledPlan::compiled_note_producer is a const read of the admitted
         // Option<ProducerId>, with no traversal, allocation or identity minting.
         "compiled_note_producer",

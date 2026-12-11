@@ -446,16 +446,23 @@ impl Driver {
         }
     }
     fn tick(&mut self, output: usize) -> Option<Operation> {
-        service_prefix_control(&mut self.rig);
-        assert!(self.rig.errors.is_empty() && self.rig.raw_errors.is_empty());
-        if self.reset_enabled
-            && !self.sealed
-            && self
-                .rig
-                .control
+        // Stop between forwarded packets when both sources prove the reset prefix.
+        // A whole pump pass can otherwise forward a successor release before sealing.
+        let awaiting_reset = self.reset_enabled && !self.sealed;
+        let reset_prefix = |rig: &Rig| {
+            rig.control
                 .publication()
                 .is_some_and(|proof| proof.through() >= RESET)
-        {
+        };
+        self.rig.collect();
+        if !self.rig.host_halt.is_requested() {
+            self.rig.stage_all();
+            self.rig
+                .pump_until(|rig| awaiting_reset && reset_prefix(rig));
+            self.rig.collect();
+        }
+        assert!(self.rig.errors.is_empty() && self.rig.raw_errors.is_empty());
+        if awaiting_reset && reset_prefix(&self.rig) {
             let (control, owner, port) = self.successor.take().expect("prebuilt reset");
             self.rig
                 .control

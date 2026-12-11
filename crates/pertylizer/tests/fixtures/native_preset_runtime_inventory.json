@@ -1,5 +1,5 @@
 {
-  "format": "pertylizer.native_instrument_runtime_probe.v1",
+  "format": "pertylizer.native_instrument_runtime_probe.v2",
   "host": "native_12tet_120bpm_seed42_unity_master_stereo_44100_a4",
   "positive_control": {"authored_nodes":3,"rendered_frames":192,"maximum_absolute_sample":0.12499999,"dispositions":[{"kind":"unqualified_whole_performance"},{"kind":"native_configured_note_resources"},{"kind":"harness_unity_placement_gain_not_applied"}]},
   "cases": [

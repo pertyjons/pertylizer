@@ -724,8 +724,7 @@ fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_error
         let (mut data, assets) = fixture();
         data.seed = None;
         if graph_failure {
-            data.instruments[0].performance.oversampling =
-                synth_project_v2::document::Oversampling::Two;
+            data.instruments[0].performance.max_voices = 1024_u32.try_into().unwrap();
         }
         let snapshot = capture(data, assets);
         let selected = requests(&snapshot);

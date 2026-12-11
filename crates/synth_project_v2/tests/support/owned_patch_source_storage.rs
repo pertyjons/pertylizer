@@ -93,6 +93,11 @@ impl SourceAssemblyStorageQuote {
         ));
         let dispositions = 1usize
             .checked_add(1)
+            .and_then(|n| {
+                n.checked_add(usize::from(
+                    stealing_disposition(binding.instance).is_some(),
+                ))
+            })
             .and_then(|n| n.checked_add(binding.instance.channel.inserts.nodes.len()))
             .and_then(|n| n.checked_add(data.master.effects.nodes.len()))
             .and_then(|n| n.checked_add(binding.instance.patch.graph.nodes.len()))
@@ -129,7 +134,7 @@ impl SourceAssemblyStorageQuote {
             requests,
             limits,
             timing,
-            (shape, StealingPolicy::None),
+            (shape, graph.stealing),
             SourceStorageEntries::new(dispositions),
         )?;
         if graph.groups.get() != 0 {

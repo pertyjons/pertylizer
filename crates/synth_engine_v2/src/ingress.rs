@@ -197,6 +197,13 @@ impl std::fmt::Display for ExhaustedResource {
 /// where ADR-0046 clause 3 already places it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IngressRefused {
+    /// Mono, legato and unison require a live owner tracking physical key occurrences.
+    #[cfg(feature = "simulated-ingress")]
+    #[error("articulated target {slot:?} requires occurrence-based live ingress")]
+    OccurrenceOwnerRequired {
+        /// The plan target whose allocation requires occurrence tracking.
+        slot: crate::plan::NoteSlot,
+    },
     /// The private mixed owner has faulted and cannot service another callback.
     #[cfg(any(
         all(test, feature = "simulated-ingress"),
@@ -385,6 +392,7 @@ struct IngressEntry {
 /// while the start is pending is displaced with it, so the note keeps its authored length.
 #[derive(Debug, Clone, Copy)]
 struct PendingStart {
+    delay: crate::time::FrameCount,
     identity: NoteIdentity,
     note: NoteSlot,
     key: crate::quantities::MidiNote,
@@ -402,6 +410,15 @@ struct PendingStart {
     /// read found the index freed at the offer, ahead of the deferred start that then
     /// clobbered whatever had minted onto it.
     table_released: bool,
+}
+
+/// The note and its destination before the live minter assigns an identity.
+#[derive(Clone, Copy)]
+pub(crate) struct LiveOnset {
+    pub(crate) time: SampleTime,
+    pub(crate) note: NoteSlot,
+    pub(crate) key: crate::quantities::MidiNote,
+    pub(crate) velocity: crate::quantities::Velocity,
 }
 
 /// Counted outcomes at the live boundary.
@@ -980,6 +997,30 @@ impl PerformanceIngress {
     /// The producer this store belongs to.
     pub const fn producer(&self) -> ProducerId {
         self.producer
+    }
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    pub(crate) fn bind_mixed_stealing(
+        &mut self,
+        plan: &crate::plan::CompiledPlan,
+        target: crate::plan::NoteSlot,
+    ) {
+        self.stealing = plan.stealing_for_producer(target, Some(self.producer));
+        if self.stealing.steals()
+            || plan
+                .note_targets()
+                .get(target.index())
+                .is_some_and(|target| {
+                    target.articulation != crate::schedule::exact::notes::Articulation::Polyphonic
+                })
+        {
+            // Reserve ordinary room for fade/reset/on or a monophonic note change
+            // and its new channel pitch, even for an instrument with one live hold.
+            let holds = self.hold_entitlement.get() as usize;
+            self.mixed_bend_budget = self.mixed_bend_budget.saturating_sub(3).max(holds);
+        }
     }
 
     /// This store's identity, which the stream adopts on first use.

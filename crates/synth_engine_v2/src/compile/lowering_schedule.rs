@@ -130,11 +130,15 @@ impl LoweringScheduleShape {
             0
         };
         let sums = mul(boundary, voices)?;
-        let extra = add(add(widening, compensation)?, add(summed, sums)?)?;
+        let converters = ir.decimator_ports();
+        let extra = add(
+            add(widening, compensation)?,
+            add(add(summed, sums)?, converters)?,
+        )?;
         let steps = add(base, extra)?;
         let prepared = add(authored, extra)?;
         let widths = add(
-            auxiliary_widths,
+            add(auxiliary_widths, converters)?,
             add(add(base, widening)?, add(compensation, boundary)?)?,
         )?;
         let mut modulation_ops = 0_usize;
@@ -253,6 +257,7 @@ pub(super) struct Lowering {
     pub(super) prepared_nodes: Vec<PreparedNode>,
     pub(super) node_timings: Vec<(NodeId, crate::node::NodeTiming)>,
     pub(super) widths: Vec<usize>,
+    pub(super) rate: crate::oversampling::InstrumentRate,
     pub(super) inserted: usize,
     states: usize,
     step_limit: PreparationEntries,
@@ -272,6 +277,7 @@ impl Lowering {
             prepared_nodes: STORAGE.reserve(s.prepared.get(), "schedule prepared records")?,
             node_timings: STORAGE.reserve(s.timings.get(), "schedule timing rows")?,
             widths: STORAGE.reserve(s.widths.get(), "schedule buffer widths")?,
+            rate: crate::oversampling::InstrumentRate::Base,
             inserted: 0,
             states: 0,
             step_limit: s.steps,
@@ -366,7 +372,10 @@ impl Lowering {
         let out = BufferSlot::new(self.widths.len());
         STORAGE.push(
             &mut self.widths,
-            layout.channels().saturating_mul(QUANTUM_FRAMES as usize),
+            mul(
+                mul(layout.channels(), QUANTUM_FRAMES as usize)?,
+                self.rate.factor(),
+            )?,
             "schedule buffer widths",
         )?;
         Ok(out)
@@ -386,7 +395,7 @@ impl Lowering {
         }
         let next = add(self.states, 1)?;
         let node = NodeSlot::new(self.states);
-        let step = NodeStep::new(
+        let mut step = NodeStep::new(
             descriptor.kernel,
             node,
             prepared,
@@ -400,6 +409,7 @@ impl Lowering {
             Some(PreparedNode::AudioInput { .. })
         ))
         .with_role(role);
+        step.processing_rate = self.rate;
         STORAGE.push(&mut self.ops, PlanOp::Node(step), "schedule operations")?;
         self.states = next;
         Ok(node)

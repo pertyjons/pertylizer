@@ -86,9 +86,13 @@ impl LoopSource {
                 publication,
                 ProducerClass::Session,
                 at,
-                EventPayload::Note {
-                    identity,
-                    edge: NoteEdge::Off,
+                if held.fading {
+                    EventPayload::Reset { identity }
+                } else {
+                    EventPayload::Note {
+                        identity,
+                        edge: NoteEdge::Off,
+                    }
                 },
             )?;
             self.release_identity(identity)?;
@@ -111,6 +115,21 @@ impl LoopSource {
         self.program = PassProgram::Repeating;
         self.cursor = 0;
         self.restore(publication, at)
+    }
+
+    fn held_token_index(&self, token: NoteToken) -> Result<usize, LoopFault> {
+        for index in 0..self.held_len {
+            if self
+                .held
+                .get(index)
+                .copied()
+                .flatten()
+                .is_some_and(|held| held.token == token)
+            {
+                return Ok(index);
+            }
+        }
+        Err(LoopFault::PreparedState)
     }
 
     fn identity(&self, token: NoteToken) -> Result<NoteIdentity, LoopFault> {
@@ -237,6 +256,7 @@ impl LoopSource {
             }
             LoopPayload::Direct(payload) => payload,
             LoopPayload::On {
+                lane,
                 token,
                 slot,
                 key,
@@ -254,7 +274,7 @@ impl LoopSource {
                 let identity = self
                     .control
                     .minter_mut()
-                    .mint_keyed(producer, slot, key)
+                    .mint_in_lane(producer, slot, key, lane)
                     .map_err(LoopFault::Identity)?;
                 *self
                     .tokens
@@ -264,6 +284,7 @@ impl LoopSource {
                     .held
                     .get_mut(self.held_len)
                     .ok_or(LoopFault::PreparedState)? = Some(HeldToken {
+                    fading: false,
                     token,
                     identity,
                     slot,
@@ -278,22 +299,20 @@ impl LoopSource {
                     },
                 }
             }
-            LoopPayload::Off(token) => {
+            LoopPayload::Fade(token, frames) => {
                 let identity = self.identity(token)?;
-                let mut found = None;
-                for index in 0..self.held_len {
-                    if self
-                        .held
-                        .get(index)
-                        .copied()
-                        .flatten()
-                        .is_some_and(|held| held.token == token)
-                    {
-                        found = Some(index);
-                        break;
-                    }
-                }
-                let index = found.ok_or(LoopFault::PreparedState)?;
+                let index = self.held_token_index(token)?;
+                let held = self
+                    .held
+                    .get_mut(index)
+                    .and_then(Option::as_mut)
+                    .ok_or(LoopFault::PreparedState)?;
+                held.fading = true;
+                EventPayload::Fade { identity, frames }
+            }
+            LoopPayload::Reset(token) | LoopPayload::Off(token) => {
+                let identity = self.identity(token)?;
+                let index = self.held_token_index(token)?;
                 let last = self
                     .held_len
                     .checked_sub(1)
@@ -307,9 +326,13 @@ impl LoopSource {
                     .get_mut(token.0)
                     .ok_or(LoopFault::PreparedState)? = None;
                 self.release_identity(identity)?;
-                EventPayload::Note {
-                    identity,
-                    edge: NoteEdge::Off,
+                if matches!(event.payload, LoopPayload::Reset(_)) {
+                    EventPayload::Reset { identity }
+                } else {
+                    EventPayload::Note {
+                        identity,
+                        edge: NoteEdge::Off,
+                    }
                 }
             }
             LoopPayload::Expression(token, expression) => EventPayload::Expression {

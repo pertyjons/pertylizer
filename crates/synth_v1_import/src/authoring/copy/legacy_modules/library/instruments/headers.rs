@@ -63,7 +63,11 @@ fn normalized(
         rows,
         key,
         &value,
-        LegacyInstrumentFieldDisposition::InterpretedV1,
+        if key == "velocity_filter_sensitivity" && value.as_normalized().as_f32() != 0.0 {
+            LegacyInstrumentFieldDisposition::NativeFilterVelocityResponse
+        } else {
+            LegacyInstrumentFieldDisposition::InterpretedV1
+        },
     )?;
     Ok(value)
 }

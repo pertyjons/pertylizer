@@ -368,6 +368,14 @@ fn stealing_voice_from(builder: crate::ir::GraphIrBuilder) -> CompiledPlan {
 }
 
 fn voice_with_policy(builder: crate::ir::GraphIrBuilder, stealing: StealingPolicy) -> CompiledPlan {
+    voice_at_rate(builder, stealing, crate::oversampling::InstrumentRate::Base)
+}
+
+fn voice_at_rate(
+    builder: crate::ir::GraphIrBuilder,
+    stealing: StealingPolicy,
+    rate: crate::oversampling::InstrumentRate,
+) -> CompiledPlan {
     let ir = builder
         .node(
             SOURCE,
@@ -411,9 +419,11 @@ fn voice_with_policy(builder: crate::ir::GraphIrBuilder, stealing: StealingPolic
             (SOURCE, parameters::SINE_FREQUENCY),
             ModulationDepth::new(ModulationUnit::Semitones, 2.0).expect("finite"),
         )
-        .tuning(
+        .instrument_scope(
             ExecutionScope::Voice,
             crate::tuning::PreparedTuning::equal_temperament().expect("prepares"),
+            Seconds::ZERO,
+            rate,
         )
         .declaring(crate::ir::PlanDeclarations {
             note_producers: vec![crate::ir::NoteProducerDeclaration {
@@ -1206,4 +1216,34 @@ fn unrepresentable_lfo_sync_rate_fails_preparation_with_dedicated_fault() {
         ),
         "expected LfoSyncRateUnrepresentable, got {err:?}"
     );
+}
+
+#[test]
+fn steal_resets_the_free_running_lfo_at_the_same_base_frame_at_every_rate() {
+    use crate::oversampling::InstrumentRate;
+    for rate in [
+        InstrumentRate::Base,
+        InstrumentRate::Double,
+        InstrumentRate::Quadruple,
+    ] {
+        let plan = voice_at_rate(
+            lfo_builder(false, ExecutionScope::Voice),
+            StealingPolicy::Oldest {
+                fade: FrameCount::new(128),
+            },
+            rate,
+        );
+        let events = [
+            note_on(&plan, 60, 0),
+            note_on(&plan, 67, 319),
+            note_on(&plan, 72, 530),
+        ];
+        let control = lfo_phases(&render_through(&plan, &events[..2], 16).0);
+        let actual = lfo_phases(&render_through(&plan, &events, 16).0);
+        let reset_frame = (control[0] - actual[0]) * f64::from(RATE) / 2.0;
+        assert!(
+            (reset_frame - 658.0).abs() < 0.0001,
+            "{rate:?}: {reset_frame}"
+        );
+    }
 }

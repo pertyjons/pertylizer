@@ -194,6 +194,48 @@ fn first_sample_and_time_integration_use_the_audio_clock() {
     }
 }
 #[test]
+fn oversampled_audio_and_control_scripts_keep_their_wall_clock_cadence() {
+    use synth_engine_v2::{
+        node::kernels::PreparedNode, oversampling::InstrumentRate, quantities::Seconds,
+        tuning::PreparedTuning,
+    };
+    let identity = |node| ScriptIdentity::new(node, ScriptStateId::new(1), ProjectSeed::new(2));
+    for rate in [InstrumentRate::Double, InstrumentRate::Quadruple] {
+        let base = common::rate(48_000.0);
+        let audio_rate = rate.effective(base).unwrap();
+        let audio = identity(SCRIPT)
+            .compile_audio("out = phasor(375)", audio_rate, ChannelLayout::Mono, &[])
+            .unwrap();
+        let control = identity(INPUT)
+            .compile_control("out = phasor(3)", base, &[])
+            .unwrap();
+        let ir = graph(audio, ExecutionScope::Voice)
+            .script(control, ExecutionScope::Voice)
+            .instrument_scope(
+                ExecutionScope::Voice,
+                PreparedTuning::equal_temperament().unwrap(),
+                Seconds::ZERO,
+                rate,
+            )
+            .build()
+            .unwrap();
+        let plan = common::admit(&ir, common::profile(FRAMES as u64, ChannelLayout::Mono));
+        let rates: Vec<_> = plan
+            .prepared_nodes()
+            .iter()
+            .filter_map(|node| match node {
+                PreparedNode::Script { rate, .. } => Some(*rate),
+                _ => None,
+            })
+            .collect();
+        assert!(rates.contains(&audio_rate.as_f32()) && rates.contains(&750.0));
+        let result = render(&ir, ChannelLayout::Mono);
+        assert_eq!(&result[128..256], &result[256..384]);
+        assert_ne!(&result[128..192], &result[192..256]);
+    }
+}
+
+#[test]
 fn audio_work_uses_actual_cadence_and_the_configured_voice_ceiling() {
     use synth_engine_v2::{
         compile::{RenderConfig, compile},
@@ -214,7 +256,11 @@ fn audio_work_uses_actual_cadence_and_the_configured_voice_ceiling() {
     );
     let profile = common::profile(FRAMES as u64, ChannelLayout::Mono);
     let estimate = program
-        .audio_cost(ExecutionScope::Voice, &profile)
+        .audio_cost(
+            ExecutionScope::Voice,
+            &profile,
+            synth_engine_v2::oversampling::InstrumentRate::Base,
+        )
         .expect("Audio cost");
     assert_eq!(
         estimate.voices,

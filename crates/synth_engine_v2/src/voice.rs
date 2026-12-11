@@ -1173,6 +1173,8 @@ pub struct MultimodeFilterSettings {
     pub cutoff: crate::quantities::Hertz,
     /// Normalized resonance in `[0, 1]`.
     pub resonance: crate::quantities::NormalizedValue,
+    /// Instrument velocity sensitivity for up to four octaves of cutoff attenuation.
+    pub velocity_sensitivity: crate::quantities::NormalizedValue,
     /// Keyboard tracking amount in `[0, 1]` relative to MIDI note 60 (C4).
     pub key_tracking: crate::quantities::NormalizedValue,
     /// Pre-filter / feedback drive linear gain (`>= 0`).

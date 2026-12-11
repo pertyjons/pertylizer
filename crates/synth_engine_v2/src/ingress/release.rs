@@ -1,4 +1,4 @@
-//! Bounded group release through the latched live producer, with no voice stealing.
+//! Bounded group release through the latched live producer.
 use super::{IngressRefused, PerformanceIngress};
 #[cfg(any(
     all(test, feature = "simulated-ingress"),
@@ -183,8 +183,6 @@ impl PerformanceIngress {
     ) -> Result<(), IngressRefused> {
         if identities.len() > RELEASE_GROUP_CAPACITY
             || cause == ReleaseCause::CompiledPanic
-            || self.stealing != crate::ir::StealingPolicy::None
-            || self.pending_len != 0
             || identities.len() > self.holds_outstanding.get() as usize
         {
             return Err(IngressRefused::ReleaseGroup);
@@ -193,14 +191,79 @@ impl PerformanceIngress {
         for (index, identity) in identities.iter().copied().enumerate() {
             if identities[..index].contains(&identity)
                 || minter.resolve(identity) != Resolution::Live
+                || self
+                    .pending
+                    .get(usize::from(identity.index()))
+                    .is_some_and(|cell| {
+                        cell.is_some_and(|record| {
+                            record.identity == identity && record.ends.is_some()
+                        })
+                    })
             {
                 return Err(IngressRefused::ReleaseGroup);
+            }
+        }
+        // A pending attack released after its onset needs both Reset and On in the
+        // delayed ring. Validate every destination before retiring any identity.
+        let mut delayed = 0;
+        for identity in identities {
+            if self
+                .pending
+                .get(usize::from(identity.index()))
+                .is_some_and(|cell| {
+                    cell.is_some_and(|record| {
+                        record.identity == *identity && !record.started && record.starts < at
+                    })
+                })
+            {
+                delayed += 2;
+            }
+        }
+        if delayed
+            > self
+                .delayed_expressions
+                .len()
+                .saturating_sub(self.expression_len)
+        {
+            return Err(IngressRefused::ReleaseGroup);
+        }
+        let len = u8::try_from(identities.len()).map_err(|_| IngressRefused::ReleaseGroup)?;
+        if cause == ReleaseCause::Panic {
+            for record in self.pending.iter().flatten() {
+                if record.ends.is_some()
+                    && !record.off_published
+                    && !record.started
+                    && record.starts >= at
+                    && !record.table_released
+                    && minter.resolve(record.identity) != Resolution::Live
+                {
+                    return Err(IngressRefused::ReleaseGroup);
+                }
+            }
+        }
+        if cause == ReleaseCause::Panic {
+            for index in 0..self.pending.len() {
+                let Some(record) = self.pending[index] else {
+                    continue;
+                };
+                if record.ends.is_none() || record.off_published {
+                    continue;
+                }
+                if !record.started && record.starts >= at {
+                    if !record.table_released {
+                        minter.release_resolved(record.identity);
+                    }
+                    self.pending[index] = None;
+                    self.pending_len = self.pending_len.saturating_sub(1);
+                    self.cancel_mixed_pending_attack(at, record.identity);
+                } else if let Some(record) = &mut self.pending[index] {
+                    record.ends = record.ends.map(|end| end.min(at));
+                }
             }
         }
         let Some(first) = identities.first().copied() else {
             return Ok(());
         };
-        let len = u8::try_from(identities.len()).map_err(|_| IngressRefused::ReleaseGroup)?;
         let mut group = ReleaseGroup {
             table: first.table(),
             indices: [0; RELEASE_GROUP_CAPACITY],
@@ -208,16 +271,72 @@ impl PerformanceIngress {
             len,
             cause,
         };
-        for (index, identity) in identities.iter().copied().enumerate() {
-            if minter.release(identity) != Resolution::Live {
-                return Err(IngressRefused::ReleaseGroup);
+        group.len = 0;
+        for identity in identities.iter().copied() {
+            minter.release_resolved(identity);
+            let pending = self
+                .pending
+                .get_mut(usize::from(identity.index()))
+                .filter(|cell| cell.is_some_and(|record| record.identity == identity))
+                .and_then(Option::take);
+            if let Some(record) = pending {
+                self.pending_len = self.pending_len.saturating_sub(1);
+                if !record.started && record.starts >= at {
+                    // The lane still carries the fading victim. Cancel the future
+                    // attack and retire its reserved bend credits at the next drain.
+                    self.cancel_mixed_pending_attack(at, identity);
+                    continue;
+                }
+                if !record.started {
+                    // Preserve the attack before this future group even if a later
+                    // offer reuses its lane before either stamp is rendered.
+                    for payload in [
+                        EventPayload::Note {
+                            identity,
+                            edge: crate::render::NoteEdge::On {
+                                slot: record.note,
+                                key: record.key,
+                                velocity: record.velocity,
+                            },
+                        },
+                        EventPayload::Reset { identity },
+                    ] {
+                        self.expression_tail = if self.expression_tail == 0 {
+                            self.delayed_expressions.len().saturating_sub(1)
+                        } else {
+                            self.expression_tail - 1
+                        };
+                        let event =
+                            crate::render::TimedEvent::new(self.envelope(record.starts), payload);
+                        if let Some(slot) = self.delayed_expressions.get_mut(self.expression_tail) {
+                            *slot = Some(event);
+                        }
+                        self.expression_len += 1;
+                    }
+                }
             }
+            let index = usize::from(group.len);
             group.indices[index] = identity.index;
             group.generations[index] = identity.generation;
+            group.len += 1;
         }
-        let count = u32::from(len);
-        self.holds_outstanding = EventCount::measured(self.holds_outstanding.get() - count);
-        self.enqueue_entry(at, EventPayload::ReleaseGroup(group), false);
+        self.holds_outstanding =
+            EventCount::measured(self.holds_outstanding.get() - u32::from(len));
+        if group.len > 0 {
+            self.enqueue_entry(at, EventPayload::ReleaseGroup(group), false);
+        }
         Ok(())
+    }
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    fn cancel_mixed_pending_attack(&mut self, at: SampleTime, identity: NoteIdentity) {
+        for entry in &mut self.delayed_expressions {
+            if entry.is_some_and(|event| matches!(event.payload(), EventPayload::Bend {identity: owner, ..} if owner == identity)) {
+                *entry = None;
+            }
+        }
+        self.enqueue_entry(at, EventPayload::Reset { identity }, true);
     }
 }

@@ -1203,6 +1203,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                     model: synth_engine_v2::voice::FilterModel::Standard,
                     cutoff: synth_engine_v2::quantities::Hertz::new(2400.0).unwrap(),
                     resonance: synth_engine_v2::quantities::NormalizedValue::new(0.24).unwrap(),
+                    velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::ZERO,
                     key_tracking: synth_engine_v2::quantities::NormalizedValue::ZERO,
                     drive: synth_engine_v2::quantities::Gain::UNITY,
                     envelope_amount: synth_engine_v2::controller::BipolarValue::ZERO,

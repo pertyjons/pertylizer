@@ -33,14 +33,19 @@ impl ProjectedNoteStorageQuote {
             .iter()
             .filter(|d| matches!(d, IntervalProjectionDisposition::Interval(_)))
             .count();
-        Self::for_shape::<T::LogicalKey>(plan, projection.dispositions().len(), positive)
+        Self::for_shape::<T::LogicalKey>(
+            plan,
+            projection.dispositions().len(),
+            positive,
+            T::ADMITS_MONOPHONIC,
+        )
     }
     /// Conservative shape: every input emits two edges. No intent instance is inspected.
     pub fn for_capacity<T: ProjectedNoteIntent>(
         plan: &CompiledPlan,
         inputs: ProjectionInputCount,
     ) -> Result<Self, ScheduleStorageError> {
-        Self::for_shape::<T::LogicalKey>(plan, inputs.get(), inputs.get())
+        Self::for_shape::<T::LogicalKey>(plan, inputs.get(), inputs.get(), T::ADMITS_MONOPHONIC)
     }
     /// Conservative pre-plan quote for producer capacities and stealing policy.
     /// Instrument-group backing is excluded: this shape has no note-target or
@@ -55,7 +60,7 @@ impl ProjectedNoteStorageQuote {
     ) -> Result<Self, ScheduleStorageError> {
         let events = inputs
             .get()
-            .checked_mul(2)
+            .checked_mul(if T::ADMITS_MONOPHONIC { 4 } else { 2 })
             .ok_or(ScheduleStorageError::Layout)?;
         let inner = ExactAdmissionStorageQuote::for_producers(
             ScheduleEventCount::new(events),
@@ -63,23 +68,25 @@ impl ProjectedNoteStorageQuote {
             compiled,
             policy,
         )?;
-        Self::compose::<T::LogicalKey>(inputs.get(), events, inner)
+        Self::compose::<T::LogicalKey>(inputs.get(), events, inner, T::ADMITS_MONOPHONIC)
     }
     fn for_shape<K: Ord + ?Sized>(
         plan: &CompiledPlan,
         n: usize,
         positive: usize,
+        mono: bool,
     ) -> Result<Self, ScheduleStorageError> {
         let events = positive
-            .checked_mul(2)
+            .checked_mul(if mono { 4 } else { 2 })
             .ok_or(ScheduleStorageError::Layout)?;
         let inner = ExactAdmissionStorageQuote::for_plan(plan, ScheduleEventCount::new(events))?;
-        Self::compose::<K>(n, events, inner)
+        Self::compose::<K>(n, events, inner, mono)
     }
     fn compose<K: Ord + ?Sized>(
         n: usize,
         events: usize,
         inner: ExactAdmissionStorageQuote,
+        mono: bool,
     ) -> Result<Self, ScheduleStorageError> {
         let reference = arrays::bytes::<Option<ExactNoteReference>>(n)?;
         let failure = arrays::bytes::<ProjectionInputIndex>(events)?;
@@ -96,6 +103,15 @@ impl ProjectedNoteStorageQuote {
             inner.construction_backing_bound(),
         ] {
             construction = arrays::add(construction, bytes)?;
+        }
+        if mono {
+            for bytes in [
+                arrays::bytes::<Edge>(events / 2)?,
+                arrays::bytes::<(ProjectionInputIndex, ProjectionInputIndex)>(n)?,
+                reference,
+            ] {
+                construction = arrays::add(construction, bytes)?;
+            }
         }
         Ok(Self {
             inputs: ProjectionInputCount::new(n),

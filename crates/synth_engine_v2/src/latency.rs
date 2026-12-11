@@ -217,23 +217,41 @@ pub(crate) fn analyze(
         let kind = node.kind();
         let in_voice = node.scope().is_voice();
         let arrivals = index.incoming(*id);
+        let arrival = |edge: &IrEdge| -> Result<PathLatency, CompileError> {
+            let from = edge.from().0;
+            let source = index.path(from).copied().unwrap_or(PathLatency {
+                node: from,
+                earliest: FrameCount::ZERO,
+                latest: FrameCount::ZERO,
+            });
+            let conversion = if in_voice {
+                FrameCount::ZERO
+            } else {
+                ir.scope_of(from)
+                    .map_or(FrameCount::ZERO, |scope| ir.scope_rate(scope).latency())
+            };
+            let add = |value: FrameCount| {
+                value
+                    .checked_add(conversion)
+                    .ok_or(CompileError::PathLatencyOverflow { node: *id })
+            };
+            Ok(PathLatency {
+                node: from,
+                earliest: add(source.earliest)?,
+                latest: add(source.latest)?,
+            })
+        };
         let latest = arrivals
             .iter()
-            .filter_map(|(_, edge)| index.path(edge.from().0))
-            .map(|path| path.latest)
-            .max()
-            .unwrap_or(FrameCount::ZERO);
+            .try_fold(FrameCount::ZERO, |max, (_, edge)| {
+                arrival(edge).map(|path| max.max(path.latest))
+            })?;
         let align = policy == CompensationPolicy::Compensate;
-        let earliest = arrivals
-            .iter()
-            .filter_map(|(_, edge)| index.path(edge.from().0))
-            .map(|path| path.earliest)
-            .min()
-            .unwrap_or(FrameCount::ZERO);
+        let earliest = arrivals.iter().try_fold(latest, |min, (_, edge)| {
+            arrival(edge).map(|path| min.min(path.earliest))
+        })?;
         for (_, edge) in arrivals {
-            let arrival = index
-                .path(edge.from().0)
-                .map_or(FrameCount::ZERO, |path| path.latest);
+            let arrival = arrival(edge)?.latest;
             // The maximum above proves this subtraction is nonnegative.
             let skew = FrameCount::new(latest.as_u64() - arrival.as_u64());
             if align && skew != FrameCount::ZERO {
@@ -260,6 +278,7 @@ pub(crate) fn analyze(
                     result.compensation_history.get().saturating_add(
                         skew.as_u64()
                             .saturating_mul(channels as u64)
+                            .saturating_mul(u64::from(ir.scope_rate(node.scope()).multiplier()))
                             .saturating_mul(size_of::<f32>() as u64)
                             .saturating_mul(u64::from(instances)),
                     ),
@@ -279,7 +298,14 @@ pub(crate) fn analyze(
             STORAGE.push(&mut result.feedback, *id, "feedback diagnostics")?;
             FrameCount::ZERO
         } else {
-            crate::node::timing_of(kind, rate).latency
+            let factor = ir.scope_rate(node.scope());
+            let effective = factor.effective(rate).unwrap_or(rate);
+            let frames = crate::node::timing_of(kind, effective).latency.as_u64();
+            let scale = u64::from(factor.multiplier());
+            if !frames.is_multiple_of(scale) {
+                return Err(CompileError::FractionalInstrumentLatency { node: *id });
+            }
+            FrameCount::new(frames / scale)
         };
         // Preserve any skew inherited from an uncompensated multi-input node.
         let earliest = if align {

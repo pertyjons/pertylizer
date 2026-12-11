@@ -604,13 +604,19 @@ pub fn convert_instrument_controls(
         true,
         NumericLaw::Unit,
     )?;
-    let velocity_filter_sensitivity = reader.scalar(
+    let velocity_filter_sensitivity: UnitValue = reader.scalar(
         "velocity_filter_sensitivity",
         "/performance/velocity_filter_sensitivity",
         "0.0",
         true,
         NumericLaw::Unit,
     )?;
+    if velocity_filter_sensitivity.as_normalized().as_f32() != 0.0 {
+        reader.capabilities.push((
+            field_path(&reader.record, "velocity_filter_sensitivity")?,
+            "native_velocity_filter_cutoff_difference",
+        ));
+    }
     let volume = reader.scalar(
         "volume",
         "/channel/mix/volume",

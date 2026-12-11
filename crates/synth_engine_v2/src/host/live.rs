@@ -178,6 +178,11 @@ impl LiveInputStream {
         {
             return Err(LiveInputError::Configuration);
         }
+        if plan.note_targets().get(note.index()).is_none_or(|target| {
+            target.articulation != crate::schedule::exact::notes::Articulation::Polyphonic
+        }) {
+            return Err(IngressRefused::OccurrenceOwnerRequired { slot: note }.into());
+        }
         let quota = usize::try_from(quota.get()).map_err(|_| LiveInputError::Bytes)?;
         let table_bytes = plan.host_table_bytes().ok_or(LiveInputError::Bytes)?;
         let metadata = quota

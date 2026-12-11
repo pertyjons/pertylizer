@@ -68,6 +68,11 @@ pub(crate) struct SlotState {
 }
 
 impl SlotState {
+    pub(crate) fn at_rate(mut self, rate: crate::oversampling::InstrumentRate) -> Self {
+        self.frames = self.frames.saturating_mul(u32::from(rate.multiplier()));
+        self
+    }
+
     pub(crate) const fn base(&self) -> ParameterValue {
         self.base
     }

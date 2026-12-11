@@ -42,6 +42,7 @@ pub struct VoiceGroupGrant {
     instrument: LogicalInstrumentIdentity,
     producer: ProducerId,
     notes: HeldNoteCount,
+    stealing: super::StealingPolicy,
 }
 impl VoiceGroupGrant {
     pub fn new(
@@ -59,10 +60,19 @@ impl VoiceGroupGrant {
             instrument,
             producer,
             notes,
+            stealing: super::StealingPolicy::None,
         })
     }
     pub const fn instrument(self) -> LogicalInstrumentIdentity {
         self.instrument
+    }
+    #[must_use = "use the group with the selected stealing policy"]
+    pub const fn with_stealing(mut self, policy: super::StealingPolicy) -> Self {
+        self.stealing = policy;
+        self
+    }
+    pub const fn stealing(self) -> super::StealingPolicy {
+        self.stealing
     }
     pub const fn producer(self) -> ProducerId {
         self.producer
@@ -116,7 +126,7 @@ pub enum VoiceGroupError {
         declared: VoiceCount,
         maximum: VoiceCount,
     },
-    #[error("grouped voice stealing is not qualified")]
+    #[error("grouped plan stealing reservation differs from the grant policies")]
     Stealing,
 }
 
@@ -263,7 +273,7 @@ pub(crate) fn validate(ir: &GraphIr) -> Result<(), VoiceGroupError> {
             });
         }
     }
-    if declarations.stealing.steals() {
+    if declarations.stealing.fade() != grants.iter().filter_map(|g| g.stealing.fade()).max() {
         return Err(VoiceGroupError::Stealing);
     }
     Ok(())

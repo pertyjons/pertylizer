@@ -120,6 +120,7 @@ pub mod node;
 pub mod observe;
 pub mod offline;
 pub mod output;
+pub mod oversampling;
 pub mod plan;
 pub mod profile;
 pub mod publish;

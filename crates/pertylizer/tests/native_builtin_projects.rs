@@ -779,7 +779,7 @@ fn actual_native_preset_packages_compile_or_name_their_development_host_exclusio
     let output_path = task.path().join("outcomes.json");
     let packages = converted_programmatic_presets();
     let input = ProbeInput {
-        format: ProbeFormat::NativeInstrumentsV1,
+        format: ProbeFormat::NativeInstrumentsV2,
         host: ProbeHost::Native12TetStereo44100A4,
         cases: packages
             .iter()
@@ -841,6 +841,37 @@ fn actual_native_preset_packages_compile_or_name_their_development_host_exclusio
             row.package_digest,
             package.semantic_digest().unwrap().bytes()
         );
+        if let ProbeOutcome::Compiled(compiled) = &row.outcome {
+            use synth_project_v2::{
+                document::StealingStrategy, format::package::ValidatedPackage,
+                standalone::PresetContent,
+            };
+            let ValidatedPackage::Preset(preset) = package.as_ref() else {
+                panic!("expected instrument preset")
+            };
+            let PresetContent::Instrument(instrument) = &preset.body().content else {
+                panic!("expected source instrument")
+            };
+            let expected = match instrument.performance.stealing_strategy {
+                StealingStrategy::Quietest => Some(OldestEligibleChoice::Quietest),
+                StealingStrategy::LowestPriority => Some(OldestEligibleChoice::LowestPriority),
+                StealingStrategy::None | StealingStrategy::Oldest | StealingStrategy::SameNote => {
+                    None
+                }
+            }
+            .map(|choice| (instrument.id, choice));
+            let reported = compiled.dispositions.iter().find_map(|entry| match entry {
+                RuntimeDisposition::OldestEligibleStealing { source, authored } => {
+                    Some((*source, *authored))
+                }
+                _ => None,
+            });
+            assert_eq!(
+                reported, expected,
+                "source stealing policy for {}",
+                row.name
+            );
+        }
         println!("{}: {:?}", row.name, row.outcome);
     }
     let expected: ProbeOutput = serde_json::from_str(include_str!(
@@ -916,7 +947,7 @@ fn actual_native_template_packages_compile_or_name_their_explicit_host_exclusion
     let output_path = task.path().join("outcomes.json");
     let packages = converted_programmatic_templates();
     let input = TemplateProbeInput {
-        format: TemplateProbeFormat::NativeTemplatesV1,
+        format: TemplateProbeFormat::NativeTemplatesV2,
         host: TemplateBaseHost::Native12TetStereo44100A4,
         cases: packages
             .iter()
@@ -1089,4 +1120,93 @@ fn native_template_runtime_receipt_preserves_closed_typed_amounts() {
         .remove("slot_amount")
         .unwrap();
     assert!(serde_json::from_str::<TemplateProbeOutput>(&missing.to_string()).is_err());
+}
+
+#[test]
+fn v2_probe_receipts_preserve_only_qualified_stealing_choices() {
+    use runtime_protocol::{ProbeInput, ProbeOutput, RuntimeDisposition};
+    use serde_json::{Value, json};
+    use template_runtime_protocol::{
+        TemplateProbeInput, TemplateProbeOutput, TemplateRuntimeDisposition,
+    };
+
+    let quiet = json!({"kind":"oldest_eligible_stealing","source":"7","authored":"quietest"});
+    let mut priority = quiet.clone();
+    priority["authored"] = json!("lowest_priority");
+    // The same scope is nested inside the template compiler disposition.
+    let wrapper = |scope: &Value| json!({"kind":"compiler","scope":scope});
+    let mut preset: Vec<RuntimeDisposition> =
+        serde_json::from_value(json!([priority, quiet])).unwrap();
+    let mut template: Vec<TemplateRuntimeDisposition> =
+        serde_json::from_value(json!([wrapper(&priority), wrapper(&quiet)])).unwrap();
+    preset.sort();
+    template.sort();
+    assert_eq!(
+        serde_json::to_value(preset).unwrap(),
+        json!([quiet, priority])
+    );
+    assert_eq!(
+        serde_json::to_value(template).unwrap(),
+        json!([wrapper(&quiet), wrapper(&priority)])
+    );
+
+    for bad in [
+        json!({"kind":"oldest_eligible_stealing","authored":"quietest"}),
+        json!({"kind":"oldest_eligible_stealing","source":"7"}),
+        json!({"kind":"oldest_eligible_stealing","source":"7","authored":"oldest"}),
+        json!({"kind":"quietest_eligible_stealing","source":"7","authored":"quietest"}),
+        json!({"kind":"oldest_eligible_stealing","source":"7","authored":"quietest","extra":0}),
+    ] {
+        assert!(serde_json::from_value::<RuntimeDisposition>(bad.clone()).is_err());
+        assert!(serde_json::from_value::<TemplateRuntimeDisposition>(wrapper(&bad)).is_err());
+    }
+    let input = |format| json!({"format":format,"host":"native_12tet_120bpm_seed42_unity_master_stereo_44100_a4","cases":[]});
+    assert!(
+        serde_json::from_value::<ProbeInput>(input(
+            "pertylizer.native_instrument_runtime_probe.v1"
+        ))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<TemplateProbeInput>(input(
+            "pertylizer.native_template_runtime_probe.v1"
+        ))
+        .is_err()
+    );
+    let mut duplicate: Value = serde_json::from_str(include_str!(
+        "fixtures/native_preset_runtime_inventory.json"
+    ))
+    .unwrap();
+    duplicate["positive_control"]["dispositions"] = json!([quiet, priority]);
+    let error = serde_json::from_value::<ProbeOutput>(duplicate).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("preset has only one instrument stealing choice")
+    );
+    let mut forged: Value = serde_json::from_str(include_str!(
+        "fixtures/native_template_runtime_inventory.json"
+    ))
+    .unwrap();
+    forged["controls"][0]["compiled"]["dispositions"] = json!([wrapper(&quiet)]);
+    let error = serde_json::from_value::<TemplateProbeOutput>(forged).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unhosted template owns no source instrument")
+    );
+    let preset = include_str!("fixtures/native_preset_runtime_inventory.json");
+    let template = include_str!("fixtures/native_template_runtime_inventory.json");
+    assert!(
+        serde_json::from_str::<ProbeOutput>(
+            &preset.replace("runtime_probe.v2", "runtime_probe.v1")
+        )
+        .is_err()
+    );
+    assert!(
+        serde_json::from_str::<TemplateProbeOutput>(
+            &template.replace("runtime_probe.v2", "runtime_probe.v1")
+        )
+        .is_err()
+    );
 }

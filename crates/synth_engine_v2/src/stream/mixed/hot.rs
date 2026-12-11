@@ -297,7 +297,7 @@ impl MixedStreamAudio {
         match self.compiled_tokens.get(token.as_usize()).copied() {
             Some(MixedCompiledTokenState::Open(identity)) => Ok(CompiledTokenUse::Open(identity)),
             Some(MixedCompiledTokenState::PanicEnded) => Ok(CompiledTokenUse::PanicEnded),
-            Some(MixedCompiledTokenState::Free) | None => {
+            Some(MixedCompiledTokenState::Fading(_) | MixedCompiledTokenState::Free) | None => {
                 Err(MixedOneShotRenderError::CompiledToken { token })
             }
         }
@@ -318,6 +318,62 @@ impl MixedStreamAudio {
     ) -> Result<MixedCompiledPublished, MixedOneShotRenderError> {
         let payload = match event.payload() {
             MixedCompiledPayload::Restore(scoped) => EventPayload::ScopedRestore(scoped),
+            MixedCompiledPayload::Fade(token, frames) => {
+                let prior = self.compiled_token_use(token)?;
+                let saved = match prior {
+                    CompiledTokenUse::Open(id) => {
+                        let resolution = self.compiled_minter.release(id);
+                        if resolution != Resolution::Live {
+                            return Err(MixedOneShotRenderError::CompiledRelease { resolution });
+                        }
+                        Some(id)
+                    }
+                    CompiledTokenUse::PanicEnded => None,
+                };
+                if let Some(cell) = self.compiled_tokens.get_mut(token.as_usize()) {
+                    *cell = MixedCompiledTokenState::Fading(saved);
+                }
+                if let Some(identity) = saved {
+                    EventPayload::Fade { identity, frames }
+                } else {
+                    return Ok(MixedCompiledPublished::ControlAfterPanic);
+                }
+            }
+            MixedCompiledPayload::ResetLane { token, slot, key } => {
+                match self.compiled_tokens.get(token.as_usize()) {
+                    Some(MixedCompiledTokenState::PanicEnded) => {
+                        return Ok(MixedCompiledPublished::ControlAfterPanic);
+                    }
+                    Some(MixedCompiledTokenState::Fading(_)) => {}
+                    _ => return Err(MixedOneShotRenderError::CompiledToken { token }),
+                }
+                let identity = self
+                    .compiled_minter
+                    .mint_lane(token.0, slot, key)
+                    .map_err(|source| MixedOneShotRenderError::CompiledMint { source })?;
+                if let Some(cell) = self.compiled_tokens.get_mut(token.as_usize()) {
+                    *cell = MixedCompiledTokenState::Open(identity);
+                }
+                EventPayload::Reset { identity }
+            }
+            MixedCompiledPayload::ReservedOn {
+                token,
+                slot,
+                key,
+                velocity,
+            } => {
+                let CompiledTokenUse::Open(identity) = self.compiled_token_use(token)? else {
+                    return Ok(MixedCompiledPublished::ControlAfterPanic);
+                };
+                EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::On {
+                        slot,
+                        key,
+                        velocity,
+                    },
+                }
+            }
             MixedCompiledPayload::On {
                 token,
                 slot,
@@ -329,10 +385,12 @@ impl MixedStreamAudio {
                 {
                     return Err(MixedOneShotRenderError::CompiledToken { token });
                 }
-                let identity = self
-                    .compiled_minter
-                    .mint_keyed(slot, key)
-                    .map_err(|source| MixedOneShotRenderError::CompiledMint { source })?;
+                let identity = if self.renderer.plan().stealing().steals() {
+                    self.compiled_minter.mint_lane(token.0, slot, key)
+                } else {
+                    self.compiled_minter.mint_keyed(slot, key)
+                }
+                .map_err(|source| MixedOneShotRenderError::CompiledMint { source })?;
                 if let Some(cell) = self.compiled_tokens.get_mut(token.as_usize()) {
                     *cell = MixedCompiledTokenState::Open(identity);
                 }
@@ -407,7 +465,11 @@ impl MixedStreamAudio {
     ) -> Result<MixedCompiledPanicCut, MixedOneShotRenderError> {
         let mut open = 0_usize;
         let mut first = None;
+        let mut fading = 0_usize;
         for token in &self.compiled_tokens {
+            if matches!(token, MixedCompiledTokenState::Fading(Some(_))) {
+                fading += 1;
+            }
             if let MixedCompiledTokenState::Open(identity) = *token {
                 open += 1;
                 if first.is_none() {
@@ -419,7 +481,8 @@ impl MixedStreamAudio {
         let class = ReleaseCause::CompiledPanic.class();
         let spent = publication.spent(crate::publish::WindowRow::FIRST, class);
         let share = publication.share(class);
-        let needed = EventCount::measured(u32::try_from(groups).unwrap_or(u32::MAX));
+        let needed =
+            EventCount::measured(u32::try_from(groups.saturating_add(fading)).unwrap_or(u32::MAX));
         if spent.checked_add(needed).is_none_or(|total| total > share) {
             return Err(MixedOneShotRenderError::CompiledPanicShare {
                 spent,
@@ -431,10 +494,21 @@ impl MixedStreamAudio {
             ended: HeldNoteCount::NONE,
             groups: EventCount::NONE,
         };
+        let envelope = EventEnvelope::new(self.renderer.epoch(), at, TimeSource::Compiled);
+        for state in &mut self.compiled_tokens {
+            if let MixedCompiledTokenState::Fading(previous) = *state {
+                if let Some(identity) = previous {
+                    publication.charge(
+                        class,
+                        TimedEvent::new(envelope, EventPayload::Reset { identity }),
+                    )?;
+                }
+                *state = MixedCompiledTokenState::PanicEnded;
+            }
+        }
         let Some(first) = first else {
             return Ok(cut);
         };
-        let envelope = EventEnvelope::new(self.renderer.epoch(), at, TimeSource::Compiled);
         let mut members = [first; RELEASE_GROUP_CAPACITY];
         let mut count = 0;
         for index in 0..self.compiled_tokens.len() {
@@ -503,6 +577,14 @@ impl MixedStreamAudio {
                         return Err(MixedOneShotRenderError::CompiledRelease { resolution });
                     }
                     wrap.ended = HeldNoteCount::measured(wrap.ended.get().saturating_add(1));
+                }
+                Some(MixedCompiledTokenState::Fading(prior)) => {
+                    if let Some(identity) = prior {
+                        publication.charge(
+                            ProducerClass::Session,
+                            TimedEvent::new(envelope, EventPayload::Reset { identity }),
+                        )?;
+                    }
                 }
                 Some(MixedCompiledTokenState::PanicEnded) => {
                     wrap.after_panic =
@@ -622,7 +704,11 @@ fn end_compiled_custody(
             return Err(MixedOneShotRenderError::CompiledRelease { resolution });
         }
     }
-    tokens.fill(MixedCompiledTokenState::Free);
+    for token in tokens {
+        if !matches!(token, MixedCompiledTokenState::Fading(Some(_))) {
+            *token = MixedCompiledTokenState::Free;
+        }
+    }
     let live = minter.live();
     if live != 0 {
         return Err(MixedOneShotRenderError::CompiledCustody {
@@ -1380,6 +1466,20 @@ impl MixedOneShotAudio {
                 .in_force_restoration
                 .as_usize()
                 .ok_or(MixedOneShotRenderError::RestorationCount)?;
+            if (self.release_due || self.stop_due) && self.audio.renderer.plan().stealing().steals()
+            {
+                let envelope =
+                    EventEnvelope::new(self.audio.renderer.epoch(), clock, TimeSource::Compiled);
+                for token in &mut self.audio.compiled_tokens {
+                    if let MixedCompiledTokenState::Fading(Some(identity)) = *token {
+                        publication.charge(
+                            ProducerClass::Session,
+                            TimedEvent::new(envelope, EventPayload::Reset { identity }),
+                        )?;
+                        *token = MixedCompiledTokenState::Free;
+                    }
+                }
+            }
             // Each adoption's boundary release is one Session operation in its quantum.
             if self.release_due {
                 publication.charge_operation(ProducerClass::Session, clock)?;

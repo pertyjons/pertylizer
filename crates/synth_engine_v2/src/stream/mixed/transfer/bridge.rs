@@ -3870,6 +3870,24 @@ where
         }
     };
     let outcome = match (command.kind, report.outcome()) {
+        (
+            Forward::Onset,
+            MixedTransferOutcome::Steal {
+                identity,
+                victim,
+                sustained,
+                ..
+            },
+        ) => {
+            if sustained
+                && handles
+                    .take(|handle| handle.occurrence == victim.occurrence)
+                    .is_none()
+            {
+                return Err(Unsettled::Ledger);
+            }
+            MixedBridgeOutcome::NoteOn(Ok(identity))
+        }
         (Forward::Onset, MixedTransferOutcome::NoteOn { result, .. }) => {
             if result.is_err() {
                 refuse_onset();

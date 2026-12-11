@@ -1077,3 +1077,42 @@ fn teardown_reports_sustained_occurrences_and_pedals_still_down() {
     assert_eq!(teardown.ingress.pedals_down, vec![s]);
     assert_eq!(teardown.ingress.holds_outstanding, EventCount::measured(2));
 }
+
+#[test]
+fn live_phrase_falls_back_to_the_latest_held_key_when_its_channels_pedal_lifts() {
+    use crate::ir::{StealingPolicy, VoiceAllocation};
+    for allocation in [VoiceAllocation::Mono, VoiceAllocation::Legato] {
+        let (mut control, audio) = history_tests::arm_performance(allocation, StealingPolicy::None);
+        let a = scope(1, 1);
+        let b = scope(2, 2);
+        let first = onset_in(&mut control, a, 2, 50);
+        let second = onset_in(&mut control, b, 8, 63);
+        let _pressed = pedal(&mut control, b, 12, true);
+        release(&mut control, second, 20);
+        let mut audio = service_without_allocation(audio);
+        let results = collect_all(&mut control);
+        assert!(results.iter().any(
+            |r| matches!(r.outcome, MixedIngressOutcome::Steal {victim,..} if victim == first)
+        ));
+        assert!(control.occurrence_ledger.is_sustained(second));
+        assert_eq!(holds(&audio), 1);
+        let mut samples = [0.0; 64];
+        audio
+            .render_private(AudioBlockMut::new(&mut samples, 64, ChannelLayout::Mono).unwrap())
+            .unwrap();
+        let _lifted = pedal(&mut control, b, 80, false);
+        let audio = service_without_allocation(audio);
+        let results = collect_all(&mut control);
+        assert!(results.iter().any(|r| matches!(r.outcome, MixedIngressOutcome::Lift(Ok(lift)) if lift.recalled == Some(first))));
+        assert!(control.occurrence_ledger.is_sounding(first));
+        assert_eq!(holds(&audio), 1);
+        release(&mut control, first, 96);
+        let audio = service_without_allocation(audio);
+        assert!(
+            collect_all(&mut control)
+                .iter()
+                .any(|r| matches!(r.outcome, MixedIngressOutcome::Release(Ok(_))))
+        );
+        assert_eq!(holds(&audio), 0);
+    }
+}

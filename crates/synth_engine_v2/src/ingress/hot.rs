@@ -104,25 +104,48 @@ impl PerformanceIngress {
         // contract violation is exactly when someone reads them.
         diagnostics.mirror_ingress_boundary(&self.counters);
         self.publish_pending(publication, false)?;
-        while self.expression_len > 0 {
-            let Some(event) = self
-                .delayed_expressions
-                .get(self.expression_tail)
-                .copied()
-                .flatten()
-            else {
-                break;
-            };
-            if !publication.reaches(event) {
-                break;
+        // A bend can wait for a different lane's deferred onset. Walk the occupied
+        // entries once, retaining future events in order even if a later offer is due.
+        let mut read = self.expression_tail;
+        let mut retained = 0;
+        let mut write = read;
+        let capacity = self.delayed_expressions.len();
+        for _ in 0..self.expression_len {
+            let event = self.delayed_expressions.get(read).copied().flatten();
+            if let Some(event) = event
+                && !publication.reaches(event)
+            {
+                if read != write {
+                    if let Some(slot) = self.delayed_expressions.get_mut(read) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.delayed_expressions.get_mut(write) {
+                        *slot = Some(event);
+                    }
+                }
+                write = next(write, capacity);
+                retained += 1;
+            } else {
+                if let Some(event) = event {
+                    publication.charge(ProducerClass::Live, event)?;
+                }
+                if let Some(slot) = self.delayed_expressions.get_mut(read) {
+                    *slot = None;
+                }
+                #[cfg(any(
+                    all(test, feature = "simulated-ingress"),
+                    feature = "mixed-transfer-rehearsal"
+                ))]
+                if event.is_none_or(|event| {
+                    matches!(event.payload(), crate::render::EventPayload::Bend { .. })
+                }) {
+                    self.mixed_bend_queued = self.mixed_bend_queued.saturating_sub(1);
+                }
             }
-            publication.charge(ProducerClass::Live, event)?;
-            if let Some(entry) = self.delayed_expressions.get_mut(self.expression_tail) {
-                *entry = None;
-            }
-            self.expression_tail = next(self.expression_tail, self.delayed_expressions.len());
-            self.expression_len = self.expression_len.saturating_sub(1);
+            read = next(read, capacity);
         }
+        self.expression_len = retained;
+        self.expression_head = write;
 
         self.publish_pending(publication, true)?;
 

@@ -245,7 +245,27 @@ fn same_values(a: CompiledPayload, b: CompiledPayload) -> bool {
         (
             CompiledPayload::Expression { expression: a, .. },
             CompiledPayload::Expression { expression: b, .. },
-        ) => a.value().as_f32().to_bits() == b.value().as_f32().to_bits(),
+        ) => match (a, b) {
+            (
+                crate::controller::NoteExpression::Legato {
+                    key: ka,
+                    velocity: va,
+                },
+                crate::controller::NoteExpression::Legato {
+                    key: kb,
+                    velocity: vb,
+                },
+            ) => ka == kb && va.as_f32().to_bits() == vb.as_f32().to_bits(),
+            (
+                crate::controller::NoteExpression::Pressure(a),
+                crate::controller::NoteExpression::Pressure(b),
+            )
+            | (
+                crate::controller::NoteExpression::ReleaseVelocity(a),
+                crate::controller::NoteExpression::ReleaseVelocity(b),
+            ) => a.as_f32().to_bits() == b.as_f32().to_bits(),
+            _ => false,
+        },
         (CompiledPayload::NoteOff { .. }, CompiledPayload::NoteOff { .. }) => true,
         _ => false,
     }

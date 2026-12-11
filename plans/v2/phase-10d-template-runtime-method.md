@@ -78,6 +78,10 @@ compilation scope. Audio peak is an observation, not an audio golden value.
 The one host Matrix is allowed exactly one HostModulationContainer disposition:
 assert its actual native ID, its exact native routing, and its absence from copy
 mappings. The unity harness placement qualifier follows the preset method.
+Version 2 uses the preset probe's shared compiler disposition vocabulary.
+The instrument belongs to the host. An oldest-eligible stealing disposition
+therefore fails source qualification, and the complete template receipt reader
+rejects a claim that the template owns that instrument. Probe format v1 fails decoding.
 Every other unmapped-node or unrecognized disposition fails. Never discard a
 host disposition by a blanket non-source filter.
 

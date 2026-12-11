@@ -609,6 +609,7 @@ pub(super) fn kind(
                 model: map_filter_model(filter.model),
                 cutoff: hz(filter.cutoff.as_hertz())?,
                 resonance: norm(filter.resonance.as_normalized())?,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::ZERO,
                 key_tracking: norm(filter.key_tracking.as_normalized())?,
                 drive: gain(filter.drive.as_gain())?,
                 envelope_amount: bipolar(filter.envelope_amount.as_bipolar())?,

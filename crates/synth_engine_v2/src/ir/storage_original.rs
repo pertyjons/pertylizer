@@ -158,16 +158,18 @@ impl GraphIrBuilder {
             })
             .max(1);
         for program in &self.scripts {
-            let instances = self
+            let scope = self
                 .nodes
                 .iter()
                 .find(|node| node.id() == program.node())
-                .map_or(1, |node| {
-                    if node.scope() == ExecutionScope::Voice {
-                        voices
-                    } else {
-                        1
-                    }
+                .map_or(ExecutionScope::Global, |node| node.scope());
+            let instances = if scope.is_voice() { voices } else { 1 };
+            let rate = self
+                .tunings
+                .iter()
+                .find(|entry| entry.scope() == scope)
+                .map_or(crate::oversampling::InstrumentRate::Base, |entry| {
+                    entry.rate
                 });
             self.declarations
                 .programs
@@ -182,7 +184,9 @@ impl GraphIrBuilder {
             } else {
                 instances
             };
-            self.declarations.programs.push(program.work_for(instances));
+            self.declarations
+                .programs
+                .push(program.work_for(instances, rate));
         }
         let mut kinds: std::collections::HashMap<NodeId, IrNodeKind> =
             std::collections::HashMap::with_capacity(self.nodes.len());

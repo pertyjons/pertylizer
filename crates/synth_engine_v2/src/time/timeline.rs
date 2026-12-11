@@ -14,6 +14,7 @@ enum Mapping<'a> {
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct QuantumTimeline<'a> {
+    pub(crate) rate: crate::oversampling::InstrumentRate,
     delay_clock: Option<&'a crate::tempo::TempoMap>,
     mapping: Mapping<'a>,
 }
@@ -22,6 +23,7 @@ impl<'a> QuantumTimeline<'a> {
     /// A linear quantum, or no position where the stream anchor does not reach it.
     pub const fn linear(start: Option<PlanPosition>) -> Self {
         Self {
+            rate: crate::oversampling::InstrumentRate::Base,
             delay_clock: None,
             mapping: Mapping::Linear(start),
         }
@@ -31,6 +33,7 @@ impl<'a> QuantumTimeline<'a> {
     /// engine anchor, publish events, mint notes or enable transport looping.
     pub const fn mapped(positions: &'a [PlanPosition; QUANTUM_FRAMES as usize]) -> Self {
         Self {
+            rate: crate::oversampling::InstrumentRate::Base,
             delay_clock: None,
             mapping: Mapping::Mapped(positions),
         }
@@ -40,6 +43,7 @@ impl<'a> QuantumTimeline<'a> {
     /// visits it. This kernel input does not change an engine anchor either.
     pub(crate) const fn held(position: Option<PlanPosition>) -> Self {
         Self {
+            rate: crate::oversampling::InstrumentRate::Base,
             delay_clock: None,
             mapping: Mapping::Held(position),
         }
@@ -53,11 +57,11 @@ impl<'a> QuantumTimeline<'a> {
         self
     }
     pub(crate) fn beat_period(self, frame: usize, rate: f32) -> Option<f64> {
-        let offset = QuantumOffset::new(u16::try_from(frame).ok()?).ok()?;
-        Some(
-            self.delay_clock?
-                .period_at_frame(self.position_at(offset)?, rate),
-        )
+        let offset = QuantumOffset::new(u16::try_from(frame / self.rate.factor()).ok()?).ok()?;
+        Some(self.delay_clock?.period_at_frame(
+            self.position_at(offset)?,
+            rate / f32::from(self.rate.multiplier()),
+        ))
     }
     /// The position at a validated quantum offset, if representable.
     pub fn position_at(self, offset: QuantumOffset) -> Option<PlanPosition> {

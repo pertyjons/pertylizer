@@ -121,6 +121,12 @@ impl RangeMinter {
         if resolution != Resolution::Live {
             return resolution;
         }
+        self.release_resolved(identity);
+        resolution
+    }
+
+    /// The caller has resolved this exact generation while holding the exclusive minter.
+    fn release_resolved(&mut self, identity: NoteIdentity) {
         let offset = u32::from(identity.index).saturating_sub(self.span.start);
         if let Some(slot) = usize::try_from(offset)
             .ok()
@@ -136,11 +142,65 @@ impl RangeMinter {
             };
             self.live = self.live.saturating_sub(1);
         }
-        resolution
     }
 }
 
 impl CompiledRangeMinter {
+    pub(crate) fn mint_lane(
+        &mut self,
+        offset: u16,
+        note: NoteSlot,
+        key: crate::quantities::MidiNote,
+    ) -> Result<NoteIdentity, IdentityError> {
+        let local = usize::from(offset);
+        let index = self
+            .0
+            .span
+            .start
+            .checked_add(u32::from(offset))
+            .and_then(|i| u16::try_from(i).ok())
+            .ok_or(IdentityError::GroupPolicyLayout)?;
+        if let Some(policy) = &self.0.group_policy {
+            let span = policy.note_range(self.0.producer, note)?;
+            if u32::from(index) < span.start || u32::from(index) - span.start >= span.len {
+                return Err(IdentityError::GroupPolicyLayout);
+            }
+        }
+        let slot = self
+            .0
+            .slots
+            .get_mut(local)
+            .ok_or(IdentityError::GroupPolicyLayout)?;
+        let admitted = HeldNoteCount::measured(self.0.span.len);
+        let producer = self.0.producer;
+        let next_generation = match *slot {
+            Slot::Free { next_generation } => next_generation,
+            Slot::Live { .. } => {
+                return Err(IdentityError::ProducerOverEmitted { producer, admitted });
+            }
+            Slot::Retired => {
+                return Err(IdentityError::ProducerRangeEroded {
+                    producer,
+                    admitted,
+                    retired: u32::try_from(self.0.retired).unwrap_or(u32::MAX),
+                });
+            }
+        };
+        *slot = Slot::Live {
+            generation: next_generation,
+            note,
+            key,
+            sequence: self.0.minted,
+        };
+        self.0.minted = self.0.minted.saturating_add(1);
+        self.0.live = self.0.live.saturating_add(1);
+        Ok(NoteIdentity {
+            table: self.0.id,
+            index,
+            generation: next_generation,
+        })
+    }
+
     /// Mint only inside this control's compiled producer range.
     pub fn mint_keyed(
         &mut self,
@@ -195,6 +255,16 @@ impl LiveRangeMinter {
         self.0.release(identity)
     }
 
+    #[cfg(any(
+        all(test, feature = "simulated-ingress"),
+        feature = "mixed-transfer-rehearsal"
+    ))]
+    /// Commit a release after the whole group has resolved Live under this exclusive
+    /// minter. Members must be distinct and no intervening mint may reuse their slots.
+    pub(crate) fn release_resolved(&mut self, identity: NoteIdentity) {
+        self.0.release_resolved(identity);
+    }
+
     /// How many live occurrences this range holds. Read when a reset retires its owner.
     #[cfg(any(
         all(test, feature = "simulated-ingress"),
@@ -212,6 +282,17 @@ impl IdentityTable {
         producer: ProducerId,
         note: crate::plan::NoteSlot,
         key: crate::quantities::MidiNote,
+    ) -> Result<NoteIdentity, IdentityError> {
+        self.mint_in_lane(producer, note, key, None)
+    }
+
+    /// Issue a fresh generation in the compiled lane named by a normalized loop pass.
+    pub(crate) fn mint_in_lane(
+        &mut self,
+        producer: ProducerId,
+        note: NoteSlot,
+        key: crate::quantities::MidiNote,
+        lane: Option<u16>,
     ) -> Result<NoteIdentity, IdentityError> {
         let range = *self
             .ranges
@@ -232,6 +313,15 @@ impl IdentityTable {
             return Err(IdentityError::GroupPolicyLayout);
         }
 
+        let range = if let Some(lane) = lane {
+            let start = u32::from(lane);
+            if start < range.start || start - range.start >= range.len {
+                return Err(IdentityError::GroupPolicyLayout);
+            }
+            Range { start, len: 1 }
+        } else {
+            range
+        };
         for offset in 0..range.len {
             let index = range.start.saturating_add(offset);
             let Some(slot) = self.slots.get_mut(index as usize) else {
@@ -706,41 +796,30 @@ impl IdentityTable {
         if !policy.steals() {
             return None;
         }
-        let range = self.ranges.get(usize::from(producer.as_u16()))?;
-        let mut oldest: Option<(u64, NoteIdentity)> = None;
-        let mut same: Option<(u64, NoteIdentity)> = None;
-        for offset in 0..range.len {
-            let index = range.start.saturating_add(offset);
-            let Some(Slot::Live {
-                generation,
-                note: held,
-                key: held_key,
-                sequence,
-            }) = self.slots.get(index as usize)
-            else {
-                continue;
-            };
-            let index = u16::try_from(index).unwrap_or(u16::MAX);
-            if !eligible(index) {
-                continue;
-            }
-            let identity = NoteIdentity {
-                table: self.id,
-                index,
-                generation: *generation,
-            };
-            if oldest.is_none_or(|(age, _)| *sequence < age) {
-                oldest = Some((*sequence, identity));
-            }
-            if *held == note && *held_key == key && same.is_none_or(|(age, _)| *sequence > age) {
-                same = Some((*sequence, identity));
-            }
+        let range = self.range_for_note(producer, note)?;
+        let start = usize::try_from(range.start).ok()?;
+        let slots = self
+            .slots
+            .get(start..start.checked_add(usize::try_from(range.len).ok()?)?)?;
+        select_victim(self.id, range.start, slots, policy, note, key, eligible)
+    }
+
+    fn range_for_note(&self, producer: ProducerId, note: NoteSlot) -> Option<Range> {
+        match &self.group_policy {
+            Some(policy) => policy.note_range(producer, note).ok(),
+            None => self.ranges.get(usize::from(producer.as_u16())).copied(),
         }
-        match policy {
-            crate::ir::StealingPolicy::SameNote { .. } => same.or(oldest),
-            crate::ir::StealingPolicy::Oldest { .. } | crate::ir::StealingPolicy::None => oldest,
-        }
-        .map(|(_, identity)| identity)
+    }
+
+    pub(crate) fn note_grant_full(&self, producer: ProducerId, note: NoteSlot) -> bool {
+        self.range_for_note(producer, note).is_some_and(|range| {
+            (0..range.len).all(|offset| {
+                matches!(
+                    self.slots.get(range.start.saturating_add(offset) as usize),
+                    Some(Slot::Live { .. })
+                )
+            })
+        })
     }
 
     /// Whether every index in the producer's range is live: the condition under which a
@@ -852,5 +931,129 @@ impl LiveNotes {
     /// boundary preflight and bounded audio-thread cuts rather than inferred from another partition.
     pub(crate) fn producer_range(&self, producer: ProducerId) -> Option<Range> {
         self.ranges.get(usize::from(producer.as_u16())).copied()
+    }
+}
+
+fn select_victim(
+    table: super::TableId,
+    start: u32,
+    slots: &[Slot],
+    policy: crate::ir::StealingPolicy,
+    note: NoteSlot,
+    key: crate::quantities::MidiNote,
+    eligible: &impl Fn(u16) -> bool,
+) -> Option<NoteIdentity> {
+    let mut oldest: Option<(u64, NoteIdentity)> = None;
+    let mut same: Option<(u64, NoteIdentity)> = None;
+    for (offset, candidate) in slots.iter().enumerate() {
+        let index = start.checked_add(u32::try_from(offset).ok()?)?;
+        let Slot::Live {
+            generation,
+            note: held,
+            key: held_key,
+            sequence,
+        } = candidate
+        else {
+            continue;
+        };
+        let index = u16::try_from(index).unwrap_or(u16::MAX);
+        if !eligible(index) {
+            continue;
+        }
+        let identity = NoteIdentity {
+            table,
+            index,
+            generation: *generation,
+        };
+        if oldest.is_none_or(|(age, _)| *sequence < age) {
+            oldest = Some((*sequence, identity));
+        }
+        if *held == note && *held_key == key && same.is_none_or(|(age, _)| *sequence > age) {
+            same = Some((*sequence, identity));
+        }
+    }
+    match policy {
+        crate::ir::StealingPolicy::SameNote { .. } => same.or(oldest),
+        crate::ir::StealingPolicy::Oldest { .. } | crate::ir::StealingPolicy::None => oldest,
+    }
+    .map(|(_, identity)| identity)
+}
+
+#[cfg(any(
+    all(test, feature = "simulated-ingress"),
+    feature = "mixed-transfer-rehearsal"
+))]
+impl LiveRangeMinter {
+    pub(crate) fn replace_phrase(
+        &mut self,
+        old: NoteIdentity,
+        target: NoteSlot,
+        key: crate::quantities::MidiNote,
+    ) -> Option<NoteIdentity> {
+        if old.table != self.0.id || old.generation >= self.0.generation_ceiling {
+            return None;
+        }
+        let offset = usize::try_from(u32::from(old.index).checked_sub(self.0.span.start)?).ok()?;
+        let Slot::Live {
+            generation,
+            note,
+            key: held,
+            sequence,
+        } = self.0.slots.get_mut(offset)?
+        else {
+            return None;
+        };
+        if *generation != old.generation || *note != target {
+            return None;
+        }
+        *generation = generation.checked_add(1)?;
+        *held = key;
+        *sequence = self.0.minted;
+        self.0.minted = self.0.minted.saturating_add(1);
+        Some(NoteIdentity {
+            generation: *generation,
+            ..old
+        })
+    }
+
+    pub(crate) fn steal_candidate(
+        &self,
+        policy: crate::ir::StealingPolicy,
+        note: NoteSlot,
+        key: crate::quantities::MidiNote,
+        eligible: &impl Fn(u16) -> bool,
+    ) -> Option<(NoteIdentity, bool)> {
+        if !policy.steals() {
+            return None;
+        }
+        let range = match &self.0.group_policy {
+            Some(groups) => groups.note_range(self.0.producer, note).ok()?,
+            None => self.0.span,
+        };
+        let start = usize::try_from(range.start.checked_sub(self.0.span.start)?).ok()?;
+        let slots = self
+            .0
+            .slots
+            .get(start..start.checked_add(usize::try_from(range.len).ok()?)?)?;
+        if slots.iter().any(|slot| !matches!(slot, Slot::Live { .. })) {
+            return None;
+        }
+        let victim = select_victim(self.0.id, range.start, slots, policy, note, key, eligible)?;
+        let offset =
+            usize::try_from(u32::from(victim.index).checked_sub(self.0.span.start)?).ok()?;
+        let Slot::Live {
+            note: old,
+            key: old_key,
+            ..
+        } = self.0.slots.get(offset)?
+        else {
+            return None;
+        };
+        (victim.generation < self.0.generation_ceiling).then_some((
+            victim,
+            matches!(policy, crate::ir::StealingPolicy::SameNote { .. })
+                && *old == note
+                && *old_key == key,
+        ))
     }
 }

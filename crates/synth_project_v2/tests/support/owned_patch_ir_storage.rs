@@ -47,7 +47,8 @@ impl NativeGraphArrayStorageQuote {
         let edges = graph
             .edges
             .len()
-            .checked_add(stage8.script_edges)
+            .checked_add(effects::detector_edge_count(instance))
+            .and_then(|n| n.checked_add(stage8.script_edges))
             .and_then(|n| n.checked_add(stage8.fan_in_nodes))
             .and_then(|n| n.checked_add(effect_nodes))
             .and_then(|n| n.checked_add(stages))
@@ -87,7 +88,7 @@ impl NativeGraphArrayStorageQuote {
         let nodes = SourceStorageEntries::new(nodes);
         let edges = SourceStorageEntries::new(edges);
         let dispositions = SourceStorageEntries::new(
-            2usize
+            (2usize + usize::from(stealing_disposition(instance).is_some()))
                 .checked_add(effect_nodes)
                 .and_then(|n| n.checked_add(graph.nodes.len()))
                 .ok_or(source_storage::SourceStorageError::Layout(

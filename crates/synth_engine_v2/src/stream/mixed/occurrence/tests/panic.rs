@@ -786,3 +786,90 @@ fn teardown_waits_for_the_panic_result_and_reports_its_tombstones() {
         EventPayload::ReleaseGroup(group) if group.cause() == ReleaseCause::Panic
     )));
 }
+
+#[test]
+fn panic_during_a_live_steal_cancels_the_unsounded_successor_and_retires_the_sustained_victim() {
+    for early_release in [false, true] {
+        panic_during_steal(early_release);
+    }
+}
+
+fn panic_during_steal(early_release: bool) {
+    use crate::ir::{StealingPolicy, VoiceAllocation};
+    use crate::time::FrameCount;
+    let (mut control, audio) = super::history_tests::arm_performance(
+        VoiceAllocation::Polyphonic,
+        StealingPolicy::Oldest {
+            fade: FrameCount::new(32),
+        },
+    );
+    let channel = scope(1, 1);
+    let victim = onset_in(&mut control, channel, 0, 60);
+    let held = onset_in(&mut control, channel, 1, 62);
+    let _pressed = pedal(&mut control, channel, 2, true);
+    release(&mut control, victim, 3);
+    let mut audio = service_without_allocation(audio);
+    let mut samples = [0.0; 64];
+    audio
+        .render_private(
+            crate::render::AudioBlockMut::new(
+                &mut samples,
+                64,
+                crate::quantities::ChannelLayout::Mono,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let results = collect_all(&mut control);
+    assert!(
+        control.occurrence_ledger.is_sustained(victim),
+        "{results:?}"
+    );
+    let successor = onset_in(&mut control, scope(2, 2), 70, 64);
+    if early_release {
+        release(&mut control, successor, 71);
+    }
+    let _panic = panic_at(&mut control, 72);
+    let mut audio = service_without_allocation(audio);
+    audio
+        .render_private(
+            crate::render::AudioBlockMut::new(
+                &mut samples,
+                64,
+                crate::quantities::ChannelLayout::Mono,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    // The host's initial quantum of carry precedes the render window containing frame 72.
+    audio
+        .render_private(
+            crate::render::AudioBlockMut::new(
+                &mut samples,
+                64,
+                crate::quantities::ChannelLayout::Mono,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let results = collect_all(&mut control);
+    assert!(results.iter().any(|result| matches!(result.outcome, MixedIngressOutcome::Steal {victim: old, sustained: true, ..} if old == victim)));
+    assert!(
+        results
+            .iter()
+            .any(|result| matches!(result.outcome, MixedIngressOutcome::Panic(Ok(_)))),
+        "{results:?}"
+    );
+    assert_eq!(holds(&audio), 0);
+    release(&mut control, held, 130);
+    assert_eq!(audio.audio.live_minter.live(), 0);
+    if !early_release {
+        release(&mut control, successor, 131);
+    }
+    let audio = service_without_allocation(audio);
+    assert_eq!(
+        collect_all(&mut control).len(),
+        if early_release { 1 } else { 2 }
+    );
+    assert_eq!(audio.audio.renderer.diagnostics().orphan_note_events(), 0);
+}

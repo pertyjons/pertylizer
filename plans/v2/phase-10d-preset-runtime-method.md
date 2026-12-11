@@ -96,7 +96,11 @@ A compiled receipt pins the entire normalized disposition list, not just a
 compiled label: unqualified whole-performance/native note-resource qualifiers,
 source-qualified inert node identities, Matrix containers, and dormant effect
 fields. Normalize destination node identities back through the actual mapping
-before writing the receipt. V1InertPlacementGain must refer to the one harness
+before writing the receipt. Version 2 also records the source instrument and
+authored Quietest or LowestPriority choice under the oldest-eligible rule.
+The inverse copy mapping must resolve to an instrument. Both the input and
+receipt reject probe format v1. The reader checks the single reported choice
+against the original package instrument and its authored policy. V1InertPlacementGain must refer to the one harness
 placement, whose gain is asserted unity and whose identity is outside the copy
 mappings. Normalize it to HarnessUnityPlacementGainNotApplied: an explicit host
 limitation that loses no imported field. NativeNoteScopeTiming and

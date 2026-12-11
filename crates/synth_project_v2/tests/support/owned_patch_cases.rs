@@ -718,7 +718,7 @@ fn saved_delay_runs_through_the_owned_patch_and_projects_through_the_captured_te
 }
 
 #[test]
-fn authored_output_and_cables_are_executed_and_nonqualified_fields_refuse_by_owner() {
+fn authored_output_cables_and_sampler_oversampling_execute_within_the_edge_budget() {
     let (data, assets) = fixture();
     let original = capture(data, assets);
     let mut candidate = original.document().candidate();
@@ -753,20 +753,18 @@ fn authored_output_and_cables_are_executed_and_nonqualified_fields_refuse_by_own
     );
     assert!(render(&unplugged, 256).iter().all(|sample| *sample == 0.0));
     let mut candidate = original.document().candidate();
-    let owner = candidate.instruments[0].id;
     candidate.instruments[0].performance.oversampling =
-        serde_json::from_value(json!("two")).unwrap();
-    let unsupported = capture(candidate, original.assets().clone());
-    let error = owned_patch::compile(
-        &unsupported,
-        &requests(&unsupported),
-        profile(),
-        limits(),
-        MixPolicy::FloatHeadroom,
-    )
-    .unwrap_err();
+        synth_project_v2::document::Oversampling::Two;
+    let doubled = capture(candidate, original.assets().clone());
+    let doubled = compile(&doubled, MixPolicy::FloatHeadroom);
+    assert_eq!(
+        doubled.plan().path_latencies().output(),
+        FrameCount::new(23)
+    );
     assert!(
-        matches!(error, owned_patch::Fault::Unsupported { owner: found, field: "oversampling" } if found == synth_project_v2::identity_table::EntityIdentity::of(owner))
+        render(&doubled, 256)
+            .iter()
+            .any(|sample| sample.abs() > 0.1)
     );
     let mut small = limits();
     small.graph_edges = EdgeCount::measured(1);
@@ -969,6 +967,144 @@ fn unequal_same_key_releases_keep_the_longer_occurrence_and_excess_combined_hold
 }
 
 #[test]
+fn monophonic_projection_retriggers_the_last_held_velocity_on_one_voice() {
+    let (mut data, assets) = fixture();
+    data.instruments[0].performance.allocation_mode =
+        synth_project_v2::document::AllocationMode::Mono;
+    data.instruments[0].performance.max_voices = serde_json::from_value(json!(1)).unwrap();
+    let authority = AllocationAuthority::open(data.allocation.clone());
+    let mut batch = authority.begin();
+    let pattern = &mut data.patterns[0];
+    pattern.notes[0].duration = Some(TickSpan::new(24));
+    let mut soft = pattern.notes[0].clone();
+    soft.id = mint(&mut batch);
+    soft.start = ClipTick::new(8);
+    soft.duration = Some(TickSpan::new(8));
+    soft.velocity = NoteVelocity::new(serde_json::from_value(json!(0.5)).unwrap());
+    pattern.note_order.push(soft.id);
+    pattern.notes.push(soft);
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let program = compile(&capture(data, assets), MixPolicy::FloatHeadroom);
+    let events = program.notes().stream().events();
+    assert_eq!(events.len(), 6);
+    let sample = |event: usize| usize::try_from(events[event].position().as_u64()).unwrap() * 2;
+    let audio = render(&program, 1024);
+    let loud = audio[sample(0) + 10];
+    let quiet = audio[sample(2) + 10];
+    assert!(loud > quiet && quiet > 0.0);
+    assert_eq!(audio[sample(4) + 10], loud);
+    assert_eq!(audio[sample(5) + 10], 0.0);
+}
+
+#[test]
+fn legato_preserves_attack_on_overlap_and_changes_pitch_until_fallback() {
+    let (mut data, assets, _, _, authority, mut batch) = native_five_node_voice_candidate();
+    data.instruments[0].performance.allocation_mode =
+        synth_project_v2::document::AllocationMode::Legato;
+    for node in &mut data.instruments[0].patch.graph.nodes {
+        if let NodeDefinition::Envelope(env) = &mut node.definition {
+            env.attack = serde_json::from_value(json!(0.03)).unwrap();
+        }
+    }
+    data.patterns[0].notes[0].duration = Some(TickSpan::new(32));
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let run = |data: &ProjectCandidate| {
+        let program = compile(
+            &capture(data.clone(), assets.clone()),
+            MixPolicy::FloatHeadroom,
+        );
+        render(&program, 1024)
+    };
+    let single = run(&data);
+    let mut overlap = data.patterns[0].notes[0].clone();
+    overlap.id = mint(&mut batch);
+    overlap.start = ClipTick::new(8);
+    overlap.duration = Some(TickSpan::new(8));
+    data.patterns[0].note_order.push(overlap.id);
+    data.patterns[0].notes.push(overlap);
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    assert_eq!(single, run(&data));
+    data.patterns[0].notes[1].pitch = MidiNote::new(76).unwrap();
+    let shifted = run(&data);
+    assert_eq!(single[..200], shifted[..200]);
+    assert_ne!(single[500..700], shifted[500..700]);
+}
+
+#[test]
+fn unison_uses_all_granted_voices_and_spreads_the_detuned_pair() {
+    let (mut data, assets, _, _, authority, batch) = native_five_node_voice_candidate();
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let run = |data: &ProjectCandidate| {
+        render(
+            &compile(
+                &capture(data.clone(), assets.clone()),
+                MixPolicy::FloatHeadroom,
+            ),
+            512,
+        )
+    };
+    let single = run(&data);
+    data.instruments[0].performance.allocation_mode =
+        synth_project_v2::document::AllocationMode::Unison;
+    let doubled = run(&data);
+    assert!(single.iter().any(|sample| sample.abs() > 0.001));
+    for (a, b) in single.iter().zip(&doubled) {
+        assert!((a * 2.0 - b).abs() < 1e-6);
+    }
+    data.instruments[0].performance.unison_detune = serde_json::from_value(json!(30.0)).unwrap();
+    let detuned = run(&data);
+    assert_ne!(doubled, detuned);
+    data.instruments[0].performance.unison_spread = serde_json::from_value(json!(1.0)).unwrap();
+    let spread = run(&data);
+    assert!(
+        spread
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|p| (p[0] - p[1]).abs() > 0.001)
+    );
+}
+
+#[test]
+fn instrument_stealing_strategies_reach_the_compiled_plan() {
+    use synth_engine_v2::{ir::StealingPolicy, time::FrameCount};
+    use synth_project_v2::document::StealingStrategy;
+
+    let fade = FrameCount::new(128);
+    for (authored, expected) in [
+        (StealingStrategy::None, StealingPolicy::None),
+        (StealingStrategy::Oldest, StealingPolicy::Oldest { fade }),
+        (StealingStrategy::Quietest, StealingPolicy::Oldest { fade }),
+        (
+            StealingStrategy::LowestPriority,
+            StealingPolicy::Oldest { fade },
+        ),
+        (
+            StealingStrategy::SameNote,
+            StealingPolicy::SameNote { fade },
+        ),
+    ] {
+        let (mut data, assets) = fixture();
+        data.instruments[0].performance.stealing_strategy = authored;
+        let id = data.instruments[0].id;
+        let program = compile(&capture(data, assets), MixPolicy::FloatHeadroom);
+        assert_eq!(program.plan().stealing(), expected);
+        assert_eq!(
+            program
+                .dispositions()
+                .contains(&owned_patch::Disposition::OldestEligibleStealing {
+                    instrument: id,
+                    authored
+                }),
+            matches!(
+                authored,
+                StealingStrategy::Quietest | StealingStrategy::LowestPriority
+            ),
+        );
+    }
+}
+
+#[test]
 fn placement_transpose_precedes_key_range_and_instance_transpose_without_clamping() {
     use synth_engine_v2::schedule::exact::notes::ProjectedNoteIntent;
     use synth_engine_v2::tempo::projection::IntervalProjectionDisposition;
@@ -980,7 +1116,7 @@ fn placement_transpose_precedes_key_range_and_instance_transpose_without_clampin
     placed.transpose = serde_json::from_value(json!(1.0)).unwrap();
     data.instruments[0].performance.key_range =
         KeyRange::new(MidiNote::new(71).unwrap(), MidiNote::new(71).unwrap()).unwrap();
-    data.instruments[0].performance.transpose = serde_json::from_value(json!(-1.0)).unwrap();
+    data.instruments[0].performance.transpose = serde_json::from_value(json!(-48.0)).unwrap();
     let snapshot = capture(data, assets);
     let program = compile(&snapshot, MixPolicy::FloatHeadroom);
     let IntervalProjectionDisposition::Interval(note) =
@@ -990,7 +1126,7 @@ fn placement_transpose_precedes_key_range_and_instance_transpose_without_clampin
     };
     assert_eq!(
         note.payload().target().unwrap().key(),
-        synth_engine_v2::quantities::MidiNote::new(70).unwrap()
+        synth_engine_v2::quantities::MidiNote::new(23).unwrap()
     );
     let mut fallback = snapshot.document().candidate();
     let synth_project_v2::timeline::Placement::Pattern(placed) = &mut fallback.placements[0] else {
@@ -1008,7 +1144,7 @@ fn placement_transpose_precedes_key_range_and_instance_transpose_without_clampin
     };
     assert_eq!(
         note.payload().target().unwrap().key(),
-        synth_engine_v2::quantities::MidiNote::new(69).unwrap()
+        synth_engine_v2::quantities::MidiNote::new(22).unwrap()
     );
     let mut omitted = snapshot.document().candidate();
     omitted.patterns[0].notes[0].pitch = MidiNote::new(127).unwrap();
@@ -1018,7 +1154,7 @@ fn placement_transpose_precedes_key_range_and_instance_transpose_without_clampin
     placed.transpose = serde_json::from_value(json!(0.0)).unwrap();
     omitted.instruments[0].performance.key_range =
         KeyRange::new(MidiNote::new(0).unwrap(), MidiNote::new(127).unwrap()).unwrap();
-    omitted.instruments[0].performance.transpose = serde_json::from_value(json!(1.0)).unwrap();
+    omitted.instruments[0].performance.transpose = serde_json::from_value(json!(65536.0)).unwrap();
     let omitted = capture(omitted, snapshot.assets().clone());
     let omitted = compile(&omitted, MixPolicy::FloatHeadroom);
     assert!(omitted.notes().stream().events().is_empty());
@@ -1198,6 +1334,131 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
     data.instruments[0].patch.graph.nodes.push(mmx_node);
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
     capture(data, assets)
+}
+
+#[test]
+fn oversampled_voice_renders_at_all_factors_across_host_partitions() {
+    use synth_project_v2::document::Oversampling;
+    let (mut data, assets, _, _, authority, batch) = native_five_node_voice_candidate();
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let host = HostProfile::harness(
+        profile().capabilities().sample_rate(),
+        FrameCount::new(512),
+        ChannelLayout::Stereo,
+    )
+    .unwrap();
+    let mut rendered = Vec::new();
+    for rate in [Oversampling::One, Oversampling::Two, Oversampling::Four] {
+        data.instruments[0].performance.oversampling = rate;
+        let snapshot = capture(data.clone(), assets.clone());
+        let program = owned_patch::compile(
+            &snapshot,
+            &requests(&snapshot),
+            host,
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .unwrap();
+        let delay = match rate {
+            Oversampling::One => 0,
+            Oversampling::Two => 23,
+            Oversampling::Four => 26,
+        };
+        assert_eq!(
+            program.plan().path_latencies().output(),
+            FrameCount::new(delay)
+        );
+        let reference = render_at(&program, 2048, host);
+        assert!(reference.iter().any(|sample| sample.abs() > 0.001));
+        for chunk in [37, 64, 256, 512] {
+            assert_eq!(
+                reference,
+                render_partitioned(&program, 2048, host, &[chunk])
+            );
+        }
+        rendered.push(reference);
+    }
+    assert_ne!(rendered[0], rendered[1]);
+    assert_ne!(rendered[1], rendered[2]);
+}
+
+#[test]
+fn instrument_filter_velocity_matches_an_explicit_cutoff_at_the_same_note_velocity() {
+    let (mut data, assets, filter, _, authority, batch) = native_five_node_voice_candidate();
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let audio = |sensitivity: f32, velocity: f32, cutoff: f32| {
+        let mut data = data.clone();
+        data.patterns[0].notes[0].velocity = serde_json::from_value(json!(velocity)).unwrap();
+        data.instruments[0].performance.velocity_filter_sensitivity =
+            serde_json::from_value(json!(sensitivity)).unwrap();
+        let node = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter_mut()
+            .find(|node| node.id == filter)
+            .unwrap();
+        let NodeDefinition::Filter(settings) = &mut node.definition else {
+            unreachable!()
+        };
+        settings.cutoff = serde_json::from_value(json!(cutoff)).unwrap();
+        render(
+            &compile(&capture(data, assets.clone()), MixPolicy::FloatHeadroom),
+            1024,
+        )
+    };
+    let dark = audio(1.0, 0.5, 1200.0);
+    assert_eq!(dark, audio(0.0, 0.5, 300.0));
+    assert_ne!(dark, audio(0.0, 0.5, 1200.0));
+    assert_eq!(audio(1.0, 1.0, 1200.0), audio(0.0, 1.0, 1200.0));
+}
+
+#[test]
+fn pre_effects_sidechain_controls_the_detector_and_post_fader_cycle_refuses() {
+    use synth_project_v2::document::{AudioTap, AudioTapOwner, TapPosition};
+    let snapshot = effect_storage_fixture();
+    let mut data = snapshot.document().candidate();
+    let mut comp = data.master.effects.nodes.pop().unwrap();
+    data.master.effect_order.clear();
+    let NodeDefinition::Compressor(settings) = &mut comp.definition else {
+        unreachable!()
+    };
+    settings.sidechain_enabled = true;
+    let channel = &mut data.instruments[0].channel;
+    let channel_id = channel.id;
+    channel.insert_order.push(comp.id);
+    channel.inserts.nodes.push(comp);
+    let build = |data| capture(data, snapshot.assets().clone());
+    let reference = render(
+        &compile(&build(data.clone()), MixPolicy::FloatHeadroom),
+        2048,
+    );
+    data.instruments[0].performance.sidechain = Some(AudioTap {
+        owner: AudioTapOwner::Channel(channel_id),
+        position: TapPosition::PreEffects,
+    });
+    let tapped = render(
+        &compile(&build(data.clone()), MixPolicy::FloatHeadroom),
+        2048,
+    );
+    assert_ne!(tapped, reference);
+    data.instruments[0]
+        .performance
+        .sidechain
+        .as_mut()
+        .unwrap()
+        .position = TapPosition::PostFader;
+    let cycle = build(data);
+    assert!(
+        owned_patch::compile(
+            &cycle,
+            &requests(&cycle),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom
+        )
+        .is_err()
+    );
 }
 
 // Native effect-chain fixture for pre-IR compiler storage witnesses.

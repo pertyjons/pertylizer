@@ -535,9 +535,7 @@ fn choice_options_name_every_registered_choice() {
 
 #[test]
 fn playback_classifications_and_notes_cover_all_register_roles() {
-    use synth_project_v2::authoring::parameter_domains::{
-        CatalogueStage, PlaybackClass, REGISTER, field,
-    };
+    use synth_project_v2::authoring::parameter_domains::{PlaybackClass, REGISTER, field};
     let mut counts = BTreeMap::new();
     for entry in REGISTER {
         let note = entry.playback_note();
@@ -557,10 +555,10 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 512);
+    assert_eq!(counts["played"], 514);
     assert_eq!(counts["reference"], 33);
     assert_eq!(counts.get("refused").copied().unwrap_or(0), 0);
-    assert_eq!(counts["declared_inert"], 2);
+    assert_eq!(counts.get("declared_inert").copied().unwrap_or(0), 0);
     assert_eq!(counts["presentation"], 1);
     assert_eq!(counts["observation"], 10);
 
@@ -592,17 +590,13 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         field("compressor", "/sidechain_enabled")
             .unwrap()
             .playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage11
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("compressor", "/sidechain_filter")
             .unwrap()
             .playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage11
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("delay", "/sync_division").unwrap().playback_class,
@@ -631,11 +625,7 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         ("oscillator", "/level", json!({"kind": "played"})),
         ("sampler", "/map", json!({"kind": "reference"})),
         ("delay", "/mode", json!({"kind": "played"})),
-        (
-            "compressor",
-            "/sidechain_filter",
-            json!({"kind": "declared_inert", "stage": "Stage 11"}),
-        ),
+        ("compressor", "/sidechain_filter", json!({"kind": "played"})),
         ("mod_matrix", "/grid_size", json!({"kind": "presentation"})),
         ("oscilloscope", "/gain", json!({"kind": "observation"})),
     ] {

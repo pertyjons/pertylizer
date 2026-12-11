@@ -19,6 +19,7 @@ use crate::ir::{
     ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId,
     SignalDomain, parameters,
 };
+use crate::oversampling::InstrumentRate;
 use crate::profile::HostProfile;
 use crate::quantities::{
     Amplitude, ChannelLayout, EventCount, HeldNoteCount, NormalizedValue, ParameterValue,
@@ -46,7 +47,17 @@ fn profile() -> HostProfile {
 
 /// A constant through a gated envelope, whose sustain is the live parameter.
 fn gated_constant() -> GraphIr {
+    rated_constant(InstrumentRate::Base)
+}
+
+fn rated_constant(rate: InstrumentRate) -> GraphIr {
     GraphIr::builder()
+        .instrument_scope(
+            ExecutionScope::Voice,
+            crate::tuning::PreparedTuning::equal_temperament().unwrap(),
+            Seconds::ZERO,
+            rate,
+        )
         .node(
             SOURCE,
             IrNodeKind::Constant {
@@ -176,8 +187,18 @@ fn live_ingress_delivery_and_parameter_updates_allocate_nothing() {
 
 #[test]
 fn a_running_plan_swap_allocates_nothing_on_the_callback() {
+    for (old, new) in [
+        (InstrumentRate::Base, InstrumentRate::Base),
+        (InstrumentRate::Double, InstrumentRate::Quadruple),
+        (InstrumentRate::Quadruple, InstrumentRate::Double),
+    ] {
+        check_live_swap(old, new);
+    }
+}
+
+fn check_live_swap(old: InstrumentRate, new: InstrumentRate) {
     let source = source();
-    let graph = gated_constant();
+    let graph = rated_constant(old);
     let mut live = SwappingLiveStream::prepare(
         &graph,
         profile(),
@@ -207,11 +228,36 @@ fn a_running_plan_swap_allocates_nothing_on_the_callback() {
         .expect("an admitted onset");
     });
     assert_eq!(events, 0);
-    assert_eq!(render(&mut live), [1.0; Q]);
+    let onset = render(&mut live);
+    if old == InstrumentRate::Base {
+        assert_eq!(onset, [1.0; Q]);
+    }
+    assert!(
+        render(&mut live)
+            .iter()
+            .all(|sample| (*sample - 1.0).abs() <= 1e-5)
+    );
 
     let candidate = live
-        .prepare_candidate(&graph, ENVELOPE, &[])
+        .prepare_candidate(&rated_constant(new), ENVELOPE, &[])
         .expect("an off-thread candidate");
+    if old != new {
+        let ceiling = PreparedBytes::measured(live.prepared_bytes().get() - 1);
+        let mut limited = SwappingLiveStream::prepare(
+            &graph,
+            profile(),
+            ENVELOPE,
+            &[source],
+            &[],
+            EventCount::measured(16),
+            ceiling,
+        )
+        .unwrap();
+        assert!(matches!(
+            limited.prepare_candidate(&rated_constant(new), ENVELOPE, &[]),
+            Err(crate::host::live::LiveInputError::Bytes)
+        ));
+    }
     let faded = render(&mut live);
     assert!(matches!(
         live.swap_outcome(),
@@ -221,7 +267,11 @@ fn a_running_plan_swap_allocates_nothing_on_the_callback() {
         faded[0] > 0.0 && faded[Q - 1] == 0.0,
         "the old plan fades once"
     );
-    render(&mut live);
+    assert_eq!(
+        render(&mut live),
+        [0.0; Q],
+        "the new converter starts with its own silent history"
+    );
     assert!(
         live.collect_retired(|_| {}),
         "retirement is collected off the callback"

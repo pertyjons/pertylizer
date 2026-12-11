@@ -264,6 +264,7 @@ impl MixedOccurrenceTable {
                 MixedOccurrenceState::Sounding(identity)
                 | MixedOccurrenceState::Sustained(identity) => identity,
                 MixedOccurrenceState::Refused(_)
+                | MixedOccurrenceState::Stolen(_)
                 | MixedOccurrenceState::Panicked(_)
                 | MixedOccurrenceState::Reset(_) => continue,
             };
@@ -588,6 +589,83 @@ impl MixedOneShotAudio {
         }
     }
 
+    fn articulation(&self) -> crate::schedule::exact::notes::Articulation {
+        self.audio
+            .renderer
+            .plan()
+            .note_targets()
+            .get(self.audio.note.index())
+            .map_or(
+                crate::schedule::exact::notes::Articulation::Polyphonic,
+                |target| target.articulation,
+            )
+    }
+
+    fn switch_phrase(
+        &mut self,
+        at: SampleTime,
+        identity: NoteIdentity,
+        key: MidiNote,
+        velocity: Velocity,
+        scope: MixedLiveScope,
+    ) -> Result<NoteIdentity, IngressRefused> {
+        let legato = self.articulation() == crate::schedule::exact::notes::Articulation::Legato;
+        let bend = self.occurrences.bend_of(scope);
+        let onset = crate::ingress::LiveOnset {
+            time: at,
+            note: self.audio.note,
+            key,
+            velocity,
+        };
+        self.test_ingress.offer_mixed_phrase(
+            &mut self.audio.live_minter,
+            onset,
+            identity,
+            legato,
+            (legato || bend != Cents::ZERO).then_some(bend),
+        )
+    }
+
+    fn recall_key(
+        &mut self,
+        at: SampleTime,
+        current: NoteIdentity,
+    ) -> Result<Option<LiveOccurrenceId>, IngressRefused> {
+        let recalled = self
+            .occurrences
+            .cells
+            .iter()
+            .enumerate()
+            .filter_map(|(index, cell)| {
+                let CellUse::Held(generation, occupant) = cell else {
+                    return None;
+                };
+                if !matches!(occupant.state, MixedOccurrenceState::Stolen(_)) {
+                    return None;
+                }
+                let key = occupant.held_key?;
+                Some((index, *generation, *occupant, key))
+            })
+            .max_by_key(|(_, _, _, key)| key.order.0);
+        let Some((index, generation, occupant, key)) = recalled else {
+            return Ok(None);
+        };
+        let cell = u32::try_from(index).map_err(|_| IngressRefused::TerminalOwner)?;
+        let identity = self.switch_phrase(at, current, key.key, key.velocity, occupant.scope)?;
+        self.occurrences.occupy(
+            index,
+            generation,
+            Occupant {
+                state: MixedOccurrenceState::Sounding(identity),
+                ..occupant
+            },
+        );
+        Ok(Some(LiveOccurrenceId {
+            cell: LiveOccurrenceCell(cell),
+            generation,
+        }))
+    }
+
     /// An onset occupies its handle's cell with the identity or the first refusal. On a
     /// scope whose bend is not zero it is offered with that bend, charged to the credit
     /// its command carries, and refused whole when the two do not fit together. Returns
@@ -610,23 +688,85 @@ impl MixedOneShotAudio {
         let inherited = (bend != Cents::ZERO).then_some(bend);
         // The merger reserves a credit whenever the scope may be bent, so only a forged
         // onset reaches a bent scope without one.
+        use crate::schedule::exact::notes::Articulation;
+        let articulation = self.articulation();
+        let current = if articulation == Articulation::Polyphonic {
+            None
+        } else {
+            self.occurrences.cells.iter().find_map(|cell| match cell {
+                CellUse::Held(_, Occupant { state: MixedOccurrenceState::Sounding(id) | MixedOccurrenceState::Sustained(id), .. }) => Some(*id),
+                _ => None,
+            })
+        };
         let outcome = if inherited.is_some() && granted == none {
             Err(IngressRefused::MixedBendCredit)
+        } else if let Some(victim) = current {
+            self.switch_phrase(at, victim, key, velocity, scope)
+                .map(|id| (id, Some(victim)))
         } else {
             self.offer_live_note_on_inheriting(at, key, velocity, inherited)
         };
-        let spent = if outcome.is_ok() && inherited.is_some() {
+        let spent = if current.is_none() && outcome.is_ok() && inherited.is_some() {
             MixedIngressQueueCount(1)
         } else {
             none
         };
+        let mut receipt = MixedIngressOutcome::Onset(outcome.map(|(identity, _)| identity));
         let state = match outcome {
-            Ok(identity) => MixedOccurrenceState::Sounding(identity),
+            Ok((identity, taken)) => {
+                if let Some(victim) = taken {
+                    for (i, cell) in self.occurrences.cells.iter_mut().enumerate() {
+                        let CellUse::Held(generation, occupant) = cell else {
+                            continue;
+                        };
+                        let sustained = match occupant.state {
+                            MixedOccurrenceState::Sounding(held) if held == victim => false,
+                            MixedOccurrenceState::Sustained(held) if held == victim => true,
+                            _ => continue,
+                        };
+                        let Ok(raw) = u32::try_from(i) else {
+                            continue;
+                        };
+                        let old = LiveOccurrenceId {
+                            cell: LiveOccurrenceCell(raw),
+                            generation: *generation,
+                        };
+                        if sustained {
+                            *cell = CellUse::retired(*generation);
+                        } else {
+                            occupant.state = MixedOccurrenceState::Stolen(victim);
+                        }
+                        receipt = MixedIngressOutcome::Steal {
+                            identity,
+                            victim: old,
+                            sustained,
+                        };
+                        break;
+                    }
+                }
+                MixedOccurrenceState::Sounding(identity)
+            }
             Err(reason) => MixedOccurrenceState::Refused(reason),
         };
-        self.occurrences
-            .occupy(index, occurrence.generation, Occupant { scope, state });
-        (MixedIngressOutcome::Onset(outcome), spent)
+        let held_key = if matches!(articulation, Articulation::Mono | Articulation::Legato) {
+            self.last_served_ingress_id.map(|order| super::HeldKey {
+                order,
+                key,
+                velocity,
+            })
+        } else {
+            None
+        };
+        self.occurrences.occupy(
+            index,
+            occurrence.generation,
+            Occupant {
+                held_key,
+                scope,
+                state,
+            },
+        );
+        (receipt, spent)
     }
 
     /// A release ends its sounding occurrence or is consumed by the onset's tombstone,
@@ -653,6 +793,22 @@ impl MixedOneShotAudio {
                     );
                     return MixedIngressOutcome::Sustained(occurrence);
                 }
+                if occupant.held_key.is_some() {
+                    match self.recall_key(at, identity) {
+                        Ok(Some(key)) => {
+                            self.occurrences.retire(index, occurrence.generation);
+                            return MixedIngressOutcome::Release(Ok(MixedRetired {
+                                occurrence,
+                                cause: MixedRetireCause::Recalled {
+                                    ended: identity,
+                                    key,
+                                },
+                            }));
+                        }
+                        Err(reason) => return MixedIngressOutcome::Release(Err(reason)),
+                        Ok(None) => {}
+                    }
+                }
                 if let Err(reason) = self.offer_live_note_off(at, identity) {
                     return MixedIngressOutcome::Release(Err(reason));
                 }
@@ -668,6 +824,10 @@ impl MixedOneShotAudio {
             MixedOccurrenceState::Refused(reason) => {
                 self.occurrences.count_release_after_refusal();
                 MixedRetireCause::AfterRefusal(reason)
+            }
+            MixedOccurrenceState::Stolen(identity) => {
+                self.test_ingress.count_release_after_steal();
+                MixedRetireCause::AfterSteal(identity)
             }
             MixedOccurrenceState::Panicked(identity) => {
                 self.occurrences.count_release_after_panic();
@@ -709,6 +869,24 @@ impl MixedOneShotAudio {
             self.occurrences.unpress(scope);
             return Ok(MixedLifted::NONE);
         };
+        if count == 1
+            && matches!(
+                self.articulation(),
+                crate::schedule::exact::notes::Articulation::Mono
+                    | crate::schedule::exact::notes::Articulation::Legato
+            )
+            && let Some(recalled) = self
+                .recall_key(at, first)
+                .map_err(MixedPedalRefused::Ingress)?
+            && let Some((index, occurrence, _)) = members[0]
+        {
+            self.occurrences.retire(index, occurrence.generation);
+            self.occurrences.unpress(scope);
+            let mut lifted = MixedLifted::NONE;
+            lifted.members[0] = Some(occurrence);
+            lifted.recalled = Some(recalled);
+            return Ok(lifted);
+        }
         let mut identities = [first; RELEASE_GROUP_CAPACITY];
         for (identity, member) in identities.iter_mut().zip(members.iter().flatten()) {
             *identity = member.2;
@@ -752,6 +930,7 @@ impl MixedOneShotAudio {
                 MixedOccurrenceState::Sounding(identity)
                 | MixedOccurrenceState::Sustained(identity) => identity,
                 MixedOccurrenceState::Refused(_)
+                | MixedOccurrenceState::Stolen(_)
                 | MixedOccurrenceState::Panicked(_)
                 | MixedOccurrenceState::Reset(_) => continue,
             };
@@ -783,6 +962,11 @@ impl MixedOneShotAudio {
             None => self.offer_live_release_group(offered_at, &[], ReleaseCause::Panic),
         };
         offered.map_err(MixedPanicRefused::Ingress)?;
+        for cell in &mut self.occurrences.cells {
+            if let CellUse::Held(_, occupant) = cell {
+                occupant.held_key = None;
+            }
+        }
         self.panic_cut = Some(executed_at);
         let mut panicked = MixedPanicked {
             executed_at,
@@ -837,6 +1021,7 @@ impl MixedOneShotAudio {
                 MixedOccurrenceState::Sounding(identity)
                 | MixedOccurrenceState::Sustained(identity) => identity,
                 MixedOccurrenceState::Refused(_)
+                | MixedOccurrenceState::Stolen(_)
                 | MixedOccurrenceState::Panicked(_)
                 | MixedOccurrenceState::Reset(_) => continue,
             };
@@ -893,6 +1078,7 @@ impl MixedOneShotAudio {
         velocity: Velocity,
     ) -> Result<NoteIdentity, IngressRefused> {
         self.offer_live_note_on_inheriting(at, key, velocity, None)
+            .map(|(identity, _)| identity)
     }
 
     #[cfg(feature = "mixed-transfer-rehearsal")]
@@ -911,7 +1097,7 @@ impl MixedOneShotAudio {
         key: MidiNote,
         velocity: Velocity,
         inherited: Option<Cents>,
-    ) -> Result<NoteIdentity, IngressRefused> {
+    ) -> Result<(NoteIdentity, Option<NoteIdentity>), IngressRefused> {
         if self.fault.is_some() || self.audio.renderer.diagnostics().needs_reprepare() {
             return Err(IngressRefused::TerminalOwner);
         }
@@ -920,7 +1106,7 @@ impl MixedOneShotAudio {
             return Err(IngressRefused::MixedTestConflict);
         }
         self.test_ingress.adopt(self.audio.renderer.epoch())?;
-        self.test_ingress.offer_mixed_note_on(
+        self.test_ingress.offer_mixed_onset(
             &mut self.audio.live_minter,
             at,
             self.audio.note,

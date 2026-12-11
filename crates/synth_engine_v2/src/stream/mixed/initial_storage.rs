@@ -14,6 +14,27 @@ pub(super) struct TokenStorageQuote {
     pub(super) retained: PreparedBytes,
 }
 impl TokenStorageQuote {
+    pub(super) fn with_stealing(
+        mut self,
+        plan: &CompiledPlan,
+    ) -> Result<Self, ScheduleStorageError> {
+        if !plan.stealing().steals() {
+            return Ok(self);
+        }
+        let schedule = crate::schedule::ScheduleStorageQuote::for_plan(plan, self.events)?;
+        let identity = crate::identity::IdentityConstructionStorageQuote::for_plan(plan)
+            .map_err(|_| ScheduleStorageError::Layout)?;
+        let list = arrays::bytes::<MixedCompiledEvent>(schedule.stamped_event_capacity().get())?;
+        self.retained = arrays::add(self.retained, list)?;
+        for bytes in [
+            list,
+            schedule.construction_backing_bound(),
+            identity.table_construction_backing_bound(),
+        ] {
+            self.construction = arrays::add(self.construction, bytes)?;
+        }
+        Ok(self)
+    }
     pub(super) fn for_shape(
         events: ScheduleEventCount,
         capacity: HeldNoteCount,
@@ -53,16 +74,24 @@ pub struct MixedInitialStorageQuote {
 impl MixedInitialStorageQuote {
     /// Pure borrowed sizing; no epoch, note identity or state is changed.
     pub fn for_owner(owner: &MixedJoinedStream) -> Result<Self, ScheduleStorageError> {
-        Self::for_shape(
-            ScheduleEventCount::new(owner.control.stream.events().len()),
-            HeldNoteCount::measured(owner.control.compiled_span.len),
+        let events = ScheduleEventCount::new(owner.control.stream.events().len());
+        let capacity = HeldNoteCount::measured(owner.control.compiled_span.len);
+        Self::from_token(
+            events,
+            TokenStorageQuote::for_shape(events, capacity)?.with_stealing(&owner.control.plan)?,
         )
     }
+    /// Quote the no-stealing policy before a plan exists.
     pub fn for_shape(
         events: ScheduleEventCount,
         capacity: HeldNoteCount,
     ) -> Result<Self, ScheduleStorageError> {
-        let token = TokenStorageQuote::for_shape(events, capacity)?;
+        Self::from_token(events, TokenStorageQuote::for_shape(events, capacity)?)
+    }
+    fn from_token(
+        events: ScheduleEventCount,
+        token: TokenStorageQuote,
+    ) -> Result<Self, ScheduleStorageError> {
         let placed = arrays::bytes::<PlacedInputEvent>(events.get())?;
         // Fallible placement/tokenization returns before the caller boxes a refusal;
         // all newly allocated books/lists have already been dropped at that point.

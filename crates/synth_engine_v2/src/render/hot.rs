@@ -11,11 +11,11 @@
 //! allocates, and a scan over one file holding both could only ever be a scan with
 //! exceptions.
 
+use super::NoteEdge;
 use super::{
     AudioBlockMut, DueEvent, EventPayload, PendingCounts, PreparedRenderer, Renderer,
     ResolvedTarget, TimedEvents,
 };
-use super::{NoteEdge, PrepassMarks};
 use crate::diagnostics::RenderError;
 use crate::node::kernels;
 use crate::node::kernels::TimedControl;
@@ -383,56 +383,63 @@ impl PreparedRenderer {
             let Some(target) = self.plan.note_targets().get(note.note.index()).copied() else {
                 continue;
             };
-            if target.delivery == crate::plan::NoteGateDelivery::ScalarGate {
-                let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
-                    break;
-                };
-                *slot = TimedControl::parameter(
-                    crate::time::QuantumOffset::ZERO,
-                    target.control,
-                    crate::quantities::ParameterValue::ZERO,
-                );
-                let Some(row) = self.voice_row(target.parameter.index(), note.index) else {
-                    continue;
-                };
-                self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
-                #[cfg(feature = "mixed-transfer-rehearsal")]
-                self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
-                if let Some(entry) = self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1) {
-                    *entry = row;
+
+            for voice in self.performance_span(note.note, note.index) {
+                if target.delivery == crate::plan::NoteGateDelivery::ScalarGate {
+                    let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
+                        break;
+                    };
+                    *slot = TimedControl::parameter(
+                        crate::time::QuantumOffset::ZERO,
+                        target.control,
+                        crate::quantities::ParameterValue::ZERO,
+                    );
+                    let Some(row) = self.voice_row(target.parameter.index(), voice) else {
+                        continue;
+                    };
+                    self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
+                    #[cfg(feature = "mixed-transfer-rehearsal")]
+                    self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
+                    if let Some(entry) =
+                        self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1)
+                    {
+                        *entry = row;
+                    }
                 }
-            }
-            // ADR-0026: the boundary release lowers the note's trigger destinations
-            // beside its gate, so a sampler does not play on across a seek its
-            // envelope was cut at. Sized with the gates: a note's width per identity.
-            for position in 0..self.plan.note_magnitudes_of(note.note).len() {
-                let Some(magnitude) = self
-                    .plan
-                    .note_magnitudes_of(note.note)
-                    .get(position)
-                    .copied()
-                else {
-                    break;
-                };
-                if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
-                    continue;
-                }
-                let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
-                    break;
-                };
-                *slot = TimedControl::parameter(
-                    crate::time::QuantumOffset::ZERO,
-                    magnitude.control,
-                    crate::quantities::ParameterValue::ZERO,
-                );
-                let Some(row) = self.voice_row(magnitude.parameter.index(), note.index) else {
-                    continue;
-                };
-                self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
-                #[cfg(feature = "mixed-transfer-rehearsal")]
-                self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
-                if let Some(entry) = self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1) {
-                    *entry = row;
+                // ADR-0026: the boundary release lowers the note's trigger destinations
+                // beside its gate, so a sampler does not play on across a seek its
+                // envelope was cut at. Sized with the gates: a note's width per identity.
+                for position in 0..self.plan.note_magnitudes_of(note.note).len() {
+                    let Some(magnitude) = self
+                        .plan
+                        .note_magnitudes_of(note.note)
+                        .get(position)
+                        .copied()
+                    else {
+                        break;
+                    };
+                    if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
+                        continue;
+                    }
+                    let Some(slot) = self.adoption_gates.get_mut(self.adoption_gate_len) else {
+                        break;
+                    };
+                    *slot = TimedControl::parameter(
+                        crate::time::QuantumOffset::ZERO,
+                        magnitude.control,
+                        crate::quantities::ParameterValue::ZERO,
+                    );
+                    let Some(row) = self.voice_row(magnitude.parameter.index(), voice) else {
+                        continue;
+                    };
+                    self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
+                    #[cfg(feature = "mixed-transfer-rehearsal")]
+                    self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
+                    if let Some(entry) =
+                        self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1)
+                    {
+                        *entry = row;
+                    }
                 }
             }
         }
@@ -528,34 +535,37 @@ impl PreparedRenderer {
             let Some(target) = self.plan.note_targets().get(note.note.index()) else {
                 return Err(Refused::UnboundTarget { note: note.note });
             };
-            let Some(gate_row) = self.voice_row(target.parameter.index(), note.index) else {
-                return Err(Refused::UnboundTarget { note: note.note });
-            };
-            let gate_row = crate::plan::ParameterRow::new(self.plan.id(), gate_row);
-            if partition.compiled_rows().binary_search(&gate_row).is_err() {
-                return Err(Refused::UnboundTarget { note: note.note });
-            }
-            if target.delivery == crate::plan::NoteGateDelivery::ScalarGate {
-                needed = needed.checked_add(1).ok_or(Refused::GateStorage {
-                    needed: usize::MAX,
-                    available: self.adoption_gates.len(),
-                })?;
-            }
-            for magnitude in self.plan.note_magnitudes_of(note.note) {
-                if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
-                    continue;
-                }
-                let Some(row) = self.voice_row(magnitude.parameter.index(), note.index) else {
+
+            for voice in self.performance_span(note.note, note.index) {
+                let Some(gate_row) = self.voice_row(target.parameter.index(), voice) else {
                     return Err(Refused::UnboundTarget { note: note.note });
                 };
-                let row = crate::plan::ParameterRow::new(self.plan.id(), row);
-                if partition.compiled_rows().binary_search(&row).is_err() {
+                let gate_row = crate::plan::ParameterRow::new(self.plan.id(), gate_row);
+                if partition.compiled_rows().binary_search(&gate_row).is_err() {
                     return Err(Refused::UnboundTarget { note: note.note });
                 }
-                needed = needed.checked_add(1).ok_or(Refused::GateStorage {
-                    needed: usize::MAX,
-                    available: self.adoption_gates.len(),
-                })?;
+                if target.delivery == crate::plan::NoteGateDelivery::ScalarGate {
+                    needed = needed.checked_add(1).ok_or(Refused::GateStorage {
+                        needed: usize::MAX,
+                        available: self.adoption_gates.len(),
+                    })?;
+                }
+                for magnitude in self.plan.note_magnitudes_of(note.note) {
+                    if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
+                        continue;
+                    }
+                    let Some(row) = self.voice_row(magnitude.parameter.index(), voice) else {
+                        return Err(Refused::UnboundTarget { note: note.note });
+                    };
+                    let row = crate::plan::ParameterRow::new(self.plan.id(), row);
+                    if partition.compiled_rows().binary_search(&row).is_err() {
+                        return Err(Refused::UnboundTarget { note: note.note });
+                    }
+                    needed = needed.checked_add(1).ok_or(Refused::GateStorage {
+                        needed: usize::MAX,
+                        available: self.adoption_gates.len(),
+                    })?;
+                }
             }
         }
         needed = needed
@@ -847,10 +857,16 @@ impl PreparedRenderer {
         next
     }
 
-    /// Apply a note's source values at this boundary, using the occurrence resolved once
-    /// before the quantum passes. Sample-positioned magnitudes use the other collection.
-    fn apply_note_sources(&mut self, event: DueEvent) {
-        let (identity, slot, note, expression) = match event.payload {
+    fn played_note(
+        event: DueEvent,
+    ) -> Option<(
+        crate::identity::NoteIdentity,
+        crate::plan::NoteSlot,
+        crate::quantities::MidiNote,
+        crate::quantities::Velocity,
+        bool,
+    )> {
+        match event.payload {
             EventPayload::Note {
                 identity,
                 edge:
@@ -859,38 +875,63 @@ impl PreparedRenderer {
                         key,
                         velocity,
                     },
-            } => (identity, Some(slot), Some((key, velocity)), None),
+            } => Some((identity, slot, key, velocity, true)),
             EventPayload::Expression {
                 identity,
+                expression: crate::controller::NoteExpression::Legato { key, velocity },
+            } => Some((identity, event.note_of()?, key, velocity, false)),
+            _ => None,
+        }
+    }
+
+    /// Apply a note's source values at this boundary, using the occurrence resolved once
+    /// before the quantum passes. Sample-positioned magnitudes use the other collection.
+    fn apply_note_sources(&mut self, event: DueEvent) {
+        let (identity, slot, note, expression) =
+            if let Some((identity, slot, key, velocity, attack)) = Self::played_note(event) {
+                (identity, slot, Some((key, velocity, attack)), None)
+            } else if let EventPayload::Expression {
+                identity,
                 expression,
-            } => (identity, event.note_of(), None, Some(expression)),
-            _ => return,
-        };
-        let Some(slot) = slot else {
-            return;
-        };
-        for index in 0..self.plan.note_magnitudes_of(slot).len() {
-            let Some(target) = self.plan.note_magnitudes_of(slot).get(index).copied() else {
-                break;
-            };
-            let crate::node::NoteMagnitude::Source(source) = target.magnitude else {
-                continue;
-            };
-            let value = if let Some((key, velocity)) = note {
-                self.plan.magnitude_value(&target, key, velocity)
+            } = event.payload
+                && let Some(slot) = event.note_of()
+            {
+                (identity, slot, None, Some(expression))
             } else {
-                expression
-                    .filter(|value| value.source() == source)
-                    .map(crate::controller::NoteExpression::value)
+                return;
             };
-            let Some(value) = value else {
-                continue;
-            };
-            let Some(row) = self.voice_row(target.parameter.index(), identity.index()) else {
-                continue;
-            };
-            if let Some(composed) = self.parameter_slots.get_mut(row) {
-                let _ = composed.write_override(value);
+
+        for voice in self.performance_span(slot, identity.index()) {
+            for index in 0..self.plan.note_magnitudes_of(slot).len() {
+                let Some(target) = self.plan.note_magnitudes_of(slot).get(index).copied() else {
+                    break;
+                };
+                let crate::node::NoteMagnitude::Source(source) = target.magnitude else {
+                    continue;
+                };
+                let value = if let Some((key, velocity, attack)) = note {
+                    if !attack
+                        && !matches!(
+                            source,
+                            crate::controller::NoteSource::Velocity
+                                | crate::controller::NoteSource::NoteNumber
+                        )
+                    {
+                        continue;
+                    }
+                    self.plan.magnitude_value(&target, key, velocity)
+                } else {
+                    expression.and_then(|value| value.control_value(source))
+                };
+                let Some(value) = value else {
+                    continue;
+                };
+                let Some(row) = self.voice_row(target.parameter.index(), voice) else {
+                    continue;
+                };
+                if let Some(composed) = self.parameter_slots.get_mut(row) {
+                    let _ = composed.write_override(value);
+                }
             }
         }
     }
@@ -1065,24 +1106,26 @@ impl PreparedRenderer {
                 else {
                     continue;
                 };
-                if let Some(target) = self.note_target(slot, identity)
-                    && let Some(node) = self.slot_node(target.slot)
-                    && let Some(count) = self.control_starts.get_mut(node + 1)
-                {
-                    #[cfg(feature = "mixed-transfer-rehearsal")]
-                    self.rehearsal_usage.require_representable_add(*count, 1);
-                    *count = count.saturating_add(1);
-                }
-                for magnitude in self.plan.note_magnitudes_of(slot) {
-                    if magnitude.magnitude == crate::node::NoteMagnitude::Trigger
-                        && let Some(row) =
-                            self.voice_row(magnitude.parameter.index(), identity.index())
-                        && let Some(node) = self.slot_node(row)
+
+                for voice in self.performance_span(slot, identity.index()) {
+                    if let Some(target) = self.gate_row(slot, voice)
+                        && let Some(node) = self.slot_node(target.slot)
                         && let Some(count) = self.control_starts.get_mut(node + 1)
                     {
                         #[cfg(feature = "mixed-transfer-rehearsal")]
                         self.rehearsal_usage.require_representable_add(*count, 1);
                         *count = count.saturating_add(1);
+                    }
+                    for magnitude in self.plan.note_magnitudes_of(slot) {
+                        if magnitude.magnitude == crate::node::NoteMagnitude::Trigger
+                            && let Some(row) = self.voice_row(magnitude.parameter.index(), voice)
+                            && let Some(node) = self.slot_node(row)
+                            && let Some(count) = self.control_starts.get_mut(node + 1)
+                        {
+                            #[cfg(feature = "mixed-transfer-rehearsal")]
+                            self.rehearsal_usage.require_representable_add(*count, 1);
+                            *count = count.saturating_add(1);
+                        }
                     }
                 }
             }
@@ -1091,17 +1134,16 @@ impl PreparedRenderer {
             // other than the gate's, which is why the count is per magnitude rather than a
             // multiple of the gate's. Counted in the same window as pass two writes in, so
             // the two cannot disagree about how much room a node's run needs.
-            match event.payload {
-                EventPayload::Note {
-                    identity,
-                    edge: NoteEdge::On { slot, .. },
-                } => {
+            if let Some((identity, slot, _, _, attack)) = Self::played_note(*event) {
+                for voice in self.performance_span(slot, identity.index()) {
                     for magnitude in self.plan.note_magnitudes_of(slot) {
-                        if matches!(magnitude.magnitude, crate::node::NoteMagnitude::Source(_)) {
+                        if matches!(magnitude.magnitude, crate::node::NoteMagnitude::Source(_))
+                            || (!attack
+                                && magnitude.magnitude == crate::node::NoteMagnitude::Trigger)
+                        {
                             continue;
                         }
-                        if let Some(row) =
-                            self.voice_row(magnitude.parameter.index(), identity.index())
+                        if let Some(row) = self.voice_row(magnitude.parameter.index(), voice)
                             && let Some(node) = self.slot_node(row)
                             && let Some(count) = self.control_starts.get_mut(node + 1)
                         {
@@ -1124,31 +1166,31 @@ impl PreparedRenderer {
                         }
                     }
                 }
+            }
+            match event.payload {
                 // ADR-0058: a fade is one control per voice-sum step of the instance, a
                 // reset one per instance step. Counted here so pass two has the room.
                 EventPayload::Fade { identity, .. } => {
-                    let Some(instance) = self.steal_instance(identity) else {
-                        continue;
-                    };
-                    for first in self.plan.sum_groups() {
-                        let node = first.index().saturating_add(instance);
-                        if let Some(count) = self.control_starts.get_mut(node + 1) {
-                            #[cfg(feature = "mixed-transfer-rehearsal")]
-                            self.rehearsal_usage.require_representable_add(*count, 1);
-                            *count = count.saturating_add(1);
+                    for instance in self.steal_instances(identity, event.note_of()) {
+                        for first in self.plan.sum_groups() {
+                            let node = first.index().saturating_add(instance);
+                            if let Some(count) = self.control_starts.get_mut(node + 1) {
+                                #[cfg(feature = "mixed-transfer-rehearsal")]
+                                self.rehearsal_usage.require_representable_add(*count, 1);
+                                *count = count.saturating_add(1);
+                            }
                         }
                     }
                 }
                 EventPayload::Reset { identity } => {
-                    let Some(instance) = self.steal_instance(identity) else {
-                        continue;
-                    };
-                    for first in self.plan.instance_groups() {
-                        let node = first.index().saturating_add(instance);
-                        if let Some(count) = self.control_starts.get_mut(node + 1) {
-                            #[cfg(feature = "mixed-transfer-rehearsal")]
-                            self.rehearsal_usage.require_representable_add(*count, 1);
-                            *count = count.saturating_add(1);
+                    for instance in self.steal_instances(identity, event.note_of()) {
+                        for first in self.plan.instance_groups() {
+                            let node = first.index().saturating_add(instance);
+                            if let Some(count) = self.control_starts.get_mut(node + 1) {
+                                #[cfg(feature = "mixed-transfer-rehearsal")]
+                                self.rehearsal_usage.require_representable_add(*count, 1);
+                                *count = count.saturating_add(1);
+                            }
                         }
                     }
                 }
@@ -1163,18 +1205,20 @@ impl PreparedRenderer {
                     let Some(slot) = event.note_of() else {
                         continue;
                     };
-                    for magnitude in self.plan.note_magnitudes_of(slot) {
-                        if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
-                            continue;
-                        }
-                        if let Some(row) =
-                            self.voice_row(magnitude.parameter.index(), identity.index())
-                            && let Some(node) = self.slot_node(row)
-                            && let Some(count) = self.control_starts.get_mut(node + 1)
-                        {
-                            #[cfg(feature = "mixed-transfer-rehearsal")]
-                            self.rehearsal_usage.require_representable_add(*count, 1);
-                            *count = count.saturating_add(1);
+
+                    for voice in self.performance_span(slot, identity.index()) {
+                        for magnitude in self.plan.note_magnitudes_of(slot) {
+                            if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
+                                continue;
+                            }
+                            if let Some(row) = self.voice_row(magnitude.parameter.index(), voice)
+                                && let Some(node) = self.slot_node(row)
+                                && let Some(count) = self.control_starts.get_mut(node + 1)
+                            {
+                                #[cfg(feature = "mixed-transfer-rehearsal")]
+                                self.rehearsal_usage.require_representable_add(*count, 1);
+                                *count = count.saturating_add(1);
+                            }
                         }
                     }
                 }
@@ -1182,18 +1226,20 @@ impl PreparedRenderer {
                     let Some(slot) = event.note_of() else {
                         continue;
                     };
-                    for magnitude in self.plan.note_magnitudes_of(slot) {
-                        if magnitude.magnitude != crate::node::NoteMagnitude::Pitch {
-                            continue;
-                        }
-                        if let Some(row) =
-                            self.voice_row(magnitude.parameter.index(), identity.index())
-                            && let Some(node) = self.slot_node(row)
-                            && let Some(count) = self.control_starts.get_mut(node + 1)
-                        {
-                            #[cfg(feature = "mixed-transfer-rehearsal")]
-                            self.rehearsal_usage.require_representable_add(*count, 1);
-                            *count = count.saturating_add(1);
+
+                    for voice in self.performance_span(slot, identity.index()) {
+                        for magnitude in self.plan.note_magnitudes_of(slot) {
+                            if magnitude.magnitude != crate::node::NoteMagnitude::Pitch {
+                                continue;
+                            }
+                            if let Some(row) = self.voice_row(magnitude.parameter.index(), voice)
+                                && let Some(node) = self.slot_node(row)
+                                && let Some(count) = self.control_starts.get_mut(node + 1)
+                            {
+                                #[cfg(feature = "mixed-transfer-rehearsal")]
+                                self.rehearsal_usage.require_representable_add(*count, 1);
+                                *count = count.saturating_add(1);
+                            }
                         }
                     }
                 }
@@ -1261,29 +1307,32 @@ impl PreparedRenderer {
                 else {
                     continue;
                 };
-                let offset = event.position.quantum_offset();
-                if let Some(target) = self.note_target(slot, identity) {
-                    self.push_timed_control(
-                        target.slot,
-                        offset,
-                        crate::quantities::ParameterValue::ZERO,
-                    );
-                }
-                for index in 0..self.plan.note_magnitudes_of(slot).len() {
-                    let Some(magnitude) = self.plan.note_magnitudes_of(slot).get(index).copied()
-                    else {
-                        break;
-                    };
-                    if magnitude.magnitude == crate::node::NoteMagnitude::Trigger
-                        && let Some(row) =
-                            self.voice_row(magnitude.parameter.index(), identity.index())
-                    {
-                        self.push_timed_write(
-                            row,
+
+                for voice in self.performance_span(slot, identity.index()) {
+                    let offset = event.position.quantum_offset();
+                    if let Some(target) = self.gate_row(slot, voice) {
+                        self.push_timed_control(
+                            target.slot,
                             offset,
                             crate::quantities::ParameterValue::ZERO,
-                            false,
                         );
+                    }
+                    for index in 0..self.plan.note_magnitudes_of(slot).len() {
+                        let Some(magnitude) =
+                            self.plan.note_magnitudes_of(slot).get(index).copied()
+                        else {
+                            break;
+                        };
+                        if magnitude.magnitude == crate::node::NoteMagnitude::Trigger
+                            && let Some(row) = self.voice_row(magnitude.parameter.index(), voice)
+                        {
+                            self.push_timed_write(
+                                row,
+                                offset,
+                                crate::quantities::ParameterValue::ZERO,
+                                false,
+                            );
+                        }
                     }
                 }
             }
@@ -1302,95 +1351,108 @@ impl PreparedRenderer {
             // the sample is emitted, after every control due at that frame. The order is kept
             // because it costs nothing and it is the one that stays correct if a kernel ever
             // does read a magnitude while handling its own edge.
-            if let EventPayload::Note {
-                identity,
-                edge:
-                    NoteEdge::On {
-                        slot,
-                        key,
-                        velocity,
-                    },
-            } = event.payload
-            {
-                for position in 0..self.plan.note_magnitudes_of(slot).len() {
-                    let Some(magnitude) = self.plan.note_magnitudes_of(slot).get(position).copied()
-                    else {
-                        break;
-                    };
-                    if !self
-                        .plan
-                        .parameter_targets()
-                        .get(magnitude.parameter.index())
-                        .is_some_and(|target| {
-                            target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
-                        })
-                    {
-                        continue;
-                    }
-                    let Some(context) = self.plan.sampler_note_context(&magnitude, key, velocity)
-                    else {
-                        continue;
-                    };
-                    let matched = matches!(
-                        context.kind(),
-                        crate::sample::prepared::SamplerContextKind::Selected(_)
-                    );
-                    let Some(row) = self.voice_row(magnitude.parameter.index(), identity.index())
-                    else {
-                        continue;
-                    };
-                    let Some(node) = self.slot_node(row) else {
-                        continue;
-                    };
-                    self.push_sampler_control(node, event.position.quantum_offset(), context);
-                    if matched {
-                        self.push_timed_write(
-                            row,
-                            event.position.quantum_offset(),
-                            crate::quantities::ParameterValue::ONE,
-                            true,
+            if let Some((identity, slot, key, velocity, attack)) = Self::played_note(event) {
+                for voice in self.performance_span(slot, identity.index()) {
+                    for position in 0..self.plan.note_magnitudes_of(slot).len() {
+                        let Some(magnitude) =
+                            self.plan.note_magnitudes_of(slot).get(position).copied()
+                        else {
+                            break;
+                        };
+                        if !attack
+                            || !self
+                                .plan
+                                .parameter_targets()
+                                .get(magnitude.parameter.index())
+                                .is_some_and(|target| {
+                                    target.write_policy
+                                        == crate::plan::ParameterWritePolicy::NoteContext
+                                })
+                        {
+                            continue;
+                        }
+                        let Some(context) =
+                            self.plan.sampler_note_context(&magnitude, key, velocity)
+                        else {
+                            continue;
+                        };
+                        let matched = matches!(
+                            context.kind(),
+                            crate::sample::prepared::SamplerContextKind::Selected(_)
                         );
-                    } else {
-                        self.diagnostics.count_note_outside_zone();
-                    }
-                }
-                for position in 0..self.plan.note_magnitudes_of(slot).len() {
-                    let Some(magnitude) = self.plan.note_magnitudes_of(slot).get(position).copied()
-                    else {
-                        break;
-                    };
-                    if matches!(magnitude.magnitude, crate::node::NoteMagnitude::Source(_)) {
-                        continue;
-                    }
-                    if self
-                        .plan
-                        .parameter_targets()
-                        .get(magnitude.parameter.index())
-                        .is_some_and(|target| {
-                            target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
-                        })
-                    {
-                        continue;
-                    }
-                    let selected = self.plan.magnitude_value(&magnitude, key, velocity);
-                    let Some(value) = selected else {
-                        // ADR-0026 clause 2: a trigger the note's key or velocity does not
-                        // select is written nothing and the note is counted as outside
-                        // the zone; a pitch with no tuning cannot reach here, admission
-                        // refused it.
-                        if magnitude.magnitude == crate::node::NoteMagnitude::Trigger {
+                        let Some(row) = self.voice_row(magnitude.parameter.index(), voice) else {
+                            continue;
+                        };
+                        let Some(node) = self.slot_node(row) else {
+                            continue;
+                        };
+                        self.push_sampler_control(node, event.position.quantum_offset(), context);
+                        if matched {
+                            self.push_timed_write(
+                                row,
+                                event.position.quantum_offset(),
+                                crate::quantities::ParameterValue::ONE,
+                                true,
+                            );
+                        } else {
                             self.diagnostics.count_note_outside_zone();
                         }
-                        continue;
-                    };
-                    // The row of the note's own voice instance (`P06-S001`).
-                    let Some(row) = self.voice_row(magnitude.parameter.index(), identity.index())
-                    else {
-                        continue;
-                    };
-                    // A new occurrence starts with its per-note layer at identity: whatever
-                    // bend the voice's previous occupant carried ends with it.
-                    self.push_timed_write(row, event.position.quantum_offset(), value, true);
+                    }
+                    for position in 0..self.plan.note_magnitudes_of(slot).len() {
+                        let Some(magnitude) =
+                            self.plan.note_magnitudes_of(slot).get(position).copied()
+                        else {
+                            break;
+                        };
+                        if matches!(magnitude.magnitude, crate::node::NoteMagnitude::Source(_))
+                            || (!attack
+                                && magnitude.magnitude == crate::node::NoteMagnitude::Trigger)
+                        {
+                            continue;
+                        }
+                        if self
+                            .plan
+                            .parameter_targets()
+                            .get(magnitude.parameter.index())
+                            .is_some_and(|target| {
+                                target.write_policy
+                                    == crate::plan::ParameterWritePolicy::NoteContext
+                            })
+                        {
+                            continue;
+                        }
+                        let selected = self.plan.magnitude_value(&magnitude, key, velocity);
+                        let Some(value) = selected else {
+                            // ADR-0026 clause 2: a trigger the note's key or velocity does not
+                            // select is written nothing and the note is counted as outside
+                            // the zone; a pitch with no tuning cannot reach here, admission
+                            // refused it.
+                            if magnitude.magnitude == crate::node::NoteMagnitude::Trigger {
+                                self.diagnostics.count_note_outside_zone();
+                            }
+                            continue;
+                        };
+                        // The row of the note's own voice instance (`P06-S001`).
+                        let Some(row) = self.voice_row(magnitude.parameter.index(), voice) else {
+                            continue;
+                        };
+                        // A new occurrence starts with its per-note layer at identity: whatever
+                        // bend the voice's previous occupant carried ends with it.
+                        let value = if magnitude.magnitude == crate::node::NoteMagnitude::Pitch
+                            && let Some(lane) = self
+                                .plan
+                                .parameter_targets()
+                                .get(row)
+                                .and_then(|target| target.unison)
+                        {
+                            crate::quantities::ParameterValue::saturating(
+                                value.as_f32() * lane.pitch_ratio.as_f32(),
+                            )
+                        } else {
+                            value
+                        };
+                        self.push_timed_write(row, event.position.quantum_offset(), value, attack);
+                    }
                 }
             }
             // ADR-0026 clause 5: the off edge reaches every trigger destination of the
@@ -1402,43 +1464,48 @@ impl PreparedRenderer {
             } = event.payload
                 && let Some(slot) = event.note_of()
             {
-                for position in 0..self.plan.note_magnitudes_of(slot).len() {
-                    let Some(magnitude) = self.plan.note_magnitudes_of(slot).get(position).copied()
-                    else {
-                        break;
-                    };
-                    if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
-                        continue;
+                for voice in self.performance_span(slot, identity.index()) {
+                    for position in 0..self.plan.note_magnitudes_of(slot).len() {
+                        let Some(magnitude) =
+                            self.plan.note_magnitudes_of(slot).get(position).copied()
+                        else {
+                            break;
+                        };
+                        if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
+                            continue;
+                        }
+                        let Some(row) = self.voice_row(magnitude.parameter.index(), voice) else {
+                            continue;
+                        };
+                        self.push_timed_write(
+                            row,
+                            event.position.quantum_offset(),
+                            crate::quantities::ParameterValue::ZERO,
+                            false,
+                        );
                     }
-                    let Some(row) = self.voice_row(magnitude.parameter.index(), identity.index())
-                    else {
-                        continue;
-                    };
-                    self.push_timed_write(
-                        row,
-                        event.position.quantum_offset(),
-                        crate::quantities::ParameterValue::ZERO,
-                        false,
-                    );
                 }
             }
             if let EventPayload::Bend { identity, cents } = event.payload
                 && let Some(slot) = event.note_of()
             {
                 let sum = crate::node::ModulationSum::from_bend(cents);
-                for position in 0..self.plan.note_magnitudes_of(slot).len() {
-                    let Some(magnitude) = self.plan.note_magnitudes_of(slot).get(position).copied()
-                    else {
-                        break;
-                    };
-                    if magnitude.magnitude != crate::node::NoteMagnitude::Pitch {
-                        continue;
+
+                for voice in self.performance_span(slot, identity.index()) {
+                    for position in 0..self.plan.note_magnitudes_of(slot).len() {
+                        let Some(magnitude) =
+                            self.plan.note_magnitudes_of(slot).get(position).copied()
+                        else {
+                            break;
+                        };
+                        if magnitude.magnitude != crate::node::NoteMagnitude::Pitch {
+                            continue;
+                        }
+                        let Some(row) = self.voice_row(magnitude.parameter.index(), voice) else {
+                            continue;
+                        };
+                        self.push_timed_modulation(row, event.position.quantum_offset(), sum);
                     }
-                    let Some(row) = self.voice_row(magnitude.parameter.index(), identity.index())
-                    else {
-                        continue;
-                    };
-                    self.push_timed_modulation(row, event.position.quantum_offset(), sum);
                 }
             }
             // ADR-0058's two loop-reserved controls, on the instance the identity's index
@@ -1446,38 +1513,37 @@ impl PreparedRenderer {
             // and a reset are the loop's own operations on a voice, not values a caller set.
             match event.payload {
                 EventPayload::Fade { identity, frames } => {
-                    let Some(instance) = self.steal_instance(identity) else {
-                        continue;
-                    };
-                    let value = crate::quantities::ParameterValue::from_frames(frames);
-                    for position in 0..self.plan.sum_groups().len() {
-                        let Some(first) = self.plan.sum_groups().get(position).copied() else {
-                            break;
-                        };
-                        let node = first.index().saturating_add(instance);
-                        self.push_node_control(
-                            node,
-                            event.position.quantum_offset(),
-                            kernels::ControlIndex::FADE_OUT,
-                            value,
-                        );
+                    for instance in self.steal_instances(identity, event.note_of()) {
+                        let value = crate::quantities::ParameterValue::from_frames(frames);
+                        for position in 0..self.plan.sum_groups().len() {
+                            let Some(first) = self.plan.sum_groups().get(position).copied() else {
+                                break;
+                            };
+                            let node = first.index().saturating_add(instance);
+                            self.push_node_control(
+                                node,
+                                event.position.quantum_offset(),
+                                kernels::ControlIndex::FADE_OUT,
+                                value,
+                            );
+                        }
                     }
                 }
                 EventPayload::Reset { identity } => {
-                    let Some(instance) = self.steal_instance(identity) else {
-                        continue;
-                    };
-                    for position in 0..self.plan.instance_groups().len() {
-                        let Some(first) = self.plan.instance_groups().get(position).copied() else {
-                            break;
-                        };
-                        let node = first.index().saturating_add(instance);
-                        self.push_node_control(
-                            node,
-                            event.position.quantum_offset(),
-                            kernels::ControlIndex::RESET,
-                            crate::quantities::ParameterValue::ZERO,
-                        );
+                    for instance in self.steal_instances(identity, event.note_of()) {
+                        for position in 0..self.plan.instance_groups().len() {
+                            let Some(first) = self.plan.instance_groups().get(position).copied()
+                            else {
+                                break;
+                            };
+                            let node = first.index().saturating_add(instance);
+                            self.push_node_control(
+                                node,
+                                event.position.quantum_offset(),
+                                kernels::ControlIndex::RESET,
+                                crate::quantities::ParameterValue::ZERO,
+                            );
+                        }
                     }
                 }
                 _ => {}
@@ -1511,9 +1577,16 @@ impl PreparedRenderer {
     /// the plan's partition — the same refusal `voice_row` makes, so a bad index selects no
     /// step rather than one scheduled after the last instance. An independent read found the
     /// index taken unchecked.
-    fn steal_instance(&self, identity: crate::identity::NoteIdentity) -> Option<usize> {
-        let instance = usize::from(identity.index());
-        (instance < self.plan.voice_instances().get() as usize).then_some(instance)
+    fn steal_instances(
+        &self,
+        identity: crate::identity::NoteIdentity,
+        slot: Option<crate::plan::NoteSlot>,
+    ) -> std::ops::Range<usize> {
+        let span = slot.map_or(identity.index()..=identity.index(), |slot| {
+            self.performance_span(slot, identity.index())
+        });
+        usize::from(*span.start())
+            ..(usize::from(*span.end()) + 1).min(self.plan.voice_instances().get() as usize)
     }
 
     /// The node of a row that a modulation lands on and whose control is sample-positioned,
@@ -1762,19 +1835,38 @@ impl PreparedRenderer {
                     // A fade whose identity names no live note is as much an orphan as a
                     // release that does, and is counted as one: preparation stamps a fade
                     // against a note it holds live, so only a stale or foreign one gets here.
-                    if self.live_notes.release(identity).is_none() {
+                    note_of = self.live_notes.release(identity);
+                    if let Some(mark) = self.prepass_marks.get_mut(usize::from(identity.index())) {
+                        mark.faded_note = note_of;
+                    }
+                    if note_of.is_none() {
                         pending.orphan_note = pending.orphan_note.saturating_add(1);
                         pending.last_orphan_note = Some(identity);
                     }
                     None
                 }
-                EventPayload::Reset { .. }
-                | EventPayload::Controller(_)
-                | EventPayload::RestoreController(_) => None,
+                EventPayload::Reset { identity } => {
+                    note_of = self
+                        .prepass_marks
+                        .get_mut(usize::from(identity.index()))
+                        .and_then(|mark| mark.faded_note.take());
+                    None
+                }
+                EventPayload::Controller(_) | EventPayload::RestoreController(_) => None,
                 // `SOUND-INV-017`: an expression event naming no live note is an orphan,
                 // refused and counted. It lands through the magnitudes, so it has no target.
                 EventPayload::Bend { identity, .. } | EventPayload::Expression { identity, .. } => {
                     note_of = self.live_notes.note_and_key(identity).map(|(slot, _)| slot);
+                    if let (
+                        Some(slot),
+                        EventPayload::Expression {
+                            expression: crate::controller::NoteExpression::Legato { key, .. },
+                            ..
+                        },
+                    ) = (note_of, event.payload)
+                    {
+                        self.live_notes.admit(identity, slot, key);
+                    }
                     if note_of.is_none() {
                         pending.orphan_note = pending.orphan_note.saturating_add(1);
                         pending.last_orphan_note = Some(identity);
@@ -1803,11 +1895,39 @@ impl PreparedRenderer {
         slot: crate::plan::NoteSlot,
         identity: crate::identity::NoteIdentity,
     ) -> Option<ResolvedTarget> {
+        let span = self.performance_span(slot, identity.index());
+        let mut target = self.gate_row(slot, *span.start())?;
+        target.rows = usize::from(*span.end() - *span.start()) + 1;
+        Some(target)
+    }
+
+    fn performance_span(
+        &self,
+        slot: crate::plan::NoteSlot,
+        index: u16,
+    ) -> std::ops::RangeInclusive<u16> {
+        let lane = self
+            .plan
+            .note_targets()
+            .get(slot.index())
+            .and_then(|target| self.voice_row(target.parameter.index(), index))
+            .and_then(|row| self.plan.parameter_targets().get(row))
+            .and_then(|row| {
+                row.unison
+                    .filter(|lane| u32::from(lane.last) < row.instances.get())
+            });
+        match lane {
+            Some(lane) => lane.first..=lane.last,
+            None => index..=index,
+        }
+    }
+
+    fn gate_row(&self, slot: crate::plan::NoteSlot, voice: u16) -> Option<ResolvedTarget> {
         let row = self.plan.note_targets().get(slot.index())?;
         if row.delivery == crate::plan::NoteGateDelivery::TriggerMagnitude {
             return None;
         }
-        let voice_row = self.voice_row(row.parameter.index(), identity.index())?;
+        let voice_row = self.voice_row(row.parameter.index(), voice)?;
         Some(ResolvedTarget {
             slot: voice_row,
             rows: 1,
@@ -1836,7 +1956,10 @@ impl PreparedRenderer {
     /// Advance one quantum-rate row's segment into its buffer, `SOUND-INV-024`'s one add per
     /// frame. A sample-positioned row has no buffer and advances nothing.
     fn advance_row(&mut self, row: usize) {
-        let quantum = QUANTUM_FRAMES as usize;
+        let Some(target) = self.plan.parameter_targets().get(row) else {
+            return;
+        };
+        let quantum = target.processing_rate.quantum();
         let Some(offset) = self.ramp_offsets.get(row).copied() else {
             return;
         };
@@ -1913,7 +2036,10 @@ impl PreparedRenderer {
         // steal names, before that frame is written, exactly as the main walk's kernels are
         // reset through their runs. Two resets of one instance inside one quantum keep the
         // later, which is the one the new note starts after.
-        self.prepass_marks.fill(PrepassMarks::default());
+        for marks in &mut self.prepass_marks {
+            marks.reset = false;
+            marks.assignments = Default::default();
+        }
         if let Ok(end) = self.clock.checked_add(FrameCount::QUANTUM) {
             let mut index = cursor;
             while let Some(event) = self.event_scratch.get(index) {
@@ -1926,36 +2052,46 @@ impl PreparedRenderer {
                     edge: NoteEdge::On { slot, .. },
                 } = event.payload
                     && let Some(target) = self.plan.note_targets().get(slot.index())
-                    && let Some(row) = self.voice_row(target.parameter.index(), identity.index())
-                    && let Some(instance) =
-                        self.slot_node(row).and_then(|node| self.instance_of(node))
-                    && let Some(mark) = self.prepass_marks.get_mut(instance)
                 {
-                    mark.assignments
-                        .mark_assignment(target.voice_group, event.position.quantum_offset());
-                }
-                if let EventPayload::Reset { identity } = event.payload
-                    && let Some(instance) = self.steal_instance(identity)
-                {
-                    let offset = event.position.quantum_offset();
-                    if let Some(mark) = self.prepass_resets.get_mut(instance) {
-                        *mark = TimedControl::parameter(
-                            offset,
-                            kernels::ControlIndex::RESET,
-                            crate::quantities::ParameterValue::ZERO,
-                        );
-                    }
-                    if let Some(due) = self.prepass_marks.get_mut(instance) {
-                        due.reset = true;
-                    }
-                    let voice_tag = crate::plan::VoiceInstanceIndex::measured(instance);
-                    for (slot_idx, owner) in
-                        self.plan.delayed_modulation_voices().iter().enumerate()
-                    {
-                        if *owner == Some(voice_tag)
-                            && let Some(cell) = self.delayed_modulations.get_mut(slot_idx)
+                    for voice in self.performance_span(slot, identity.index()) {
+                        if let Some(row) = self.voice_row(target.parameter.index(), voice)
+                            && let Some(instance) =
+                                self.slot_node(row).and_then(|node| self.instance_of(node))
+                            && let Some(mark) = self.prepass_marks.get_mut(instance)
                         {
-                            *cell = 0.0;
+                            mark.assignments.mark_assignment(
+                                if self.plan.has_voice_group_policy() {
+                                    target.scope_instrument
+                                } else {
+                                    None
+                                },
+                                event.position.quantum_offset(),
+                            );
+                        }
+                    }
+                }
+                if let EventPayload::Reset { identity } = event.payload {
+                    for instance in self.steal_instances(identity, event.note_of()) {
+                        let offset = event.position.quantum_offset();
+                        if let Some(mark) = self.prepass_resets.get_mut(instance) {
+                            *mark = TimedControl::parameter(
+                                offset,
+                                kernels::ControlIndex::RESET,
+                                crate::quantities::ParameterValue::ZERO,
+                            );
+                        }
+                        if let Some(due) = self.prepass_marks.get_mut(instance) {
+                            due.reset = true;
+                        }
+                        let voice_tag = crate::plan::VoiceInstanceIndex::measured(instance);
+                        for (slot_idx, owner) in
+                            self.plan.delayed_modulation_voices().iter().enumerate()
+                        {
+                            if *owner == Some(voice_tag)
+                                && let Some(cell) = self.delayed_modulations.get_mut(slot_idx)
+                            {
+                                *cell = 0.0;
+                            }
                         }
                     }
                 }
@@ -1997,7 +2133,7 @@ impl PreparedRenderer {
                     };
                     let node = step.node().index();
                     let instance = self.instance_of(node);
-                    let gates: &[TimedControl] = if prepass {
+                    let gates: &mut [TimedControl] = if prepass {
                         // A modulator's one positioned control is its instance's reset.
                         match instance {
                             Some(instance) => {
@@ -2007,10 +2143,10 @@ impl PreparedRenderer {
                                         .is_some_and(|mark| mark.reset),
                                 );
                                 self.prepass_resets
-                                    .get(instance..instance.saturating_add(due))
-                                    .unwrap_or(&[])
+                                    .get_mut(instance..instance.saturating_add(due))
+                                    .unwrap_or(&mut [])
                             }
-                            None => &[],
+                            None => &mut [],
                         }
                     } else {
                         // Resolved before the arena is borrowed mutably: these are two
@@ -2028,9 +2164,12 @@ impl PreparedRenderer {
                         // controls from an earlier quantum and must never reach a kernel.
                         let written_end = start.saturating_add(filled).min(end);
                         self.timed_controls
-                            .get(start as usize..written_end as usize)
-                            .unwrap_or(&[])
+                            .get_mut(start as usize..written_end as usize)
+                            .unwrap_or(&mut [])
                     };
+                    for control in &mut *gates {
+                        control.processing_rate = step.processing_rate;
+                    }
                     let Some(state) = self.node_states.get_mut(node) else {
                         continue;
                     };
@@ -2096,7 +2235,9 @@ impl PreparedRenderer {
                     ) else {
                         continue;
                     };
-                    let last = region.offset().saturating_add(quantum.saturating_sub(1));
+                    let last = region
+                        .offset()
+                        .saturating_add(region.length().saturating_sub(1));
                     let raw = self.buffers.get(last).copied().unwrap_or(0.0);
                     *target = if raw.is_finite() { raw } else { 0.0 };
                 }

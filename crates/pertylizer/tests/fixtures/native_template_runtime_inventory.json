@@ -1,5 +1,5 @@
 {
-  "format": "pertylizer.native_template_runtime_probe.v1",
+  "format": "pertylizer.native_template_runtime_probe.v2",
   "host": "native_12tet_120bpm_seed42_unity_master_stereo_44100_a4",
   "controls": [
     {"host":{"kind":"patch_output","output":{"node":"15","port":"out"}},"compiled":{"authored_template_nodes":3,"authored_host_nodes":0,"rendered_frames":192,"maximum_absolute_sample":0.12499999,"dispositions":[{"kind":"compiler","scope":{"kind":"unqualified_whole_performance"}},{"kind":"compiler","scope":{"kind":"native_configured_note_resources"}},{"kind":"compiler","scope":{"kind":"harness_unity_placement_gain_not_applied"}}],"influence":"not_compared"}},

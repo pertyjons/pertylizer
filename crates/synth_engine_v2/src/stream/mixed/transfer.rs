@@ -872,6 +872,7 @@ pub enum MixedKeyUpRetired {
     /// A host Panic had already ended the note; its tombstone consumed the key-up.
     /// Only the two-source bridge carries Panic.
     AfterPanic(NoteIdentity),
+    AfterSteal(NoteIdentity),
     /// The key went up under its channel's pedal: nothing was offered, the note keeps
     /// sounding and its hold stays outstanding until that channel's lift ends it. The
     /// handle stays held. Only the two-source bridge carries pedal edges.
@@ -1117,6 +1118,13 @@ pub enum MixedTransferOutcome {
         handle: MixedKeyUpHandle,
         /// The identity or refusal.
         result: Result<NoteIdentity, IngressRefused>,
+    },
+    /// One accepted onset replaced a held voice. A sustained victim retires immediately.
+    Steal {
+        handle: MixedKeyUpHandle,
+        identity: NoteIdentity,
+        victim: MixedKeyUpHandle,
+        sustained: bool,
     },
     /// The key-up's retirement, or an ingress refusal that left the note sounding.
     KeyUp {
@@ -2201,6 +2209,19 @@ impl MixedTransferControl {
         served_at: Option<SampleTime>,
     ) -> Option<MixedTransferReport> {
         let outcome = match (result.request, result.outcome) {
+            (
+                MixedIngressRequest::Onset { occurrence, .. },
+                MixedIngressOutcome::Steal {
+                    identity,
+                    victim,
+                    sustained,
+                },
+            ) => MixedTransferOutcome::Steal {
+                handle: self.handle(occurrence),
+                identity,
+                victim: self.handle(victim),
+                sustained,
+            },
             (MixedIngressRequest::Onset { occurrence, .. }, MixedIngressOutcome::Onset(onset)) => {
                 MixedTransferOutcome::NoteOn {
                     handle: self.handle(occurrence),
@@ -2213,7 +2234,13 @@ impl MixedTransferControl {
             ) => MixedTransferOutcome::KeyUp {
                 handle: self.handle(occurrence),
                 result: released.map(|retired| match retired.cause {
-                    MixedRetireCause::Released(identity) => MixedKeyUpRetired::Released(identity),
+                    MixedRetireCause::AfterSteal(identity) => {
+                        MixedKeyUpRetired::AfterSteal(identity)
+                    }
+                    MixedRetireCause::Released(identity)
+                    | MixedRetireCause::Recalled {
+                        ended: identity, ..
+                    } => MixedKeyUpRetired::Released(identity),
                     MixedRetireCause::AfterRefusal(refused) => {
                         MixedKeyUpRetired::AfterRefusal(refused)
                     }
@@ -2502,6 +2529,7 @@ impl MixedTransferControl {
             match state {
                 MixedOccurrenceState::Sounding(_) | MixedOccurrenceState::Sustained(_) => {}
                 MixedOccurrenceState::Refused(_)
+                | MixedOccurrenceState::Stolen(_)
                 | MixedOccurrenceState::Panicked(_)
                 | MixedOccurrenceState::Reset(_) => {
                     tombstones += 1;

@@ -74,8 +74,6 @@ pub enum LoopPrepareError {
     Entry,
     #[error("loop profile does not match the compiled plan")]
     Profile,
-    #[error("this loop owner requires StealingPolicy::None")]
-    Stealing,
     #[error("loop preparation failed: {0}")]
     Preparation(String),
     #[error("loop {class:?} admission failed: {source}")]
@@ -153,11 +151,14 @@ enum LoopPayload {
     },
     Direct(EventPayload),
     On {
+        lane: Option<u16>,
         token: NoteToken,
         slot: NoteSlot,
         key: MidiNote,
         velocity: Velocity,
     },
+    Fade(NoteToken, FrameCount),
+    Reset(NoteToken),
     Off(NoteToken),
     Expression(NoteToken, crate::controller::NoteExpression),
     Bend(NoteToken, Cents),
@@ -205,6 +206,7 @@ enum PassProgram {
 
 #[derive(Debug, Clone, Copy)]
 struct HeldToken {
+    fading: bool,
     token: NoteToken,
     identity: NoteIdentity,
     slot: NoteSlot,

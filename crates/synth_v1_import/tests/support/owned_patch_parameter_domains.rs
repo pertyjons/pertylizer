@@ -92,11 +92,13 @@ fn apply_field(
     token: &str,
 ) -> ProjectSnapshot {
     let mut candidate = snapshot.document().candidate();
-    let target = candidate.instruments[0]
+    let instrument = &mut candidate.instruments[0];
+    let target = instrument
         .patch
         .graph
         .nodes
         .iter_mut()
+        .chain(&mut instrument.channel.inserts.nodes)
         .chain(&mut candidate.master.effects.nodes)
         .find(|n| n.id == node_id)
         .unwrap();
@@ -114,6 +116,7 @@ fn find_variant_node(snapshot: &ProjectSnapshot, variant: &str) -> GraphNode {
         .graph
         .nodes
         .iter()
+        .chain(&original.instruments[0].channel.inserts.nodes)
         .chain(&original.master.effects.nodes)
         .find(|node| ParameterOwner::Native(&node.definition).variant().unwrap() == variant)
         .unwrap_or_else(|| panic!("missing {variant}"))
@@ -696,6 +699,28 @@ impl VariantFixtures {
                 let osc_id = find_variant_node(base, "oscillator").id;
                 let mut snap = apply_field(base, osc_id, "/level", "1.0");
                 snap = apply_field(&snap, node_id, "/threshold", "-40.0");
+                let mut candidate = snap.document().candidate();
+                let index = candidate
+                    .master
+                    .effects
+                    .nodes
+                    .iter()
+                    .position(|node| node.id == node_id)
+                    .unwrap();
+                let compressor = candidate.master.effects.nodes.remove(index);
+                candidate.editor.layouts.clear();
+                candidate.master.effect_order.retain(|id| *id != node_id);
+                let instance = &mut candidate.instruments[0];
+                instance.channel.inserts.nodes.push(compressor);
+                instance.channel.insert_order.push(node_id);
+                instance.performance.sidechain = Some(synth_project_v2::document::AudioTap {
+                    owner: synth_project_v2::document::AudioTapOwner::Channel(instance.channel.id),
+                    position: synth_project_v2::document::TapPosition::PreEffects,
+                });
+                snap = capture(candidate, snap.assets().clone());
+                if path == "/sidechain_filter" {
+                    snap = apply_field(&snap, node_id, "/sidechain_enabled", "true");
+                }
                 CounterfactualCase {
                     snapshot: snap,
                     frames: 2048,
@@ -1685,45 +1710,6 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
                             domain.path
                         ));
                     }
-                    // Also check compressor sidechain_filter with sidechain_enabled = true.
-                    if (variant, domain.path) == ("compressor", "/sidechain_filter") {
-                        let sc_snap =
-                            apply_field(&case.snapshot, cf_node_id, "/sidechain_enabled", "true");
-                        let sc_base_snap =
-                            apply_field(&sc_snap, cf_node_id, domain.path, default_token);
-                        let sc_base = render(
-                            &owned_patch::compile(
-                                &sc_base_snap,
-                                &requests(&sc_base_snap),
-                                profile(),
-                                limits(),
-                                MixPolicy::FloatHeadroom,
-                            )
-                            .unwrap(),
-                            case.frames,
-                        );
-                        assert!(
-                            sc_base.iter().any(|&s| s != 0.0),
-                            "compressor/sidechain_filter (sidechain_enabled=true) fixture must produce non-silent audio"
-                        );
-                        let sc_alt_snap = apply_field(&sc_snap, cf_node_id, domain.path, "500");
-                        let sc_alt = render(
-                            &owned_patch::compile(
-                                &sc_alt_snap,
-                                &requests(&sc_alt_snap),
-                                profile(),
-                                limits(),
-                                MixPolicy::FloatHeadroom,
-                            )
-                            .unwrap(),
-                            case.frames,
-                        );
-                        if audio_differs(&sc_base, &sc_alt) {
-                            failures.push(
-                                "compressor/sidechain_filter: changed audio when sidechain_enabled=true".into(),
-                            );
-                        }
-                    }
                 }
                 PlaybackClass::Presentation => {
                     presentation_count += 1;
@@ -1799,7 +1785,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (512, 33, 0, 2, 1, 10)
+        (514, 33, 0, 0, 1, 10)
     );
     assert_eq!(
         played_count
@@ -1820,7 +1806,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
                 }
             ))
             .count(),
-        2
+        0
     );
 }
 

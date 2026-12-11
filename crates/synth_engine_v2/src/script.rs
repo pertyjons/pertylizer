@@ -1112,12 +1112,18 @@ impl ScriptProgram {
             _ => None,
         })
     }
-    pub(crate) fn work_for(&self, evaluations: u32) -> crate::ir::IrProgram {
+    pub(crate) fn work_for(
+        &self,
+        evaluations: u32,
+        rate: crate::oversampling::InstrumentRate,
+    ) -> crate::ir::IrProgram {
         let w = self.work;
         let evaluations = match self.domain {
             ScriptDomain::Control => evaluations,
             ScriptDomain::Note => evaluations,
-            ScriptDomain::Audio(_) => evaluations.saturating_mul(crate::time::QUANTUM_FRAMES),
+            ScriptDomain::Audio(_) => evaluations
+                .saturating_mul(crate::time::QUANTUM_FRAMES)
+                .saturating_mul(u32::from(rate.multiplier())),
         };
         crate::ir::IrProgram::new(
             w.id(),
@@ -1359,7 +1365,7 @@ impl ScriptProgram {
                 ),
                 ProgramInput::ControlRate => PreparedInput::Constant(
                     ParameterValue::new(
-                        self.rate.as_f32() / f32::from(crate::time::QUANTUM_FRAMES as u16),
+                        plan.sample_rate().as_f32() / f32::from(crate::time::QUANTUM_FRAMES as u16),
                     )
                     .map_err(|_| fault(ScriptBindingFault::InvalidRate))?,
                 ),

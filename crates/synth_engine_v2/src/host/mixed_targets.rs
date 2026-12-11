@@ -9,6 +9,7 @@ use std::sync::Arc;
 use thiserror::Error;
 
 use crate::identity::{INDEX_SPACE, ProducerId, Range};
+#[cfg(test)]
 use crate::ir::StealingPolicy;
 use crate::plan::{
     CompiledPlan, ControlRate, NodeRole, NodeSlot, NoteSlot, ParameterInstanceSpan, ParameterRow,
@@ -31,7 +32,7 @@ pub enum MixedTargetError {
     #[error("mixed target binding does not admit authored sources")]
     AuthoredSource,
     /// Stealing can emit writes beyond the note target expansion.
-    #[error("mixed target binding requires no voice stealing")]
+    #[error("mixed live stealing exceeds the bounded release-group width")]
     Stealing,
     /// The admitted stream or live slot belongs to another plan.
     #[error("mixed target binding contains a foreign plan identity")]
@@ -382,9 +383,6 @@ impl MixedTargetAdmission {
             if stream.plan() != plan.id() || live_slot.plan() != plan.id() {
                 return Err(MixedTargetError::ForeignPlan);
             }
-            if plan.stealing() != StealingPolicy::None {
-                return Err(MixedTargetError::Stealing);
-            }
             if !plan.authored_sources().is_empty() {
                 return Err(MixedTargetError::AuthoredSource);
             }
@@ -398,6 +396,12 @@ impl MixedTargetAdmission {
             }
             let compiled = compiled.ok_or(MixedTargetError::ProducerShape)?;
             let live_index = 1 - compiled.as_u16();
+            if plan.stealing().steals()
+                && ranges[usize::from(live_index)].get() as usize
+                    > crate::ingress::RELEASE_GROUP_CAPACITY
+            {
+                return Err(MixedTargetError::Stealing);
+            }
             let live_producer = ProducerId::new(live_index);
             let compiled_start = if compiled.as_u16() == 0 {
                 0

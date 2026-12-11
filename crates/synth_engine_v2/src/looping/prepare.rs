@@ -3,7 +3,6 @@
 use super::*;
 use crate::{
     admit::{admit_linear, admit_loop},
-    ir::StealingPolicy,
     plan::CompiledPlan,
     profile::HostProfile,
     render::NoteEdge,
@@ -136,9 +135,6 @@ impl CompiledLoopStream {
         {
             return Err(LoopPrepareError::Profile);
         }
-        if plan.stealing() != StealingPolicy::None {
-            return Err(LoopPrepareError::Stealing);
-        }
         // Keep source history, but never normalize or count events at/after the
         // exclusive end: this owner cannot visit that suffix on any pass.
         let stream = stream.prefix(&plan, settings.interval.end())?;
@@ -176,6 +172,9 @@ impl CompiledLoopStream {
         };
         let event_count = count_at(settings.entry)
             .checked_add(count_at(interval.start()))
+            .ok_or(LoopPrepareError::Layout)?;
+        let event_count = event_count
+            .checked_mul(if plan.stealing().steals() { 3 } else { 1 })
             .ok_or(LoopPrepareError::Layout)?;
         let token_capacity = note_count_at(settings.entry).max(note_count_at(interval.start()));
         let catch_up_count = plan
@@ -298,6 +297,7 @@ fn normalize_candidate(
     let mut tokens = HashMap::new();
     let mut held = 0_usize;
     let mut active = HashMap::new();
+    let mut fading = HashMap::new();
     for event in candidate.events.iter().take(count) {
         let payload = match event.payload() {
             EventPayload::ReleaseGroup(_) => return Err(LoopPrepareError::LiveReleaseGroup),
@@ -355,6 +355,7 @@ fn normalize_candidate(
                 let _previous = active.insert(identity, slot);
                 held = held.checked_add(1).ok_or(LoopPrepareError::Layout)?;
                 LoopPayload::On {
+                    lane: plan.stealing().steals().then_some(identity.index()),
                     token,
                     slot,
                     key,
@@ -386,8 +387,20 @@ fn normalize_candidate(
             payload @ (EventPayload::SetParameter { .. }
             | EventPayload::Controller(_)
             | EventPayload::RestoreController(_)) => LoopPayload::Direct(payload),
-            EventPayload::Fade { .. } | EventPayload::Reset { .. } => {
-                return Err(LoopPrepareError::Stealing);
+            EventPayload::Fade { identity, frames } => {
+                let token = *tokens.get(&identity).ok_or(LoopPrepareError::Occurrence)?;
+                if fading.insert(identity.index(), identity).is_some() {
+                    return Err(LoopPrepareError::Occurrence);
+                }
+                LoopPayload::Fade(token, frames)
+            }
+            EventPayload::Reset { identity } => {
+                let victim = fading
+                    .remove(&identity.index())
+                    .ok_or(LoopPrepareError::Occurrence)?;
+                let _ended = active.remove(&victim).ok_or(LoopPrepareError::Occurrence)?;
+                held = held.checked_sub(1).ok_or(LoopPrepareError::Occurrence)?;
+                LoopPayload::Reset(*tokens.get(&victim).ok_or(LoopPrepareError::Occurrence)?)
             }
         };
         events.push(LoopEvent {

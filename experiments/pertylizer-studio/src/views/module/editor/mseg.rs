@@ -11,7 +11,7 @@ use synth_project_v2::sampling::UnitValue;
 
 pub(super) const HELP: &str = "Drag a node to set its segment's level and where it ends; \
 the next segment gives up or takes the time. Drag a hollow handle up or down to bend a \
-segment. V2 has no MSEG playback yet, so bends are drawn as V1 shaped them.";
+segment. The curve shows how V2 moves between the two levels.";
 
 #[derive(Clone)]
 struct Segment {

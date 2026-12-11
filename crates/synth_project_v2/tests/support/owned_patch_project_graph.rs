@@ -309,6 +309,7 @@ pub(super) struct ProjectGraphQuote {
     pub(super) retained: RuntimeBytes,
     pub(super) pcm: RuntimeBytes,
     pub(super) voices: VoiceCount,
+    pub(super) stealing: StealingPolicy,
 }
 impl ProjectGraphQuote {
     pub(super) fn for_compiler(
@@ -335,6 +336,7 @@ impl ProjectGraphQuote {
         let mut shape = IrStorageShape::default();
         let mut count = 0usize;
         let mut voices = 0u32;
+        let mut stealing = StealingPolicy::None;
         let mut authored = 0usize;
         let mut derived = 1usize; // The one master input sum.
         let mut dispositions = 0usize;
@@ -351,8 +353,10 @@ impl ProjectGraphQuote {
         )?;
         for binding in input.iter() {
             let binding = binding?;
-            // Grouped plans currently declare one shared no-stealing policy.
-            require_no_stealing(binding.instance)?;
+            let policy_for_grant = stealing_policy(binding.instance, VoiceOwnership::Exclusive)?;
+            if policy_for_grant.fade() > stealing.fade() {
+                stealing = policy_for_grant;
+            }
             count = sum(count, 1, "instrument groups")?;
             voices = voices
                 .checked_add(binding.instance.performance.max_voices.as_u32())
@@ -432,6 +436,11 @@ impl ProjectGraphQuote {
                     "instrument authored edges",
                 )?,
                 "project authored edges",
+            )?;
+            raw_edges = sum(
+                raw_edges,
+                effects::detector_edge_count(binding.instance),
+                "project sidechain edges",
             )?;
             for node in &binding.instance.patch.graph.nodes {
                 if let NodeDefinition::Sampler(sampler) = &node.definition {
@@ -629,6 +638,7 @@ impl ProjectGraphQuote {
             shape,
             core,
             groups: entries(count),
+            stealing,
             authored: BindingEntries::new(authored),
             derived: BindingEntries::new(derived),
             dispositions: entries(dispositions),
@@ -789,7 +799,11 @@ pub(crate) fn prepare(
                 instrument,
                 ProducerId::new(0),
                 HeldNoteCount::measured(group_voices.get()),
-            )?,
+            )?
+            .with_stealing(stealing_policy(
+                binding.instance,
+                VoiceOwnership::Exclusive,
+            )?),
             "project voice grants",
         )?;
         let mut remap = NativeBindings::prepare(
@@ -1027,13 +1041,27 @@ pub(crate) fn prepare(
             .tuning_of(ExecutionScope::Voice)
             .ok_or_else(|| unsupported(binding.instance.id, "instrument tuning"))?;
         let glide = part.ir.scope_glide(ExecutionScope::Voice);
-        builder = builder.tuning_with_glide(scope, tuning.clone(), glide);
+        builder = builder.instrument_performance(
+            scope,
+            tuning.clone(),
+            glide,
+            part.ir.scope_rate(ExecutionScope::Voice),
+            part.ir.scope_allocation(ExecutionScope::Voice),
+        );
         for disposition in part.dispositions {
             if !dispositions.contains(&disposition) {
                 source_storage::push(&mut dispositions, disposition, "project dispositions")?;
             }
         }
         map_base = sum(map_base, part.ir.maps().len(), "project sampler map base")?;
+    }
+    for binding in input.iter() {
+        let instance = binding?.instance;
+        if instance.performance.sidechain.as_ref().is_some_and(|tap| {
+            tap.owner != synth_project_v2::document::AudioTapOwner::Channel(instance.channel.id)
+        }) {
+            builder = effects::connect_detectors(builder, snapshot, instance, &authored, &derived)?;
+        }
     }
     let master = LogicalBusIdentity::new(
         namespace(snapshot),
@@ -1103,6 +1131,7 @@ pub(crate) fn prepare(
                 note_producers: producers,
                 held_notes: HeldNoteCount::measured(voices),
                 voices_per_instrument: maximum,
+                stealing: quote.stealing,
                 voice_groups: groups,
                 voice_group_grants: grants,
                 ..PlanDeclarations::default()

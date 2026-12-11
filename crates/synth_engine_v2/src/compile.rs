@@ -240,7 +240,7 @@ fn compile_with_preparation(
     let mut warnings = warning_storage::Warnings::new(ir);
     for program in ir.scripts() {
         if let Some(scope) = ir.scope_of(program.node())
-            && let Some(estimate) = program.audio_cost(scope, profile)
+            && let Some(estimate) = program.audio_cost(scope, profile, ir.scope_rate(scope))
             && estimate.per_quantum > estimate.warning_threshold
         {
             warnings.record_warning(CompileWarning::AudioScriptWork { estimate });
@@ -274,6 +274,14 @@ fn compile_with_preparation(
             return CompileOutcome::new(preflight, warnings, Err(error));
         }
     };
+
+    if let Err(error) = ir
+        .validate_unison()
+        .and_then(|()| crate::oversampling::validate(ir, profile.capabilities().sample_rate()))
+    {
+        first_refusal(&preflight, &mut warnings, RefuseUpTo::Arena);
+        return CompileOutcome::new(preflight, warnings, Err(error));
+    }
 
     let forbidden = ir
         .modulations()
@@ -601,7 +609,13 @@ fn build_report(
 /// the report started reading samples, which understated a refused plan's scratch row by
 /// a factor of the quantum.
 fn arena_upper_bound(ir: &GraphIr, profile: &HostProfile) -> u64 {
-    let quantum = u64::from(QUANTUM_FRAMES);
+    let maximum = ir
+        .tunings()
+        .iter()
+        .map(|t| ir.scope_rate(t.scope()).multiplier())
+        .max()
+        .unwrap_or(1);
+    let quantum = u64::from(QUANTUM_FRAMES) * u64::from(maximum);
     let channels = profile.capabilities().channel_layout().channels() as u64;
     // One region per **scheduled** authored record: a voice-scope node is scheduled once per
     // instance (`P06-S001`) and every instance writes its own `Q`, so the bound counts the
@@ -1839,6 +1853,12 @@ fn lower(
         let Some(kind) = ir.node(*id).map(|node| node.kind()) else {
             continue;
         };
+        let processing_rate = ir
+            .scope_of(*id)
+            .map_or(crate::oversampling::InstrumentRate::Base, |scope| {
+                ir.scope_rate(scope)
+            });
+        state.rate = processing_rate;
         let Some(descriptor) = ir.descriptor(kind) else {
             lower_output(ir, profile, validated, warnings, &mut state, &slots, *id)?;
             continue;
@@ -1849,7 +1869,8 @@ fn lower(
         let instances = if in_voice { voices } else { 1 };
 
         let mut context = node::PrepareContext {
-            rate,
+            base_rate: rate,
+            rate: processing_rate.effective(rate).unwrap_or(rate),
             ir,
             samples: &sample_slots,
             plan: plan_id,
@@ -1872,7 +1893,9 @@ fn lower(
         let _ = prepared_slots.insert(*id, prepared_slot)?;
         // The declaration's timing at this rate, kept per node for the diagnostics reader
         // (`SOUND-INV-033`); the walk is in ascending identity, so the table is too.
-        state.add_timing((*id, node::timing_of(kind, rate)))?;
+        if let Some(authored) = ir.node(*id) {
+            state.add_timing((*id, ir.timing(authored, rate)))?;
+        }
         // ADR-0041 clause 5: the channel count is a property of the port, so the width of
         // the region the node writes comes from the port table rather than from the
         // stream. Every authored kind declares a mono output today; asking the port is
@@ -1920,7 +1943,10 @@ fn lower(
                         ))?;
                     }
                 }
-                let len = match frames.as_usize() {
+                let len = match frames
+                    .as_usize()
+                    .and_then(|n| n.checked_mul(processing_rate.factor()))
+                {
                     Some(len) => len,
                     None => {
                         fault = fault.or(Some(CompileError::LatencyUnrepresentable {
@@ -1953,6 +1979,7 @@ fn lower(
                         frames
                             .as_u64()
                             .saturating_mul(port.layout().channels() as u64)
+                            .saturating_mul(u64::from(processing_rate.multiplier()))
                             .saturating_mul(size_of::<f32>() as u64),
                     );
                 }
@@ -2111,7 +2138,18 @@ fn lower(
                                 crate::node::kernels::pair_inputs(Some(out), Some(region)),
                             )
                         };
-                        let prepared = state.prepare(node::prepare_copy())?;
+                        let lane = ir
+                            .scope_of(*id)
+                            .and_then(|scope| ir.unison_lane(scope, instance));
+                        let prepared = state.prepare(
+                            lane.filter(|lane| {
+                                lane.pan != [crate::quantities::Gain::UNITY; 2]
+                                    && port.layout() == ChannelLayout::Stereo
+                            })
+                            .map_or_else(node::prepare_copy, |lane| PreparedNode::UnisonSum {
+                                pan: lane.pan.map(crate::quantities::Gain::as_f32),
+                            }),
+                        )?;
                         let step = state.schedule_into(
                             &kernel,
                             prepared,
@@ -2141,6 +2179,35 @@ fn lower(
             }
         } else {
             outs.rows().first().copied()
+        };
+        let outside_reads = if let Some(base) = outside_reads
+            && processing_rate != crate::oversampling::InstrumentRate::Base
+            && summed.binary_search(id).is_ok()
+        {
+            state.rate = crate::oversampling::InstrumentRate::Base;
+            let mut first = None;
+            let converter = node::decimator_descriptor();
+            for (index, port) in descriptor
+                .ports
+                .iter()
+                .filter(|port| port.direction() == crate::validate::PortDirection::Output)
+                .enumerate()
+            {
+                let source = BufferSlot::new(base.index() + index);
+                let prepared = state.prepare(PreparedNode::Decimator(processing_rate))?;
+                let (_, out) = state.schedule(
+                    &converter,
+                    prepared,
+                    crate::node::kernels::pair_inputs(Some(source), None),
+                    port.layout(),
+                    NodeRole::SharedSum,
+                )?;
+                state.record_inserted()?;
+                first.get_or_insert(out);
+            }
+            first
+        } else {
+            outside_reads
         };
         if let Some(out) = outside_reads {
             let _ = slots.insert(*id, out)?;
@@ -2263,6 +2330,10 @@ fn lower(
                 lowering_tables::push(
                     &mut parameter_targets,
                     ParameterTarget {
+                        processing_rate,
+                        unison: ir
+                            .scope_of(*id)
+                            .and_then(|scope| ir.unison_lane(scope, instance)),
                         sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
                             && ir.sampler_in_direct_note_island(*id)
                         {
@@ -2433,6 +2504,11 @@ fn lower(
             lowering_tables::push(
                 &mut note_targets,
                 NoteTarget {
+                    articulation: ir
+                        .scope_of(*id)
+                        .map(|scope| ir.scope_allocation(scope))
+                        .unwrap_or_default()
+                        .articulation(),
                     delivery: if descriptor.controls.iter().any(|spec| {
                         spec.control == control
                             && spec.magnitude == Some(crate::node::NoteMagnitude::Trigger)
@@ -2441,12 +2517,13 @@ fn lower(
                     } else {
                         crate::plan::NoteGateDelivery::ScalarGate
                     },
-                    voice_group: if ir.declarations().voice_groups.is_empty() {
-                        None
-                    } else if let Some(crate::ir::ExecutionScope::InstrumentVoice(instrument)) =
-                        ir.scope_of(*id)
+                    scope_instrument: if let Some(crate::ir::ExecutionScope::InstrumentVoice(
+                        instrument,
+                    )) = ir.scope_of(*id)
                     {
                         Some(instrument)
+                    } else if ir.declarations().voice_groups.is_empty() {
+                        None
                     } else {
                         return Err(storage::PreparationStorageError::Capacity {
                             stage: storage::PreparationStage::LoweringTables,

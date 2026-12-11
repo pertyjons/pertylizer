@@ -496,7 +496,9 @@ pub(crate) type PrepareFn =
 /// record names a **plan** slot for its sample, and only admission knows which slot the
 /// IR's reference resolved to once the table was deduplicated.
 pub(crate) struct PrepareContext<'a> {
-    /// The stream's rate.
+    /// The stream's base sample rate.
+    pub(crate) base_rate: SampleRate,
+    /// The effective sample rate of this node's processing scope.
     pub(crate) rate: SampleRate,
     /// The IR, for the sample maps and samples a sampler's zone names.
     pub(crate) ir: &'a crate::ir::GraphIr,
@@ -1461,6 +1463,12 @@ fn prepare_sampler(
     if resolved.capacity() != zones.len() {
         return Err(fault("zone reservation exceeds preflight layout"));
     }
+    let instrument_rate = ctx
+        .ir
+        .scope_of(node)
+        .map_or(crate::oversampling::InstrumentRate::Base, |scope| {
+            ctx.ir.scope_rate(scope)
+        });
     for zone in zones {
         let Some(sample) = ctx.samples.get(zone.sample().index()).copied().flatten() else {
             return Err(CompileError::NodeNotPreparable {
@@ -1471,7 +1479,7 @@ fn prepare_sampler(
             });
         };
         if let Some(audio) = ctx.ir.samples().get(zone.sample().index())
-            && audio.rate() != ctx.rate
+            && audio.rate().as_f32() * f32::from(instrument_rate.multiplier()) != ctx.rate.as_f32()
         {
             return Err(CompileError::NodeNotPreparable {
                 node,
@@ -2831,16 +2839,20 @@ fn prepare_script_program(
             actual: program.node(),
         }));
     }
-    if program.rate() != ctx.rate {
+    let script_rate = match program.domain() {
+        crate::script::ScriptDomain::Audio(_) => ctx.rate,
+        _ => ctx.base_rate,
+    };
+    if program.rate() != script_rate {
         return Err(fault(crate::script::ScriptFault::RateMismatch {
             compiled: program.rate(),
-            stream: ctx.rate,
+            stream: script_rate,
         }));
     }
     Ok(PreparedNode::Script {
         program: crate::script::ScriptSlot::new(reference.index()),
         seed: program.seed(),
-        rate: program.domain().evaluation_rate(ctx.rate),
+        rate: program.domain().evaluation_rate(script_rate),
     })
 }
 
@@ -6449,6 +6461,7 @@ static MULTIMODE_FILTER: NodeDeclaration = NodeDeclaration {
             magnitude: None,
         },
         VOICE_KEY,
+        VOICE_VELOCITY,
     ],
     in_place_safe: false,
     note_control: None,
@@ -7603,6 +7616,14 @@ pub(crate) fn copy_descriptor() -> NodeDescriptor<'static> {
         // leave one buffer where the plan needs two.
         in_place_safe: false,
         note_control: None,
+    }
+}
+
+/// Sample-rate conversion writes a shorter, separately allocated output.
+pub(crate) fn decimator_descriptor() -> NodeDescriptor<'static> {
+    NodeDescriptor {
+        kernel: kernels::DECIMATOR,
+        ..copy_descriptor()
     }
 }
 
@@ -9305,6 +9326,7 @@ mod tests {
                     model: crate::voice::FilterModel::Standard,
                     cutoff: crate::quantities::Hertz::new(2400.0).unwrap(),
                     resonance: crate::quantities::NormalizedValue::new(0.24).unwrap(),
+                    velocity_sensitivity: crate::quantities::NormalizedValue::ZERO,
                     key_tracking: crate::quantities::NormalizedValue::ZERO,
                     drive: crate::quantities::Gain::UNITY,
                     envelope_amount: crate::controller::BipolarValue::ZERO,
@@ -9743,6 +9765,7 @@ mod tests {
         let ir = sampler_fixture();
         let rate = SampleRate::new(48_000.0).expect("sample rate");
         let mut context = PrepareContext {
+            base_rate: rate,
             rate,
             ir: &ir,
             samples: &[],
@@ -10223,6 +10246,7 @@ mod tests {
             ))];
             let mut sampler_maps = Vec::new();
             let mut context = PrepareContext {
+                base_rate: rate,
                 rate,
                 ir: &ir,
                 samples: &slots,

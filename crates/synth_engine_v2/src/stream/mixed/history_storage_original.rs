@@ -197,6 +197,7 @@ impl MixedStreamControl {
         let mut history = candidate;
         history.book = book;
         Ok(MixedSuffixCandidate {
+            end,
             history,
             included,
             included_count: EventCount::measured(included_count),

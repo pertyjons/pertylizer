@@ -20,7 +20,7 @@ pub(super) fn compile_original(
     let mut warnings = Vec::new();
     for program in ir.scripts() {
         if let Some(scope) = ir.scope_of(program.node())
-            && let Some(estimate) = program.audio_cost(scope, profile)
+            && let Some(estimate) = program.audio_cost(scope, profile, ir.scope_rate(scope))
             && estimate.per_quantum > estimate.warning_threshold
         {
             warnings.push(CompileWarning::AudioScriptWork { estimate });

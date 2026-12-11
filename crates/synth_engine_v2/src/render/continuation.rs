@@ -45,7 +45,9 @@ impl PreparedRenderer {
     /// Registry entries a continuation binding pass visits.
     #[cfg(feature = "mixed-transfer-rehearsal")]
     pub(crate) fn continuation_registry_extent(&self) -> usize {
-        self.live_notes.binding_extent()
+        self.live_notes
+            .binding_extent()
+            .saturating_add(self.prepass_marks.len())
     }
 
     fn continuation_preflight_geometry(
@@ -64,6 +66,12 @@ impl PreparedRenderer {
                     || self.parameter_slots.len() != prepared.parameter_slots.len()
                     || self.history.len() != prepared.history.len()
                     || self.buffers.len() != prepared.buffers.len()))
+            || self.prepass_marks.len() != prepared.prepass_marks.len()
+            || self.prepass_marks.iter().any(|marks| {
+                marks
+                    .faded_note
+                    .is_some_and(|note| !proof.notes.accepts_note(note))
+            })
             || !self.live_notes.can_continue_notes(&proof.notes)
         {
             return Err(ContinuationError::Storage);
@@ -153,6 +161,11 @@ impl PreparedRenderer {
     /// The caller has preflighted the immutable proof and both fixed extents. No
     /// failure/allocation/destruction follows: only copied rows, slot retags and Arc swaps.
     pub(crate) fn install_continuation(&mut self, prepared: &mut Self, proof: &PlanContinuation) {
+        for marks in &mut self.prepass_marks {
+            if let Some(note) = &mut marks.faded_note {
+                proof.notes.apply_note(note);
+            }
+        }
         if let Some(structural) = &proof.structural {
             structural.global.install_into(self, prepared);
             for pair in &structural.voice_nodes {
@@ -256,7 +269,7 @@ impl PreparedRenderer {
             &mut prepared.delayed_modulations,
         );
         core::mem::swap(&mut self.prepass_resets, &mut prepared.prepass_resets);
-        core::mem::swap(&mut self.prepass_marks, &mut prepared.prepass_marks);
+        // The fixed physical lanes retain pending fade-to-reset bindings across relocation.
         core::mem::swap(&mut self.record_instance, &mut prepared.record_instance);
         core::mem::swap(&mut self.has_output, &mut prepared.has_output);
         core::mem::swap(&mut self.event_scratch, &mut prepared.event_scratch);

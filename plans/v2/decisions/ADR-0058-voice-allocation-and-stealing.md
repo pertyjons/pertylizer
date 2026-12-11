@@ -151,7 +151,11 @@ How the taken voice ends:
    offer boundary for the live one. The renderer receives a note-on whose expansion carries
    the steal — the victim's fade and end, and the new note's delayed start — as ordinary
    timed controls, so the loop's work is the same bounded expansion it does today plus one
-   ramp. Nothing searches on the audio thread.
+   ramp. The exclusive paths select off-thread. In a combined owner under ADR-0081,
+   the audio-side live command service owns the authoritative generations and sustain
+   decisions. It may inspect the target instrument's live grant at that boundary, capped
+   at eight lanes by mixed admission. It never searches the compiled grant or the DSP
+   sample loop. Compiled candidates still select victims during off-thread stamping.
 7. **Admission.** A plan under `Oldest` or `SameNote` charges the reset's controls to the
    same scratch a note-on's expansion is charged to. The victim's fade and the new note's
    delayed start are the note-on's expansion, and they land `fade` frames apart, so they are
@@ -168,12 +172,17 @@ How the taken voice ends:
    the two diverge. `max_voices` is the producer's `simultaneous_notes`, which is already how
    `SOUND-INV-025` derives `N`.
 
+For the native instrument settings in Stage 11, the maintainer delegated the
+choice for `Quietest` and `LowestPriority` on 2026-12-11. After consultation
+with agy, both select the oldest eligible held voice. Compilation reports the
+instrument and its authored selection in the native program's dispositions.
+A future distinct law needs a new selection or a versioned format decision.
+
 ## Falsifier and stopping rule
 
 Violated if a note-on with a free index steals, if a steal takes any voice but the one clause
 3 names, if the new note starts at any sample but position `+ fade`, if a stolen note's
-release ends another note or is counted as a producer defect, if any search for a victim runs
-on the audio thread, if a plan declaring `None` renders differently from today, or if two
+release ends another note or is counted as a producer defect, if a victim search reaches the DSP sample loop or a combined owner's live search exceeds its admitted grant, if a plan declaring `None` renders differently from today, or if two
 renders of one event stream under stealing pressure differ (`P06-S007`). The fade length and
 the set of declarable policies are amendable and their change is not a defect.
 

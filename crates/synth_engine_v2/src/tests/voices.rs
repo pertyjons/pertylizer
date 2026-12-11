@@ -538,6 +538,7 @@ fn voice_composed(
             simultaneous_notes: HeldNoteCount::measured(notes),
             simultaneous_holds: EventCount::NONE,
         },
+        crate::ir::VoiceAllocation::Polyphonic,
     )
 }
 
@@ -548,6 +549,7 @@ fn voice_composed_for(
     envelope_sensitivity: NormalizedValue,
     scaler: Option<NormalizedValue>,
     producer: NoteProducerDeclaration,
+    allocation: crate::ir::VoiceAllocation,
 ) -> GraphIr {
     let mut builder = GraphIr::builder()
         .node(
@@ -606,9 +608,12 @@ fn voice_composed_for(
         ),
     };
     builder
-        .tuning(
+        .instrument_performance(
             ExecutionScope::Voice,
             crate::tuning::PreparedTuning::equal_temperament().expect("12-TET prepares"),
+            Seconds::ZERO,
+            crate::oversampling::InstrumentRate::Base,
+            allocation,
         )
         .declaring(PlanDeclarations {
             note_producers: vec![producer],
@@ -618,6 +623,39 @@ fn voice_composed_for(
         })
         .build()
         .expect("a readable plan")
+}
+
+#[cfg(feature = "simulated-ingress")]
+#[test]
+fn exclusive_live_identity_cannot_bypass_articulated_occurrence_tracking() {
+    let ir = voice_composed_for(
+        2,
+        StealingPolicy::None,
+        Seconds::ZERO,
+        NormalizedValue::FULL,
+        None,
+        NoteProducerDeclaration {
+            compiled: false,
+            simultaneous_notes: HeldNoteCount::measured(2),
+            simultaneous_holds: EventCount::measured(2),
+        },
+        crate::ir::VoiceAllocation::Mono,
+    );
+    let plan = admit(&ir);
+    let slot = plan.resolve_note(ENVELOPE).unwrap();
+    let (mut control, renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
+    let mut store =
+        PerformanceIngress::prepare(&profile(), &plan, ProducerId::new(0), &renderer).unwrap();
+    assert_eq!(
+        control.offer_note_on(
+            &mut store,
+            SampleTime::ZERO,
+            slot,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL
+        ),
+        Err(IngressRefused::OccurrenceOwnerRequired { slot })
+    );
 }
 
 #[cfg(feature = "simulated-ingress")]
@@ -638,6 +676,7 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
             simultaneous_notes: HeldNoteCount::measured(2),
             simultaneous_holds: EventCount::measured(2),
         },
+        crate::ir::VoiceAllocation::Polyphonic,
     );
     let plan = admit(&graph);
     let slot = plan.resolve_note(ENVELOPE).expect("a live note target");
@@ -835,6 +874,210 @@ fn a_full_producer_takes_the_oldest_voice_fades_it_and_starts_the_new_note_when_
             .zip(&alone_b[fade_to..])
             .any(|(t, b)| t != b)
     );
+}
+
+#[test]
+fn releasing_a_superseded_unison_key_preserves_the_active_stack() {
+    let ir = voice_composed_for(
+        2,
+        StealingPolicy::Oldest {
+            fade: FrameCount::new(FADE),
+        },
+        Seconds::ZERO,
+        NormalizedValue::FULL,
+        None,
+        NoteProducerDeclaration {
+            compiled: true,
+            simultaneous_notes: HeldNoteCount::measured(2),
+            simultaneous_holds: EventCount::NONE,
+        },
+        crate::ir::VoiceAllocation::Unison(crate::ir::UnisonSettings::new(
+            crate::quantities::PitchCents::new(0.0).unwrap(),
+            NormalizedValue::ZERO,
+        )),
+    );
+    let plan = admit(&ir);
+    let held = render(
+        &plan,
+        &[note(&plan, 60, 0, 30 * Q), note(&plan, 67, 2 * Q, 30 * Q)],
+        16,
+    );
+    let released = render(
+        &plan,
+        &[note(&plan, 60, 0, 4 * Q), note(&plan, 67, 2 * Q, 30 * Q)],
+        16,
+    );
+    assert!(
+        held[(8 * Q) as usize..]
+            .iter()
+            .any(|sample| sample.abs() > 0.1)
+    );
+    assert_eq!(released, held);
+}
+
+#[test]
+fn two_playable_nodes_share_one_instrument_phrase() {
+    use crate::schedule::exact::{
+        AdmittedExactCompiledStream, ExactCompiledPayload, ExactCompiledStreamError,
+        ExactNoteIssuer, ExactPlanEvent,
+    };
+    let other = NodeId::new(77);
+    let envelope = IrNodeKind::Envelope {
+        attack: Seconds::ZERO,
+        decay: Seconds::ZERO,
+        sustain: NormalizedValue::FULL,
+        release: Seconds::ZERO,
+        velocity_sensitivity: NormalizedValue::ZERO,
+        shaping: crate::voice::EnvelopeShaping::LINEAR,
+    };
+    let ir = GraphIr::builder()
+        .node(ENVELOPE, envelope, ExecutionScope::Voice)
+        .node(other, envelope, ExecutionScope::Voice)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .instrument_performance(
+            ExecutionScope::Voice,
+            crate::tuning::PreparedTuning::equal_temperament().unwrap(),
+            Seconds::ZERO,
+            crate::oversampling::InstrumentRate::Base,
+            crate::ir::VoiceAllocation::Legato,
+        )
+        .declaring(PlanDeclarations {
+            note_producers: vec![NoteProducerDeclaration {
+                compiled: true,
+                simultaneous_notes: HeldNoteCount::measured(2),
+                simultaneous_holds: EventCount::NONE,
+            }],
+            held_notes: HeldNoteCount::measured(2),
+            ..PlanDeclarations::default()
+        })
+        .build()
+        .unwrap();
+    let plan = admit(&ir);
+    let first = plan.resolve_note(ENVELOPE).unwrap();
+    let second = plan.resolve_note(other).unwrap();
+    let root = MidiNote::new(60).unwrap();
+    let next = MidiNote::new(67).unwrap();
+    let on = |slot, key| CompiledPayload::NoteOn {
+        slot,
+        key,
+        velocity: Velocity::FULL,
+    };
+    let events = [
+        PlanEvent::new(PlanPosition::ZERO, on(first, root)),
+        PlanEvent::new(PlanPosition::new(Q), on(second, next)),
+        PlanEvent::new(
+            PlanPosition::new(2 * Q),
+            CompiledPayload::NoteOff {
+                slot: first,
+                key: root,
+            },
+        ),
+        PlanEvent::new(
+            PlanPosition::new(3 * Q),
+            CompiledPayload::NoteOff {
+                slot: second,
+                key: next,
+            },
+        ),
+    ];
+    let admitted = AdmittedCompiledStream::admit(&plan, &events).unwrap();
+    assert_eq!(admitted.events().len(), 3);
+    assert_eq!(
+        admitted.events()[1].payload(),
+        CompiledPayload::Expression {
+            slot: first,
+            key: root,
+            expression: crate::controller::NoteExpression::Legato {
+                key: next,
+                velocity: Velocity::FULL
+            },
+        }
+    );
+    assert_eq!(
+        admitted.events()[2].payload(),
+        CompiledPayload::NoteOff {
+            slot: first,
+            key: root
+        }
+    );
+    let mut issuer = ExactNoteIssuer::new().unwrap();
+    let mut exact_on = |position, slot, key| {
+        ExactPlanEvent::new(
+            position,
+            ExactCompiledPayload::NoteOn {
+                slot,
+                key,
+                velocity: Velocity::FULL,
+                note: issuer.issue().unwrap(),
+            },
+        )
+    };
+    let exact = [
+        exact_on(PlanPosition::ZERO, first, root),
+        exact_on(PlanPosition::new(Q), second, next),
+    ];
+    assert!(matches!(
+        AdmittedExactCompiledStream::admit(&plan, &issuer, &exact),
+        Err(ExactCompiledStreamError::OverlappingPhrase {
+            event_index: 1,
+            note_on_index: 0
+        })
+    ));
+}
+
+#[test]
+fn legato_counts_only_sounding_events_and_delivers_only_the_final_release_velocity() {
+    let graph = voice_composed_for(
+        2,
+        StealingPolicy::None,
+        Seconds::ZERO,
+        NormalizedValue::FULL,
+        None,
+        NoteProducerDeclaration {
+            compiled: true,
+            simultaneous_notes: HeldNoteCount::measured(2),
+            simultaneous_holds: EventCount::NONE,
+        },
+        crate::ir::VoiceAllocation::Legato,
+    );
+    let plan = admit(&graph);
+    let slot = plan.resolve_note(ENVELOPE).unwrap();
+    let position = PlanPosition::new;
+    let release_velocity = |key, value| CompiledPayload::Expression {
+        slot,
+        key: MidiNote::new(key).unwrap(),
+        expression: crate::controller::NoteExpression::ReleaseVelocity(value),
+    };
+    let a = note(&plan, 60, 0, 4 * Q);
+    let b = note(&plan, 67, Q, Q);
+    let independent = PlanEvent::new(position(1), release_velocity(60, NormalizedValue::FULL));
+    let mut input = vec![a[0], independent, b[0]];
+    // These physical expressions all address a key masked by the active key.
+    for _ in 0..=plan.compiled_event_share().get() {
+        input.push(PlanEvent::new(
+            position(Q),
+            release_velocity(60, NormalizedValue::FULL),
+        ));
+    }
+    input.push(PlanEvent::new(
+        position(2 * Q),
+        release_velocity(67, NormalizedValue::FULL),
+    ));
+    input.push(b[1]);
+    input.push(PlanEvent::new(
+        position(4 * Q),
+        release_velocity(60, NormalizedValue::ZERO),
+    ));
+    input.push(a[1]);
+    let stream = AdmittedCompiledStream::admit(&plan, &input).unwrap();
+    let events = stream.events();
+    assert_eq!(events.len(), 6);
+    assert_eq!(events[1], independent);
+    assert_eq!(
+        events[4],
+        PlanEvent::new(position(4 * Q), release_velocity(60, NormalizedValue::ZERO))
+    );
+    assert_eq!(events[5], a[1]);
 }
 
 #[test]

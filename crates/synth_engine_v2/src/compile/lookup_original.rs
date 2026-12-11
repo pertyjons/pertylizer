@@ -200,6 +200,7 @@ pub(super) fn lower_original(
         let instances = if in_voice { voices } else { 1 };
 
         let mut context = node::PrepareContext {
+            base_rate: rate,
             rate,
             ir,
             samples: &sample_slots,
@@ -601,6 +602,8 @@ pub(super) fn lower_original(
             }
             for instance in 0..instances {
                 parameter_targets.push(ParameterTarget {
+                    unison: None,
+                    processing_rate: crate::oversampling::InstrumentRate::Base,
                     sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
                         && ir.sampler_in_direct_note_island(*id)
                     {
@@ -764,6 +767,11 @@ pub(super) fn lower_original(
             };
             let slot = NoteSlot::new(plan_id, note_targets.len());
             note_targets.push(NoteTarget {
+                articulation: ir
+                    .scope_of(*id)
+                    .map(|scope| ir.scope_allocation(scope))
+                    .unwrap_or_default()
+                    .articulation(),
                 delivery: if descriptor.controls.iter().any(|spec| {
                     spec.control == control
                         && spec.magnitude == Some(crate::node::NoteMagnitude::Trigger)
@@ -773,7 +781,12 @@ pub(super) fn lower_original(
                     crate::plan::NoteGateDelivery::ScalarGate
                 },
                 // Constructor migration only; frozen controls have no named policies.
-                voice_group: None,
+                scope_instrument: match ir.scope_of(*id) {
+                    Some(crate::ir::ExecutionScope::InstrumentVoice(instrument)) => {
+                        Some(instrument)
+                    }
+                    _ => None,
+                },
                 node: node_slot,
                 control,
                 parameter,

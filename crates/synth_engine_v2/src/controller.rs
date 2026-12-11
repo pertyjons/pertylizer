@@ -35,21 +35,24 @@ pub enum NoteSource {
 /// that occurrence's off edge, at the same position, so it can address the live identity.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NoteExpression {
+    /// Change the pitch and strike magnitude while keeping the sounding gate.
+    Legato {
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
+    },
     /// Polyphonic pressure.
     Pressure(NormalizedValue),
     /// Velocity of the release edge.
     ReleaseVelocity(NormalizedValue),
 }
 impl NoteExpression {
-    pub(crate) const fn source(self) -> NoteSource {
-        match self {
-            Self::Pressure(_) => NoteSource::Pressure,
-            Self::ReleaseVelocity(_) => NoteSource::ReleaseVelocity,
-        }
-    }
-    pub(crate) const fn value(self) -> ParameterValue {
-        match self {
-            Self::Pressure(v) | Self::ReleaseVelocity(v) => ParameterValue::from_level(v),
+    pub(crate) const fn control_value(self, source: NoteSource) -> Option<ParameterValue> {
+        match (self, source) {
+            (Self::Pressure(value), NoteSource::Pressure)
+            | (Self::ReleaseVelocity(value), NoteSource::ReleaseVelocity) => {
+                Some(ParameterValue::from_level(value))
+            }
+            _ => None,
         }
     }
 }

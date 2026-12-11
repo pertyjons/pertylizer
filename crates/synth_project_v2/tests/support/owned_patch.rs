@@ -375,6 +375,11 @@ pub enum Disposition {
     /// native timing/history; no V1 gain/product/depth/tick-buffer truncation.
     /// Explicit source and exact-note capacities refuse the whole program.
     NativeConfiguredNoteResources,
+    /// This native selection resolves to the oldest eligible voice.
+    OldestEligibleStealing {
+        instrument: InstrumentId,
+        authored: StealingStrategy,
+    },
     /// Admitted native full-window timing; V1 single-note timing is dry-only.
     NativeNoteScopeTiming {
         note: NoteId,
@@ -1036,26 +1041,38 @@ fn bind_instance(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Binding
         shared_tracks: track_count > 1,
     })
 }
+#[cfg(test)]
 fn require_no_stealing(instance: &InstrumentInstance) -> Result<()> {
     if instance.performance.stealing_strategy != StealingStrategy::None {
         return Err(unsupported(instance.id, "allocation/stealing policy"));
     }
     Ok(())
 }
+fn stealing_disposition(instance: &InstrumentInstance) -> Option<Disposition> {
+    let authored = instance.performance.stealing_strategy;
+    matches!(
+        authored,
+        StealingStrategy::Quietest | StealingStrategy::LowestPriority
+    )
+    .then_some(Disposition::OldestEligibleStealing {
+        instrument: instance.id,
+        authored,
+    })
+}
 fn stealing_policy(
     instance: &InstrumentInstance,
-    ownership: VoiceOwnership,
+    _ownership: VoiceOwnership,
 ) -> Result<StealingPolicy> {
-    match instance.performance.stealing_strategy {
-        StealingStrategy::None => Ok(StealingPolicy::None),
-        // V1 voices fade for 128 frames before triggering the pending note.
-        StealingStrategy::Oldest if matches!(ownership, VoiceOwnership::Exclusive) => {
-            Ok(StealingPolicy::Oldest {
-                fade: synth_engine_v2::time::FrameCount::new(128),
-            })
-        }
-        _ => Err(unsupported(instance.id, "allocation/stealing policy")),
-    }
+    let fade = synth_engine_v2::time::FrameCount::new(128);
+    Ok(match instance.performance.stealing_strategy {
+        StealingStrategy::None => StealingPolicy::None,
+        // ADR-0058: releasing indices are already free. Among held voices
+        // these three strategies take the earliest admitted onset.
+        StealingStrategy::Oldest
+        | StealingStrategy::Quietest
+        | StealingStrategy::LowestPriority => StealingPolicy::Oldest { fade },
+        StealingStrategy::SameNote => StealingPolicy::SameNote { fade },
+    })
 }
 fn validate_settings(
     snapshot: &ProjectSnapshot,
@@ -1063,31 +1080,8 @@ fn validate_settings(
     host: HostProfile,
 ) -> Result<()> {
     let data = snapshot.document().data();
-    let perf = &instance.performance;
     if host.capabilities().channel_layout() != ChannelLayout::Stereo {
         return Err(unsupported(instance.id, "stereo program layout"));
-    }
-    if perf.allocation_mode != AllocationMode::Polyphonic {
-        return Err(unsupported(instance.id, "allocation/stealing policy"));
-    }
-    if perf.oversampling != Oversampling::One {
-        return Err(unsupported(instance.id, "oversampling"));
-    }
-    // Instrument detune is read only when V1 allocates a unison stack.
-    if perf.unison_spread.as_normalized().as_f32() != 0.0 {
-        return Err(unsupported(instance.id, "unison"));
-    }
-    if perf.velocity_filter_sensitivity.as_normalized().as_f32() != 0.0 {
-        return Err(unsupported(instance.id, "velocity filter sensitivity"));
-    }
-    if perf.sidechain.is_some() {
-        return Err(unsupported(instance.id, "sidechain"));
-    }
-    if perf.transpose.as_semitones().as_f32().abs() > 24.0 {
-        return Err(unsupported(
-            instance.id,
-            "transpose outside supported instance domain",
-        ));
     }
     if !data.returns.is_empty()
         || !data.automation.is_empty()
@@ -1493,6 +1487,20 @@ impl<Target> GraphProduct<Target> {
         }
     }
 }
+fn voice_allocation(
+    instance: &synth_project_v2::document::InstrumentInstance,
+) -> synth_engine_v2::ir::VoiceAllocation {
+    use synth_engine_v2::ir::{UnisonSettings, VoiceAllocation};
+    match instance.performance.allocation_mode {
+        AllocationMode::Mono => VoiceAllocation::Mono,
+        AllocationMode::Legato => VoiceAllocation::Legato,
+        AllocationMode::Unison => VoiceAllocation::Unison(UnisonSettings::new(
+            instance.performance.unison_detune.as_cents(),
+            instance.performance.unison_spread.as_normalized(),
+        )),
+        AllocationMode::Polyphonic => VoiceAllocation::Polyphonic,
+    }
+}
 fn lower_graph(
     snapshot: &ProjectSnapshot,
     binding: &Binding<'_>,
@@ -1506,6 +1514,16 @@ fn lower_graph(
         return core_original::lower_graph_original(
             snapshot, binding, host, limits, policy, ownership,
         );
+    }
+    if let Some(tap) = &binding.instance.performance.sidechain
+        && effects::detector_edge_count(binding.instance) != 0
+        && tap.owner
+            != synth_project_v2::document::AudioTapOwner::Channel(binding.instance.channel.id)
+    {
+        return Err(unsupported(
+            binding.instance.id,
+            "sidechain source outside the single instrument",
+        ));
     }
     let ready = lower_graph_ir(snapshot, binding, host, limits, policy, ownership)?;
     #[cfg(test)]
@@ -1612,6 +1630,12 @@ fn lower_graph_ir(
     for node in &nodes {
         let kind = simple_kind_with_transport(node, Some(&data.transport))?
             .map(|mut k| {
+                if let IrNodeKind::MultimodeFilter { settings } = &mut k {
+                    settings.velocity_sensitivity = instance
+                        .performance
+                        .velocity_filter_sensitivity
+                        .as_normalized();
+                }
                 if let IrNodeKind::Euclidean { settings } = &mut k {
                     settings.tempo = clock_tempo(&data.transport, node.id)?;
                 }
@@ -1786,6 +1810,12 @@ fn lower_graph_ir(
         pending_scripts.push((script_node, id, script_def));
     }
     // Prepare active script sources early so we know every MacroSource they reference.
+    use synth_engine_v2::oversampling::InstrumentRate;
+    let rate = match instance.performance.oversampling {
+        Oversampling::One => InstrumentRate::Base,
+        Oversampling::Two => InstrumentRate::Double,
+        Oversampling::Four => InstrumentRate::Quadruple,
+    };
     let sample_rate = host.capabilities().sample_rate();
     let mut prepared_scripts = Vec::new();
     let mut needed_macros = [false; 6];
@@ -1795,7 +1825,13 @@ fn lower_graph_ir(
         }
     }
     for (script_id, core_id, def) in pending_scripts {
-        let prepared = scripts::prepare_source(script_id, def, sample_rate)?;
+        let script_rate = match def.domain() {
+            synth_project_v2::scripts::ScriptDomain::Control => sample_rate,
+            _ => rate
+                .effective(sample_rate)
+                .ok_or_else(|| unsupported(script_id, "audio script effective sample rate"))?,
+        };
+        let prepared = scripts::prepare_source(script_id, def, script_rate)?;
         for input in prepared.inputs() {
             if let synth_script_v2::compile::SourceInput::Macro(m) = input {
                 needed_macros[scripts::macro_index(scripts::map_script_macro(*m))] = true;
@@ -2374,6 +2410,11 @@ fn lower_graph_ir(
         previous = id;
         previous_port = PortId::FIRST;
     }
+    if instance.performance.sidechain.as_ref().is_some_and(|tap| {
+        tap.owner == synth_project_v2::document::AudioTapOwner::Channel(instance.channel.id)
+    }) {
+        builder = effects::connect_detectors(builder, snapshot, instance, &authored, &derived)?;
+    }
     let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
     let mut declarations = ownership.declarations(voices, stealing_policy(instance, ownership)?)?;
     if builder.needs_delay_clock() {
@@ -2392,7 +2433,13 @@ fn lower_graph_ir(
     ))?;
     let ir = ir_storage::checked_ir(
         builder
-            .tuning_with_glide(ExecutionScope::Voice, prepared_tuning, prepared_glide)
+            .instrument_performance(
+                ExecutionScope::Voice,
+                prepared_tuning,
+                prepared_glide,
+                rate,
+                voice_allocation(instance),
+            )
             .declaring(declarations)
             .build(),
     )?;
@@ -2431,6 +2478,9 @@ fn lower_graph_ir(
         Disposition::UnqualifiedWholePerformance,
         "graph dispositions",
     )?;
+    if let Some(disposition) = stealing_disposition(instance) {
+        source_storage::push(&mut dispositions, disposition, "graph dispositions")?;
+    }
     if let Some(disposition) = master_disposition {
         source_storage::push(&mut dispositions, disposition, "graph dispositions")?;
     }

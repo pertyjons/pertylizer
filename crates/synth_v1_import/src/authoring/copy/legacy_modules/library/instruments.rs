@@ -132,6 +132,8 @@ pub enum LegacyInstrumentFocus {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LegacyInstrumentFieldDisposition {
+    /// V1 retained the numeric setting without applying it to filter cutoff.
+    NativeFilterVelocityResponse,
     Retained,
     Defaulted,
     InterpretedV1,
