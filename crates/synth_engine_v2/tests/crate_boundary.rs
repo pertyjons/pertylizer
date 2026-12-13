@@ -2362,6 +2362,7 @@ fn project_document_serializes_in_an_independent_normal_dependency_consumer() {
             "consumer resolved a different package/version from the workspace: {package:?}"
         );
     }
+    check_consumer_format(&root, &fixture);
     let stdout = run_normal_consumer(&root, &fixture, "project-serialization-probe", "", None);
     for test in [
         "editor_surface::scope_instrument_identity_must_exist_as_an_instrument",
@@ -2459,6 +2460,7 @@ fn native_sample_map_widget_uses_normal_project_data_without_an_engine() {
             "GUI consumer resolved a different package/version: {package:?}"
         );
     }
+    check_consumer_format(&root, &fixture);
     let stdout = run_normal_consumer(&root, &fixture, "sample-map-editor-probe", "", None);
     for name in [
         "tests::actual_widget_adds_a_second_zone_without_changing_any_model_or_sampler_reference",
@@ -2478,6 +2480,7 @@ fn project_tagged_tuning_reader_survives_json_feature_unions() {
     let root = repo_root();
     let fixture =
         root.join("crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml");
+    check_consumer_format(&root, &fixture);
     let mut baseline = None;
     for features in [
         "",
@@ -2552,7 +2555,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         .collect::<Vec<_>>()
         .join(",");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    for (target_name, names, summary) in [
+    let controls = [
         (
             "legacy_parameters",
             &[
@@ -3366,73 +3369,61 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
             ][..],
             "test result: ok. 26 passed; 0 failed; 0 ignored",
         ),
-    ] {
+    ];
+    // Keep packages separate so their dev-dependencies cannot unify features.
+    // Within a package Cargo can build all selected integration targets together.
+    let run = |package: &str, args: &[&str], exact: &[&str]| {
         let mut command = std::process::Command::new(&cargo);
+        command
+            .args([
+                "test",
+                "--locked",
+                "--offline",
+                "--color",
+                "never",
+                "-p",
+                package,
+            ])
+            .args(args);
+        // Cargo's default verbosity identifies each integration test path.
         command.args([
-            "test",
-            "--locked",
-            "--offline",
-            "-p",
-            "synth_v1_import",
-            "--test",
-            target_name,
-            "--color",
-            "never",
+            "--config",
+            "term.verbose=false",
+            "--config",
+            "term.quiet=false",
         ]);
         if !selected.is_empty() {
             command.args(["--features", &selected]);
+        }
+        if !exact.is_empty() {
+            command
+                .args(["--", "--exact", "--test-threads=1"])
+                .args(exact);
         }
         let output = command
             .env("CARGO_TARGET_DIR", &target)
             .env("CARGO_PROFILE_DEV_DEBUG", "0")
             .current_dir(root)
             .output()
-            .expect("conversion feature control runs");
+            .expect("feature controls run");
         let stdout = String::from_utf8(output.stdout).unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         assert!(
             output.status.success(),
-            "{features} {target_name}: {stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
+            "{features} {package}: {stdout}{stderr}"
         );
-        for name in names {
-            assert!(
-                stdout.contains(&format!("test {name} ... ok")),
-                "{features} {target_name}: {stdout}"
-            );
-        }
-        assert!(
-            stdout.contains(summary),
-            "{features} {target_name}: {stdout}"
-        );
+        (stdout, stderr)
+    };
+    let targets = controls
+        .iter()
+        .flat_map(|(name, _, _)| ["--test", *name])
+        .collect::<Vec<_>>();
+    let (stdout, stderr) = run("synth_v1_import", &targets, &[]);
+    if let Err(error) = check_import_suites(&controls, &stdout, &stderr) {
+        panic!("{features}: {error}\n{stdout}{stderr}");
     }
     {
-        let mut command = std::process::Command::new(&cargo);
-        command.args([
-            "test",
-            "--locked",
-            "--offline",
-            "-p",
-            "synth_project_v2",
-            "--test",
-            "project_fresh_root",
-            "--color",
-            "never",
-        ]);
-        if !selected.is_empty() {
-            command.args(["--features", &selected]);
-        }
-        let output = command
-            .env("CARGO_TARGET_DIR", &target)
-            .env("CARGO_PROFILE_DEV_DEBUG", "0")
-            .current_dir(root)
-            .output()
-            .expect("native fresh-root feature control runs");
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        assert!(
-            output.status.success(),
-            "{features} project_fresh_root: {stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        let (stdout, _) = run("synth_project_v2", &["--test", "project_fresh_root"], &[]);
         for name in [
             "fresh_root_has_twelve_degrees_and_correct_pitch_across_every_midi_key",
             "root_allocations_are_unique_and_the_original_uncommitted_batch_continues",
@@ -3447,53 +3438,145 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
             "{features} project_fresh_root: {stdout}"
         );
     }
-    for oracle in [
+    let oracles = [
         "ignored_global_param_value_shape_admission_uses_the_actual_v1_untagged_decoder",
         "root_composition_source_fixture_is_admitted_by_the_actual_v1_project_decoder",
         "complete_conversion_focus_policy_matches_actual_v1_source_identity_and_order",
         "unhosted_mod_grid_fixture_matches_production_factory_refusal_and_standalone_setter_laws",
         "automation_source_loader_keeps_duplicate_ticks_and_applies_normalized_value_decode",
         "automation_instrument_lookup_uses_lowest_voice_graph_id_before_descriptor_matching",
-    ] {
-        let mut command = std::process::Command::new(&cargo);
-        command.args([
-            "test",
-            "--locked",
-            "--offline",
-            "-p",
-            "pertylizer",
+    ];
+    let (stdout, _) = run(
+        "pertylizer",
+        &[
             "--no-default-features",
             "--test",
             "native_project_parameters",
-            oracle,
-            "--color",
-            "never",
-        ]);
-        if !selected.is_empty() {
-            command.args(["--features", &selected]);
-        }
-        let output = command
-            .args(["--", "--exact"])
-            .env("CARGO_TARGET_DIR", &target)
-            .env("CARGO_PROFILE_DEV_DEBUG", "0")
-            .current_dir(root)
-            .output()
-            .expect("actual ignored-global-value oracle runs");
-        let stdout = String::from_utf8(output.stdout).unwrap();
+        ],
+        &oracles,
+    );
+    for name in oracles {
+        let row = format!("test {name} ... ok");
         assert!(
-            output.status.success(),
-            "{features}: {stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(
-            stdout.contains(&format!("test {oracle} ... ok")),
-            "{features}: {stdout}"
-        );
-        assert!(
-            stdout.contains("test result: ok. 1 passed; 0 failed; 0 ignored"),
+            stdout.lines().any(|line| line == row),
             "{features}: {stdout}"
         );
     }
+    assert!(
+        stdout.contains("test result: ok. 6 passed; 0 failed; 0 ignored"),
+        "{features}: {stdout}"
+    );
+}
+
+// Cargo prints target headers to stderr and runs test binaries sequentially.
+// Match each header to one libtest block in execution order. Cargo may reorder
+// --test arguments. Missing or ambiguous evidence must fail the matrix.
+fn check_import_suites(
+    controls: &[(&str, &[&str], &str)],
+    stdout: &str,
+    stderr: &str,
+) -> Result<(), String> {
+    let mut expected = controls
+        .iter()
+        .map(|&(key, names, summary)| (key, (names, summary)))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    if expected.len() != controls.len() {
+        return Err("duplicate import target".into());
+    }
+    let mut headers = stderr
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("Running "));
+    let mut rows = Vec::new();
+    for line in stdout.lines() {
+        if line.starts_with("test ") && !line.starts_with("test result:") {
+            rows.push(line);
+        } else if line.starts_with("test result:") {
+            let header = headers.next().ok_or("missing Cargo target header")?;
+            let path = header
+                .split_once(" (")
+                .ok_or_else(|| format!("unexpected Cargo header {header}"))?
+                .0;
+            let name = path
+                .rsplit(['/', '\\'])
+                .next()
+                .and_then(|s| s.strip_suffix(".rs"))
+                .ok_or_else(|| format!("unexpected test path {path}"))?;
+            let (names, summary) = expected
+                .remove(name)
+                .ok_or_else(|| format!("unexpected or repeated target {name}"))?;
+            if !line.starts_with(summary) {
+                return Err(format!("{name}: expected {summary}, found {line}"));
+            }
+            for test in names {
+                let row = format!("test {test} ... ok");
+                if !rows.contains(&row.as_str()) {
+                    return Err(format!("{name}: missing {row}"));
+                }
+            }
+            rows.clear();
+        }
+    }
+    if let Some(header) = headers.next() {
+        return Err(format!("target without results: {header}"));
+    }
+    if !rows.is_empty() {
+        return Err(format!("test rows without summary: {rows:?}"));
+    }
+    if !expected.is_empty() {
+        return Err(format!(
+            "unmatched import results, remaining targets {:?}",
+            expected.keys()
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn import_matrix_checks_each_target_independently() {
+    let summary = "test result: ok. 1 passed; 0 failed; 0 ignored";
+    let controls = [
+        ("one", &["alpha"][..], summary),
+        ("two", &["beta"][..], summary),
+    ];
+    let headers = "     Running tests/two.rs (out/two)\n     Running tests\\one.rs (out/one)\n";
+    let output = format!(
+        "test beta ... ok\n{summary}; 0 measured\n\ntest alpha ... ok\n{summary}; 0 measured\n"
+    );
+    check_import_suites(&controls, &output, headers).unwrap();
+    for invalid in [
+        format!("{output}test extra ... ok\n"),
+        output.replace("beta", "alpha"),
+        output.replace("1 passed", "2 passed"),
+        output.replace("0 ignored", "1 ignored"),
+    ] {
+        assert!(check_import_suites(&controls, &invalid, headers).is_err());
+    }
+    for invalid in [
+        format!("{headers}     Running tests/extra.rs (out/extra)\n"),
+        headers.replace("two", "one"),
+        headers.replace("two", "other"),
+        headers.lines().next().unwrap().to_owned(),
+    ] {
+        assert!(check_import_suites(&controls, &output, &invalid).is_err());
+    }
+    assert!(check_import_suites(&controls, "", headers).is_err());
+}
+
+fn check_consumer_format(root: &Path, fixture: &Path) {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let formatted = std::process::Command::new(&cargo)
+        .args(["fmt", "--manifest-path"])
+        .arg(fixture)
+        .arg("--check")
+        .current_dir(root)
+        .output()
+        .expect("consumer rustfmt runs");
+    assert!(
+        formatted.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&formatted.stdout),
+        String::from_utf8_lossy(&formatted.stderr)
+    );
 }
 
 fn run_normal_consumer(
@@ -3513,19 +3596,6 @@ fn run_normal_consumer(
         root.join(target)
     }
     .join(target_name);
-    let formatted = std::process::Command::new(&cargo)
-        .args(["fmt", "--manifest-path"])
-        .arg(fixture)
-        .arg("--check")
-        .current_dir(root)
-        .output()
-        .expect("consumer rustfmt runs");
-    assert!(
-        formatted.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&formatted.stdout),
-        String::from_utf8_lossy(&formatted.stderr)
-    );
     let mut command = std::process::Command::new(cargo);
     command
         .args(["test", "--locked", "--offline", "--manifest-path"])
