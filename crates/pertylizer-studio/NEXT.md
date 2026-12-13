@@ -1,7 +1,32 @@
-# Studio checkpoint — 2026-12-09
+# Studio work
 
-Studio builds against the local pert-ui checkout at 0.3.155 (commit
-`71cffaf`), adopting its consistency and rendering primitives: rounded card
+## Step 1 — play a patch
+
+1. Build the on-screen keyboard first. Select an instrument in the Patch Editor,
+   press a piano key with the pointer and show its held state. Releasing the
+   pointer, including outside the key, must end the press. This first check can
+   run with audio disconnected.
+2. Connect that gesture to V2 audio for the selected instrument. Verify that a
+   press starts the note and release lets the envelope finish. Show the reason
+   when the selected patch cannot play.
+3. Connect oscillator → filter → amplifier and change cutoff while holding a
+   note. Use this audible check to demonstrate the first workflow.
+
+The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
+after this demonstration. The open items below are a backlog.
+
+## Workspace integration — 2026-12-13
+
+Studio uses the root workspace and pinned pert-ui 0.3.160. Run the checks
+below from this crate's directory. Reusable controls live in `src/components`.
+
+Sharing the lockfile with pert-ui updates dependencies used by V1, including
+Unicode segmentation 1.14, ICU 2.4 and yoke 0.8.4. The standalone sample map
+editor probe tracks the same unicode-segmentation, yoke and yoke-derive
+versions because `crate_boundary` compares its resolved packages with the
+workspace. Studio adds no V1 application dependency on pert-ui.
+
+Studio uses these pert-ui primitives: rounded card
 header/footer fills with `clip_children_shape`, `Painter::fill_line` for
 pixel-snapped dividers and graph grid lines, `Painter::focus_ring` and
 `Painter::field_frame` on custom controls, `BoxShadow::POPUP` on the cable
@@ -88,7 +113,7 @@ newly declared names) and the new `SetScriptBindings` as one edit, then reads
 the Script again; **Revert** only reads it again. **Add module** offers a
 control Script with a starter source.
 
-LFO Rate has Studio's own progressive dial (`views/module/progressive.rs`): a
+LFO Rate has Studio's own progressive dial (`components/progressive.rs`): a
 fixed logarithmic scale from 0.01 Hz to 1 kHz with a track that widens along the
 turn and turns to the warning colour from 20 Hz. A typed rate outside the scale
 keeps its value; the pointer rests at the nearer end with a dot beyond it. The

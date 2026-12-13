@@ -20,7 +20,7 @@ phase order, dependencies, outcomes, or exit boundaries.
 | Question | Authority |
 |---|---|
 | What is active now? | [`NOW.md`](NOW.md) |
-| What are the phase outcomes and order? | [`ROADMAP.md`](ROADMAP.md) |
+| What is the Studio workflow order, and what are the Core phase outcomes and dependencies? | [`ROADMAP.md`](ROADMAP.md) |
 | How is V2 work reviewed and closed? | [`PROCESS.md`](PROCESS.md) |
 | What must implementation do now? | [`specs/`](specs/README.md) |
 | Why was a durable decision made? | [`decisions/`](decisions/README.md) |

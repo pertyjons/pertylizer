@@ -1,4 +1,7 @@
+#![forbid(unsafe_code)]
+
 mod app;
+mod components;
 mod document;
 mod matrix;
 mod mcp;

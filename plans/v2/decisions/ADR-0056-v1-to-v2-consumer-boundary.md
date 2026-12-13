@@ -6,10 +6,23 @@
 | Status | Accepted |
 | Phase | 04 |
 | Created | 2026-09-01 |
-| Last reviewed | 2026-09-01 |
+| Last reviewed | 2026-12-13 |
 | Related | P04-R001, `crate_boundary`, Phase 1 exit gate, Phase 4 work list |
 | Supersedes | — |
 | Superseded by | — |
+
+## Studio workspace amendment — 2026-12-13
+
+On 2026-12-13 the maintainer approved promoting Studio to a permanent
+workspace application with its own reusable components. This brings its
+existing normal engine dependency into the workspace and extends the original
+single-consumer approval only for this development application. For the
+workspace counts below, add `pertylizer-studio` to the normal and combined
+consumer sets. With default features it is the only normal consumer of
+`synth_engine_v2`. Enabling V1 lowering or all features adds only `pertylizer`.
+No build edge is permitted. The V1 feature and source restrictions, including
+the later ADR-0088 exceptions, continue to apply to V1. Studio remains outside
+the shipping build and does not establish a stable engine API.
 
 ## Durable boundary
 
@@ -57,7 +70,7 @@ must stay checked.
 
 - `crates/synth_engine_v2/tests/crate_boundary.rs` — the five checks that carry the claim, and
   the reasoning for asking Cargo rather than scanning manifest text.
-- `crates/synth_engine_v2/src/lib.rs` — the crate's own "It can be deleted" section.
+- `crates/synth_engine_v2/src/lib.rs` — the crate's own "Consumer boundary" section.
 - The master plan's Phase 4 work list and exit gate, whose fourth bullet requires V1 to remain
   the default for GUI, MCP, CLI and release rendering.
 

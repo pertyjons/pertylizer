@@ -26,7 +26,7 @@ const SEGMENTS: u16 = 48;
 
 /// A dial's logarithmic scale, and the value from which it is drawn warm.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct LogScale {
+pub(crate) struct LogScale {
     low: f64,
     high: f64,
     warm: f64,
@@ -92,7 +92,7 @@ impl Active {
     }
 }
 
-pub(super) struct ProgressiveKnob {
+pub(crate) struct ProgressiveKnob {
     parameter: Parameter<f32>,
     scale: LogScale,
     value: f32,

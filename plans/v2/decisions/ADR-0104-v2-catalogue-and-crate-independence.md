@@ -6,10 +6,16 @@
 | Status | Accepted |
 | Phase | 10D/11/12 |
 | Created | 2026-12-07 |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-13 |
 | Related | ADR-0020, ADR-0025, ADR-0040, ADR-0042, ADR-0102, SOUND-INV-013, REV-P10A |
 | Supersedes | — |
 | Superseded by | — |
+
+## Studio workspace amendment — 2026-12-13
+
+The Studio paths below record the original experiment. Studio now lives in
+`crates/pertylizer-studio`. The direct V1 dependency ban applies to its manifest
+and its package entry in the root lockfile. V1 import still uses `synth_v1_import`.
 
 ## Durable boundary
 
@@ -112,7 +118,7 @@ continue deepening V2's coupling to `synth_core` or violate the existing
 - `crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml` and
   `crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml` both
   depend on `synth_core`.
-- `experiments/pertylizer-studio/Cargo.toml` (a separate excluded workspace) depends
+- `experiments/pertylizer-studio/Cargo.toml` (then a separate excluded workspace) depends
   on `synth_core` and `synth_script` directly and also calls `synth_project_v2`'s V1
   conversion APIs (`src/song.rs`, `src/main.rs` `--conversion-report`, plus `#[path]`
   include `project_runtime_conversion_limits.rs`).
@@ -299,8 +305,9 @@ Accepted by the maintainer on 2026-12-07 alongside
   boundary slice lands (refusing all twelve V1/non-V2 workspace crates in normal and
   build edges of `synth_core_v2`, `synth_script_v2`, `synth_engine_v2`, and
   `synth_project_v2`, pinning `synth_project_v2`'s dev-only V1 oracles to their named
-  test modules, and checking both standalone probes' manifests); Studio's separate
-  workspace manifest drops direct `synth_core` and `synth_script` entries;
+  test modules, and checking both standalone probes' manifests); Studio's
+  manifest at `crates/pertylizer-studio` and its root lockfile entry exclude
+  direct V1 dependencies;
   `synth_core_v2` unit tests enforce checked construction and exact value
   preservation; native round-trip and boundary deserialization tests prove unchanged
   accepted JSON and byte-for-byte saved output (including signed zeros); and Stage 0's

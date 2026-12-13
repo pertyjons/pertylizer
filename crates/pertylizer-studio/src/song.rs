@@ -1,5 +1,5 @@
 //! Convert the bundled Stockholm song with the same source reader as the corpus.
-#[path = "../../../crates/synth_v1_import/tests/support/project_runtime_conversion_limits.rs"]
+#[path = "../../synth_v1_import/tests/support/project_runtime_conversion_limits.rs"]
 mod conversion_limits;
 
 use crate::document::Error;
@@ -490,14 +490,14 @@ impl Song {
     #[cfg(test)]
     pub(crate) fn fixture() -> Result<Value, Error> {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../crates/synth_project_v2/tests/fixtures/studio_connection.json"
+            "../../synth_project_v2/tests/fixtures/studio_connection.json"
         ))?;
         Ok(fixture["project"].clone())
     }
 
     pub fn connection_lab() -> Result<Self, Error> {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../crates/synth_project_v2/tests/fixtures/studio_connection.json"
+            "../../synth_project_v2/tests/fixtures/studio_connection.json"
         ))?;
         let project: ProjectCandidate = serde_json::from_value(fixture["project"].clone())?;
         let example = fixture["cases"]
@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn connection_preflight_preserves_revision_and_edges_on_failure() -> Result<(), Error> {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../crates/synth_project_v2/tests/fixtures/studio_connection.json"
+            "../../synth_project_v2/tests/fixtures/studio_connection.json"
         ))?;
         for case in fixture["cases"].as_array().ok_or("missing cases")? {
             let mut project = fixture["project"].clone();

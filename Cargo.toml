@@ -13,8 +13,7 @@ members = [
     "crates/synth_core_v2",
     # YAMS script compiler and real-time bytecode VM for Core V2 (ADR-0104).
     "crates/synth_script_v2",
-    # Experimental Sound Core V2 (Core V2 Phase 1). Nothing depends on it; it can be
-    # removed by deleting the directory and this line.
+    # Sound Core V2 powers Studio development and optional V2 rehearsals.
     "crates/synth_engine_v2",
     # Experimental canonical authoring model; no shipping consumer yet.
     "crates/synth_project_v2",
@@ -24,8 +23,9 @@ members = [
     "crates/synth_osc",
     "crates/synth_osc_protocol",
     "crates/pertylizer",
+    "crates/pertylizer-studio",
 ]
-exclude = ["visualizer", "experiments/pertylizer-studio"]
+exclude = ["visualizer"]
 
 # Default to run the main application
 default-members = ["crates/pertylizer"]

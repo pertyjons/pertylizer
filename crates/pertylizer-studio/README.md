@@ -1,27 +1,22 @@
 # Pertylizer Studio
 
-A disposable pert-ui workspace experiment. It is a separate application, not a
-new backend for the shipping Pertylizer executable. The first slice explores
-navigation, patch layout and retained views in separate native windows.
+Studio is the workspace application for developing V2 musical workflows.
+Run it separately from the shipping Pertylizer executable.
+The [Studio workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)
+defines the milestones and the product decision after the first exported song.
+See [NEXT.md](NEXT.md) for the keyboard slice and current implementation notes.
 
 ## Run
 
-For the locked build, place a `pert-ui` checkout beside `pertylizer` at commit
-`71cffaf` (0.3.155) from
-[pertyjons/pert-ui](https://github.com/pertyjons/pert-ui). From this directory:
+From the repository root, run the workspace package with the shared lockfile.
 
 ```bash
-cargo run --locked
+cargo run --locked -p pertylizer-studio
 ```
 
-Or, from the Pertylizer repository root:
-
-```bash
-cargo +1.100.1 run --locked --manifest-path experiments/pertylizer-studio/Cargo.toml
-```
-
-This experiment pins Rust 1.100.1 in its `rust-toolchain.toml`, which meets
-pert-ui's 1.100.0 requirement. The default renderer is GPU-backed. Linux native
+The remaining commands assume this crate's directory. Cargo fetches pert-ui
+0.3.160 at Git revision `0215860`. No sibling checkout is required.
+The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
 support.
 
@@ -58,11 +53,6 @@ conditions and limits. Open the **Project parameters** tab to edit master
 effects, return effects and modulation grid nodes. Instrument patch and channel
 insert nodes appear in the Patch Editor. A script's active declaration supplies
 its parameter names, units and limits.
-
-## Local verification
-
-From this workspace run `cargo fmt --check`, `cargo clippy --locked --all-targets`
-and `cargo test --locked`. The repository CI omits this sibling-checkout experiment.
 
 ## Try it
 
@@ -110,18 +100,16 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
   full field-level report, including normalization, omissions and unqualified
   execution behavior.
 
-## Isolation and removal
+## Workspace and components
 
-This directory owns its Cargo workspace, lockfile, toolchain selection and target
-directory. The root workspace explicitly excludes it. The ordinary application,
-its lockfile and V2 integration remain unchanged. No existing package depends on
-Studio. Studio uses the pert-ui facade, the canonical project model, domain
-values, the V2 engine node catalog and the YAMS compiler.
-Cargo still reads configuration from ancestor directories and the user's Cargo
-home; in particular the root `.cargo/config.toml` currently denies build warnings.
+Studio shares the root workspace's lockfile, build profiles, lints and CI.
+V1 stays the default application. Studio uses the V2 model, engine and script
+compiler directly and reaches V1 only through `synth_v1_import`.
 
-Delete this directory and remove `experiments/pertylizer-studio` from the root
-manifest's `exclude` array to remove the experiment. The File menu writes native project archives at the selected path. The capture and report commands write to the supplied output path.
+Put reusable Studio controls in [src/components](src/components/mod.rs).
+The progressive knob takes a parameter and a logarithmic scale. The module
+view chooses the scale and binds the parameter to the document. Keep generic
+framework primitives in pert-ui and view-specific composition in `src/views`.
 
 `src/app.rs` owns the main frame and view composition. `src/views/patch.rs` owns
 the canvas. `src/views/module` builds every card and its tree rows: `field` reads
@@ -130,11 +118,17 @@ control and the document, and `build` assembles them. Future V2 adapters belong 
 Application operations rather than recreate save, history or musical authority.
 Studio uses the V2 archive codec for native I/O.
 
-Cargo reads the sibling checkout directly. A different pert-ui package version requires updating the experiment lockfile and verifying it again.
-`pert-ui-checkpoint.json` identifies the initial checkout and its dirty-tree
-fingerprint; it does not archive or pin those uncommitted changes. Keep that
-checkout if reproducing the first experiment. No pert-ui source was modified as
-part of this slice. A portable pinned dependency can be selected later.
+## Local pert-ui development
+
+To try an API-compatible checkout alongside the repository, run this from
+the repository root in a disposable worktree. Cargo updates the lockfile
+for the path override. Keep that local resolution out of commits.
+
+```bash
+cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path="../pert-ui/crates/pert-ui"' run -p pertylizer-studio
+```
+
+`pert-ui-checkpoint.json` records the original prototype checkout for historical reference.
 
 ## Trying the Filter and LFO pilot
 
@@ -193,7 +187,7 @@ stores the source and its bindings as one edit; a source that does not compile
 may be applied, and the panel says the Script will not run until it does.
 **Revert** reads the Script from the project again.
 
-Run `cargo run --locked -- --connection-lab` from the experiment directory
+Run `cargo run --locked -- --connection-lab` from this directory
 for a smaller starting patch. Studio can save the edited graph in a native project archive. Audio rendering
 is exercised by the owned-patch integration test with the creation presets.
 
@@ -210,8 +204,3 @@ cargo test --locked
 Headless interaction tests exercise real pointer input, cancellation, tab changes
 and retained module layout across simulated detach/redock. The capture command
 uses the same mounted tree as the native application.
-
-The experiment's falsifier is a workspace that cannot retain its layout across
-view/window changes, or requires consumer-specific changes in the framework for
-basic patch navigation. The next evaluation is hands-on native use, before any
-audio or file integration is added.

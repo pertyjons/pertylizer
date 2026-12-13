@@ -8,13 +8,12 @@
 //! not connect to projects, does not compile V1 patches, and does not map or schedule live
 //! hardware events.
 //!
-//! # It can be deleted
+//! # Consumer boundary
 //!
-//! No other workspace crate depends on this one, and this one depends on no GUI, MCP,
-//! OSC, CPAL, filesystem, or project-loading crate. Deleting the directory and its
-//! workspace entry removes it without affecting V1 behaviour or any public API. Two
-//! manifest tests assert both halves, because "experimental" is a claim about coupling
-//! and coupling is what rots first.
+//! Studio uses this engine directly. The shipping V1 application keeps its
+//! engine dependency behind opt-in features and in test targets. The engine
+//! itself has no GUI, MCP, OSC, CPAL, filesystem or project-loading dependency.
+//! The `crate_boundary` tests enforce these restrictions.
 //!
 //! # What the contracts are, and where they live
 //!

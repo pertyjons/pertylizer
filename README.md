@@ -377,6 +377,9 @@ cargo build
 # Run with GUI (MCP + OSC telemetry enabled by default)
 cargo run
 
+# Run the V2 development application
+cargo run --locked -p pertylizer-studio
+
 # Run without OSC telemetry
 cargo run -- --no-osc
 
@@ -393,6 +396,9 @@ cargo clippy --workspace --all-targets
 cargo test --workspace
 cargo doc --workspace --no-deps
 ```
+
+[Pertylizer Studio](crates/pertylizer-studio/README.md) is the V2 development application.
+The default build and release executable remain V1.
 
 `--workspace` is required rather than optional: `default-members` selects only
 the `pertylizer` package, so without it every other crate's tests, benches and

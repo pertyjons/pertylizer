@@ -1,4 +1,4 @@
-//! The crate can be deleted, and it reaches nothing it may not.
+//! Engine consumers and dependencies stay within the approved boundaries.
 //!
 //! The Phase 1 exit gate's last bullet is "the crate can be deleted without affecting V1
 //! behavior or public APIs". That is a claim about coupling, and coupling is what rots
@@ -21,13 +21,16 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
-/// The application measurement consumer's dev-dependency exception.
+/// Permanent development frontend, outside the shipping application.
+const STUDIO: &str = "pertylizer-studio";
+
+/// V1 uses the engine for measurements and opt-in lowering and mixed builds.
 ///
 /// EVD-0014 compares V1 against V2, and EVD-0016 embeds the V2 quantum in its
 /// release-platform artifact. Neither can do that without linking the
 /// experimental crate into a non-shipping target. Cargo forbids an optional
 /// dev-dependency, so the exception has to be named here instead.
-const MEASUREMENT_CONSUMER: &str = "pertylizer";
+const V1_APPLICATION: &str = "pertylizer";
 
 /// Project's physical-clock oracle is test-only; its normal model stays independent.
 const PROJECT_CONFORMANCE_CONSUMER: &str = "synth_project_v2";
@@ -144,7 +147,7 @@ fn harness_has_v2_use(relative: &str, body: &str) -> bool {
 
 #[test]
 fn the_shared_shim_pin_rejects_extra_items_even_with_a_direct_name_mention() {
-    let consumer = repo_root().join("crates").join(MEASUREMENT_CONSUMER);
+    let consumer = repo_root().join("crates").join(V1_APPLICATION);
     let valid = read(&consumer.join(PCM_SHARED_SHIM));
     assert!(harness_has_v2_use(PCM_SHARED_SHIM, &valid));
     let changed = format!("// synth_engine_v2\n{valid}\npub const UNPERMITTED: bool = true;\n");
@@ -158,7 +161,7 @@ fn permits_lowering_path(source: &str, target: &str) -> bool {
 
 #[test]
 fn line_leading_lowering_path_attributes_keep_declared_entry_points() {
-    let consumer = repo_root().join("crates").join(MEASUREMENT_CONSUMER);
+    let consumer = repo_root().join("crates").join(V1_APPLICATION);
     let canonical = consumer.canonicalize().expect("consumer exists");
     let lowering = canonical.join("src/lowering");
     let mut shared_includes = 0;
@@ -247,7 +250,7 @@ fn dependents(edges: &str) -> Vec<String> {
 /// `dependents` asks what a **default** build links, which is the sentence that
 /// holds the Phase 1 exit gate's deletability claim. This one asks what a build
 /// that opts in links, which is what stops ADR-0056's exception from being a
-/// hole: without it the default answer would stay empty while any number of
+/// hole: without it the default answer would stay unchanged while any number of
 /// crates linked the experimental crate behind features, and nothing would say so.
 fn dependents_with_features(edges: &str, features: &[&str]) -> Vec<String> {
     let flags: Vec<String> = features
@@ -338,16 +341,15 @@ fn dependents_with_flags(edges: &str, flags: &[&str]) -> Vec<String> {
 /// grammar fails **open**, one spelling at a time.
 ///
 /// `cargo tree --edges normal --invert` answers the question Cargo itself
-/// resolves: which crates reach this one through edges that build and ship.
+/// resolves: which crates reach this one through normal dependency edges.
 /// Aliases, inheritance and escapes are already resolved by the time it
 /// answers, so there is no spelling left to miss.
 #[test]
 fn nothing_that_ships_depends_on_the_experimental_crate() {
-    let shipping = dependents("normal");
-    assert!(
-        shipping.is_empty(),
-        "these crates reach the experimental crate through a shipping edge, so it can no \
-         longer be deleted: {shipping:?}"
+    assert_eq!(
+        dependents("normal"),
+        [STUDIO],
+        "only Studio may use the engine by default"
     );
     // `build` is a separate edge kind and is equally fatal to deletability.
     let building = dependents("build");
@@ -358,7 +360,7 @@ fn nothing_that_ships_depends_on_the_experimental_crate() {
     );
 }
 
-/// Only the named measurement and Project conformance consumers may reach it.
+/// Studio and the named dev-dependencies are the complete default set.
 ///
 /// The dev edge is where the measurement exceptions live: EVD-0014 requires
 /// both engines in one binary, while EVD-0016 reads V2's quantum. Cargo forbids
@@ -370,11 +372,12 @@ fn only_named_nonshipping_consumers_reach_it_by_default() {
     assert_eq!(
         all,
         vec![
-            MEASUREMENT_CONSUMER.to_owned(),
+            V1_APPLICATION.to_owned(),
+            STUDIO.to_owned(),
             PROJECT_CONFORMANCE_CONSUMER.to_owned(),
             V1_IMPORT_CONSUMER.to_owned(),
         ],
-        "only the named measurement, project conformance, and V1 import dev-dependencies are permitted"
+        "unexpected default engine consumer"
     );
 }
 
@@ -538,7 +541,7 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
 /// reachability would still require resolving the item graph, not this scan.
 #[test]
 fn only_the_measurement_harnesses_reach_the_experimental_crate() {
-    let consumer = repo_root().join("crates").join(MEASUREMENT_CONSUMER);
+    let consumer = repo_root().join("crates").join(V1_APPLICATION);
     let manifest = read(&consumer.join("Cargo.toml"));
     if !manifest.contains("synth_engine_v2") {
         // No exception is in force, so there is nothing to constrain.
@@ -633,26 +636,13 @@ fn only_the_measurement_harnesses_reach_the_experimental_crate() {
     );
 }
 
-/// Enabling the lowering feature adds exactly one dependent, and no other.
-///
-/// This is ADR-0056's second consequence, and the control on its exception. The
-/// default-features check above is what carries the Phase 1 exit gate's
-/// deletability claim, and on its own it is now weaker than it reads: an optional
-/// dependency that no default feature enables is invisible to it, so any number
-/// of crates could link the experimental crate behind features while it still
-/// reported an empty answer. Asking Cargo again with the one permitted feature
-/// switched on is what sees them.
-///
-/// It asserts the whole list rather than membership, so a second consumer appears
-/// as a failure rather than as an unremarked extra line.
+/// ADR-0056 allows lowering to add only V1 alongside Studio.
 #[test]
 fn enabling_the_lowering_feature_adds_exactly_one_dependent() {
-    let shipping = dependents_with_features("normal", &[LOWERING_FEATURE]);
     assert_eq!(
-        shipping,
-        vec![MEASUREMENT_CONSUMER.to_owned()],
-        "`{LOWERING_FEATURE}` may add exactly one normal dependent, and only \
-         `{MEASUREMENT_CONSUMER}`"
+        dependents_with_features("normal", &[LOWERING_FEATURE]),
+        [V1_APPLICATION, STUDIO],
+        "only V1 may join Studio when lowering is enabled"
     );
 
     // A build edge is as fatal to deletability as a normal one, and the feature
@@ -664,28 +654,13 @@ fn enabling_the_lowering_feature_adds_exactly_one_dependent() {
     );
 }
 
-/// **No** feature of **any** workspace crate adds a second dependent.
-///
-/// The check above names one feature, and an independent review found that
-/// naming is exactly its weakness: a second optional edge — another crate's own
-/// non-default feature, a second feature inside the consumer, or a renamed
-/// dependency — is invisible to an invocation that enables only
-/// `v2-lowering`, so that check would keep reporting one dependent while two
-/// existed. `--all-features` enables every feature of every workspace member at
-/// once, so an edge that any feature combination can switch on is switched on
-/// here.
-///
-/// This is the assertion that actually carries ADR-0056's second consequence;
-/// the named-feature check above carries the narrower claim that the *permitted*
-/// feature does what the record says it does.
+/// Check every optional edge, including features outside the V1 application.
 #[test]
-fn no_feature_of_any_crate_adds_a_second_dependent() {
-    let shipping = dependents_with_flags("normal", &["--all-features"]);
+fn no_feature_adds_an_unlisted_engine_consumer() {
     assert_eq!(
-        shipping,
-        vec![MEASUREMENT_CONSUMER.to_owned()],
-        "with every workspace feature enabled, exactly one crate may reach the experimental \
-         crate through a normal edge, and only `{MEASUREMENT_CONSUMER}`"
+        dependents_with_flags("normal", &["--all-features"]),
+        [V1_APPLICATION, STUDIO],
+        "only V1 may join Studio with all features enabled"
     );
 
     let building = dependents_with_flags("build", &["--all-features"]);
@@ -719,7 +694,7 @@ fn only_the_lowering_feature_activates_the_optional_dependency() {
     let manifest = read(
         &repo_root()
             .join("crates")
-            .join(MEASUREMENT_CONSUMER)
+            .join(V1_APPLICATION)
             .join("Cargo.toml"),
     );
 
@@ -852,22 +827,14 @@ fn resolved_experimental_features(package: Option<&str>, flags: &[&str]) -> Vec<
     resolved
 }
 
-/// Every workspace member, as Cargo lists them.
-fn workspace_members() -> Vec<String> {
+/// Cargo's resolved root packages, either the default set or all members.
+fn root_packages(selection: &[&str]) -> Vec<String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let output = std::process::Command::new(cargo)
+        .args(["tree", "--locked"])
+        .args(selection)
         .args([
-            "tree",
-            "--workspace",
-            "--depth",
-            "0",
-            "--edges",
-            "normal",
-            "--prefix",
-            "none",
-            "--format",
-            "{p}",
-            "--color",
+            "--depth", "0", "--edges", "normal", "--prefix", "none", "--format", "{p}", "--color",
             "never",
         ])
         .current_dir(repo_root())
@@ -875,7 +842,7 @@ fn workspace_members() -> Vec<String> {
         .expect("cargo tree runs");
     assert!(
         output.status.success(),
-        "cargo tree --workspace --depth 0 failed: {}",
+        "cargo tree {selection:?} --depth 0 failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
     let mut members: Vec<String> = String::from_utf8_lossy(&output.stdout)
@@ -886,6 +853,54 @@ fn workspace_members() -> Vec<String> {
     members.sort();
     members.dedup();
     members
+}
+
+/// Pin the current release workflow's build commands and the assembly scripts'
+/// literal release paths. This checks the repository's conventions, not arbitrary
+/// shell expansion or the contents of a generated release archive.
+#[test]
+fn studio_stays_out_of_default_builds_and_release_packages() {
+    assert_eq!(root_packages(&[]), [V1_APPLICATION]);
+    let workflow = read(&repo_root().join(".github/workflows/build.yml"));
+    assert!(!workflow.contains(STUDIO), "release workflow names Studio");
+    let builds: Vec<_> = workflow
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains("cargo b"))
+        .collect();
+    let expected = [
+        "run: cargo build --release",
+        "run: cargo build --release --manifest-path visualizer/Cargo.toml",
+    ];
+    assert_eq!(builds, expected.repeat(3), "check the three release builds");
+
+    for (script, source, count) in [
+        ("packaging/assemble.sh", "cp target/release/pertylizer ", 2),
+        (
+            "packaging/assemble.ps1",
+            "Copy-Item target/release/pertylizer.exe ",
+            1,
+        ),
+    ] {
+        let assembly = read(&repo_root().join(script)).replace('\\', "/");
+        assert!(!assembly.contains(STUDIO), "{script} must exclude Studio");
+        let copies: Vec<_> = assembly
+            .lines()
+            .map(str::trim)
+            .filter(|line| {
+                !line.starts_with('#')
+                    && line.contains("target/release")
+                    && !line.contains("visualizer/target/release")
+            })
+            .collect();
+        assert_eq!(copies.len(), count, "check the release sources in {script}");
+        for line in copies {
+            assert!(
+                line.starts_with(source),
+                "unexpected binary in {script}: {line}"
+            );
+        }
+    }
 }
 
 /// Every feature `package` declares, as Cargo resolves them under `--all-features`.
@@ -1020,10 +1035,10 @@ fn no_shipping_feature_forwards_the_mixed_transfer_rehearsal() {
         "the unified workspace build carries the rehearsal: {workspace:?}"
     );
 
-    let members = workspace_members();
+    let members = root_packages(&["--workspace"]);
     assert!(
-        members.iter().any(|member| member == MEASUREMENT_CONSUMER),
-        "the workspace member list must include `{MEASUREMENT_CONSUMER}`: {members:?}"
+        members.iter().any(|member| member == V1_APPLICATION),
+        "the workspace member list must include `{V1_APPLICATION}`: {members:?}"
     );
     // The project exception reaches only its existing development edge. All
     // features and targets must retain a headless normal/build model closure.
@@ -1040,7 +1055,7 @@ fn no_shipping_feature_forwards_the_mixed_transfer_rehearsal() {
                 flags.contains(&"--all-features")
                     || flags.windows(2).any(|pair| pair == ["--features", feature])
             };
-            let approved = (member == MEASUREMENT_CONSUMER && selects(MIXED_APP_FEATURE_NAME))
+            let approved = (member == V1_APPLICATION && selects(MIXED_APP_FEATURE_NAME))
                 || (member == PROJECT_CONFORMANCE_CONSUMER
                     && selects(PROJECT_MIXED_CONFORMANCE_FEATURE))
                 || (member == V1_IMPORT_CONSUMER && selects(PROJECT_MIXED_CONFORMANCE_FEATURE));
@@ -1611,7 +1626,12 @@ fn all_four_v2_crates_exclude_v1_workspace_crates_under_adr_0104() {
     // Fail-closed Studio manifest scan across every non-comment line (covering
     // `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`, target
     // tables, subtables, and renamed aliases) plus direct lockfile edges.
-    let studio_root = repo_root().join("experiments/pertylizer-studio");
+    assert!(
+        root_packages(&["--workspace"])
+            .iter()
+            .any(|name| name == STUDIO)
+    );
+    let studio_root = repo_root().join("crates").join(STUDIO);
     let studio_manifest = read(&studio_root.join("Cargo.toml"));
     for (line_no, line) in studio_manifest.lines().enumerate() {
         let code = line.split('#').next().unwrap_or("");
@@ -1623,8 +1643,8 @@ fn all_four_v2_crates_exclude_v1_workspace_crates_under_adr_0104() {
             );
         }
     }
-    let studio_lock = read(&studio_root.join("Cargo.lock"));
-    let studio_direct_deps = lockfile_direct_dependencies(&studio_lock, "pertylizer-studio");
+    let studio_lock = read(&repo_root().join("Cargo.lock"));
+    let studio_direct_deps = lockfile_direct_dependencies(&studio_lock, STUDIO);
     for expected in [
         "synth_core_v2",
         "synth_script_v2",
@@ -1634,13 +1654,13 @@ fn all_four_v2_crates_exclude_v1_workspace_crates_under_adr_0104() {
     ] {
         assert!(
             studio_direct_deps.iter().any(|name| name == expected),
-            "Studio Cargo.lock missing expected direct dependency `{expected}`: {studio_direct_deps:?}"
+            "Workspace Cargo.lock entry for Studio missing expected direct dependency `{expected}`: {studio_direct_deps:?}"
         );
     }
     for forbidden in V1_WORKSPACE_CRATES {
         assert!(
             !studio_direct_deps.iter().any(|name| name == forbidden),
-            "Studio Cargo.lock has direct V1 dependency `{forbidden}` (ADR-0104): {studio_direct_deps:?}"
+            "Workspace Cargo.lock entry for Studio has direct V1 dependency `{forbidden}` (ADR-0104): {studio_direct_deps:?}"
         );
     }
 }
@@ -2252,18 +2272,20 @@ fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge(
         );
         packages
     };
+    let consumers = [V1_APPLICATION, STUDIO, V1_IMPORT_CONSUMER]
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
     assert_eq!(
         dependents("normal"),
-        ["pertylizer".to_owned(), "synth_v1_import".to_owned()]
-            .into_iter()
-            .collect()
+        consumers,
+        "unexpected project consumer"
     );
     assert!(dependents("build").is_empty());
     assert_eq!(
         dependents("normal,build,dev"),
-        ["pertylizer".to_owned(), "synth_v1_import".to_owned()]
-            .into_iter()
-            .collect()
+        consumers,
+        "unexpected project test consumer"
     );
 }
 

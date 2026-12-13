@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-11
+Last updated: 2026-12-13
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -17,6 +17,14 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [REV-P07](reviews/phase-07-exit-review.md) with its section in the
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
+
+## Selected Studio work — play a patch
+
+Start with the on-screen keyboard for the selected Studio instrument. After the
+press/release interaction works, connect it to audio and audition a filter edit.
+The [workflow order](ROADMAP.md#studio-workflow-order) defines the audible check.
+[Studio's implementation notes](../../crates/pertylizer-studio/NEXT.md)
+describe the first slice. The Phase 10D pause below applies to the shipping app.
 
 ## Native catalogue completion (ADR-0104) — complete
 

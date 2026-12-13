@@ -1,4 +1,4 @@
-//! Shared chrome for the experimental patch modules.
+//! Shared chrome for the patch modules.
 use super::ports::{self, Port};
 use pert_ui::component::*;
 use pert_ui::{

@@ -1,11 +1,50 @@
 # Core V2 Roadmap
 
-This file is authoritative for Core V2 outcomes, phase order, dependencies, and
+This file sets the Studio workflow order and the Core V2 phase outcomes, dependencies, and
 gate summaries. Active task state belongs only in [`NOW.md`](NOW.md). The phase
 links in the table below lead to the complete exit criteria retained in Part I
 of [`master-plan.md`](master-plan.md); those criteria remain authoritative and
 the summaries here do not replace or weaken them. The rest of the master plan
 is historical design material rather than an operational authority.
+
+## Studio workflow order
+
+Develop V2 through musical workflows in [Studio](../../crates/pertylizer-studio/README.md),
+the permanent V2 development application in the Cargo workspace. Each step
+reuses the canonical project model, Application operations and Sound Core wherever
+they already support the workflow. Use the first missing interaction or audible
+result to select the next implementation slice.
+
+1. **Play a patch.** First build an on-screen keyboard for the selected instrument.
+   Then connect note press and release to V2 audio. In the Patch Editor, connect
+   oscillator → filter → amplifier, hold a note and change cutoff. The step passes
+   when the player hears the timbre change and the note release, and Studio explains
+   a patch it cannot play.
+2. **Edit with confidence.** Connect undo and redo for parameter gestures and cable
+   edits. Undo a whole knob drag in one action, restore a removed cable, then save,
+   reopen and play the patch with the same connections and settings.
+3. **Write a phrase.** In Piano Roll, place, move and resize notes for one instrument.
+   Loop a bar and hear pitch and duration edits on its next pass.
+4. **Arrange a song.** Place phrases for two instruments on a timeline and reuse a
+   pattern. Decide how linked placements and independent copies behave. Edit the
+   pattern and verify which placements change against that decision.
+5. **Mix and export.** Balance the two parts in Mixer and export the song. Listen
+   back to verify the arrangement and relative levels. Add effects or buses as a
+   chosen mix requires them.
+
+For each workflow, choose a musical example, preferably from a V1 project. Use
+the [V1 inventories](inventories/README.md) to identify the relevant behavior.
+Decide what to retain, redesign, defer or omit. Record the choice against the
+owning inventory entry when it changes the migration disposition. Document the
+effect on existing projects and report conversion differences and omissions.
+Existing format and external-consumer contracts retain their approval requirements.
+
+After the first exported song, use the five demonstrations to decide whether
+Studio should become the V2 product frontend and which workflow to tackle next
+(e.g. sampling, recording, automation or MIDI). V1 remains the default shipping
+application. The technical phases below govern production integration and cutover.
+A Studio demonstration grants no phase exit or approval to resume native file
+integration in the shipping application.
 
 ## Migration strategy
 

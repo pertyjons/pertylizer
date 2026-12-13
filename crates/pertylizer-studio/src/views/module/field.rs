@@ -1,6 +1,6 @@
 //! A node's fields as an editor sees them: the register's limits, units and
 //! choices, with the authored presentation where one exists.
-use super::progressive::LogScale;
+use crate::components::LogScale;
 use crate::document::Error;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::Value;
@@ -18,7 +18,7 @@ pub(super) struct Travel {
     pub maximum: f32,
     pub curve: Curve,
     /// A progressive dial's fixed logarithmic scale, which a typed value
-    /// never widens. See `progressive`.
+    /// never widens. See `LogScale`.
     pub scale: Option<LogScale>,
 }
 

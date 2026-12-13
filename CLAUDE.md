@@ -386,7 +386,7 @@ in `widgets/frame.rs` and call small controls helpers.
 
 Work on Studio records pert-ui findings in the pert-ui checkout's
 `WISHLIST.md`, as
-[`experiments/pertylizer-studio/CLAUDE.md`](experiments/pertylizer-studio/CLAUDE.md)
+[`crates/pertylizer-studio/CLAUDE.md`](crates/pertylizer-studio/CLAUDE.md)
 describes.
 
 ### Search and structural rewrites

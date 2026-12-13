@@ -6,6 +6,7 @@
 > contracts. The complete phase exit criteria in Part I remain authoritative
 > through the links in `ROADMAP.md`; all other material here is retained design
 > history and is not updated as a status consumer.
+> On 2026-12-13 the roadmap also became the reference for Studio workflow order.
 
 ## Status
 

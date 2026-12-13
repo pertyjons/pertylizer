@@ -10,7 +10,6 @@ mod editor;
 mod field;
 mod number;
 mod plan;
-mod progressive;
 mod routes;
 pub(crate) mod script_editor;
 #[cfg(test)]

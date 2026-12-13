@@ -313,10 +313,10 @@ pub(crate) fn mount_document(
         .center(editor.key("editor"))
         .bottom(Label::new("Right-click the background to add a module • Drag module titles • Middle-drag / wheel to pan • Ctrl/Cmd+wheel to zoom • Home to reset • Esc to cancel").key("help"));
     let mut tab_views = vec![
-        Tab::new("start", "Start", Label::new("Pertylizer Studio\n\nA disposable workspace experiment.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window; close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome")).detachable(false),
+        Tab::new("start", "Start", Label::new("Pertylizer Studio\n\nV2 development workspace.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window; close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome")).detachable(false),
         Tab::new("patch", "Patch Editor", patch.key("patch-view")),
-        Tab::new("piano-roll", "Piano Roll", Label::new("Piano Roll\n\nThis view is reserved for the next experiment.\nYou can detach it to try a multi-window workspace.").key("placeholder")),
-        Tab::new("mixer", "Mixer", Label::new("Mixer\n\nThis view is reserved for the next experiment.\nNo meters or faders are connected.").key("placeholder")),
+        Tab::new("piano-roll", "Piano Roll", Label::new("Piano Roll\n\nThis view is under development.\nYou can detach it to try a multi-window workspace.").key("placeholder")),
+        Tab::new("mixer", "Mixer", Label::new("Mixer\n\nThis view is under development.\nNo meters or faders are connected.").key("placeholder")),
     ];
     let mut live = crate::views::module::Live::default();
     let view = crate::views::module::project_parameters(ui, &owner, &mut live)?;

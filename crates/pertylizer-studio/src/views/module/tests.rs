@@ -23,7 +23,7 @@ use synth_project_v2::{
     graph::{GraphNode, NodeDefinition},
 };
 
-#[path = "../../../../../crates/synth_project_v2/tests/support/native_configurations.rs"]
+#[path = "../../../../synth_project_v2/tests/support/native_configurations.rs"]
 mod native_configurations;
 
 /// Every native node type with a valid configuration.

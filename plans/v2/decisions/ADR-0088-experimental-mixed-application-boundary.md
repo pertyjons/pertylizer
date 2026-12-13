@@ -6,11 +6,17 @@
 | Status | Accepted |
 | Phase | 9 |
 | Created | 2026-10-18 |
-| Last reviewed | 2026-10-26 |
+| Last reviewed | 2026-12-13 |
 | Related | ADR-0022, ADR-0055, ADR-0056, ADR-0065, ADR-0078, ADR-0081, ADR-0087 |
 | Supersedes | — |
 | Amends | ADR-0056 assertion 6; ADR-0078 clause 1 and ADR-0081 application-route refusal, only for the exact feature forwarding below |
 | Superseded by | — |
+
+## Studio workspace amendment — 2026-12-13
+
+The default-build restriction below governs V1. As amended in ADR-0056,
+Studio is a separate development application with a normal V2 engine dependency.
+It may not forward the mixed rehearsal features.
 
 ## Concrete approval scope
 
@@ -61,8 +67,8 @@ Extend `.github/workflows/quality.yml` and the repository delivery instructions
 with explicit check, Clippy and application integration tests for
 `--no-default-features --features v2-mixed-app`, plus GUI integration coverage
 with `--features v2-mixed-app`. Keep no-default, all-feature and MSRV workspace
-coverage. The dependency boundary test must show that default builds have no
-normal V2 dependency and that no unlisted feature forwards into V2. The full
+coverage. The dependency boundary test must show that default V1 builds have no
+normal V2 engine dependency and that no unlisted feature forwards into V2. The full
 repository gate and an independent final uncommitted review are required before
 commit; approval of this proposal does not waive either.
 

@@ -6,10 +6,10 @@ use super::{
     field::{self, Field, Readout},
     number::{NumberValue, Place},
     plan::{self, Plan, Section},
-    progressive::{LogScale, ProgressiveKnob},
     routes::{self, Choices, Scope},
 };
 use crate::{
+    components::{LogScale, ProgressiveKnob},
     document::{Error, app_error},
     song::Song,
     views::outline::{Outline, OutlineContent, PortLinks},

@@ -1,0 +1,25 @@
+[package]
+name = "pertylizer-studio"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+tempfile.workspace = true
+rmcp = { version = "~3.1.4", features = ["transport-io"] }
+schemars.workspace = true
+serde = { version = "1.0.230", features = ["derive"] }
+tokio-util = "0.7"
+tokio = { version = "1.54.1", features = ["rt", "sync"] }
+serde_json.workspace = true
+pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "0215860c0b3bbfaf5f3576de806fc48189728015", features = ["cpu"] }
+synth_core_v2 = { path = "../synth_core_v2" }
+synth_project_v2 = { path = "../synth_project_v2" }
+synth_v1_import = { path = "../synth_v1_import" }
+synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }
+synth_script_v2 = { path = "../synth_script_v2" }
+
+[lints]
+workspace = true
