@@ -1,8 +1,10 @@
 //! Global keyboard prototype. Pointer feedback only, with no audio connection.
+use super::context::Instruments;
 use pert_ui::component::*;
 use pert_ui::{Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowMode, prelude::*};
-use std::{cell::RefCell, collections::BTreeMap};
+use std::cell::RefCell;
 use synth_core_v2::MidiNote;
+use synth_project_v2::identity::InstrumentId;
 
 pub(super) fn show(tools: &ToolWindowController, mode: ToolWindowMode) -> Result<(), RuntimeError> {
     tools.set_mode("keyboard", mode)?;
@@ -13,33 +15,22 @@ pub(super) fn show(tools: &ToolWindowController, mode: ToolWindowMode) -> Result
 
 pub(super) fn panels(
     ui: &Runtime,
-    active: ReadSignal<Option<String>>,
-    names: BTreeMap<String, String>,
+    context: Instruments,
     tools: ToolWindowController,
 ) -> Result<(ToolWindow, ToolWindow), RuntimeError> {
-    let pinned = ui.signal(None::<String>);
-    let caption = pinned
-        .read_only()
-        .map(|pin| if pin.is_some() { "Unpin" } else { "Pin" }.to_owned())?;
-    let instrument = ReadSignal::combine((&active, &pinned), move |(active, pin)| {
-        let name = pin
-            .as_ref()
-            .or(active.as_ref())
-            .and_then(|key| names.get(key))
-            .map_or("No instrument", String::as_str);
+    let target = context.target()?;
+    let pinned = context.pin();
+    let caption = pinned.map(|pin| if pin.is_some() { "Unpin" } else { "Pin" }.to_owned())?;
+    let labels = context.clone();
+    let instrument = ReadSignal::combine((&target, &pinned), move |(id, pin)| {
+        let name = id.and_then(|id| labels.name(id)).unwrap_or("No instrument");
         let mode = if pin.is_some() { "Pinned" } else { "Following" };
         format!("Keyboard    /    {name}    ·    {mode}")
     })?;
     let controls = Row::new([
-        Button::new(caption, move |_| {
-            let next = if pinned.get()?.is_some() {
-                None
-            } else {
-                active.get()?
-            };
-            pinned.set(next)
-        })
-        .key("pin-instrument"),
+        Button::new(caption, move |_| context.toggle_pin())
+            .enabled(target.map(Option::is_some)?)
+            .key("pin-instrument"),
         Button::icon(
             Icon::OpenInNew,
             "Open keyboard in a separate window",
@@ -79,6 +70,7 @@ pub(super) fn panels(
             "piano-keys",
             Keys {
                 keys: RefCell::default(),
+                target,
                 held: None,
                 notes,
             },
@@ -96,7 +88,8 @@ struct Keys {
     notes: Signal<Vec<MidiNote>>,
     // White keys first so black keys paint on top and win hit tests.
     keys: RefCell<Vec<(MidiNote, Rect)>>,
-    held: Option<MidiNote>,
+    target: ReadSignal<Option<InstrumentId>>,
+    held: Option<(InstrumentId, MidiNote)>,
 }
 
 impl Component for Keys {
@@ -160,6 +153,9 @@ impl Component for Keys {
                 else {
                     return Ok(InputOutcome::Ignored);
                 };
+                let Some(instrument) = self.target.get()? else {
+                    return Ok(InputOutcome::Ignored);
+                };
                 cx.capture_pointer()?;
                 self.notes.update(|notes| {
                     if notes.len() == HISTORY_SIZE {
@@ -167,7 +163,7 @@ impl Component for Keys {
                     }
                     notes.push(note);
                 })?;
-                self.held = Some(note);
+                self.held = Some((instrument, note));
             }
             PointerKind::Release(PointerButton::Primary) if self.held.is_some() => self.held = None,
             _ => return Ok(InputOutcome::Ignored),
@@ -180,11 +176,22 @@ impl Component for Keys {
         cx.invalidate(Invalidation::Paint);
     }
     fn inspect(&self) -> ComponentDetails {
-        let held = self.held.map_or_else(String::new, |note| note.to_string());
+        let held = self
+            .held
+            .map_or_else(String::new, |(_, note)| note.to_string());
         ComponentDetails {
-            properties: [("held_key".to_owned(), pert_ui::InspectValue::Text(held))]
-                .into_iter()
-                .collect(),
+            properties: [
+                ("held_key".to_owned(), pert_ui::InspectValue::Text(held)),
+                (
+                    "held_instrument".to_owned(),
+                    pert_ui::InspectValue::Text(
+                        self.held
+                            .map_or_else(String::new, |(id, _)| Instruments::key(id)),
+                    ),
+                ),
+            ]
+            .into_iter()
+            .collect(),
             ..ComponentDetails::default()
         }
     }
@@ -193,7 +200,7 @@ impl Component for Keys {
         let dark = Color::from_srgb8(28, 33, 42, 255);
         let light = Color::from_srgb8(232, 237, 244, 255);
         for &(note, r) in self.keys.borrow().iter() {
-            let color = if self.held == Some(note) {
+            let color = if self.held.is_some_and(|(_, key)| key == note) {
                 p.color(ColorRole::Primary)
             } else if matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10) {
                 dark

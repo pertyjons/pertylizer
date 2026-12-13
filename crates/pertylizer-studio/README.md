@@ -6,6 +6,11 @@ The [Studio workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)
 defines the milestones and the product decision after the first exported song.
 See [NEXT.md](NEXT.md) for the keyboard slice and current implementation notes.
 
+## UI foundation
+
+The [Stage A architecture](ui-foundation.md) describes the shell, editor
+registry, project replacement and audition selection.
+
 ## Workspace trial
 
 The [workspace plan](workspace-plan.md) maps the V1 inventory to Studio
@@ -153,7 +158,8 @@ The progressive knob takes a parameter and a logarithmic scale. The module
 view chooses the scale and binds the parameter to the document. Keep generic
 framework primitives in pert-ui and view-specific composition in `src/views`.
 
-`src/app.rs` owns the main frame and view composition. `src/views/patch.rs` owns
+`src/app.rs` coordinates document mounting and `src/app/shell.rs` builds the frame.
+`src/views/patch.rs` owns
 the canvas. `src/views/module` builds every card and its tree rows: `field` reads
 the register, `plan` places fields on a card, `binding` is the one path between a
 control and the document, and `build` assembles them. Future V2 adapters belong here and should use the existing typed

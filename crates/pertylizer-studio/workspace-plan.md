@@ -8,7 +8,10 @@ dispositions and project contracts retain their existing owners.
 ## Integration baseline
 
 Use the [pert-ui inventory](pert-ui-integration.md) before designing controls.
-The shell now has commands, editor visit history and V2 project undo/redo.
+[Stage A](ui-foundation.md) separates the shared shell, per-document session,
+editor registry and instrument context. Native file workflows and project
+history share the Phase 10D service. B addresses object navigation and focus,
+C covers windows and layout restoration, and D connects live audio and jobs.
 Next test return to a specific note or module, drafts across history changes,
 native focus across windows and recovery after a failed layout restore.
 A history action that edits a different project or a Back action that changes

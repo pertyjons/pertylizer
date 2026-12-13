@@ -1,0 +1,243 @@
+//! Shared chrome and global tools. Editor content stays mounted inside the tabs.
+use super::{Session, commands::Commands, keyboard, patch::PATCH_HELP, workspace::Editor};
+use pert_ui::{
+    EdgeMode, Icon, InlineReadout, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup,
+    ToolWindowLayout, Toolbar, prelude::*,
+};
+
+fn unavailable(key: &str, caption: &str, icon: Icon) -> Element {
+    Button::icon(icon, caption, |_| Ok(()))
+        .frameless()
+        .enabled(false)
+        .key(key)
+}
+
+fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
+    let song = session.owner.borrow();
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let nav = &session.nav;
+    let transport = &data.transport;
+    let bpm = transport.default_tempo.as_f64().to_string();
+    let meter = format!(
+        "{}/{}",
+        transport.default_meter.numerator.as_u16(),
+        transport.default_meter.denominator.as_u16()
+    );
+    let tempo = ui.signal(bpm);
+    let meter = ui.signal(meter);
+    let position = ui.signal("001:01".to_owned());
+    let audio_status = ui.signal("Disconnected".to_owned());
+    let transport = Toolbar::new(
+        ui,
+        [
+            ToolGroup::new(
+                "playback",
+                [
+                    unavailable("play", "Play", Icon::PlayArrow),
+                    unavailable("stop", "Stop", Icon::Stop),
+                    unavailable("record", "Record", Icon::Record),
+                ],
+            )
+            .essential(),
+            ToolGroup::new("navigation", [nav.navigator(ui)?]).essential(),
+            ToolGroup::new(
+                "tempo",
+                [InlineReadout::new(tempo.read_only())
+                    .label("BPM")
+                    .width_hint("120")
+                    .key("bpm")],
+            )
+            .essential(),
+            ToolGroup::new(
+                "song-position",
+                [
+                    InlineReadout::new(meter.read_only())
+                        .label("Meter")
+                        .width_hint("4/4")
+                        .key("time-signature"),
+                    InlineReadout::new(position.read_only())
+                        .label("Position")
+                        .width_hint("001:01")
+                        .key("position"),
+                ],
+            ),
+            ToolGroup::new(
+                "audio",
+                [InlineReadout::new(audio_status.read_only())
+                    .label("Audio")
+                    .width_hint("Disconnected")
+                    .key("audio-status")],
+            ),
+        ],
+    )?;
+
+    Ok(transport)
+}
+
+pub(super) struct Messages {
+    pub(super) file_status: Signal<String>,
+    pub(super) history_warning: Signal<String>,
+    pub(super) recovery_status: Signal<String>,
+}
+
+pub(super) fn build(
+    ui: &Runtime,
+    session: &Session,
+    commands: &Commands,
+    tabs: Tabs,
+    file_items: Vec<MenuItem>,
+    messages: Messages,
+) -> Result<Element, RuntimeError> {
+    let Messages {
+        file_status,
+        history_warning,
+        recovery_status,
+    } = messages;
+    let transport = transport(ui, session)?;
+    let global = pert_ui::ToolWindowController::new();
+    let (keys, history) = keyboard::panels(ui, session.instruments.clone(), global.clone())?;
+    let nav = &session.nav;
+    let keyboard_open = ui.signal(true);
+    let history_open = ui.signal(true);
+    let tool_button = |key: &'static str, name: &'static str, icon, open: Signal<bool>| {
+        let tools = global.clone();
+        pert_ui::InlineToggle::new(open, name)
+            .icon(icon)
+            .on_change(move |_, visible| {
+                if visible {
+                    tools.expand(key)?;
+                } else {
+                    tools.collapse(key)?;
+                }
+                Ok(())
+            })
+            .key(format!("toggle-{key}"))
+    };
+    let footer = Toolbar::new(
+        ui,
+        [
+            ToolGroup::new(
+                "global-tools",
+                [
+                    tool_button(
+                        "keyboard",
+                        "Keyboard",
+                        ui.fonts().material_icon("piano")?,
+                        keyboard_open.clone(),
+                    ),
+                    tool_button(
+                        "note-history",
+                        "Note history",
+                        ui.fonts().material_icon("queue_music")?,
+                        history_open.clone(),
+                    ),
+                ],
+            )
+            .essential(),
+            ToolGroup::new(
+                "messages",
+                [
+                    Label::new(ReadSignal::combine(
+                        (&file_status, &nav.status, &history_warning),
+                        |(file, navigation, warning)| {
+                            if !warning.is_empty() {
+                                format!("{warning} · {file} · {navigation}")
+                            } else if navigation.is_empty() {
+                                file.clone()
+                            } else {
+                                format!("{file} · {navigation}")
+                            }
+                        },
+                    )?)
+                    .key("status"),
+                    Label::new(recovery_status.read_only()).key("autosave-status"),
+                ],
+            )
+            .essential(),
+        ],
+    )?;
+    let tools = ToolWindowLayout::new(tabs.key("views"))
+        .controller(&global)
+        .on_change(move |_, change| match change.key.as_str() {
+            "keyboard" => keyboard_open.set(change.expanded),
+            "note-history" => history_open.set(change.expanded),
+            _ => Ok(()),
+        })
+        .edge(ToolEdge::Bottom, EdgeMode::Panels)
+        .window(keys)
+        .window(history);
+    let workspace = RegionLayout::new()
+        .fixed()
+        .top(transport.key("transport"))
+        .center(tools.key("global-tools-layout"))
+        .bottom(footer.key("status-bar"));
+    let keyboard_mode = |key, label, mode| {
+        let tools = global.clone();
+        MenuItem::new(key, label, move |_| keyboard::show(&tools, mode))
+    };
+    let dock_history = global.clone();
+    let menus = MenuBar::new(
+        ui,
+        vec![
+            MenuItem::submenu("file", "File", file_items),
+            MenuItem::submenu("edit", "Edit", commands.menu(ui)?),
+            MenuItem::submenu(
+                "view",
+                "View",
+                vec![
+                    MenuItem::submenu("previews", "Workspace previews", commands.previews(ui)?),
+                    keyboard_mode("dock", "Dock keyboard", pert_ui::ToolWindowMode::Docked),
+                    keyboard_mode("float", "Float keyboard", pert_ui::ToolWindowMode::Floating),
+                    keyboard_mode(
+                        "window",
+                        "Open keyboard in separate window",
+                        pert_ui::ToolWindowMode::Window,
+                    ),
+                    MenuItem::new("hide", "Hide keyboard", move |_| {
+                        global.collapse("keyboard").map(|_| ())
+                    }),
+                    MenuItem::new("dock-history", "Dock note history", move |_| {
+                        dock_history.set_mode("note-history", pert_ui::ToolWindowMode::Docked)?;
+                        dock_history.set_overlay("note-history", false)?;
+                        dock_history.expand("note-history").map(|_| ())
+                    }),
+                ],
+            ),
+            MenuItem::submenu(
+                "settings",
+                "Settings",
+                vec![MenuItem::new("audio", "Audio…", |_| Ok(())).disabled()],
+            ),
+            MenuItem::submenu(
+                "help",
+                "Help",
+                vec![
+                    MenuItem::submenu(
+                        "patch-help",
+                        "Patch controls",
+                        PATCH_HELP
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, line)| {
+                                MenuItem::new(format!("hint-{i}"), line, |_| Ok(())).disabled()
+                            })
+                            .chain([MenuItem::new(
+                                "open-patch",
+                                "Open Patch Editor",
+                                nav.open(Editor::Patch),
+                            )])
+                            .collect::<Vec<_>>(),
+                    ),
+                    MenuItem::new("about", "About Pertylizer Studio", |_| Ok(())).disabled(),
+                ],
+            ),
+        ],
+    )?
+    .content(workspace.key("workspace"));
+
+    Ok(
+        pert_ui::CommandPalette::new(session.palette.clone(), menus.key("menu"))
+            .key("command-palette"),
+    )
+}

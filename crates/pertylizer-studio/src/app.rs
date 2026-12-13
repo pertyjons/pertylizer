@@ -1,30 +1,16 @@
 mod commands;
+mod context;
 mod files;
 mod keyboard;
 pub(crate) mod palette;
+mod patch;
 mod preview;
 mod recovery;
-use crate::views::{outline, patch::PatchCanvas};
-use pert_ui::{
-    EdgeMode, Icon, InlineReadout, ListSelection, MenuBar, MenuItem, RegionLayout, SelectionMode,
-    ToolEdge, ToolGroup, ToolWindow, ToolWindowLayout, Toolbar, Tree, TreeController, TreeSource,
-    prelude::*, testing::*,
-};
+mod shell;
+mod workspace;
+use pert_ui::MenuItem;
+use pert_ui::{prelude::*, testing::*};
 use std::{path::PathBuf, rc::Rc};
-
-const PATCH_HELP: [&str; 4] = [
-    "Right-click the background to add a module",
-    "Drag module titles to move modules",
-    "Middle-drag or scroll the wheel to pan",
-    "Ctrl/Cmd+wheel to zoom · Home to reset · Esc to cancel",
-];
-
-fn unavailable(key: &str, caption: &str, icon: Icon) -> Element {
-    Button::icon(icon, caption, |_| Ok(()))
-        .frameless()
-        .enabled(false)
-        .key(key)
-}
 
 pub(crate) fn mount(ui: &mut Runtime) -> Result<WidgetId, RuntimeError> {
     let song = crate::song::Song::open().map_err(pert_ui::ApplicationError::from)?;
@@ -58,6 +44,16 @@ pub(crate) fn mount_document(
 }
 
 type SongOwner = Rc<std::cell::RefCell<crate::song::Song>>;
+
+/// Retained by the mounted document. Runtime commands only borrow the active session.
+struct Session {
+    owner: SongOwner,
+    projection: Rc<palette::Palette>,
+    instruments: context::Instruments,
+    nav: workspace::Navigation,
+    palette: pert_ui::CommandPaletteController,
+}
+
 fn mount_with_commands(
     ui: &mut Runtime,
     owner: SongOwner,
@@ -69,336 +65,27 @@ fn mount_with_commands(
 ) -> Result<WidgetId, RuntimeError> {
     let history_warning = ui.signal(String::new());
     owner.borrow_mut().history_warning = Some(history_warning.clone());
-    let song = owner.borrow();
-    let snapshot = song.core.snapshot();
-    let data = snapshot.document().data();
-    let transport = &data.transport;
-    let bpm = transport.default_tempo.as_f64().to_string();
-    let meter = format!(
-        "{}/{}",
-        transport.default_meter.numerator.as_u16(),
-        transport.default_meter.denominator.as_u16()
-    );
-    let tempo = ui.signal(bpm);
-    let meter = ui.signal(meter);
-    let position = ui.signal("001:01".to_owned());
-    let audio_status = ui.signal("Disconnected".to_owned());
-    let global = pert_ui::ToolWindowController::new();
-    let mounted = Rc::new(std::cell::RefCell::new(None));
-    let nav = preview::Navigation {
-        root: mounted.clone(),
-        status: ui.signal(String::new()),
-        shown: Default::default(),
-        history: NavigationHistory::new(ui)?,
-    };
-    nav.visit("patch", "Patch Editor")?;
-    let transport = Toolbar::new(
-        ui,
-        [
-            ToolGroup::new(
-                "playback",
-                [
-                    unavailable("play", "Play", Icon::PlayArrow),
-                    unavailable("stop", "Stop", Icon::Stop),
-                    unavailable("record", "Record", Icon::Record),
-                ],
-            )
-            .essential(),
-            ToolGroup::new("navigation", [nav.navigator(ui)?]).essential(),
-            ToolGroup::new(
-                "tempo",
-                [InlineReadout::new(tempo.read_only())
-                    .label("BPM")
-                    .width_hint("120")
-                    .key("bpm")],
-            )
-            .essential(),
-            ToolGroup::new(
-                "song-position",
-                [
-                    InlineReadout::new(meter.read_only())
-                        .label("Meter")
-                        .width_hint("4/4")
-                        .key("time-signature"),
-                    InlineReadout::new(position.read_only())
-                        .label("Position")
-                        .width_hint("001:01")
-                        .key("position"),
-                ],
-            ),
-            ToolGroup::new(
-                "audio",
-                [InlineReadout::new(audio_status.read_only())
-                    .label("Audio")
-                    .width_hint("Disconnected")
-                    .key("audio-status")],
-            ),
-        ],
-    )?;
-    let selection = ListSelection::new(ui, SelectionMode::Single);
-    let instrument_selection = ListSelection::new(ui, SelectionMode::Single);
-    let modules = std::rc::Rc::new(TreeController::new(
-        ui,
-        selection.clone(),
-        TreeSource::new(outline::Outline::default()),
-    )?);
-    let panels = pert_ui::ToolWindowController::new();
-    // The Script the Script editor shows, by instrument and node.
-    let editing = ui.signal(None::<palette::Editing>);
-    let mut inventory = Vec::new();
-    let mut canvases = Vec::new();
-    let mut editors = std::collections::BTreeMap::new();
-
-    let project_title = if song.case.is_some() {
-        "Connection lab".to_owned()
-    } else {
-        data.metadata.name.clone()
-    };
-    let default = data
-        .instruments
-        .iter()
-        .find(|i| i.name == "Carpenter Pulse Bass")
-        .or_else(|| data.instruments.first())
-        .map(|i| format!("instrument-{}", i.id.as_u64()))
-        .unwrap_or_default();
-    for instrument in &data.instruments {
-        let key = format!("instrument-{}", instrument.id.as_u64());
-        let layouts: Vec<_> = data
-            .editor
-            .layouts
-            .iter()
-            .filter(|layout| match layout.scope {
-                synth_project_v2::editor::EditorLayoutScope::Instrument { instrument: id } => {
-                    id == instrument.id
-                }
-                synth_project_v2::editor::EditorLayoutScope::Graph { graph } => {
-                    graph == instrument.patch.graph.id || graph == instrument.channel.inserts.id
-                }
-            })
-            .flat_map(|l| l.nodes.iter().cloned())
-            .collect();
-        let edit: crate::views::module::EditScript = {
-            let (editing, panels, key) = (editing.clone(), panels.clone(), key.clone());
-            std::rc::Rc::new(move |node| {
-                // The Script already shown keeps its draft.
-                let current = editing.get()?;
-                if current
-                    .as_ref()
-                    .is_none_or(|shown| shown.instrument != key || shown.node != node)
-                {
-                    editing.set(Some(palette::Editing {
-                        instrument: key.clone(),
-                        node,
-                        generation: current.map_or(0, |shown| shown.generation + 1),
-                    }))?;
-                }
-                panels.expand("script").map(|_| ())
-            })
-        };
-        let canvas = PatchCanvas::instrument(
-            ui,
-            selection.clone(),
-            owner.clone(),
-            instrument,
-            &layouts,
-            crate::views::patch::Surroundings {
-                browser: &modules,
-                panels: &panels,
-                edit: Some(edit.clone()),
-            },
-        )
-        .map_err(pert_ui::ApplicationError::from)?;
-        let tree = std::rc::Rc::new(std::cell::RefCell::new(canvas.module_tree()));
-        editors.insert(
-            key.clone(),
-            palette::InstrumentEditor {
-                song: owner.clone(),
-                id: instrument.id,
-                layouts,
-                tree: tree.clone(),
-                memory: canvas.session(),
-                edit,
-            },
-        );
-        inventory.push(outline::BrowserInstrument {
-            key: key.clone(),
-            name: instrument.name.clone(),
-            category: instrument.category,
-            modules: tree,
-        });
-        canvases.push(
-            pert_ui::Container::new(Element::new(key.clone(), canvas)).key(format!("slot-{key}")),
-        );
-    }
-    let patch_modules = inventory
-        .iter()
-        .find(|i| i.key == default)
-        .map(|item| item.modules.borrow().clone())
-        .unwrap_or_else(|| TreeSource::new(outline::Outline::default()));
-    let instrument_tree = outline::instruments(&inventory);
-    let groups = pert_ui::TreeItems::roots(&instrument_tree);
-    let instruments = TreeController::new(
-        ui,
-        instrument_selection.clone(),
-        TreeSource::new(instrument_tree),
-    )?;
-    for group in groups {
-        instruments.set_expanded(&group, true)?;
-    }
-    instrument_selection.set_active(Some(default.clone()))?;
-    modules.set_source(patch_modules)?;
-    for group in [
-        "Generators",
-        "Processors",
-        "Modulators",
-        "Outputs",
-        "Inserts",
-    ] {
-        modules.set_expanded(group, true)?;
-    }
-    let browser = modules.clone();
-    let names: std::collections::BTreeMap<_, _> = inventory
-        .iter()
-        .map(|i| (i.key.clone(), i.name.clone()))
-        .collect();
-    let (keys, history) = keyboard::panels(
-        ui,
-        instrument_selection.active(),
-        names.clone(),
-        global.clone(),
-    )?;
-    let heading = instrument_selection.active().map(move |key| {
-        key.as_ref().and_then(|k| names.get(k)).map_or_else(
-            || project_title.to_owned(),
-            |name| format!("{project_title}  /  {name}"),
-        )
-    })?;
-
-    let projection = Rc::new(palette::Palette {
-        editing,
-        feedback: ui.signal(None),
-        catalogue: palette::catalogue(data.sampling.maps()),
-        instruments: editors,
-        root: mounted.clone(),
-        active: instrument_selection.active(),
-        selection: selection.clone(),
-        browser: modules.clone(),
-        panels: panels.clone(),
-    });
-    let status = ui.signal(String::new());
-    let palette = (!projection.instruments.is_empty())
-        .then(|| projection.clone().element(ui, status.clone()));
-    let script_editor = projection.clone().script_editor();
-    let mcp_document = endpoint
-        .as_ref()
-        .map(|_| crate::mcp::OpenDocument::new(owner.clone()));
-    let canvas = InstrumentViews {
-        children: canvases,
-        active: instrument_selection.active(),
-        selected: Some(default.clone()),
-    };
-    let instrument_tree = Tree::new(&instruments, 26.0)?.on_selection_change(move |_, change| {
-        selection.clear()?;
-        let source = inventory
-            .iter()
-            .find(|item| Some(item.key.as_str()) == change.active.as_deref())
-            .map(|item| item.modules.borrow().clone())
-            .unwrap_or_else(|| TreeSource::new(outline::Outline::default()));
-        browser.set_source(source)
-    });
-    let canvas = Element::new("canvas", canvas);
-    let canvas = if projection.instruments.is_empty() {
-        canvas
-    } else {
-        projection.context_menu(ui, canvas, status)?
-    };
-    let editor = ToolWindowLayout::new(canvas)
-        .detachable(false)
-        .controller(&panels)
-        .edge(ToolEdge::Left, EdgeMode::Stripe)
-        .window(
-            ToolWindow::new(
-                "instruments",
-                "Instruments",
-                instrument_tree.key("instrument-tree"),
-            )
-            .icon(Icon::Tune)
-            .extent(Length::new(224.0)?)
-            .expanded(true),
-        )
-        .window(
-            ToolWindow::new(
-                "modules",
-                "Modules",
-                Tree::new(&modules, MetricRole::ControlHeight)?.key("module-tree"),
-            )
-            .group(pert_ui::StripeGroup::End)
-            .icon(Icon::Folder)
-            .extent(Length::new(224.0)?)
-            .expanded(true),
-        )
-        .edge(ToolEdge::Right, EdgeMode::Stripe)
-        .window(
-            ToolWindow::new("script", "Script", script_editor)
-                .edge(ToolEdge::Right)
-                .icon(Icon::Edit)
-                .extent(Length::new(420.0)?),
-        );
-    let header = vec![
-        pert_ui::Tooltip::new(
-            Label::new(heading).key("instrument"),
-            PATCH_HELP.join(" · "),
-        )
-        .key("patch-help"),
-        Button::new("Show both panels", move |_| {
-            for (key, group) in [
-                ("instruments", pert_ui::StripeGroup::Start),
-                ("modules", pert_ui::StripeGroup::End),
-            ] {
-                panels.move_to(key, ToolEdge::Left, group)?;
-                panels.set_mode(key, pert_ui::ToolWindowMode::Docked)?;
-                panels.set_overlay(key, false)?;
-                panels.expand(key)?;
-            }
-            Ok(())
-        })
-        .frameless()
-        .key("show-both-panels"),
-    ];
-    let patch = RegionLayout::new()
-        .fixed()
-        .top(Row::new(header.into_iter().chain(palette).collect::<Vec<_>>()).key("patch-heading"))
-        .center(editor.key("editor"));
-
-    let mut tab_views = vec![
-        Tab::new("start", "Start", Label::new("Pertylizer Studio\n\nV2 development workspace.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window; close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome")).detachable(false),
-        Tab::new("patch", "Patch Editor", patch.key("patch-view")).fixed(),
-    ];
-    for view in preview::Workspace::ALL {
-        tab_views.push(view.tab(ui, &nav)?);
-    }
-    let mut live = crate::views::module::Live::default();
-    let session = Rc::new(commands::Session {
+    let nav = workspace::Navigation::new(ui)?;
+    let patch = patch::build(ui, &owner, &nav)?;
+    let session = Rc::new(Session {
         owner: owner.clone(),
-        projection: projection.clone(),
-        nav: nav.clone(),
+        projection: patch.projection,
+        instruments: patch.instruments,
+        nav,
         palette: pert_ui::CommandPaletteController::new(ui),
     });
-    let active_session = session.clone();
+    let mut live = crate::views::module::Live::default();
     let view = crate::views::module::project_parameters(ui, &owner, &mut live)?;
-    tab_views.push(Tab::new(
-        "parameters",
-        "Project parameters",
-        pert_ui::Container::new(Retained::new(view, live).key("other-graphs"))
-            .key("parameter-host"),
-    ));
-    if let Some(report) = &song.import_report {
-        tab_views.push(Tab::new(
-            "conversion-report",
-            "Conversion report",
-            files::report_view(ui, &owner, report),
-        ));
-    }
+    let parameters = pert_ui::Container::new(Retained::new(view, live).key("other-graphs"))
+        .key("parameter-host");
+
+    let song = owner.borrow();
+    let snapshot = song.core.snapshot();
+    let report = song
+        .import_report
+        .as_ref()
+        .map(|report| files::report_view(ui, &owner, report));
+    let tabs = workspace::tabs(ui, &session.nav, patch.view, parameters, report)?;
     let mut initial_status = match synth_native_render::owned_patch::jobs::inspect_arrangement(
         &snapshot,
         synth_core_v2::DeviceSampleRate::DVD_QUALITY,
@@ -424,182 +111,40 @@ fn mount_with_commands(
     let file_status = ui.signal(initial_status);
     let recovery_status = ui.signal(String::new());
 
-    let tabs = Tabs::new(tab_views)
-        .selected("patch")
-        .detachable(true)
-        .on_select(move |_, change| {
-            if change.origin == pert_ui::ChangeOrigin::User
-                && let Some(key) = &change.selected
-            {
-                let title = preview::Workspace::destinations()
-                    .find(|(id, _)| id == key)
-                    .map_or(key.as_str(), |(_, name)| name);
-                active_session.nav.visit(key, title)?;
-            }
-            Ok(())
-        });
-    let keyboard_open = ui.signal(true);
-    let history_open = ui.signal(true);
-    let tool_button = |key: &'static str, name: &'static str, icon, open: Signal<bool>| {
-        let tools = global.clone();
-        pert_ui::InlineToggle::new(open, name)
-            .icon(icon)
-            .on_change(move |_, visible| {
-                if visible {
-                    tools.expand(key)?;
-                } else {
-                    tools.collapse(key)?;
-                }
-                Ok(())
-            })
-            .key(format!("toggle-{key}"))
-    };
-    let footer = Toolbar::new(
-        ui,
-        [
-            ToolGroup::new(
-                "global-tools",
-                [
-                    tool_button(
-                        "keyboard",
-                        "Keyboard",
-                        ui.fonts().material_icon("piano")?,
-                        keyboard_open.clone(),
-                    ),
-                    tool_button(
-                        "note-history",
-                        "Note history",
-                        ui.fonts().material_icon("queue_music")?,
-                        history_open.clone(),
-                    ),
-                ],
-            )
-            .essential(),
-            ToolGroup::new(
-                "messages",
-                [
-                    Label::new(ReadSignal::combine(
-                        (&file_status, &nav.status, &history_warning),
-                        |(file, navigation, warning)| {
-                            if !warning.is_empty() {
-                                format!("{warning} · {file} · {navigation}")
-                            } else if navigation.is_empty() {
-                                file.clone()
-                            } else {
-                                format!("{file} · {navigation}")
-                            }
-                        },
-                    )?)
-                    .key("status"),
-                    Label::new(recovery_status.read_only()).key("autosave-status"),
-                ],
-            )
-            .essential(),
-        ],
-    )?;
-    let tools = ToolWindowLayout::new(tabs.key("views"))
-        .controller(&global)
-        .on_change(move |_, change| match change.key.as_str() {
-            "keyboard" => keyboard_open.set(change.expanded),
-            "note-history" => history_open.set(change.expanded),
-            _ => Ok(()),
-        })
-        .edge(ToolEdge::Bottom, EdgeMode::Panels)
-        .window(keys)
-        .window(history);
-    let workspace = RegionLayout::new()
-        .fixed()
-        .top(transport.key("transport"))
-        .center(tools.key("global-tools-layout"))
-        .bottom(footer.key("status-bar"));
     drop(song);
+    let mcp_document = endpoint
+        .as_ref()
+        .map(|_| crate::mcp::OpenDocument::new(owner.clone()));
     let files = files::Files::new(
         ui,
         owner.clone(),
         path,
         file_status.clone(),
-        recovery_status,
+        recovery_status.clone(),
         mcp_document.clone(),
     )?;
     let mut file_items = files.menu();
     if owner.borrow().core.workspace.has_recovery() {
         file_items.push(recovery::menu(
             &owner,
-            &mounted,
+            &session.nav.root,
             endpoint.clone(),
             &file_status,
             &commands,
         ));
     }
-    let keyboard_mode = |key, label, mode| {
-        let tools = global.clone();
-        MenuItem::new(key, label, move |_| keyboard::show(&tools, mode))
+
+    let messages = shell::Messages {
+        file_status: file_status.clone(),
+        history_warning,
+        recovery_status,
     };
-    let dock_history = global.clone();
-    let menus = MenuBar::new(
-        ui,
-        vec![
-            MenuItem::submenu("file", "File", file_items),
-            MenuItem::submenu("edit", "Edit", commands.menu(ui)?),
-            MenuItem::submenu(
-                "view",
-                "View",
-                vec![
-                    MenuItem::submenu("previews", "Workspace previews", commands.previews(ui)?),
-                    keyboard_mode("dock", "Dock keyboard", pert_ui::ToolWindowMode::Docked),
-                    keyboard_mode("float", "Float keyboard", pert_ui::ToolWindowMode::Floating),
-                    keyboard_mode(
-                        "window",
-                        "Open keyboard in separate window",
-                        pert_ui::ToolWindowMode::Window,
-                    ),
-                    MenuItem::new("hide", "Hide keyboard", move |_| {
-                        global.collapse("keyboard").map(|_| ())
-                    }),
-                    MenuItem::new("dock-history", "Dock note history", move |_| {
-                        dock_history.set_mode("note-history", pert_ui::ToolWindowMode::Docked)?;
-                        dock_history.set_overlay("note-history", false)?;
-                        dock_history.expand("note-history").map(|_| ())
-                    }),
-                ],
-            ),
-            MenuItem::submenu(
-                "settings",
-                "Settings",
-                vec![MenuItem::new("audio", "Audio…", |_| Ok(())).disabled()],
-            ),
-            MenuItem::submenu(
-                "help",
-                "Help",
-                vec![
-                    MenuItem::submenu(
-                        "patch-help",
-                        "Patch controls",
-                        PATCH_HELP
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, line)| {
-                                MenuItem::new(format!("hint-{i}"), line, |_| Ok(())).disabled()
-                            })
-                            .chain([MenuItem::new(
-                                "open-patch",
-                                "Open Patch Editor",
-                                nav.open("patch", "Patch Editor"),
-                            )])
-                            .collect::<Vec<_>>(),
-                    ),
-                    MenuItem::new("about", "About Pertylizer Studio", |_| Ok(())).disabled(),
-                ],
-            ),
-        ],
-    )?
-    .content(workspace.key("workspace"));
+    let content = shell::build(ui, &session, &commands, tabs, file_items, messages)?;
     let element = files.wrap(
         ui,
-        pert_ui::CommandPalette::new(session.palette.clone(), menus.key("menu"))
-            .key("command-palette"),
+        content,
         commands.clone(),
-        mounted.clone(),
+        session.clone(),
         endpoint.clone(),
         root_key,
     );
@@ -634,7 +179,7 @@ fn mount_with_commands(
     if let (Some(endpoint), Some(mcp_document)) = (&endpoint, &mcp_document) {
         endpoint.attach(mcp_document);
     }
-    mounted.replace(Some(root.clone()));
+    session.nav.root.replace(Some(root.clone()));
     owner
         .borrow()
         .core
@@ -685,43 +230,6 @@ impl pert_ui::component::Component for Retained {
     }
 }
 
-struct InstrumentViews {
-    children: Vec<Element>,
-    active: ReadSignal<Option<String>>,
-    selected: Option<String>,
-}
-impl pert_ui::component::Component for InstrumentViews {
-    fn take_children(&mut self) -> Vec<Element> {
-        std::mem::take(&mut self.children)
-    }
-    fn update(&mut self, cx: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
-        self.selected = cx.read(&self.active)?;
-        Ok(())
-    }
-    fn child_visible(&self, key: &str) -> bool {
-        self.selected.as_deref() == Some(key.strip_prefix("slot-").unwrap_or(key))
-    }
-    fn measure(
-        &self,
-        _: &pert_ui::component::MeasureContext<'_>,
-        space: pert_ui::component::Constraints,
-    ) -> Result<Size, RuntimeError> {
-        Ok(Size::new(
-            space.width().unwrap_or(1000.0),
-            space.height().unwrap_or(600.0),
-        )?)
-    }
-    fn arrange(
-        &self,
-        cx: &mut pert_ui::component::ArrangeContext<'_>,
-        size: Size,
-    ) -> Result<(), RuntimeError> {
-        for i in 0..cx.len() {
-            cx.place(i, pert_ui::Rect::from_size(size))?;
-        }
-        Ok(())
-    }
-}
 pub(crate) fn capture(file: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
@@ -2169,29 +1677,25 @@ mod tests {
     fn missing_preview_reports_the_window_title() -> TestResult {
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
-        let nav = preview::Navigation {
-            root: Rc::new(std::cell::RefCell::new(None)),
-            shown: Default::default(),
-            history: NavigationHistory::new(&ui)?,
-            status: ui.signal(String::new()),
-        };
-        let root =
-            ui.mount_tree(Button::new("Try", nav.open("missing", "Missing preview")).key("try"))?;
+        use workspace::{Editor, Navigation};
+        let nav = Navigation::new(&ui)?;
+        let missing = Editor::Preview(preview::Workspace::Analyze);
+        let root = ui.mount_tree(Button::new("Try", nav.open(missing)).key("try"))?;
         nav.root.replace(Some(root.clone()));
-        nav.visit("missing", "Missing preview")?;
-        nav.visit("patch", "Patch Editor")?;
+        nav.visit(missing)?;
+        nav.visit(Editor::Patch)?;
         let entry = nav.history.back()?.ok_or("no previous entry")?;
-        nav.show(&mut ui, entry.value(), entry.label(), false)?;
+        nav.show(&mut ui, *entry.value(), false)?;
         assert_eq!(
             nav.history.current().get()?.ok_or("current")?.value(),
-            "patch"
+            &Editor::Patch
         );
         nav.status.set(String::new())?;
         let mut driver = Driver::new(&mut ui);
         driver.settle()?;
         driver.click(&root)?;
         driver.settle()?;
-        assert!(nav.status.get()?.contains("Missing preview"));
+        assert!(nav.status.get()?.contains("Analyze"));
         Ok(())
     }
 
@@ -2292,6 +1796,9 @@ mod tests {
             None,
         )?;
         Driver::new(&mut ui).settle()?;
+        let pin = ui.find_descendant(&root, "pin-instrument")?.ok_or("pin")?;
+        Driver::new(&mut ui).click(&pin)?;
+        assert!(commands.session()?.instruments.pin().get()?.is_some());
         let stale = owner
             .borrow()
             .core
@@ -2338,7 +1845,9 @@ mod tests {
             Ok(())
         };
         Driver::new(&mut ui).settle()?;
+        assert!(commands.session()?.instruments.pin().get()?.is_some());
         show_analyze(&mut ui, &root)?;
+        assert!(commands.session()?.nav.history.state().get()?.can_go_back());
         let close = owner
             .borrow()
             .core
@@ -2347,14 +1856,100 @@ mod tests {
         let next = replace(&mut ui, close)?;
         Driver::new(&mut ui).settle()?;
         assert!(ui.children(&root).is_err());
+        assert!(commands.session()?.instruments.pin().get()?.is_none());
+        assert!(!commands.session()?.nav.history.state().get()?.can_go_back());
         show_analyze(&mut ui, &next)?;
+        Ok(())
+    }
+
+    #[test]
+    fn registered_editors_match_the_mounted_document() -> TestResult {
+        use workspace::Editor;
+        let mut keys = std::collections::BTreeSet::new();
+        for editor in Editor::all() {
+            let (key, title) = editor.destination();
+            assert!(keys.insert(key), "{key}");
+            assert!(!title.is_empty());
+        }
+        for imported in [false, true] {
+            let mut ui = Runtime::new();
+            ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+            let song = if imported {
+                crate::song::Song::import_v1(
+                    &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                        .join("../../corpus/v2-reference/projects/subtractive-voice.ptz"),
+                )
+            } else {
+                crate::song::Song::connection_lab()
+            }
+            .map_err(crate::document::app_error)?;
+            let root = mount_workspace(&mut ui, song)?;
+            Driver::new(&mut ui).settle()?;
+            let tabs = ui.find_descendant(&root, "views")?.ok_or("tabs")?;
+            let context = ui.command_context(pert_ui::CommandSource::Programmatic);
+            let report = ui
+                .commands_for(&context)?
+                .into_iter()
+                .find(|row| row.name == "Conversion report")
+                .ok_or("report command")?;
+            assert_eq!(report.enabled?, imported);
+            for editor in Editor::all() {
+                let key = editor.destination().0;
+                assert_eq!(
+                    ui.find(&tabs, &[key])?.is_some(),
+                    imported || editor != Editor::Report,
+                    "{key}"
+                );
+            }
+            if imported {
+                let focus = ui
+                    .find_descendant(&root, "toggle-keyboard")?
+                    .ok_or("keyboard")?;
+                ui.focus(&focus)?;
+                let mut driver = Driver::new(&mut ui);
+                driver.chord(pert_ui::KeyChord::primary('p').shifted(), KeyCode::KeyP)?;
+                driver.type_text("Conversion report")?;
+                driver.key(KeyCode::Enter)?;
+                driver.settle()?;
+                assert!(
+                    ui.inspect()
+                        .components
+                        .iter()
+                        .any(|c| c.visible && c.key == "conversion-report")
+                );
+            }
+        }
         Ok(())
     }
 
     #[test]
     fn command_palette_and_navigation_history_restore_editors() -> TestResult {
         let mut ui = Runtime::new();
-        let root = lab(&mut ui)?;
+        ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+        let commands = commands::Commands::new(&mut ui)?;
+        let owner = Rc::new(std::cell::RefCell::new(
+            crate::song::Song::connection_lab().map_err(crate::document::app_error)?,
+        ));
+        let root = mount_with_commands(
+            &mut ui,
+            owner.clone(),
+            None,
+            None,
+            "history".into(),
+            commands,
+            None,
+        )?;
+        Driver::new(&mut ui).settle()?;
+        let state = || -> Result<_, RuntimeError> {
+            let song = owner.borrow();
+            Ok((
+                song.core.snapshot().revision(),
+                song.core
+                    .history_position()
+                    .map_err(crate::document::app_error)?,
+            ))
+        };
+        let before = state()?;
         let focus = ui
             .find_descendant(&root, "toggle-keyboard")?
             .ok_or("keyboard")?;
@@ -2380,6 +1975,7 @@ mod tests {
             driver.click(&button)?;
             driver.settle()?;
             assert!(visible(&ui, view), "{view}");
+            assert_eq!(state()?, before);
         }
         Ok(())
     }
@@ -2488,6 +2084,52 @@ mod tests {
     }
 
     #[test]
+    fn held_key_keeps_its_instrument_when_following_changes() -> TestResult {
+        use synth_project_v2::identity::InstrumentId;
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1200., 500., 1.)?)?;
+        let a = InstrumentId::try_from(23)?;
+        let b = InstrumentId::try_from(24)?;
+        let context = context::Instruments::new(
+            &ui,
+            [(a, "Bass".into()), (b, "Bass".into())].into(),
+            Some(a),
+        );
+        let tools = pert_ui::ToolWindowController::new();
+        let (keyboard, history) = keyboard::panels(&ui, context.clone(), tools.clone())?;
+        let root = ui.mount_tree(
+            pert_ui::ToolWindowLayout::new(Label::new("Editor").key("center"))
+                .controller(&tools)
+                .edge(pert_ui::ToolEdge::Bottom, pert_ui::EdgeMode::Panels)
+                .window(keyboard)
+                .window(history)
+                .key("tools"),
+        )?;
+        Driver::new(&mut ui).settle()?;
+        let pin = ui.find_descendant(&root, "pin-instrument")?.ok_or("pin")?;
+        Driver::new(&mut ui).click(&pin)?;
+        context.choose(Some("instrument-24"))?;
+        assert_eq!(context.target()?.get()?, Some(a));
+        let keys = ui.find_descendant(&root, "piano-keys")?.ok_or("keys")?;
+        let bounds = ui.bounds(&keys)?.ok_or("bounds")?;
+        let at = Point::new(bounds.x() + 7., bounds.y() + 10.)?;
+        pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary))?;
+        context.toggle_pin()?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(context.target()?.get()?, Some(b));
+        let held = |ui: &Runtime, key: &str| {
+            ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("held_instrument"),Some(pert_ui::InspectValue::Text(value)) if value==key))
+        };
+        assert!(held(&ui, "instrument-23"));
+        pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary))?;
+        assert!(held(&ui, ""));
+        pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary))?;
+        assert!(held(&ui, "instrument-24"));
+        pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary))?;
+        Ok(())
+    }
+
+    #[test]
     fn global_keyboard_follows_tabs_and_can_leave_the_main_window() -> TestResult {
         use pert_ui::{PresentationAction, PresentationStatus};
         let mut ui = Runtime::new();
@@ -2504,6 +2146,7 @@ mod tests {
             PointerKind::Press(PointerButton::Primary),
         )?;
         assert!(held(&ui));
+        assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("held_instrument"),Some(pert_ui::InspectValue::Text(key)) if key=="instrument-23")));
         pointer(
             &mut ui,
             Point::new(60., 60.)?,

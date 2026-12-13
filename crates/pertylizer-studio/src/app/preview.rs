@@ -3,9 +3,9 @@ use pert_ui::{
     Icon, RegionLayout, ToolEdge, ToolWindow, ToolWindowLayout, component::*, prelude::*,
 };
 
-use std::{cell::RefCell, rc::Rc};
+use super::workspace::{Editor, Navigation};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Workspace {
     Arrangement,
     Patterns,
@@ -16,104 +16,7 @@ pub(super) enum Workspace {
     Analyze,
 }
 
-#[derive(Clone)]
-pub(super) struct Navigation {
-    pub(super) root: Rc<RefCell<Option<WidgetId>>>,
-    pub(super) status: Signal<String>,
-    pub(super) history: NavigationHistory<String>,
-    pub(super) shown: Rc<std::cell::Cell<Option<pert_ui::HistoryEntryId>>>,
-}
-
-impl Navigation {
-    pub(super) fn visit(&self, key: &str, title: &str) -> Result<(), RuntimeError> {
-        self.history.visit(key.to_owned(), title)?;
-        self.remember()
-    }
-
-    fn remember(&self) -> Result<(), RuntimeError> {
-        self.shown
-            .set(self.history.current().get()?.map(|entry| entry.id()));
-        Ok(())
-    }
-
-    pub(super) fn open(
-        &self,
-        key: &'static str,
-        title: &'static str,
-    ) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
-        let nav = self.clone();
-        move |cx| {
-            let nav = nav.clone();
-            cx.defer(move |ui| nav.show(ui, key, title, true))?;
-            Ok(())
-        }
-    }
-
-    pub(super) fn show(
-        &self,
-        ui: &mut Runtime,
-        key: &str,
-        title: &str,
-        record: bool,
-    ) -> Result<(), RuntimeError> {
-        let mut reveal = || -> Result<bool, RuntimeError> {
-            let Some(root) = self.root.borrow().clone() else {
-                return Ok(false);
-            };
-            let Some(tabs) = ui.find_descendant(&root, "views")? else {
-                return Ok(false);
-            };
-            let Some(target) = ui.find(&tabs, &[key])? else {
-                return Ok(false);
-            };
-            Ok(ui.reveal(&target)?.is_revealed())
-        };
-        let message = match reveal() {
-            Ok(true) => {
-                if record {
-                    self.visit(key, title)?;
-                } else {
-                    self.remember()?;
-                }
-                return self.status.set(String::new());
-            }
-            Ok(false) => format!("Could not show {title}. Check its window."),
-            Err(error) => format!("Could not show {title}. {error}"),
-        };
-        // Both HistoryNavigator and the shortcuts move before revealing.
-        if !record
-            && let Some(id) = self.shown.get()
-            && self.history.go_to(id)?.is_none()
-        {
-            return self
-                .status
-                .set(format!("{message} Previous visit expired."));
-        }
-        self.status.set(message)
-    }
-
-    pub(super) fn navigator(&self, ui: &Runtime) -> Result<Element, RuntimeError> {
-        let nav = self.clone();
-        Ok(
-            HistoryNavigator::new(ui, self.history.clone(), move |cx, entry| {
-                let (nav, entry) = (nav.clone(), entry.clone());
-                cx.defer(move |ui| nav.show(ui, entry.value(), entry.label(), false))?;
-                Ok(())
-            })?
-            .key("navigator"),
-        )
-    }
-}
-
 impl Workspace {
-    pub(super) fn destinations() -> impl Iterator<Item = (&'static str, &'static str)> {
-        Self::ALL.into_iter().map(Self::destination).chain([
-            ("patch", "Patch Editor"),
-            ("parameters", "Project parameters"),
-            ("start", "Start"),
-        ])
-    }
-
     pub(super) const ALL: [Self; 7] = [
         Self::Arrangement,
         Self::Patterns,
@@ -135,8 +38,7 @@ impl Workspace {
         }
     }
 
-    pub(super) fn tab(self, ui: &Runtime, nav: &Navigation) -> Result<Tab, RuntimeError> {
-        let (id, title) = self.destination();
+    pub(super) fn content(self, ui: &Runtime, nav: &Navigation) -> Result<Element, RuntimeError> {
         let (heading, left, items, right, details, links): (_, _, _, _, _, &[Self]) = match self {
             Self::Arrangement => (
                 "Timeline",
@@ -198,7 +100,8 @@ impl Workspace {
         let mut buttons = vec![Label::new(format!("Preview    ·    {heading}")).key("heading")];
         for &dest in links {
             let (key, name) = dest.destination();
-            buttons.push(Link::new(name, nav.open(key, name)).key(format!("open-{key}")));
+            buttons
+                .push(Link::new(name, nav.open(Editor::Preview(dest))).key(format!("open-{key}")));
         }
         let center = match self {
             Self::Arrangement => pert_ui::SplitPane::new(
@@ -247,7 +150,7 @@ impl Workspace {
             .fixed()
             .top(Row::new(buttons).key("preview-tools"))
             .center(layout.key("local-tools"));
-        Ok(Tab::new(id, title, view.key("preview")).fixed())
+        Ok(view.key("preview"))
     }
 }
 

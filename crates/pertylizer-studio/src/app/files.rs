@@ -4,7 +4,7 @@ use crate::document::packages::Selection;
 use crate::song::Song;
 use pert_ui::{
     Capacity, DirectoryResponse, FileDialog, FileDialogController, FileDialogMode,
-    FileDialogOutcome, FileDialogRequest, Mailbox,
+    FileDialogOutcome, FileDialogRequest, Mailbox, MenuItem, RegionLayout,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -316,7 +316,7 @@ impl Files {
         ui: &Runtime,
         content: Element,
         commands: super::commands::Commands,
-        root: Rc<RefCell<Option<WidgetId>>>,
+        session: Rc<Session>,
         endpoint: Option<Rc<crate::mcp::Endpoint>>,
         key: String,
     ) -> Element {
@@ -385,7 +385,7 @@ impl Files {
                     let expected=self.replacing.take();
                     let owner=self.owner.clone();
                     let commands = commands.clone();
-                    let previous = root.borrow().clone().ok_or(RuntimeError::Unmounted)?;
+                    let previous = session.nav.root.borrow().clone().ok_or(RuntimeError::Unmounted)?;
                     let status = self.status.clone();
                     let endpoint = endpoint.clone();
                     cx.defer(move |ui| {

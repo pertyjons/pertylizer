@@ -1,22 +1,12 @@
 //! Runtime-wide shortcuts dispatch to the currently mounted document.
-use super::{
-    palette::Palette,
-    preview::{Navigation, Workspace},
-};
-use crate::{document::Error, song::Song};
-use pert_ui::{CommandId, CommandPaletteController, CommandScope, KeyChord, MenuItem, prelude::*};
+use super::{Session, workspace::Editor};
+use crate::document::Error;
+use pert_ui::{CommandId, CommandScope, KeyChord, MenuItem, prelude::*};
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},
 };
 use synth_project_v2::authoring::operations::HistoryDirection::{self, Redo, Undo};
-
-pub(super) struct Session {
-    pub(super) owner: Rc<RefCell<Song>>,
-    pub(super) projection: Rc<Palette>,
-    pub(super) nav: Navigation,
-    pub(super) palette: CommandPaletteController,
-}
 
 impl Session {
     fn available(&self, direction: HistoryDirection) -> Result<bool, RuntimeError> {
@@ -121,7 +111,7 @@ impl Commands {
                         history.forward()?
                     };
                     if let Some(entry) = entry {
-                        session.nav.show(ui, entry.value(), entry.label(), false)?;
+                        session.nav.show(ui, *entry.value(), false)?;
                     }
                     Ok(())
                 },
@@ -152,13 +142,23 @@ impl Commands {
         )?;
         items.push(("commands", id));
         let mut previews = Vec::new();
-        for (key, name) in Workspace::destinations() {
+        for editor in Editor::all() {
+            let (key, name) = editor.destination();
             let active = current.clone();
             let id =
                 ui.register_command(name, CommandScope::Application, vec![], move |ui, _| {
                     let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
-                    session.nav.show(ui, key, name, true)
+                    session.nav.show(ui, editor, true)
                 })?;
+            if editor == Editor::Report {
+                let active = current.clone();
+                ui.command_enabled(&id, move |_, _| {
+                    Ok(active
+                        .borrow()
+                        .upgrade()
+                        .is_some_and(|session| session.owner.borrow().import_report.is_some()))
+                })?;
+            }
             previews.push((key, id));
         }
         Ok(Self {
@@ -166,6 +166,14 @@ impl Commands {
             items,
             previews,
         })
+    }
+
+    #[cfg(test)]
+    pub(super) fn session(&self) -> Result<Rc<Session>, RuntimeError> {
+        self.current
+            .borrow()
+            .upgrade()
+            .ok_or(RuntimeError::Unmounted)
     }
 
     pub(super) fn attach(&self, session: &Rc<Session>) {

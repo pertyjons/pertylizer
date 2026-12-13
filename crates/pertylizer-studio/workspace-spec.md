@@ -17,6 +17,16 @@ This local UI specification defines no file format, protocol, DSP order, new
 audio command, production API, migration disposition or product cutover.
 Preview data stays separate from editable project data.
 
+## Stage A acceptance
+
+Use the [foundation ownership map](ui-foundation.md). A failed close check
+leaves the original command target usable. A successful replacement routes
+commands to the new document and starts with fresh visits and pins.
+Import makes the conversion report reachable through the shared registry.
+When playing the keyboard preview, record the instrument at press and keep
+it until release or cancellation. Unpinning follows the latest eligible
+choice, including changes made while pinned.
+
 ## Shell, workspaces and tools
 
 - **Shell.** One document has a main menu, transport, editor area and persistent
@@ -80,7 +90,8 @@ Use the [integration inventory](pert-ui-integration.md) to choose framework
 controls. Route the Edit menu, command palette and project shortcuts through
 one registration per command. Restore a visited editor without creating a
 new visit. Test a new branch after going back. The current trial records
-editor keys. Object selection and viewport restoration remain acceptance work.
+typed editor destinations.
+Object selection and viewport restoration remain acceptance work.
 
 Keep up to 32 applied V2 transactions within the document budgets. One mixer
 drag contributes at most one transaction. Cancellation contributes none.

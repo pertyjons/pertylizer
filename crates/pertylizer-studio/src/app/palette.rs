@@ -1,10 +1,12 @@
 //! Structural edits are followed by a fresh projection of the selected instrument.
 use super::*;
+use crate::views::patch::PatchCanvas;
 use crate::{
     document::Error,
     song::Song,
     views::{module::script_editor, patch::CanvasMemory},
 };
+use pert_ui::{ListSelection, MenuItem, TreeController, TreeSource};
 use pert_ui::{
     PickChoice, PickItem, PickMatcher, PickPending, QuickPick, QuickPickController,
     ToolWindowController,

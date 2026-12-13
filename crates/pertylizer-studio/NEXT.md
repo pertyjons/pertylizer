@@ -15,6 +15,13 @@
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
 after this demonstration. The open items below are a backlog.
 
+## UI foundation
+
+[Stage A](ui-foundation.md) organizes the document session and editor area.
+For B, verify a round trip from an actual project object, including a return
+after deletion and keyboard focus in a detached editor. Keep the audible
+patch demonstration above as the first musical workflow.
+
 ## Workspace integration — 2026-12-13
 
 Studio uses the root workspace and pinned pert-ui and extras 0.3.176. Run the checks
