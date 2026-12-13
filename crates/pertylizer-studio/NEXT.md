@@ -2,8 +2,8 @@
 
 ## Step 1 — play a patch
 
-1. Build the on-screen keyboard first. Select an instrument in the Patch Editor,
-   press a piano key with the pointer and show its held state. Releasing the
+1. Verify the prototype on-screen keyboard. Select an instrument in the Patch
+   Editor, press a piano key with the pointer and show its held state. Releasing the
    pointer, including outside the key, must end the press. This first check can
    run with audio disconnected.
 2. Connect that gesture to V2 audio for the selected instrument. Verify that a
@@ -17,8 +17,9 @@ after this demonstration. The open items below are a backlog.
 
 ## Workspace integration — 2026-12-13
 
-Studio uses the root workspace and pinned pert-ui 0.3.160. Run the checks
-below from this crate's directory. Reusable controls live in `src/components`.
+Studio uses the root workspace and pinned pert-ui and extras 0.3.176. Run the checks
+below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
+and the pinned public API before introducing any generic widget.
 
 Sharing the lockfile with pert-ui updates dependencies used by V1, including
 Unicode segmentation 1.14, ICU 2.4 and yoke 0.8.4. The standalone sample map
@@ -29,7 +30,7 @@ workspace. Studio adds no V1 application dependency on pert-ui.
 Studio uses these pert-ui primitives: rounded card
 header/footer fills with `clip_children_shape`, `Painter::fill_line` for
 pixel-snapped dividers and graph grid lines, `Painter::focus_ring` and
-`Painter::field_frame` on custom controls, `BoxShadow::POPUP` on the cable
+`Painter::field_frame` on custom controls, `Shadow::POPUP` on the cable
 drag hint, read-only parameter semantics on `ProgressiveKnob`, live
 `MetricRole::ControlHeight` row heights on control trees, and an 18-point
 caption row so `port-links` clears advisory `SmallHitArea` at default canvas
@@ -66,7 +67,8 @@ to that socket, as Cutoff and Amplifier Level do on the Stockholm bass.
 `src/views/module/editor` registers editors that show several fields as one
 picture: waveform buttons for Oscillator, LFO and Sub oscillator, an ADSR graph
 for Envelope, faders for Mixer and a segment graph for MSEG. An editor reads the
-same bound parameters as the dials, so either moves the other. A gesture
+same bound parameters as the dials, so either moves the other. Mixer strips
+use extras Fader with the remote binding shared by the tree. A graph gesture
 previews locally and sends every field it changed as one atomic document edit,
 which is refused if the document changed after the gesture began; the axis
 holds still during a drag so a handle stays under the pointer. Between updates
@@ -80,8 +82,8 @@ for their curves, and reflects `time_scale` in its total duration readout. MSEG
 draws the same segment power curves used by its native playback kernel.
 
 Card sections are pert-ui `Grid::equal` grids whose columns touch, with 4 points
-between rows. The column minimum is the theme's dial diameter plus room for the
-caption and readout, resolved at every layout. A whole number with at most 128
+between rows. The column minimum follows control height with room for
+captions. Dials use the extras sizes of 32, 40 and 48 points by density. A whole number with at most 128
 values is a stepped `Knob`; registers, masks and seeds keep the stepper. A
 card's tooltip gives the field's description and travel; the Parameters row
 keeps the native range and playback evidence. Card width follows from the cells
@@ -148,17 +150,18 @@ a format change and needs approval.
   (such as `sampler/direction = PingPong`).
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
-- **Not connected.** Audio output, Undo/Redo, Settings → Audio, Help → About and
-  the module kebab menu's settings. Piano Roll and Mixer are placeholder tabs.
+- **Not connected.** Audio output, Settings → Audio, Help → About and
+  the module kebab menu's settings. The [workspace plan](workspace-plan.md)
+  distinguishes layout previews from connected workflows.
 - **Per-field acceptance.** Steps 4 and 5 of the parameter consistency plan
   close fields one at a time; no field is recorded as closed.
 
 ## User's chosen UI direction
 
-- Retain main views: Start, Patch Editor, Piano Roll and Mixer, with detachable
-  views for working across native windows.
-- First row: only File, Edit, Settings and Help menus, without application branding.
-- Second row: inline Play, Stop and Record buttons, followed by inline BPM,
+- Follow the [workspace specification](workspace-spec.md) for the Studio trial.
+  Patterns hosts the Piano Roll preview. The specialist tab list remains experimental.
+- The first row contains File, Edit, View, Settings and Help without branding.
+- Second row: inline Play, Stop and Record buttons, navigation history, inline BPM,
   time signature, song position and audio status. Keep those extra readouts.
 - Third row: the view tabs.
 - Modules have a title bar with the name and room for status/actions, a kebab

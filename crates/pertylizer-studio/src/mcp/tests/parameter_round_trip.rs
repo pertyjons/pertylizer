@@ -10,16 +10,13 @@ fn add(song: &mut Song, description: &str, factory: NativeNodeFactory) -> Result
         .patch
         .graph
         .id;
-    crate::document::apply(
-        &mut song.core,
-        ProjectOperation::AddNode {
-            graph: GraphTarget::Existing(graph),
-            draft: NodeDraft {
-                description: description.into(),
-                factory,
-            },
+    song.apply(ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(graph),
+        draft: NodeDraft {
+            description: description.into(),
+            factory,
         },
-    )?;
+    })?;
     let snapshot = song.core.snapshot();
     let node = snapshot
         .document()

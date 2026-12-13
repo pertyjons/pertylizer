@@ -3,6 +3,14 @@
 These instructions add to the repository's root `CLAUDE.md` for work under this
 directory. `AGENTS.md` and `GEMINI.md` here are the same file.
 
+## Check pert-ui first
+
+Before building a general UI component, inspect the pinned pert-ui facade,
+extras, examples and gallery. Prefer an existing control or composition.
+If custom work remains necessary, document the gap, the local responsibility
+and an observable check in [the integration inventory](pert-ui-integration.md).
+Update that inventory on dependency changes. Record framework gaps below.
+
 ## pert-ui wishlist
 
 Record concrete pert-ui bugs, missing capabilities and improvements in

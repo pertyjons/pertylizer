@@ -1,5 +1,8 @@
+mod commands;
 mod files;
+mod keyboard;
 pub(crate) mod palette;
+mod preview;
 use crate::views::{outline, patch::PatchCanvas};
 use pert_ui::{
     EdgeMode, Icon, InlineReadout, ListSelection, MenuBar, MenuItem, RegionLayout, SelectionMode,
@@ -7,6 +10,13 @@ use pert_ui::{
     prelude::*, testing::*,
 };
 use std::{path::PathBuf, rc::Rc};
+
+const PATCH_HELP: [&str; 4] = [
+    "Right-click the background to add a module",
+    "Drag module titles to move modules",
+    "Middle-drag or scroll the wheel to pan",
+    "Ctrl/Cmd+wheel to zoom · Home to reset · Esc to cancel",
+];
 
 fn unavailable(key: &str, caption: &str, icon: Icon) -> Element {
     Button::icon(icon, caption, |_| Ok(()))
@@ -34,6 +44,21 @@ pub(crate) fn mount_document(
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
     root_key: String,
 ) -> Result<WidgetId, RuntimeError> {
+    let commands = commands::Commands::new(ui)?;
+    mount_with_commands(ui, song, path, endpoint, root_key, commands)
+}
+
+fn mount_with_commands(
+    ui: &mut Runtime,
+    song: crate::song::Song,
+    path: Option<PathBuf>,
+    endpoint: Option<Rc<crate::mcp::Endpoint>>,
+    root_key: String,
+    commands: commands::Commands,
+) -> Result<WidgetId, RuntimeError> {
+    let history_warning = ui.signal(String::new());
+    let mut song = song;
+    song.history_warning = Some(history_warning.clone());
     let owner = Rc::new(std::cell::RefCell::new(song));
     let song = owner.borrow();
     let snapshot = song.core.snapshot();
@@ -49,6 +74,15 @@ pub(crate) fn mount_document(
     let meter = ui.signal(meter);
     let position = ui.signal("001:01".to_owned());
     let audio_status = ui.signal("Disconnected".to_owned());
+    let global = pert_ui::ToolWindowController::new();
+    let mounted = Rc::new(std::cell::RefCell::new(None));
+    let nav = preview::Navigation {
+        root: mounted.clone(),
+        status: ui.signal(String::new()),
+        shown: Default::default(),
+        history: NavigationHistory::new(ui)?,
+    };
+    nav.visit("patch", "Patch Editor")?;
     let transport = Toolbar::new(
         ui,
         [
@@ -61,6 +95,7 @@ pub(crate) fn mount_document(
                 ],
             )
             .essential(),
+            ToolGroup::new("navigation", [nav.navigator(ui)?]).essential(),
             ToolGroup::new(
                 "tempo",
                 [InlineReadout::new(tempo.read_only())
@@ -104,7 +139,7 @@ pub(crate) fn mount_document(
     let mut inventory = Vec::new();
     let mut canvases = Vec::new();
     let mut editors = std::collections::BTreeMap::new();
-    let mounted = std::rc::Rc::new(std::cell::RefCell::new(None));
+
     let project_title = if song.case.is_some() {
         "Connection lab".to_owned()
     } else {
@@ -217,6 +252,12 @@ pub(crate) fn mount_document(
         .iter()
         .map(|i| (i.key.clone(), i.name.clone()))
         .collect();
+    let (keys, history) = keyboard::panels(
+        ui,
+        instrument_selection.active(),
+        names.clone(),
+        global.clone(),
+    )?;
     let heading = instrument_selection.active().map(move |key| {
         key.as_ref().and_then(|k| names.get(k)).map_or_else(
             || project_title.to_owned(),
@@ -225,6 +266,8 @@ pub(crate) fn mount_document(
     })?;
 
     let projection = Rc::new(palette::Palette {
+        editing,
+        feedback: ui.signal(None),
         catalogue: palette::catalogue(data.sampling.maps()),
         instruments: editors,
         root: mounted.clone(),
@@ -236,7 +279,7 @@ pub(crate) fn mount_document(
     let status = ui.signal(String::new());
     let palette = (!projection.instruments.is_empty())
         .then(|| projection.clone().element(ui, status.clone()));
-    let script_editor = projection.clone().script_editor(ui, editing.clone());
+    let script_editor = projection.clone().script_editor();
     let mcp_document = endpoint
         .as_ref()
         .map(|_| crate::mcp::OpenDocument::new(owner.clone()));
@@ -261,6 +304,7 @@ pub(crate) fn mount_document(
         projection.context_menu(ui, canvas, status)?
     };
     let editor = ToolWindowLayout::new(canvas)
+        .detachable(false)
         .controller(&panels)
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .window(
@@ -292,7 +336,11 @@ pub(crate) fn mount_document(
                 .extent(Length::new(420.0)?),
         );
     let header = vec![
-        Label::new(heading).key("instrument"),
+        pert_ui::Tooltip::new(
+            Label::new(heading).key("instrument"),
+            PATCH_HELP.join(" · "),
+        )
+        .key("patch-help"),
         Button::new("Show both panels", move |_| {
             for (key, group) in [
                 ("instruments", pert_ui::StripeGroup::Start),
@@ -309,42 +357,151 @@ pub(crate) fn mount_document(
         .key("show-both-panels"),
     ];
     let patch = RegionLayout::new()
+        .fixed()
         .top(Row::new(header.into_iter().chain(palette).collect::<Vec<_>>()).key("patch-heading"))
-        .center(editor.key("editor"))
-        .bottom(Label::new("Right-click the background to add a module • Drag module titles • Middle-drag / wheel to pan • Ctrl/Cmd+wheel to zoom • Home to reset • Esc to cancel").key("help"));
+        .center(editor.key("editor"));
+    let file_status = ui.signal("Keyboard preview · No audio".to_owned());
     let mut tab_views = vec![
         Tab::new("start", "Start", Label::new("Pertylizer Studio\n\nV2 development workspace.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window; close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome")).detachable(false),
-        Tab::new("patch", "Patch Editor", patch.key("patch-view")),
-        Tab::new("piano-roll", "Piano Roll", Label::new("Piano Roll\n\nThis view is under development.\nYou can detach it to try a multi-window workspace.").key("placeholder")),
-        Tab::new("mixer", "Mixer", Label::new("Mixer\n\nThis view is under development.\nNo meters or faders are connected.").key("placeholder")),
+        Tab::new("patch", "Patch Editor", patch.key("patch-view")).fixed(),
     ];
+    for view in preview::Workspace::ALL {
+        tab_views.push(view.tab(ui, &nav)?);
+    }
     let mut live = crate::views::module::Live::default();
+    let session = Rc::new(commands::Session {
+        owner: owner.clone(),
+        projection: projection.clone(),
+        nav: nav.clone(),
+        palette: pert_ui::CommandPaletteController::new(ui),
+    });
+    let active_session = session.clone();
     let view = crate::views::module::project_parameters(ui, &owner, &mut live)?;
     tab_views.push(Tab::new(
         "parameters",
         "Project parameters",
-        Retained::new(view, live).key("other-graphs"),
+        pert_ui::Container::new(Retained::new(view, live).key("other-graphs"))
+            .key("parameter-host"),
     ));
-    let tabs = Tabs::new(tab_views).selected("patch").detachable(true);
-    let file_status = ui.signal("Audio disconnected".to_owned());
+
+    let tabs = Tabs::new(tab_views)
+        .selected("patch")
+        .detachable(true)
+        .on_select(move |_, change| {
+            if change.origin == pert_ui::ChangeOrigin::User
+                && let Some(key) = &change.selected
+            {
+                let title = preview::Workspace::destinations()
+                    .find(|(id, _)| id == key)
+                    .map_or(key.as_str(), |(_, name)| name);
+                active_session.nav.visit(key, title)?;
+            }
+            Ok(())
+        });
+    let keyboard_open = ui.signal(true);
+    let history_open = ui.signal(true);
+    let tool_button = |key: &'static str, name: &'static str, icon, open: Signal<bool>| {
+        let tools = global.clone();
+        pert_ui::InlineToggle::new(open, name)
+            .icon(icon)
+            .on_change(move |_, visible| {
+                if visible {
+                    tools.expand(key)?;
+                } else {
+                    tools.collapse(key)?;
+                }
+                Ok(())
+            })
+            .key(format!("toggle-{key}"))
+    };
+    let footer = Toolbar::new(
+        ui,
+        [
+            ToolGroup::new(
+                "global-tools",
+                [
+                    tool_button(
+                        "keyboard",
+                        "Keyboard",
+                        ui.fonts().material_icon("piano")?,
+                        keyboard_open.clone(),
+                    ),
+                    tool_button(
+                        "note-history",
+                        "Note history",
+                        ui.fonts().material_icon("queue_music")?,
+                        history_open.clone(),
+                    ),
+                ],
+            )
+            .essential(),
+            ToolGroup::new(
+                "messages",
+                [Label::new(ReadSignal::combine(
+                    (&file_status, &nav.status, &history_warning),
+                    |(file, navigation, warning)| {
+                        if !warning.is_empty() {
+                            format!("{warning} · {file} · {navigation}")
+                        } else if navigation.is_empty() {
+                            file.clone()
+                        } else {
+                            format!("{file} · {navigation}")
+                        }
+                    },
+                )?)
+                .key("status")],
+            )
+            .essential(),
+        ],
+    )?;
+    let tools = ToolWindowLayout::new(tabs.key("views"))
+        .controller(&global)
+        .on_change(move |_, change| match change.key.as_str() {
+            "keyboard" => keyboard_open.set(change.expanded),
+            "note-history" => history_open.set(change.expanded),
+            _ => Ok(()),
+        })
+        .edge(ToolEdge::Bottom, EdgeMode::Panels)
+        .window(keys)
+        .window(history);
     let workspace = RegionLayout::new()
         .fixed()
         .top(transport.key("transport"))
-        .center(tabs.key("views"))
-        .bottom(Label::new(file_status.read_only()).key("status"));
+        .center(tools.key("global-tools-layout"))
+        .bottom(footer.key("status-bar"));
     drop(song);
     let files = files::Files::new(ui, owner, path, file_status, mcp_document.clone())?;
     let file_items = files.menu();
+    let keyboard_mode = |key, label, mode| {
+        let tools = global.clone();
+        MenuItem::new(key, label, move |_| keyboard::show(&tools, mode))
+    };
+    let dock_history = global.clone();
     let menus = MenuBar::new(
         ui,
         vec![
             MenuItem::submenu("file", "File", file_items),
+            MenuItem::submenu("edit", "Edit", commands.menu(ui)?),
             MenuItem::submenu(
-                "edit",
-                "Edit",
+                "view",
+                "View",
                 vec![
-                    MenuItem::new("undo", "Undo", |_| Ok(())).disabled(),
-                    MenuItem::new("redo", "Redo", |_| Ok(())).disabled(),
+                    MenuItem::submenu("previews", "Workspace previews", commands.previews(ui)?),
+                    keyboard_mode("dock", "Dock keyboard", pert_ui::ToolWindowMode::Docked),
+                    keyboard_mode("float", "Float keyboard", pert_ui::ToolWindowMode::Floating),
+                    keyboard_mode(
+                        "window",
+                        "Open keyboard in separate window",
+                        pert_ui::ToolWindowMode::Window,
+                    ),
+                    MenuItem::new("hide", "Hide keyboard", move |_| {
+                        global.collapse("keyboard").map(|_| ())
+                    }),
+                    MenuItem::new("dock-history", "Dock note history", move |_| {
+                        dock_history.set_mode("note-history", pert_ui::ToolWindowMode::Docked)?;
+                        dock_history.set_overlay("note-history", false)?;
+                        dock_history.expand("note-history").map(|_| ())
+                    }),
                 ],
             ),
             MenuItem::submenu(
@@ -355,19 +512,40 @@ pub(crate) fn mount_document(
             MenuItem::submenu(
                 "help",
                 "Help",
-                vec![MenuItem::new("about", "About Pertylizer Studio", |_| Ok(())).disabled()],
+                vec![
+                    MenuItem::submenu(
+                        "patch-help",
+                        "Patch controls",
+                        PATCH_HELP
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, line)| {
+                                MenuItem::new(format!("hint-{i}"), line, |_| Ok(())).disabled()
+                            })
+                            .chain([MenuItem::new(
+                                "open-patch",
+                                "Open Patch Editor",
+                                nav.open("patch", "Patch Editor"),
+                            )])
+                            .collect::<Vec<_>>(),
+                    ),
+                    MenuItem::new("about", "About Pertylizer Studio", |_| Ok(())).disabled(),
+                ],
             ),
         ],
     )?
     .content(workspace.key("workspace"));
     let element = files.wrap(
         ui,
-        menus.key("menu"),
+        pert_ui::CommandPalette::new(session.palette.clone(), menus.key("menu"))
+            .key("command-palette"),
+        commands.clone(),
         mounted.clone(),
         endpoint.clone(),
         root_key,
     );
     let root = ui.mount_tree(element)?;
+    commands.attach(&session);
     if let (Some(endpoint), Some(mcp_document)) = (&endpoint, &mcp_document) {
         endpoint.attach(mcp_document);
     }
@@ -717,6 +895,15 @@ mod tests {
                 "Connected"
             }));
         }
+        for (chord, count) in [
+            (pert_ui::KeyChord::primary('z'), "3"),
+            (pert_ui::KeyChord::primary('z').shifted(), "4"),
+        ] {
+            let mut driver = Driver::new(&mut ui);
+            driver.chord(chord, KeyCode::KeyZ)?;
+            driver.settle()?;
+            assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n==count)), "expected {count} cables");
+        }
         Ok(())
     }
     /// A Script's source is checked as it is typed, its reference bound by
@@ -899,6 +1086,31 @@ mod tests {
         assert!(status(&mut ui)?.starts_with("Line 1, column"));
         // The binding stays with the Script while its source does not compile.
         assert_eq!(chosen(&mut ui, &at(&["line", "target"]))?, "LFO 1 › Out");
+
+        // An unrelated edit and its undo preserve the compile warning.
+        add(&mut ui, "Filter")?;
+        let focus = ui
+            .find_descendant(&root, "toggle-keyboard")?
+            .ok_or("keyboard")?;
+        ui.focus(&focus)?;
+        let mut driver = Driver::new(&mut ui);
+        driver.chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
+        driver.settle()?;
+        assert_eq!(
+            driver.semantics(&feedback)?.name.as_deref(),
+            Some(said.as_str())
+        );
+        // Undoing Apply leaves the private draft intact and warns about it.
+        driver.chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
+        driver.settle()?;
+        assert!(
+            driver
+                .semantics(&feedback)?
+                .name
+                .unwrap_or_default()
+                .starts_with("Script changed.")
+        );
+        assert!(status(&mut ui)?.starts_with("Line 1, column"));
 
         // Another Script opens without the first one's outcome.
         add(&mut ui, "Script")?;
@@ -1447,7 +1659,10 @@ mod tests {
         let root = mount(&mut ui)?;
         Driver::new(&mut ui).settle()?;
         let stripe = ui
-            .find_descendant(&root, "stripe-left")?
+            .find_descendant(
+                &ui.find_descendant(&root, "patch-view")?.ok_or("patch")?,
+                "stripe-left",
+            )?
             .ok_or("left stripe")?;
         let visible = |ui: &Runtime, key: &str| {
             ui.inspect()
@@ -1851,6 +2066,303 @@ mod tests {
         )?;
         pointer(&mut ui, pan_end, PointerKind::Scroll(Point::new(5.0, 7.0)?))?;
         verify(&mut ui)?;
+        Ok(())
+    }
+
+    #[test]
+    fn missing_preview_reports_the_window_title() -> TestResult {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
+        let nav = preview::Navigation {
+            root: Rc::new(std::cell::RefCell::new(None)),
+            shown: Default::default(),
+            history: NavigationHistory::new(&ui)?,
+            status: ui.signal(String::new()),
+        };
+        let root =
+            ui.mount_tree(Button::new("Try", nav.open("missing", "Missing preview")).key("try"))?;
+        nav.root.replace(Some(root.clone()));
+        nav.visit("missing", "Missing preview")?;
+        nav.visit("patch", "Patch Editor")?;
+        let entry = nav.history.back()?.ok_or("no previous entry")?;
+        nav.show(&mut ui, entry.value(), entry.label(), false)?;
+        assert_eq!(
+            nav.history.current().get()?.ok_or("current")?.value(),
+            "patch"
+        );
+        nav.status.set(String::new())?;
+        let mut driver = Driver::new(&mut ui);
+        driver.settle()?;
+        driver.click(&root)?;
+        driver.settle()?;
+        assert!(nav.status.get()?.contains("Missing preview"));
+        Ok(())
+    }
+
+    #[test]
+    fn preview_links_keep_global_tools_and_return_to_the_pattern() -> TestResult {
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let tabs = ui.find_descendant(&root, "views")?.ok_or("tabs")?;
+        let keys = ui.find_descendant(&root, "piano-keys")?.ok_or("keys")?;
+        let initial = ui.bounds(&keys)?;
+        let focus = ui
+            .find_descendant(&root, "toggle-keyboard")?
+            .ok_or("keyboard")?;
+        ui.focus(&focus)?;
+        let mut driver = Driver::new(&mut ui);
+        driver.settle()?;
+        for key in [
+            KeyCode::F10,
+            KeyCode::ArrowRight,
+            KeyCode::ArrowRight,
+            KeyCode::ArrowDown,
+            KeyCode::Home,
+            KeyCode::ArrowRight,
+            KeyCode::Home,
+            KeyCode::Enter,
+        ] {
+            driver.key(key)?;
+        }
+        Driver::new(&mut ui).settle()?;
+        let visible = |ui: &Runtime, key: &str| {
+            ui.inspect()
+                .components
+                .iter()
+                .any(|c| c.visible && c.key == key)
+        };
+        assert!(visible(&ui, "embedded-roll") && visible(&ui, "timeline"));
+        let mut current = "arrangement";
+        for next in [
+            "piano-roll",
+            "note-grid",
+            "piano-roll",
+            "mod-grid",
+            "mixer",
+            "analyze",
+            "samples",
+            "analyze",
+        ] {
+            let tab = ui.find(&tabs, &[current])?.ok_or("source")?;
+            let button = ui
+                .find_descendant(&tab, &format!("open-{next}"))?
+                .ok_or("destination")?;
+            Driver::new(&mut ui).click(&button)?;
+            Driver::new(&mut ui).settle()?;
+            assert!(visible(&ui, next), "{next}");
+            assert_eq!(ui.bounds(&keys)?, initial);
+            current = next;
+        }
+        let toggle = ui.find_descendant(&root, "compare")?.ok_or("compare")?;
+        Driver::new(&mut ui).click(&toggle)?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&toggle)?.value,
+            Some(pert_ui::SemanticValue::Bool(false))
+        );
+        let mut driver = Driver::new(&mut ui);
+        for key in [
+            KeyCode::F10,
+            KeyCode::End,
+            KeyCode::ArrowDown,
+            KeyCode::Home,
+            KeyCode::ArrowRight,
+        ] {
+            driver.key(key)?;
+        }
+        assert!(visible(&ui, "submenu/patch-help"));
+        Driver::new(&mut ui).key(KeyCode::Enter)?;
+        assert!(visible(&ui, "patch"));
+        Ok(())
+    }
+
+    #[test]
+    fn command_palette_and_navigation_history_restore_editors() -> TestResult {
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let focus = ui
+            .find_descendant(&root, "toggle-keyboard")?
+            .ok_or("keyboard")?;
+        ui.focus(&focus)?;
+        let mut driver = Driver::new(&mut ui);
+        driver.chord(pert_ui::KeyChord::primary('p').shifted(), KeyCode::KeyP)?;
+        driver.type_text("Analyze")?;
+        driver.key(KeyCode::Enter)?;
+        driver.settle()?;
+        let visible = |ui: &Runtime, key: &str| {
+            ui.inspect()
+                .components
+                .iter()
+                .any(|c| c.visible && c.key == key)
+        };
+        assert!(visible(&ui, "analyze"));
+        let nav = ui
+            .find_descendant(&root, "navigator")?
+            .ok_or("navigation")?;
+        for (action, view) in [("back", "patch"), ("forward", "analyze")] {
+            let button = ui.find_descendant(&nav, action)?.ok_or("button")?;
+            let mut driver = Driver::new(&mut ui);
+            driver.click(&button)?;
+            driver.settle()?;
+            assert!(visible(&ui, view), "{view}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn compact_patch_keeps_both_trees_interactive() -> TestResult {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
+        let root = mount(&mut ui)?;
+        Driver::new(&mut ui).settle()?;
+        for key in [
+            "instrument-tree",
+            "module-tree",
+            "toggle-keyboard",
+            "toggle-note-history",
+        ] {
+            let id = ui.find_descendant(&root, key)?.ok_or("control")?;
+            let r = ui.bounds(&id)?.ok_or("bounds")?;
+            assert!(r.height() >= 12. && r.width() >= 12., "{key} {r:?}");
+        }
+        assert!(
+            ui.validation_report().issues.is_empty(),
+            "{:?}",
+            ui.validation_report().issues
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn global_tools_share_the_bottom_and_record_key_presses() -> TestResult {
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let find = |ui: &Runtime, key: &str| -> Result<WidgetId, Box<dyn std::error::Error>> {
+            ui.find_descendant(&root, key)?
+                .ok_or_else(|| format!("missing {key}").into())
+        };
+        let keys = find(&ui, "piano-keys")?;
+        let plot = find(&ui, "note-plot")?;
+        let left = ui.bounds(&keys)?.ok_or("keyboard bounds")?;
+        let right = ui.bounds(&plot)?.ok_or("history bounds")?;
+        assert!(left.x() + left.width() <= right.x() && (left.y() - right.y()).abs() < 0.1);
+        let point = Point::new(left.x() + 7., left.y() + 10.)?;
+        pointer(&mut ui, point, PointerKind::Press(PointerButton::Primary))?;
+        pointer(&mut ui, point, PointerKind::Release(PointerButton::Primary))?;
+        let populated = |ui: &Runtime| {
+            ui.inspect().components.iter().any(|c| {
+            matches!(c.details.properties.get("notes"), Some(pert_ui::InspectValue::Text(notes)) if !notes.is_empty())
+        })
+        };
+        assert!(populated(&ui));
+        let clear = find(&ui, "clear-history")?;
+        Driver::new(&mut ui).click(&clear)?;
+        Driver::new(&mut ui).settle()?;
+        assert!(!populated(&ui));
+        let start = Point::new((left.x() + left.width() + right.x()) / 2., left.y() + 20.)?;
+        let end = Point::new(start.x() + 100., start.y())?;
+        pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
+        pointer(&mut ui, end, PointerKind::Move)?;
+        pointer(&mut ui, end, PointerKind::Release(PointerButton::Primary))?;
+        assert!(ui.bounds(&keys)?.ok_or("resized keys")?.width() > left.width());
+        assert!(ui.bounds(&plot)?.ok_or("resized history")?.width() < right.width());
+        let toggle = find(&ui, "toggle-note-history")?;
+        Driver::new(&mut ui).click(&toggle)?;
+        Driver::new(&mut ui).settle()?;
+        assert!(ui.bounds(&keys)?.ok_or("full keyboard")?.width() >= left.width() + right.width());
+        Ok(())
+    }
+
+    #[test]
+    fn footer_restores_both_tools_after_their_headers_hide_them() -> TestResult {
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let footer = ui.find_descendant(&root, "status-bar")?.ok_or("footer")?;
+        let mut buttons = Vec::new();
+        for key in ["keyboard", "note-history"] {
+            let panel = ui.find_descendant(&root, key)?.ok_or("panel")?;
+            let hide = ui.find_descendant(&panel, "hide")?.ok_or("hide")?;
+            Driver::new(&mut ui).click(&hide)?;
+            Driver::new(&mut ui).settle()?;
+            let button = ui
+                .find_descendant(&footer, &format!("toggle-{key}"))?
+                .ok_or("toggle")?;
+            assert_eq!(
+                Driver::new(&mut ui).semantics(&button)?.value,
+                Some(pert_ui::SemanticValue::Bool(false))
+            );
+            buttons.push(button);
+        }
+        for button in buttons {
+            Driver::new(&mut ui).click(&button)?;
+            Driver::new(&mut ui).settle()?;
+            assert_eq!(
+                Driver::new(&mut ui).semantics(&button)?.value,
+                Some(pert_ui::SemanticValue::Bool(true))
+            );
+        }
+        for key in ["piano-keys", "note-plot"] {
+            assert!(
+                ui.inspect()
+                    .components
+                    .iter()
+                    .any(|c| c.key == key && c.visible)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn global_keyboard_follows_tabs_and_can_leave_the_main_window() -> TestResult {
+        use pert_ui::{PresentationAction, PresentationStatus};
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let keys = ui.find_descendant(&root, "piano-keys")?.ok_or("keys")?;
+        let tabs = ui.find_descendant(&root, "views")?.ok_or("views")?;
+        let initial = ui.bounds(&keys)?.ok_or("keyboard bounds")?;
+        let held = |ui: &Runtime| {
+            ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("held_key"),Some(pert_ui::InspectValue::Text(note)) if !note.is_empty()))
+        };
+        pointer(
+            &mut ui,
+            Point::new(initial.x() + 7., initial.y() + 10.)?,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        assert!(held(&ui));
+        pointer(
+            &mut ui,
+            Point::new(60., 60.)?,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        assert!(!held(&ui));
+        for tab in ["arrangement", "piano-roll", "mixer", "parameters", "patch"] {
+            ui.reveal_child(&tabs, tab)?;
+            Driver::new(&mut ui).settle()?;
+            assert_eq!(ui.bounds(&keys)?, Some(initial));
+        }
+        let detach = ui
+            .find_descendant(&root, "detach-keyboard")?
+            .ok_or("detach")?;
+        let primary = ui.primary_window();
+        Driver::new(&mut ui).click(&detach)?;
+        Driver::new(&mut ui).settle()?;
+        let mut detached = None;
+        for request in ui.take_presentation_requests()? {
+            if let PresentationAction::Detach { view, options } = request.action() {
+                let prepared = ui.prepare_detach(view, options.clone())?;
+                let window = ui.commit_detach(prepared)?;
+                request.complete(PresentationStatus::Presented(window.clone()))?;
+                detached = Some(window);
+            }
+        }
+        let window = detached.ok_or("no detach request")?;
+        ui.select_window(&primary)?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(ui.window_of(&keys)?, window);
+        assert_eq!(ui.window_of(&tabs)?, primary);
+        ui.redock(&window)?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(ui.window_of(&keys)?, primary);
         Ok(())
     }
 

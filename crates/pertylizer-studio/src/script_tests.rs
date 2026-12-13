@@ -1,8 +1,5 @@
 //! Script declarations, bindings and their controls on a project document.
-use crate::{
-    document::{Error, apply},
-    song::Song,
-};
+use crate::{document::Error, song::Song};
 use pert_ui::{KeyCode, SemanticValue, Viewport, testing::Driver};
 use synth_project_v2::{
     authoring::{operations::*, presentation::filter, save::prepare_fresh_project_root},
@@ -191,20 +188,17 @@ fn two_scripts_can_own_the_same_local_parameter_id() -> Result<(), Error> {
         .parameters()
         .get(&name)
         .ok_or("missing depth")?;
-    apply(
-        &mut project.song.core,
-        ProjectOperation::AddNode {
-            graph: GraphTarget::Existing(project.graph),
-            draft: NodeDraft {
-                description: "Second Script".into(),
-                factory: NativeNodeFactory::Script {
-                    domain: ScriptDomain::Control,
-                    source: "param depth = 0.0\nout1 = depth".to_owned().into(),
-                    reserve_names: vec![name.clone()],
-                },
+    project.song.apply(ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(project.graph),
+        draft: NodeDraft {
+            description: "Second Script".into(),
+            factory: NativeNodeFactory::Script {
+                domain: ScriptDomain::Control,
+                source: "param depth = 0.0\nout1 = depth".to_owned().into(),
+                reserve_names: vec![name.clone()],
             },
         },
-    )?;
+    })?;
     let snapshot = project.song.core.snapshot();
     let second = snapshot
         .document()

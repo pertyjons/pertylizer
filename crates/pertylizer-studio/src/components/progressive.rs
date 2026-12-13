@@ -12,7 +12,6 @@ use pert_ui::{
     component::*,
     parameter::{AuthorityStatus, DeliveryStatus, EditOutcome, EditSession, Parameter},
 };
-use std::cell::Cell;
 
 /// The share of the turn one arrow press, wheel step or Shift-free drag
 /// pixel ratio moves, as on pert-ui's knob.
@@ -101,7 +100,7 @@ pub(crate) struct ProgressiveKnob {
     hovered: bool,
     active: Option<Active>,
     clicks: ClickCounter,
-    travel: Cell<f32>,
+
     refused: Option<String>,
 }
 
@@ -116,7 +115,7 @@ impl ProgressiveKnob {
             hovered: false,
             active: None,
             clicks: ClickCounter::new(),
-            travel: Cell::new(1.0),
+
             refused: None,
         }
     }
@@ -205,7 +204,7 @@ impl ProgressiveKnob {
         else {
             return Ok(());
         };
-        let delta = (previous - y) / cx.view_scale() / self.travel.get();
+        let delta = (previous - y) / cx.view_scale() / 200.0;
         if delta != 0.0 {
             let fine = if cx.modifiers().shift { FINE } else { 1.0 };
             self.reach(position + delta * fine)?;
@@ -235,13 +234,11 @@ impl ProgressiveKnob {
 
 impl Component for ProgressiveKnob {
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        let diameter = cx.metric(MetricRole::KnobDiameter);
+        let diameter = super::dial_diameter(cx.density());
         Ok(Size::new(diameter, diameter)?)
     }
 
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        self.travel
-            .set(cx.measurement().metric(MetricRole::KnobTravel).max(1.0));
+    fn arrange(&self, _: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         Ok(())
     }
 

@@ -220,27 +220,23 @@ pub(super) fn build(
     let Some(target) = fields.target() else {
         return Ok(None);
     };
-    let commit = Commit::new(ui, target, live)?;
+    let mut commit = || Commit::new(ui, target, live);
     let (key, help, editor) = match kind {
         Kind::Waveform => (
             "waveform-editor",
             waveform::HELP,
-            waveform::Waveform::new(fields, commit).map(|e| Element::new("editor", e)),
+            waveform::Waveform::new(fields, commit()?).map(|e| Element::new("editor", e)),
         ),
         Kind::Envelope => (
             "envelope-editor",
             envelope::HELP,
-            envelope::Envelope::new(fields, commit, columns).map(|e| Element::new("editor", e)),
+            envelope::Envelope::new(fields, commit()?, columns).map(|e| Element::new("editor", e)),
         ),
-        Kind::Faders => (
-            "faders",
-            faders::HELP,
-            faders::Faders::new(fields, commit, columns).map(|e| Element::new("editor", e)),
-        ),
+        Kind::Faders => ("faders", faders::HELP, faders::bank(fields)?),
         Kind::Mseg => (
             "mseg-editor",
             mseg::HELP,
-            mseg::Mseg::new(fields, commit, columns).map(|e| Element::new("editor", e)),
+            mseg::Mseg::new(fields, commit()?, columns).map(|e| Element::new("editor", e)),
         ),
     };
     Ok(editor.map(|editor| Element::new(key, pert_ui::Tooltip::new(editor, help))))

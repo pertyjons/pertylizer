@@ -8,18 +8,15 @@ use synth_project_v2::authoring::operations::{
 fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
     let mut song = Song::connection_lab()?;
     let master = song.core.snapshot().document().data().master.effects.id;
-    crate::document::apply(
-        &mut song.core,
-        ProjectOperation::AddNode {
-            graph: GraphTarget::Existing(master),
-            draft: NodeDraft {
-                description: "Master amplifier".into(),
-                factory: NativeNodeFactory::Amplifier(serde_json::from_value(
-                    json!({"level":1,"pan":0,"cv_bipolar":false}),
-                )?),
-            },
+    song.apply(ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(master),
+        draft: NodeDraft {
+            description: "Master amplifier".into(),
+            factory: NativeNodeFactory::Amplifier(serde_json::from_value(
+                json!({"level":1,"pan":0,"cv_bipolar":false}),
+            )?),
         },
-    )?;
+    })?;
     let nodes = song.parameter_nodes()?;
     let (_, amp, _) = nodes
         .iter()

@@ -1,0 +1,215 @@
+//! Runtime-wide shortcuts dispatch to the currently mounted document.
+use super::{
+    palette::Palette,
+    preview::{Navigation, Workspace},
+};
+use crate::{
+    document::{self, Error},
+    song::Song,
+};
+use pert_ui::{CommandId, CommandPaletteController, CommandScope, KeyChord, MenuItem, prelude::*};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
+use synth_project_v2::authoring::operations::HistoryDirection::{self, Redo, Undo};
+
+pub(super) struct Session {
+    pub(super) owner: Rc<RefCell<Song>>,
+    pub(super) projection: Rc<Palette>,
+    pub(super) nav: Navigation,
+    pub(super) palette: CommandPaletteController,
+}
+
+impl Session {
+    fn available(&self, direction: HistoryDirection) -> bool {
+        let song = self.owner.borrow();
+        let applied = song.core.history_position().get();
+        match direction {
+            Undo => applied > 0,
+            Redo => song.can_redo(),
+        }
+    }
+    fn edit(&self, ui: &mut Runtime, direction: HistoryDirection) -> Result<Option<String>, Error> {
+        let step = |direction| -> Result<_, Error> {
+            let mut song = self.owner.borrow_mut();
+            let old = song.core.snapshot();
+            let prepared = song
+                .core
+                .prepare_history(old.revision().expected(), direction)?;
+            document::publish(&mut song.core, prepared)?;
+            Ok(old)
+        };
+        let old = step(direction)?;
+        if let Err(error) = self.projection.project_history(ui, &self.owner, &old) {
+            let recovery = match direction {
+                Undo => step(Redo),
+                Redo => {
+                    let prior = self.owner.borrow().core.snapshot();
+                    crate::song::restore(&mut self.owner.borrow_mut(), prior.revision())
+                        .map(|()| prior)
+                }
+            }
+            .and_then(|prior| self.projection.project_history(ui, &self.owner, &prior));
+            if let Err(repair) = recovery {
+                return Err(format!("{error}. History recovery failed: {repair}").into());
+            }
+            return Err(error);
+        }
+        if let Err(error) = self.projection.warn_script(&old) {
+            return Ok(Some(format!(
+                "History applied. Could not update Script feedback: {error}"
+            )));
+        }
+        Ok(None)
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Commands {
+    current: Rc<RefCell<Weak<Session>>>,
+    items: Vec<(&'static str, CommandId)>,
+    previews: Vec<(&'static str, CommandId)>,
+}
+
+impl Commands {
+    pub(super) fn new(ui: &mut Runtime) -> Result<Self, RuntimeError> {
+        let current = Rc::new(RefCell::new(Weak::<Session>::new()));
+        let mut items = Vec::new();
+        for (key, name, chords, direction) in [
+            ("undo", "Undo", vec![KeyChord::primary('z')], Undo),
+            (
+                "redo",
+                "Redo",
+                vec![KeyChord::primary('z').shifted(), KeyChord::primary('y')],
+                Redo,
+            ),
+        ] {
+            let active = current.clone();
+            let id =
+                ui.register_command(name, CommandScope::Application, chords, move |ui, _| {
+                    let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
+                    let message = match session.edit(ui, direction) {
+                        Ok(None) => format!("{name} completed"),
+                        Ok(Some(warning)) => warning,
+                        Err(error) => format!("{name} failed: {error}"),
+                    };
+                    session.nav.status.set(message)
+                })?;
+            let active = current.clone();
+            ui.command_enabled(&id, move |_, _| {
+                Ok(active
+                    .borrow()
+                    .upgrade()
+                    .is_some_and(|s| s.available(direction)))
+            })?;
+            items.push((key, id));
+        }
+        for (key, name, chord, back) in [
+            ("back", "Back", KeyChord::navigate_back(), true),
+            ("forward", "Forward", KeyChord::navigate_forward(), false),
+        ] {
+            let active = current.clone();
+            let id = ui.register_command(
+                name,
+                CommandScope::Application,
+                vec![chord],
+                move |ui, _| {
+                    let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
+                    let history = &session.nav.history;
+                    let entry = if back {
+                        history.back()?
+                    } else {
+                        history.forward()?
+                    };
+                    if let Some(entry) = entry {
+                        session.nav.show(ui, entry.value(), entry.label(), false)?;
+                    }
+                    Ok(())
+                },
+            )?;
+            let active = current.clone();
+            ui.command_enabled(&id, move |_, _| {
+                let Some(session) = active.borrow().upgrade() else {
+                    return Ok(false);
+                };
+                let state = session.nav.history.state().get()?;
+                Ok(if back {
+                    state.can_go_back()
+                } else {
+                    state.can_go_forward()
+                })
+            })?;
+            items.push((key, id));
+        }
+        let active = current.clone();
+        let id = ui.register_command(
+            "Command palette…",
+            CommandScope::Application,
+            vec![KeyChord::primary('p').shifted()],
+            move |ui, context| {
+                let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
+                session.palette.open(ui, context)
+            },
+        )?;
+        items.push(("commands", id));
+        let mut previews = Vec::new();
+        for (key, name) in Workspace::destinations() {
+            let active = current.clone();
+            let id =
+                ui.register_command(name, CommandScope::Application, vec![], move |ui, _| {
+                    let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
+                    session.nav.show(ui, key, name, true)
+                })?;
+            previews.push((key, id));
+        }
+        Ok(Self {
+            current,
+            items,
+            previews,
+        })
+    }
+
+    pub(super) fn attach(&self, session: &Rc<Session>) {
+        self.current.replace(Rc::downgrade(session));
+    }
+
+    pub(super) fn menu(&self, ui: &Runtime) -> Result<Vec<MenuItem>, RuntimeError> {
+        self.rows(ui, &self.items)
+    }
+    pub(super) fn previews(&self, ui: &Runtime) -> Result<Vec<MenuItem>, RuntimeError> {
+        self.rows(ui, &self.previews)
+    }
+    fn rows(
+        &self,
+        ui: &Runtime,
+        items: &[(&str, CommandId)],
+    ) -> Result<Vec<MenuItem>, RuntimeError> {
+        items
+            .iter()
+            .map(|(key, id)| {
+                let active = self.current.clone();
+                let name = ui.command_name(id)?.to_owned();
+                MenuItem::command(ui, *key, id, move |cx, receipt| {
+                    let active = active.clone();
+                    let name = name.clone();
+                    cx.defer(move |_| {
+                        if let Some(session) = active.borrow().upgrade() {
+                            match receipt.status() {
+                                pert_ui::CommandStatus::Finished(Ok(
+                                    pert_ui::CommandOutcome::Invoked,
+                                )) => {}
+                                pert_ui::CommandStatus::Finished(Err(error)) => {
+                                    session.nav.status.set(format!("{name} failed: {error}"))?
+                                }
+                                _ => session.nav.status.set(format!("{name} unavailable"))?,
+                            }
+                        }
+                        Ok(())
+                    })?;
+                    Ok(())
+                })
+            })
+            .collect()
+    }
+}

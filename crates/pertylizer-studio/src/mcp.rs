@@ -498,7 +498,17 @@ mod tests {
                 .value,
             Some(SemanticValue::Text("0.125".into()))
         );
+        // Give the lower envelope card the full canvas height at 1280 × 820.
+        for key in ["toggle-keyboard", "toggle-note-history"] {
+            let toggle = ui
+                .find_descendant(&root, key)?
+                .ok_or("Global tool toggle")?;
+            Driver::new(&mut ui)
+                .click(&toggle)
+                .map_err(|e| e.to_string())?;
+        }
         let mut driver = Driver::new(&mut ui);
+        driver.settle().map_err(|e| e.to_string())?;
         driver.click(&attack).map_err(|e| e.to_string())?;
         driver.type_text("12.5").map_err(|e| e.to_string())?;
         driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;

@@ -592,7 +592,7 @@ fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
     let bound = bind(&mut ui, &target, "", spec, initial, &mut live)?;
     let field = ui.mount_tree(Element::new(
         "knob",
-        pert_ui::Knob::new(bound.parameter.clone()),
+        pert_ui_extras::Knob::new(bound.parameter.clone()),
     ))?;
     Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
     for (proposal, expected, refused) in [(-1.0, initial, true), (505.0, 505.0, false)] {
@@ -658,7 +658,9 @@ fn cards_line_up_and_contain_their_controls() -> Result<(), Error> {
     let theme = ui.theme();
     let diameter = theme
         .metrics(theme.density()?)?
-        .metric(MetricRole::KnobDiameter);
+        .metric(MetricRole::ControlHeight)
+        + 8.0;
+    assert!(diameter >= crate::components::dial_diameter(theme.density()?));
     let cell = (diameter + 46.0).round() as i32;
     assert!(
         narrowest.iter().all(|width| *width >= cell),
@@ -688,10 +690,13 @@ fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), E
     }
     let cell = |ui: &Runtime| -> Result<f32, Error> {
         let theme = ui.theme();
-        Ok(theme
+        let width = theme
             .metrics(theme.density()?)?
-            .metric(MetricRole::KnobDiameter)
-            + 46.0)
+            .metric(MetricRole::ControlHeight)
+            + 8.0
+            + 46.0;
+        assert!(width >= crate::components::dial_diameter(theme.density()?) + 46.);
+        Ok(width)
     };
     let mut dial_free = Vec::new();
     for (variant, configuration) in cases() {
@@ -1431,6 +1436,23 @@ fn an_mseg_node_moves_its_boundary_in_one_edit() -> Result<(), Error> {
     Ok(())
 }
 
+fn mixer_handles(mounted: &Mounted) -> Result<Vec<pert_ui::Point>, Error> {
+    let (bank, _) = editor(mounted, "faders")?;
+    (0..9)
+        .map(|i| {
+            let control = mounted
+                .ui
+                .find(&bank, &[&format!("strip-{i}"), "scale", "level"])?
+                .ok_or("missing fader")?;
+            let rect = mounted.ui.bounds(&control)?.ok_or("fader bounds")?;
+            Ok(pert_ui::Point::new(
+                rect.x() + rect.width() / 2.,
+                rect.y() + rect.height() / 2.,
+            )?)
+        })
+        .collect()
+}
+
 /// Faders replace the mixer's level table on the card; the tree keeps a row
 /// for every level.
 #[test]
@@ -1456,8 +1478,7 @@ fn a_fader_sets_its_level_and_the_tree_keeps_every_row() -> Result<(), Error> {
         assert!(mounted.ui.find_descendant(&tree, &row)?.is_some(), "{row}");
     }
     assert!(mounted.ui.find_descendant(&tree, "master")?.is_some());
-    let (_, bounds) = editor(&mounted, "faders")?;
-    let thumbs = on_screen(&reported(&mounted, "thumbs")?, bounds)?;
+    let thumbs = mixer_handles(&mounted)?;
     assert_eq!(thumbs.len(), 9);
     let before = revision(&song);
     let level = number(&song, &node, "/input_levels/2")?;
@@ -1467,6 +1488,11 @@ fn a_fader_sets_its_level_and_the_tree_keeps_every_row() -> Result<(), Error> {
         thumbs[2],
         PointerKind::Press(PointerButton::Primary),
     )?;
+    for offset in [4., 9., 16., 21.] {
+        let next = pert_ui::Point::new(thumbs[2].x(), thumbs[2].y() - offset)?;
+        pointer(&mut mounted.ui, next, PointerKind::Move)?;
+        assert_eq!(revision(&song), before);
+    }
     pointer(&mut mounted.ui, up, PointerKind::Move)?;
     pointer(
         &mut mounted.ui,
@@ -1586,8 +1612,7 @@ fn diagnostic(mounted: &mut Mounted) -> Result<String, Error> {
 fn an_unmoved_fader_writes_nothing() -> Result<(), Error> {
     let (song, node) = document("mixer", &configuration("mixer")?)?;
     let mut mounted = mount(&song, &node)?;
-    let (_, bounds) = editor(&mounted, "faders")?;
-    let thumb = on_screen(&reported(&mounted, "thumbs")?, bounds)?[2];
+    let thumb = mixer_handles(&mounted)?[2];
     pointer(
         &mut mounted.ui,
         thumb,

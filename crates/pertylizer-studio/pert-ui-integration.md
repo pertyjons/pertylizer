@@ -1,0 +1,69 @@
+# Studio and pert-ui
+
+Studio targets the public facade and extras at the same Git commit, `7ca6d3e`
+(0.3.176). The commit matters because two source trees can report the same
+version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
+The sibling checkout may also have experimental document editing on a feature
+branch. Its working tree does not define the available API.
+
+## Before adding a component
+
+1. Run `cargo tree --locked -p pertylizer-studio --depth 1`. Inspect the matching
+   revision's `api/pert-ui/cpu.txt`, `api/pert-ui-extras/default.txt`, public
+   re-exports, examples, gallery and interaction tests. A runtime implementation
+   detail alone is insufficient. Verify the import against Studio's features.
+2. Try a stock component, then composition over the public API. Exercise focus,
+   keyboard, pointer cancellation, density, accessibility and detached views.
+   Check the source of truth, validation, units and terminal edit delivery.
+3. For an unmet need, explain the observable gap and the smallest local
+   adapter below. Follow the [Studio instructions](CLAUDE.md) for framework
+   requests. Revisit exceptions and this inventory when updating the pin.
+
+## Inventory by workflow
+
+The second column lists available candidates. The last column distinguishes
+current use from work still to try.
+
+| Need | Public surface | Studio decision |
+|---|---|---|
+| Shell and chrome | RegionLayout, Toolbar, ToolGroup, MenuBar, MenuItem, InlineReadout, InlineToggle, Tooltip | Compose the transport, menus and bottom restore buttons from these controls. |
+| Editors and tools | Tabs, Tab, SplitPane, ToolWindowLayout, ToolWindowController, ToolWindow, StripeGroup | Retain global bottom tools, local panels and whole-editor detachment. Keep the hidden-owner redock limitation in the [plan](workspace-plan.md). |
+| View links | Link, Runtime::reveal, reveal_and_focus, reveal_child, EventContext::defer | Preview links reveal mounted destinations. Add focus on a concrete control when implementing object links. A tab key alone cannot identify a note. |
+| Visits | NavigationHistory, HistoryNavigator, HistoryButtons, Breadcrumb | Use Back, Forward and the searchable list for editor visits. Evaluate side buttons and breadcrumbs when nested editing lands. |
+| Commands | CommandScope, CommandContext, CommandId, KeyChord, MenuItem::command, CommandPalette, CommandReceipt | Edit and editor destinations use runtime commands. File dialogs, global tool toggles and editing a patch still have local actions. |
+| Discovery | QuickPick, SearchField, ContentSearch, CollectionFilter, ListFilter | Module creation and connection pickers use QuickPick. Consider search and filters for large browsers. |
+| Lists and properties | Tree, TreeSource, TreeController, ListSelection, VirtualList, Table, PropertyGrid | Keep instrument and module trees. Evaluate virtual rows for Tracker and tables for routing. |
+| Numeric controls | ParameterSpec, Parameter, RemoteHost, InlineDecimal, InlineInteger, InlineSlider, NumberFormat, Toggle, InlineChoice | Keep revision-checked publication through [binding.rs](src/views/module/binding.rs). A remote submission is a proposal. V2 validates the native value. |
+| Music controls | pert-ui-extras Knob, ArcOrigin, Fader, FaderOrigin | Standard continuous and stepped dials use Knob. Mixer module inputs and master use Fader with silence and unity markers. Negative inputs invert. Master remains nonnegative. The Mixer workspace remains illustrative. |
+| Forms and drafts | TextField, TextArea, DraftEditor, Form, InlineText, Select, Collapsible, Grid | Keep local text undo in focused editors. Evaluate DraftEditor for explicit reload and conflict handling. |
+| Canvas and geometry | Painter, Path, Shape, Shadow, ViewTransform, ZoomView, ZoomController, ScrollArea | Keep patch hit testing, socket geometry and typed graph gestures in Studio. Evaluate ZoomView against synchronized Piano Roll axes. |
+| Files and feedback | FileDialog, FileBrowser, AlertDialog, Popover, Banner, ToastHost, ProgressBar | Use FileDialog and the status bar. Consider persistent banners for jobs and error recovery. |
+| Live data | LevelMeter, Telemetry, SeriesSource, Mailbox, UiSender, BackgroundTask | Studio uses UI mailboxes. Verify source, rate, capacity and thread ownership before live metering or analysis. No implied audio-thread permission. |
+| Layout recovery | Runtime::capture_workspace, restore_workspace, WorkspaceReport, WorkspacePath | Candidates for layout restoration. Check missing screens, changed document roots and partial restore reports before persistence. |
+| Verification | testing::Driver, Runtime::inspect, Capture, DebugOverlay | Test visible state, geometry and authoritative values after settling. Test native focus and redock separately. |
+
+## Ownership and exceptions
+
+- The [command router](src/app/commands.rs) follows the open document. Reopening
+  installs a new session and visit history under the existing shortcuts.
+  Successful explicit navigation and user tab selections record visits.
+  Restoring a visit never appends one. Detached window activation is a host step.
+- V2 owns undo and redo. After a successful edit Studio reclaims the oldest
+  applied entries above 32 steps or one snapshot budget, keeping at least
+  the newest step. Admission allows one extra step and six snapshot budgets
+  for two large entries with before and after images and reference lists.
+  These are logical storage charges. A refused edit leaves history intact.
+  A rollback after a projection failure blocks redo of that operation.
+  A successful new edit
+  after undo replaces the redo suffix. The history includes external document
+  edits. File operations, layout, previews and key presses are separate.
+  A new matrix and its first route currently take two transactions. Preserve
+  this distinction in tests until V2 supports a single atomic creation and bind.
+- The [progressive dial](src/components/progressive.rs) retains an extended
+  logarithmic scale, an out-of-range indicator and a warning band. Check
+  DragControl and DragFace before further custom input work. Waveform, ADSR,
+  MSEG, patch canvas and note keyboard compose domain-specific gestures and
+  drawing. Keep reusable presentation and input primitives in pert-ui.
+- [Workspace checks](workspace-spec.md#verification-and-release-limits) cover
+  the integration. On revision changes run the repository dependency gate and
+  recheck open framework findings against the actual pinned revision.

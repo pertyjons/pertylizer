@@ -39,6 +39,8 @@ pub(crate) struct Palette {
     pub selection: ListSelection,
     pub browser: Rc<TreeController>,
     pub panels: ToolWindowController,
+    pub(super) editing: Signal<Option<Editing>>,
+    pub(super) feedback: Signal<Feedback>,
 }
 
 /// The Script the Script editor shows. Each reload from the document counts
@@ -318,7 +320,7 @@ impl Palette {
             return Ok("Nothing to apply.");
         }
         let check = crate::script::check(definition.domain(), draft);
-        crate::document::apply_all(&mut song.core, AtomicEdit::new(operations))?;
+        crate::document::apply_all(&mut song, AtomicEdit::new(operations))?;
         let updated = song.core.snapshot();
         drop(song);
         self.settle(ui, instrument, editor, &updated, Some(node), &host)?;
@@ -334,12 +336,9 @@ impl Palette {
 
     /// The Script editor's content: the Script the canvas last opened, or how
     /// to open one. Apply's outcome stays below it.
-    pub fn script_editor(
-        self: Rc<Self>,
-        ui: &Runtime,
-        editing: Signal<Option<Editing>>,
-    ) -> Element {
-        let feedback: Signal<Feedback> = ui.signal(None);
+    pub fn script_editor(self: Rc<Self>) -> Element {
+        let editing = &self.editing;
+        let feedback = self.feedback.clone();
         let palette = Rc::downgrade(&self);
         let (shown, said) = (editing.clone(), feedback.clone());
         let content = Dynamic::new(editing.read_only(), move |cx, target| {
@@ -462,6 +461,101 @@ impl Palette {
             &names,
             script_editor::Actions { apply, revert },
         )
+    }
+
+    /// Keep a private draft intact and flag changed source or bindings only
+    /// after every affected view has followed the history operation.
+    pub(super) fn warn_script(&self, old: &ProjectSnapshot) -> Result<(), RuntimeError> {
+        let Some(target) = self.editing.get()? else {
+            return Ok(());
+        };
+        let Some(editor) = self.instruments.get(&target.instrument) else {
+            return Ok(());
+        };
+        let script = |snapshot: &ProjectSnapshot| {
+            let instance = snapshot
+                .document()
+                .data()
+                .instruments
+                .iter()
+                .find(|i| i.id == editor.id)?;
+            instance
+                .patch
+                .graph
+                .nodes
+                .iter()
+                .chain(&instance.channel.inserts.nodes)
+                .find(|n| n.id == target.node)
+                .map(|n| n.definition.clone())
+        };
+        let current = script(&editor.song.borrow().core.snapshot());
+        if script(old) == current {
+            return Ok(());
+        }
+        let message = if current.is_some() {
+            "Script changed. Draft retained. Revert to load the current source."
+        } else {
+            "Script removed by history. Draft retained. Restore the Script before applying."
+        };
+        self.feedback.set(Some((target, message.to_owned())))
+    }
+
+    /// Rebuild changed instruments, including those hidden by another tab.
+    pub(super) fn project_history(
+        &self,
+        ui: &mut Runtime,
+        owner: &Rc<RefCell<Song>>,
+        old: &ProjectSnapshot,
+    ) -> Result<(), Error> {
+        let new = owner.borrow().core.snapshot();
+        let root = self.root.borrow().clone().ok_or("Studio is closed")?;
+        for (key, editor) in &self.instruments {
+            let current = new
+                .document()
+                .data()
+                .instruments
+                .iter()
+                .find(|i| i.id == editor.id)
+                .ok_or("Missing instrument")?;
+            if old
+                .document()
+                .data()
+                .instruments
+                .iter()
+                .find(|i| i.id == editor.id)
+                == Some(current)
+            {
+                continue;
+            }
+            let host = ui
+                .find_descendant(&root, &format!("slot-{key}"))?
+                .ok_or("Missing canvas")?;
+            self.rebuild(ui, key, editor, current, new.revision().ordinal(), &host)?;
+            if self.active.get()?.as_ref() == Some(key) {
+                self.selection.clear()?;
+            }
+        }
+        // Parameters outside instrument graphs have no PatchCanvas.
+        let data = new.document().data();
+        let prior = old.document().data();
+        if data.master != prior.master
+            || data.returns != prior.returns
+            || data.mod_grids != prior.mod_grids
+        {
+            let host = ui
+                .find_descendant(&root, "parameter-host")?
+                .ok_or("Missing project parameters")?;
+            let mut live = crate::views::module::Live::default();
+            let view = crate::views::module::project_parameters(ui, owner, &mut live)?;
+            ui.reconcile_children(
+                &host,
+                vec![
+                    Retained::new(view, live)
+                        .key(format!("graphs-{}", new.revision().ordinal().as_u64())),
+                ],
+            )?;
+        }
+        Ok(())
     }
 
     fn rebuild(

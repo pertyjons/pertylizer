@@ -722,7 +722,7 @@ impl Component for PatchCanvas {
                 painter.shadow_shape(
                     badge,
                     shape,
-                    BoxShadow::POPUP,
+                    Shadow::POPUP,
                     painter.color(ColorRole::Shadow),
                 );
                 let fill = painter

@@ -163,6 +163,7 @@ impl Files {
         self,
         ui: &Runtime,
         content: Element,
+        commands: super::commands::Commands,
         root: Rc<RefCell<Option<WidgetId>>>,
         endpoint: Option<Rc<crate::mcp::Endpoint>>,
         key: String,
@@ -194,6 +195,7 @@ impl Files {
                 } else {
                     let expected=self.replacing.take();
                     let owner=self.owner.clone();
+                    let commands = commands.clone();
                     let previous = root.borrow().clone().ok_or(RuntimeError::Unmounted)?;
                     let status = self.status.clone();
                     let endpoint = endpoint.clone();
@@ -206,7 +208,7 @@ impl Files {
                                 .map_err(pert_ui::ApplicationError::from)?;
                             let key =
                                 format!("studio-{}", song.core.snapshot().revision().instance());
-                            super::mount_document(ui, song, Some(path), endpoint, key)?;
+                            super::mount_with_commands(ui, song, Some(path), endpoint, key,commands)?;
                             ui.unmount(&previous)
                         })();
                         if let Err(error) = result {

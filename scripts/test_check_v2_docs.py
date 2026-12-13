@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import hashlib
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -19,6 +20,22 @@ if SPEC is None or SPEC.loader is None:
     raise RuntimeError(f"cannot load {SCRIPT}")
 CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
+
+
+class StudioCoverageTests(unittest.TestCase):
+    def test_workspace_plan_covers_gui_inventory_once(self) -> None:
+        studio = SCRIPT.resolve().parents[1] / "crates/pertylizer-studio"
+        coverage = runpy.run_path(str(studio / "check_workspace_coverage.py"))
+        ledger = coverage["LEDGER"].read_text(encoding="utf-8")
+        plan = coverage["PLAN"].read_text(encoding="utf-8")
+        check = coverage["check"]
+        self.assertEqual(
+            check(ledger, plan),
+            {"GUI": 9, "GUI action": 7, "GUI route": 23, "GUI workflow": 197},
+        )
+        for invalid in ("", plan + "\n" + plan):
+            with self.assertRaises(ValueError):
+                check(ledger, invalid)
 
 
 class DocumentationCheckerTests(unittest.TestCase):

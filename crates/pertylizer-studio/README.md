@@ -6,6 +6,32 @@ The [Studio workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)
 defines the milestones and the product decision after the first exported song.
 See [NEXT.md](NEXT.md) for the keyboard slice and current implementation notes.
 
+## Workspace trial
+
+The [workspace plan](workspace-plan.md) maps the V1 inventory to Studio
+workflows. The [workspace specification](workspace-spec.md) describes the
+acceptance cases and outstanding host checks.
+
+Use **View → Workspace previews** or the tab strip. In Arrangement, resize the
+split above the embedded piano roll. Open Patterns, follow Note Grid back to
+Patterns, then try Mod Grid → Mixer → Analyze → Samples. In Analyze, toggle
+**A** to compare the example curves. Preview content is illustrative and
+does not edit, render or measure the current project.
+
+The piano and note-list icons at the bottom restore Keyboard and Note history.
+Drag their divider, pin an instrument and switch tabs. Drag an editor tab out
+to move the whole editor to another window. Local panels can float inside
+their editor. Use View to dock a global tool again. The keyboard is silent.
+
+## Commands and history
+
+Open **Edit → Command palette** with Ctrl/Cmd+Shift+P and search for Analyze.
+Use the arrows and history list in the transport to return to Patch Editor.
+Ctrl/Cmd+Z undoes a project edit. Ctrl/Cmd+Shift+Z redoes it. Focused text
+editors handle their own shortcuts first. Try connecting two sockets and
+undoing the cable, then redo it. The [integration inventory](pert-ui-integration.md)
+lists the available controls, limits and remaining local actions.
+
 ## Run
 
 From the repository root, run the workspace package with the shared lockfile.
@@ -15,7 +41,8 @@ cargo run --locked -p pertylizer-studio
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui
-0.3.160 at Git revision `0215860`. No sibling checkout is required.
+and pert-ui-extras 0.3.176 at Git revision `7ca6d3e`. A clean build needs
+access to that commit, either on the remote or in Cargo's Git cache.
 The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
 support.
@@ -125,7 +152,8 @@ the repository root in a disposable worktree. Cargo updates the lockfile
 for the path override. Keep that local resolution out of commits.
 
 ```bash
-cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path="../pert-ui/crates/pert-ui"' run -p pertylizer-studio
+cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path="../pert-ui/crates/pert-ui"' \
+  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-extras.path="../pert-ui/crates/pert-ui-extras"' run -p pertylizer-studio
 ```
 
 `pert-ui-checkpoint.json` records the original prototype checkout for historical reference.

@@ -18,15 +18,16 @@ const SIDES: u16 = 46;
 /// holds the room its caption and readout need.
 pub(super) const ROW_GAP: u16 = 4;
 
-/// The width every cell has, whatever its caption and unit.
+/// Column width includes extra caption space at compact density. Only
+/// the dial itself uses the preferred extras diameter.
 pub(super) fn width(cx: &MeasureContext<'_>) -> f32 {
-    cx.metric(MetricRole::KnobDiameter) + f32::from(SIDES)
+    cx.metric(MetricRole::ControlHeight) + 8.0 + f32::from(SIDES)
 }
 
 /// The same width as a grid's column minimum, resolved at every layout so it
 /// follows the theme's density. A cell that measures wider widens its column.
 pub(super) fn minimum() -> ColumnMinimum {
-    ColumnMinimum::metric_plus(MetricRole::KnobDiameter, Length::from(SIDES))
+    ColumnMinimum::metric_plus(MetricRole::ControlHeight, Length::from(SIDES + 8))
 }
 
 pub(super) struct NumberCell {
@@ -36,6 +37,7 @@ pub(super) struct NumberCell {
     routed: Option<(pert_ui::ReadSignal<Vec<String>>, String)>,
     matrix: bool,
     has_dial: bool,
+    dial_center: std::cell::Cell<f32>,
     badge: bool,
 }
 
@@ -64,6 +66,7 @@ impl NumberCell {
             routed: None,
             matrix: false,
             has_dial,
+            dial_center: Default::default(),
             badge: has_badge,
         }
     }
@@ -105,11 +108,11 @@ impl Component for NumberCell {
     fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(
             space.width().unwrap_or_else(|| width(cx)),
-            CAPTION + GAP + cx.metric(MetricRole::KnobDiameter) + READOUT,
+            CAPTION + GAP + crate::components::dial_diameter(cx.density()) + READOUT,
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let dial = cx.measurement().metric(MetricRole::KnobDiameter);
+        let dial = crate::components::dial_diameter(cx.measurement().density());
         let badge = if self.badge {
             cx.measure(cx.len() - 1, Constraints::default())?.width()
         } else {
@@ -120,6 +123,7 @@ impl Component for NumberCell {
         let left = ((size.width() - caption - badge) / 2.0).max(0.0);
         cx.place(0, Rect::new(left, 0.0, caption, CAPTION)?)?;
         let top = CAPTION + GAP;
+        self.dial_center.set(top + dial / 2.);
         if self.has_dial {
             let x = (size.width() - dial) / 2.0;
             cx.place(1, Rect::new(x, top, dial, dial)?)?;
@@ -136,7 +140,7 @@ impl Component for NumberCell {
         Ok(())
     }
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let y = CAPTION + GAP + p.metric(MetricRole::KnobDiameter) / 2.0 - 4.0;
+        let y = self.dial_center.get() - 4.0;
         let width = p.size().width();
         for (shown, x, role, outline) in [
             (

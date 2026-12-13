@@ -201,7 +201,13 @@ pub(crate) fn restore(
     let prepared = song
         .core
         .prepare_history(revision.expected(), HistoryDirection::Undo)?;
-    crate::document::publish(&mut song.core, prepared)
+    crate::document::publish(&mut song.core, prepared)?;
+    song.rejected = song
+        .core
+        .history()
+        .get(song.core.history_position().get())
+        .map(|change| change.operation());
+    Ok(())
 }
 
 fn follow(
@@ -250,6 +256,10 @@ impl Followers {
 }
 
 pub(crate) struct Song {
+    pub(crate) history_warning: Option<pert_ui::Signal<String>>,
+    // A view rollback must never become an available redo. The id remains
+    // unique across prefix trimming and branch replacement.
+    rejected: Option<synth_project_v2::authoring::operations::OperationId>,
     followers: std::cell::RefCell<Followers>,
     native_file: std::cell::RefCell<Option<(std::path::PathBuf, PublicationId)>>,
     bindings:
@@ -269,8 +279,18 @@ fn open_regular(path: &Path) -> Result<std::fs::File, Error> {
 }
 
 impl Song {
+    pub(crate) fn can_redo(&self) -> bool {
+        self.core
+            .history()
+            .get(self.core.history_position().get())
+            .is_some_and(|change| Some(change.operation()) != self.rejected)
+    }
+
     pub(crate) fn apply(&mut self, operation: ProjectOperation) -> Result<(), Error> {
-        crate::document::apply(&mut self.core, operation)
+        crate::document::apply_all(
+            self,
+            synth_project_v2::authoring::operations::AtomicEdit::single(operation),
+        )
     }
 
     /// Whether the document's type for a field takes a native token.
@@ -312,6 +332,8 @@ impl Song {
         let (document, assets, _) = load()?.into_parts();
         Ok(Self {
             bindings: Default::default(),
+            history_warning: None,
+            rejected: None,
             followers: Default::default(),
             native_file: Default::default(),
             case: None,
@@ -331,6 +353,8 @@ impl Song {
         };
         Ok(Self {
             bindings: Default::default(),
+            history_warning: None,
+            rejected: None,
             followers: Default::default(),
             native_file: std::cell::RefCell::new(Some((path, publication))),
             case: None,
@@ -441,7 +465,7 @@ impl Song {
             .map(|(path, encoded)| owner.operation(node, path, encoded))
             .collect::<Result<Vec<_>, _>>()?;
         crate::document::apply_all(
-            &mut self.core,
+            self,
             synth_project_v2::authoring::operations::AtomicEdit::new(operations),
         )
     }
@@ -480,6 +504,8 @@ impl Song {
     pub(crate) fn of(project: ProjectCandidate) -> Result<Self, Error> {
         Ok(Self {
             bindings: Default::default(),
+            history_warning: None,
+            rejected: None,
             followers: Default::default(),
             native_file: Default::default(),
             case: None,
@@ -663,6 +689,38 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn history_rolls_over_and_editing_after_undo_discards_redo() -> Result<(), Error> {
+        let mut song = Song::connection_lab()?;
+        let (_, node, _) = song
+            .parameter_nodes()?
+            .into_iter()
+            .find(|(_, _, kind)| kind == "envelope")
+            .ok_or("envelope")?;
+        for i in 0..36 {
+            let revision = song.core.snapshot().revision();
+            song.write_field_json(
+                revision.expected(),
+                node,
+                "/attack",
+                if i % 2 == 0 { "1.25" } else { "2.25" },
+            )?;
+        }
+        assert_eq!(song.core.history().len(), 32);
+        let revision = song.core.snapshot().revision();
+        restore(&mut song, revision)?;
+        assert!(!song.can_redo());
+        assert_eq!(song.read_field(node, "/attack")?["native_value"], 1.25);
+        let revision = song.core.snapshot().revision();
+        song.write_field_json(revision.expected(), node, "/attack", "3.25")?;
+        assert_eq!(
+            song.core.history_position().get(),
+            song.core.history().len()
+        );
+        assert_eq!(song.read_field(node, "/attack")?["native_value"], 3.25);
+        Ok(())
+    }
+
+    #[test]
     fn native_edits_reload_exactly_and_stale_or_invalid_writes_do_not_publish() -> Result<(), Error>
     {
         let mut song = Song::connection_lab()?;
@@ -781,6 +839,8 @@ mod tests {
         root.candidate.allocation = root.allocation.candidate_snapshot(&root.authority)?;
         let mut song = Song {
             bindings: Default::default(),
+            history_warning: None,
+            rejected: None,
             followers: Default::default(),
             native_file: Default::default(),
             case: None,

@@ -15,9 +15,10 @@ use crate::{
     views::outline::{Outline, OutlineContent, PortLinks},
 };
 use pert_ui::{
-    ArcOrigin, Collapsible, ColumnMinimum, Dynamic, Grid, Knob, TextSource, Toggle, Tooltip, Track,
+    Collapsible, ColumnMinimum, Dynamic, Grid, TextSource, Toggle, Tooltip, Track,
     parameter::Parameter, prelude::*,
 };
+use pert_ui_extras::{ArcOrigin, Knob};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use synth_project_v2::{
     authoring::{

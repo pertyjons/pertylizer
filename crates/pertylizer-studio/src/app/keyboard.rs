@@ -1,0 +1,323 @@
+//! Global keyboard prototype. Pointer feedback only, with no audio connection.
+use pert_ui::component::*;
+use pert_ui::{Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowMode, prelude::*};
+use std::{cell::RefCell, collections::BTreeMap};
+use synth_core_v2::MidiNote;
+
+pub(super) fn show(tools: &ToolWindowController, mode: ToolWindowMode) -> Result<(), RuntimeError> {
+    tools.set_mode("keyboard", mode)?;
+    tools.set_overlay("keyboard", false)?;
+    tools.expand("keyboard")?;
+    Ok(())
+}
+
+pub(super) fn panels(
+    ui: &Runtime,
+    active: ReadSignal<Option<String>>,
+    names: BTreeMap<String, String>,
+    tools: ToolWindowController,
+) -> Result<(ToolWindow, ToolWindow), RuntimeError> {
+    let pinned = ui.signal(None::<String>);
+    let caption = pinned
+        .read_only()
+        .map(|pin| if pin.is_some() { "Unpin" } else { "Pin" }.to_owned())?;
+    let instrument = ReadSignal::combine((&active, &pinned), move |(active, pin)| {
+        let name = pin
+            .as_ref()
+            .or(active.as_ref())
+            .and_then(|key| names.get(key))
+            .map_or("No instrument", String::as_str);
+        let mode = if pin.is_some() { "Pinned" } else { "Following" };
+        format!("Keyboard    /    {name}    ·    {mode}")
+    })?;
+    let controls = Row::new([
+        Button::new(caption, move |_| {
+            let next = if pinned.get()?.is_some() {
+                None
+            } else {
+                active.get()?
+            };
+            pinned.set(next)
+        })
+        .key("pin-instrument"),
+        Button::icon(
+            Icon::OpenInNew,
+            "Open keyboard in a separate window",
+            move |_| show(&tools, ToolWindowMode::Window),
+        )
+        .frameless()
+        .key("detach-keyboard"),
+    ]);
+    let notes = ui.signal(Vec::<MidiNote>::new());
+    let history = ToolWindow::new(
+        "note-history",
+        "Note history",
+        Element::new(
+            "note-plot",
+            History {
+                source: notes.read_only(),
+                notes: Vec::new(),
+            },
+        ),
+    )
+    .actions(
+        Button::new("Clear", {
+            let notes = notes.clone();
+            move |_| notes.set(Vec::new())
+        })
+        .key("clear-history"),
+    )
+    .edge(ToolEdge::Bottom)
+    .group(pert_ui::StripeGroup::End)
+    .movable(false)
+    .expanded(true)
+    .extent(Length::new(141.)?);
+    let keyboard = ToolWindow::new(
+        "keyboard",
+        instrument,
+        Element::new(
+            "piano-keys",
+            Keys {
+                keys: RefCell::default(),
+                held: None,
+                notes,
+            },
+        ),
+    )
+    .actions(controls.key("keyboard-controls"))
+    .edge(ToolEdge::Bottom)
+    .movable(false)
+    .expanded(true)
+    .extent(Length::new(141.)?);
+    Ok((keyboard, history))
+}
+
+struct Keys {
+    notes: Signal<Vec<MidiNote>>,
+    // White keys first so black keys paint on top and win hit tests.
+    keys: RefCell<Vec<(MidiNote, Rect)>>,
+    held: Option<MidiNote>,
+}
+
+impl Component for Keys {
+    fn take_children(&mut self) -> Vec<Element> {
+        Vec::new()
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(360., 104.)?)
+    }
+    fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let mut keys = self.keys.borrow_mut();
+        keys.clear();
+        let octaves = (1_u8..=7)
+            .rev()
+            .find(|n| size.width() >= f32::from(*n) * 7. * 26.)
+            .unwrap_or(1);
+        let start = 60 - (octaves / 2) * 12;
+        let width = size.width() / f32::from(octaves * 7);
+        for black in [false, true] {
+            let mut x = 0.;
+            for number in start..start + octaves * 12 {
+                // The widest layout spans C1 through B7.
+                let Ok(note) = MidiNote::new(number) else {
+                    continue;
+                };
+                let sharp = matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10);
+                if sharp == black {
+                    let rect = if black {
+                        Rect::new(x - width * 0.31, 0., width * 0.62, size.height() * 0.61)?
+                    } else {
+                        Rect::new(x, 0., (width - 1.).max(0.), size.height())?
+                    };
+                    keys.push((note, rect));
+                }
+                if !sharp {
+                    x += width;
+                }
+            }
+        }
+        Ok(())
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        match event.kind() {
+            PointerKind::Press(PointerButton::Primary) => {
+                let Some(at) = cx.to_local(event.position()) else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                let Some(&(note, _)) = self
+                    .keys
+                    .borrow()
+                    .iter()
+                    .rev()
+                    .find(|(_, r)| r.contains(at))
+                else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                cx.capture_pointer()?;
+                self.notes.update(|notes| {
+                    if notes.len() == HISTORY_SIZE {
+                        let _oldest = notes.remove(0);
+                    }
+                    notes.push(note);
+                })?;
+                self.held = Some(note);
+            }
+            PointerKind::Release(PointerButton::Primary) if self.held.is_some() => self.held = None,
+            _ => return Ok(InputOutcome::Ignored),
+        }
+        cx.invalidate(Invalidation::Paint);
+        Ok(InputOutcome::Handled)
+    }
+    fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.held = None;
+        cx.invalidate(Invalidation::Paint);
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let held = self.held.map_or_else(String::new, |note| note.to_string());
+        ComponentDetails {
+            properties: [("held_key".to_owned(), pert_ui::InspectValue::Text(held))]
+                .into_iter()
+                .collect(),
+            ..ComponentDetails::default()
+        }
+    }
+
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let dark = Color::from_srgb8(28, 33, 42, 255);
+        let light = Color::from_srgb8(232, 237, 244, 255);
+        for &(note, r) in self.keys.borrow().iter() {
+            let color = if self.held == Some(note) {
+                p.color(ColorRole::Primary)
+            } else if matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10) {
+                dark
+            } else {
+                light
+            };
+            p.draw_shape(r, Shape::rounded(Length::new(2.)?), ShapeStyle::fill(color))?;
+            if note.pitch_class() == 0 && r.width() > 18. && r.height() > 48. {
+                let t = p.text(
+                    &format!("C{}", note.octave()),
+                    None,
+                    pert_ui::TextStyle::Caption,
+                )?;
+                t.paint(
+                    p,
+                    Point::new(
+                        r.x() + (r.width() - t.size().width()) / 2.,
+                        r.height() - t.size().height() - 4.,
+                    )?,
+                    dark,
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+const HISTORY_SIZE: usize = 16;
+
+struct History {
+    source: ReadSignal<Vec<MidiNote>>,
+    notes: Vec<MidiNote>,
+}
+
+fn note_name(note: MidiNote) -> String {
+    let pitch = [
+        "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B",
+    ][usize::from(note.pitch_class())];
+    format!("{pitch}{}", note.octave())
+}
+
+impl Component for History {
+    fn take_children(&mut self) -> Vec<Element> {
+        Vec::new()
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.notes = cx.read(&self.source)?;
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(240., 104.)?)
+    }
+    fn arrange(&self, _: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let text = self
+            .notes
+            .iter()
+            .copied()
+            .map(note_name)
+            .collect::<Vec<_>>()
+            .join(" ");
+        ComponentDetails {
+            properties: [("notes".to_owned(), pert_ui::InspectValue::Text(text))]
+                .into_iter()
+                .collect(),
+            ..ComponentDetails::default()
+        }
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let (w, h) = (p.size().width(), p.size().height());
+        if w < 48. || h < 34. {
+            return Ok(());
+        }
+        let ink = p.color(ColorRole::OnSurface);
+        let line = p.color(ColorRole::Outline);
+        let Some(last) = self.notes.last().copied() else {
+            let text = p.text(
+                "Play a key to see recent notes",
+                Some(w - 20.),
+                pert_ui::TextStyle::Caption,
+            )?;
+            text.paint(
+                p,
+                Point::new(10., (h - text.size().height()).max(0.) / 2.)?,
+                ink,
+            )?;
+            return Ok(());
+        };
+        let slots = (1..=HISTORY_SIZE)
+            .rev()
+            .find(|&n| w >= n as f32 * 36.)
+            .unwrap_or(1);
+        let notes = &self.notes[self.notes.len().saturating_sub(slots)..];
+        let high = notes.iter().max().copied().unwrap_or(last).as_u8();
+        let low = notes.iter().min().copied().unwrap_or(last).as_u8();
+        let span = f32::from(high - low).max(12.);
+        let mid = (f32::from(high) + f32::from(low)) / 2.;
+        let width = w / slots as f32;
+        let plot = h - 24.;
+        for i in 1..slots {
+            p.fill_line(Rect::new(width * i as f32, 0., 1., plot)?, line);
+        }
+        for (i, &note) in notes.iter().enumerate() {
+            let x = i as f32 * width;
+            let y = plot / 2. + (mid - f32::from(note.as_u8())) / span * (plot - 10.);
+            let color = if i + 1 == notes.len() {
+                p.color(ColorRole::Primary)
+            } else {
+                p.color(ColorRole::Secondary)
+            };
+            p.draw_shape(
+                Rect::new(x + 3., y - 4., width - 6., 8.)?,
+                Shape::rounded(Length::new(2.)?),
+                ShapeStyle::fill(color),
+            )?;
+            let label = p.text(&note_name(note), None, pert_ui::TextStyle::Caption)?;
+            label.paint(
+                p,
+                Point::new(x + (width - label.size().width()) / 2., plot + 2.)?,
+                ink,
+            )?;
+        }
+        Ok(())
+    }
+}
