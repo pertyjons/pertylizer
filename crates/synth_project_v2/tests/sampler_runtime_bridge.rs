@@ -7,7 +7,7 @@ mod denormal;
 mod history_owner_conformance;
 #[path = "support/sample_map_fixture.rs"]
 mod sample_map_fixture;
-#[path = "support/sampler_core_bridge.rs"]
+#[path = "../../synth_native_render/src/sampler_core_bridge.rs"]
 mod sampler_core_bridge;
 use synth_core_v2::MidiNote;
 use synth_engine_v2::{
@@ -369,7 +369,7 @@ fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_ad
     }
 }
 
-#[path = "support/owned_patch.rs"]
+#[path = "../../synth_native_render/src/owned_patch.rs"]
 mod owned_patch;
 #[path = "support/owned_patch_cases.rs"]
 mod owned_patch_cases;

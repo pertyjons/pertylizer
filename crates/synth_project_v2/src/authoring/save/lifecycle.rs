@@ -151,7 +151,14 @@ impl<B: SaveBackend> SaveHost<B> {
         replace: Option<usize>,
     ) -> HostResult<(usize, SessionOrdinal), B> {
         if let Some(path) = active {
-            self.check_destination(path, replace, false)?;
+            let incumbent = self.staging_for.and_then(|id| {
+                self.sessions.iter().position(|row| {
+                    row.state
+                        .as_ref()
+                        .is_some_and(|state| state.id.ordinal == id)
+                })
+            });
+            self.check_destination(path, replace.or(incumbent), false)?;
         }
         let index = replace
             .or_else(|| self.sessions.iter().position(|slot| slot.state.is_none()))
@@ -187,6 +194,7 @@ impl<B: SaveBackend> SaveHost<B> {
         }
         let (index, ordinal) = self.preflight_registration(active.as_ref(), replace)?;
         let state = SessionState {
+            staged_for: self.staging_for,
             id: SaveSessionId {
                 root: Arc::clone(&self.root),
                 ordinal,
@@ -203,6 +211,7 @@ impl<B: SaveBackend> SaveHost<B> {
             } else {
                 SavedMarkerValidity::NoMarker
             },
+            uncertain_destinations: Vec::new(),
             saved_publication: None,
             recovery_base_publication: None,
             last_sequence: SaveSequence::ZERO,

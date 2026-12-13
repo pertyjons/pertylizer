@@ -520,6 +520,16 @@ impl SamplerNodeTrace {
             .emit_report(report)?;
         for (index, event) in self.events.iter().enumerate() {
             report.record_sampler_resource(SamplerResourceEvidence::capture(&self, index)?)?;
+            if event.input().route() == SamplerReferenceRoute::NativeDefault
+                && event
+                    .coordinate()
+                    .capture()
+                    .member(event.coordinate().member())
+                    .and_then(|member| member.value(event.coordinate().pointer()))
+                    .is_some_and(|raw| raw.starts_with(['{', '[']))
+            {
+                omit_reference_value(report, event.coordinate().clone(), Omission::InvalidValue)?;
+            }
             match event.outcome() {
                 SamplerReferenceOutcome::Mapped(resource) => {
                     self.emit_mapping(report, index, event, resource)?;
@@ -538,15 +548,9 @@ impl SamplerNodeTrace {
                 omit_reference_value(report, coordinate.clone(), Omission::UnknownField)?;
             }
         }
+        self.emit_common_qualifications(report)?;
         let capability = |name: &str| CapabilityId::new(name.to_owned());
         let node = ReportOwner::entity(self.target.node);
-        report.record_at(
-            owner.clone(),
-            ReportAction::Unqualified {
-                owner: node,
-                capability: capability("v1_sampler_execution")?,
-            },
-        )?;
         if self
             .hydration
             .map(SamplerHydrationRequest::source)
@@ -584,6 +588,30 @@ impl SamplerNodeTrace {
                 },
             )?;
         }
+        Ok(())
+    }
+    /// Shared diagnostics for retained samplers; hydration remains profile-specific.
+    pub(super) fn emit_common_qualifications(
+        &self,
+        report: &mut crate::conversion::report::ReportBuilder<'_>,
+    ) -> Result<(), crate::conversion::report::ReportError> {
+        use crate::conversion::report::{CapabilityId, ReportAction, ReportError, ReportOwner};
+        if self.expected.is_none() {
+            return Ok(());
+        }
+        let owner = self
+            .capture
+            .coordinate(&self.capture.primary_member_name(), self.path.clone())
+            .map_err(|_| ReportError::Source)?;
+        let capability = |name: &str| CapabilityId::new(name.to_owned());
+        let node = ReportOwner::entity(self.target.node);
+        report.record_at(
+            owner.clone(),
+            ReportAction::Unqualified {
+                owner: node,
+                capability: capability("v1_sampler_execution")?,
+            },
+        )?;
         if self.events.last().is_some_and(|event|matches!(event.outcome(),SamplerReferenceOutcome::Mapped(resource) if resource.root_changed())) {
             report.record_at(owner.clone(),ReportAction::Unqualified{owner:node,capability:capability("v1_sampler_metadata_root_repair")?})?;
         }

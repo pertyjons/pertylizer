@@ -61,6 +61,7 @@ egui-inspection = ["eframe/inspection"]
 # out until packaging and release-platform behavior are specified and tested.
 
 [dependencies]
+synth_native_files = { path = "../synth_native_files" }
 # Canonical native project authoring, validation, conversion and file authority.
 synth_project_v2 = { path = "../synth_project_v2" }
 synth_core = { path = "../synth_core" }
@@ -161,11 +162,8 @@ winit = { workspace = true, features = ["wayland-csd-adwaita"], optional = true 
 # UTC build-stamp formatting (replaces the hand-rolled civil-calendar math).
 chrono = { workspace = true }
 
-[target.'cfg(windows)'.dependencies]
-# Native file authority must reject hard-link aliases between open documents.
-same-file = "1.0.6"
-
 [dev-dependencies]
+synth_v1_import = { path = "../synth_v1_import" }
 # Deterministic failure injection for canonical V1 project opening tests.
 getrandom = { workspace = true }
 # Used only by the Linux V2 callback test binary; no shipping allocator change.
@@ -176,8 +174,6 @@ jsonschema = { workspace = true }
 hound = { workspace = true }
 # V2 unit vocabulary used directly by integration test fixtures under ADR-0104.
 synth_core_v2 = { path = "../synth_core_v2" }
-# Isolated best-effort V1 project import bridge for integration tests (ADR-0104).
-synth_v1_import = { path = "../synth_v1_import" }
 # EVD-0014 compares V1 against V2 in one binary, and EVD-0016 embeds V2's quantum
 # in its CPAL artifact. Dev-only, so neither reaches the delivered dependency
 # graph. `crate_boundary` names the exception and pins the permitted harnesses.

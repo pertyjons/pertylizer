@@ -33,14 +33,19 @@ covers stages 0–11, the register totals and the standalone-host inventory.
 Stage 11 closes P08-R001 for the instrument voice-sum exit. The observation
 runtime belongs to 10E and Phase 11 under ADR-0027.
 
-## Phase 10D — paused before native-format app integration
+## Phase 10D — complete for Pertylizer Studio on Linux x86_64
 
-On 2026-11-13 the maintainer explicitly required a stop before integrating the
-native format into the application, and has not decided whether to proceed with
-that integration. Do not wire native open/save into the GUI, enable shipping
-recovery, or treat an ordinary continuation as that separate integration decision.
-The ordinary GUI remains V1 and the native file backend remains recovery-disabled.
-Earlier format and dependency approvals do not override this stop boundary.
+On 2026-12-12 the maintainer requested Phase 10D for Pertylizer Studio.
+Studio already uses the V2 project model, engine, core types and V1 import
+bridge. The maintainer separately approved the normal `pertylizer` to
+`synth_v1_import` edge for explicit import. The shared file library now owns that import at runtime.
+The older application directly imports the bridge only in tests. The November boundary for
+native integration in the shipping egui frontend still applies. Linux is the
+current runtime test platform. Windows and macOS execution are deferred.
+The [exit audit](phase-10d-exit-audit.md#december-exit-evidence) records all ten criteria
+and the deferred platform checks.
+
+### November checkpoint history
 
 On 2026-11-16 the maintainer requested committing the complete existing
 checkpoint and squash-merging the branch to `main`. This delivery instruction
@@ -165,8 +170,8 @@ The [native V3 publication slice](phase-10d-v3-publication-work.md) now
 implements required file publication identities, explicit native V2 refusal and
 manual saved-witness custody. Targeted checks, independent Claude
 review and the [complete V3 gate](reviews/phase-10d-v3-publication-quality-result.txt)
-pass. Recovery
-storage, Windows durable writes and GUI ownership integration remain unqualified.
+passed at that checkpoint. The December Studio evidence above supersedes its
+Linux recovery and frontend status. Windows durable writes still require platform testing.
 
 The maintainer-requested [module readiness and comparison selection](inventories/module-readiness.md)
 now separates all 75 current V1 module types into conversion/model and scoped
@@ -175,13 +180,7 @@ names parameter, return-routing and effect gaps before audible comparison.
 Independent review and targeted checks pass. This preparation does not activate
 Phase 11 or qualify a pert-ui/native product handler.
 
-The earlier work sequence called for whole-project owner census, instrument/
-track/song/graph/automation transfer, protected fresh-document opening,
-application file authority, V3 recovery publication, standalone conversion and
-the complete format corpus. These are historical planning items, not permission
-to resume integration. The 2026-11-13 stop at the top of this file governs the
-current checkpoint; remaining integration requires a separate maintainer decision.
-10E and Phase 11 remain unactivated. No native recovery support is qualified yet.
+At the November checkpoint, 10E and Phase 11 remained unactivated and native recovery was still unqualified.
 
 ## Phase 10C — complete
 
@@ -199,7 +198,7 @@ checks pass. No product GUI/MCP or native durable recovery delivery is claimed.
 |---|---|
 | P10C-R001 | 10E external/service/facade migration before supported use: common canonical captures/history and the entire raw-owner mutation class, including explicit APP-INV-005 new-lifetime handlers. |
 | P10C-R002 | Phase 11 GUI workflows before migration. Fingerprint/tracking/bypass removal requires every persisted GUI and external mutation, including R001, to cross Application authority. |
-| P10C-R003 | Mandatory concrete native recovery codec/order/asset delivery and qualification before 10D may exit. No native recovery consumer, including an earlier 10E one, claims or activates support first. |
+| P10C-R003 | Discharged for Studio on Linux x86_64 by the [native recovery and restart qualification](phase-10d-exit-audit.md#december-exit-evidence). Per Jonsson owns qualification before first supported use on Windows or macOS. |
 
 Every later expansion inherits its obligation before the first consumer, even if
 the phase label puts it later. The actual master/downstream work and exit gates

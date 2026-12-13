@@ -1,32 +1,21 @@
 //! Exact bundled-input census; conversion completeness is a separate control.
+use pertylizer::app_services::native_project::project_import_limits;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::Read,
     path::{Path, PathBuf},
     sync::Arc,
 };
-#[path = "../../../synth_v1_import/tests/support/project_runtime_conversion_limits.rs"]
-mod conversion_limits;
 use synth_project_v2::{
+    archive,
     assets::{CanonicalAsset, CanonicalAssets},
     format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
     identity::ProjectNamespace,
     json::CanonicalJsonDepth,
 };
-use synth_v1_import::{
-    authoring::{
-        copy::legacy_modules::{
-            connections::LegacyConnectionCount,
-            library::instruments::mixer::song::timeline::{
-                LegacyArrangementCount, LegacyNoteCount, LegacyPatternCount,
-            },
-        },
-        legacy_sample_assets::{LegacyPcmBytes, LegacyWaveBytes},
-    },
-    conversion::{catalogue::Catalogue, project::*, report::*, source::*},
-};
+use synth_v1_import::conversion::{catalogue::Catalogue, project::*, source::*};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -171,67 +160,255 @@ fn capture_project(bytes: &[u8], container: &Container) -> SourceCapture {
     }
 }
 
-fn corpus_conversion_limits() -> ProjectConversionLimits {
-    let mut limits = conversion_limits::limits();
-    limits.census.patterns = LegacyPatternCount::new(10_000);
-    limits.census.total = ProjectOwnerCount::new(20_000);
-    limits.note_owners.notes = LegacyNoteCount::new(100_000);
-    limits.note_owners.notes_per_pattern = LegacyNoteCount::new(10_000);
-    limits.instruments.graph.connections = LegacyConnectionCount::new(10_000);
-    limits.arrangement.placements = LegacyArrangementCount::new(100_000);
-    limits.automation.arrangement.placements = LegacyArrangementCount::new(100_000);
-    limits.automation.placements = ProjectAutomationDerivedCount::new(100_000);
-    limits.patterns.automation.points = SourceAutomationPointCount::new(100_000);
-    limits.patterns.automation.points_per_lane = SourceAutomationPointCount::new(100_000);
-    limits.patterns.automation.lanes = SourceAutomationLaneCount::new(10_000);
-    limits.automation.clips = ProjectAutomationDerivedCount::new(10_000);
-    limits.automation.tracks = ProjectAutomationDerivedCount::new(10_000);
-    limits.library.waves.wave.source = LegacyWaveBytes::new(1024 * 1024);
-    limits.library.waves.wave.pcm = LegacyPcmBytes::new(1024 * 1024);
-    limits.library.waves.total_pcm = LegacyPcmBytes::new(16 * 1024 * 1024);
-    limits.report = ReportLimits {
-        entries: ReportEntries::new(1_000_000),
-        encoded_bytes: ReportBytes::new(256 * 1024 * 1024),
-        native_capture_bytes: ReportBytes::new(64 * 1024 * 1024),
-        native_index_values: JsonValueCount::new(2_000_000),
-        native_index_pointer_bytes: JsonPointerBytes::new(256 * 1024 * 1024),
-    };
-    limits
+fn inventory() -> Inventory {
+    serde_json::from_str(include_str!(
+        "../../../../plans/v2/inventories/project-conversion-corpus.json"
+    ))
+    .unwrap()
+}
+
+fn native_fixture_path(root: &Path, project: &Project) -> PathBuf {
+    let source = Path::new(&project.path);
+    let filename = source.file_name().unwrap().to_str().unwrap();
+    let name = filename.strip_suffix(".zip").unwrap_or(filename);
+    root.join(source.parent().unwrap().parent().unwrap())
+        .join("native-projects")
+        .join(format!("{name}.zip"))
+}
+
+// Enumerate source leaves with serde_json independently of the importer's
+// source index. A wrong original, member or path in the public report fails
+// even when the candidate and the checked-in native bytes still agree.
+fn assert_reported_source_values(
+    reference: &SourceCapture,
+    converted: &ValidatedProjectConversion,
+) {
+    use serde_json::Value;
+    use synth_v1_import::conversion::report::ReportAction;
+
+    fn leaves<'a>(
+        value: &'a Value,
+        path: JsonPointer,
+        output: &mut BTreeMap<JsonPointer, &'a Value>,
+    ) {
+        match value {
+            Value::Object(object) if !object.is_empty() => {
+                for (key, child) in object {
+                    leaves(child, path.member(key), output);
+                }
+            }
+            Value::Array(array) if !array.is_empty() => {
+                for (index, child) in array.iter().enumerate() {
+                    leaves(child, path.member(&index.to_string()), output);
+                }
+            }
+            leaf => {
+                assert!(output.insert(path, leaf).is_none());
+            }
+        }
+    }
+
+    let primary = reference.primary_member_name();
+    for member in reference
+        .members()
+        .filter(|member| member.kind() == SourceMemberKind::Json)
+    {
+        let value: Value = serde_json::from_slice(member.bytes()).unwrap();
+        let mut missing = BTreeMap::new();
+        leaves(&value, JsonPointer::root(), &mut missing);
+        for row in converted.report().entries().filter(|row| {
+            row.source_document().unwrap_or(primary.as_str()) == member.name().as_str()
+        }) {
+            assert_eq!(
+                row.original(),
+                member.value(row.path()),
+                "{} {}",
+                member.name().as_str(),
+                row.path().as_str()
+            );
+            if matches!(row.action(), ReportAction::Unqualified { .. }) {
+                continue;
+            }
+            if let Some(expected) = missing.get(row.path()) {
+                let actual = row
+                    .original()
+                    .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+                assert_eq!(
+                    actual.as_ref(),
+                    Some(*expected),
+                    "{} {}",
+                    member.name().as_str(),
+                    row.path().as_str()
+                );
+                missing.remove(row.path());
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "{}: missing source dispositions at {:?}",
+            member.name().as_str(),
+            missing.keys().take(8).collect::<Vec<_>>()
+        );
+    }
+}
+
+fn convert_fixture(
+    root: &Path,
+    project: &Project,
+    catalogue: &Arc<Catalogue>,
+) -> ValidatedProjectConversion {
+    let bytes = std::fs::read(root.join(&project.path)).unwrap();
+    assert_eq!(
+        Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>(),
+        project.sha256,
+        "{}",
+        project.path
+    );
+    let reference = capture_project(&bytes, &project.container);
+    let reserved = pertylizer::app_services::native_project::NativeRecoveryRoot::new(
+        root.join("recovery-cache"),
+    )
+    .unwrap();
+    let path =
+        synth_project_v2::authoring::save::SavePath::try_from(root.join(&project.path)).unwrap();
+    let capture = Arc::new(
+        pertylizer::app_services::native_project::capture_v1_project(
+            &path,
+            &reserved,
+            pertylizer::app_services::native_project::ImportFileLimits {
+                capture: capture_limits(),
+                zip_metadata: synth_project_v2::format::ByteLength::new(1024 * 1024),
+                input_bytes: synth_project_v2::format::ByteLength::new(32 * 1024 * 1024),
+            },
+        )
+        .unwrap(),
+    );
+    assert_eq!(capture.is_bundle(), reference.is_bundle());
+    assert_eq!(capture.members().count(), reference.members().count());
+    for expected in reference.members() {
+        let member = capture.member(expected.name()).unwrap();
+        assert_eq!(member.ordinal(), expected.ordinal());
+        assert_eq!(member.bytes(), expected.bytes());
+    }
+    // Fixture identities remain stable when the inventory grows or is reordered.
+    let path_digest = Sha256::digest(project.path.as_bytes());
+    let namespace = ProjectNamespace::from_bytes(path_digest[..16].try_into().unwrap());
+    let converted = prepare_project_conversion(
+        Arc::clone(&capture),
+        namespace,
+        Arc::clone(catalogue),
+        project_import_limits(),
+    )
+    .and_then(|prepared| prepared.validate())
+    .unwrap_or_else(|error| panic!("{}: {error}", project.path));
+    assert_reported_source_values(&reference, &converted);
+    assert!(Arc::ptr_eq(converted.report().capture().unwrap(), &capture));
+    converted
+        .report()
+        .verify_candidate(converted.document())
+        .unwrap();
+    converted
+}
+
+// A checked-in fixture is a reproducible snapshot. Product saves mint a
+// fresh random publication in NativeFileBackend on each successful attempt.
+fn encode_fixture(converted: &ValidatedProjectConversion) -> Vec<u8> {
+    let digest = SemanticProjectDigest::of(converted.document()).unwrap();
+    let mut hash = Sha256::new();
+    hash.update(b"pertylizer native example fixture v3");
+    hash.update(digest.bytes());
+    let publication =
+        synth_project_v2::format::PublicationId::from(<[u8; 32]>::from(hash.finalize()));
+    let mut output = std::io::Cursor::new(Vec::new());
+    archive::encode(
+        &mut output,
+        converted.document(),
+        converted.assets(),
+        publication,
+        archive::ArchiveLimits::DEFAULT,
+    )
+    .unwrap();
+    output.into_inner()
+}
+
+#[test]
+#[ignore = "regenerates the bundled native project files"]
+fn regenerate_native_project_fixtures() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalogue = Arc::new(Catalogue::builtin().unwrap());
+    let inventory = inventory();
+    let destinations: BTreeSet<_> = inventory
+        .projects
+        .iter()
+        .map(|project| native_fixture_path(&root, project))
+        .collect();
+    assert_eq!(
+        destinations.len(),
+        inventory.projects.len(),
+        "native fixture destinations must be unique before regeneration"
+    );
+    for project in &inventory.projects {
+        let converted = convert_fixture(&root, project, &catalogue);
+        let path = native_fixture_path(&root, project);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut output = tempfile::NamedTempFile::new_in(path.parent().unwrap()).unwrap();
+        std::io::Write::write_all(output.as_file_mut(), &encode_fixture(&converted)).unwrap();
+        output.persist(path).unwrap();
+    }
 }
 
 #[test]
 fn every_inventory_project_converts_with_retained_report_and_exact_native_round_trip() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let inventory: Inventory = serde_json::from_str(include_str!(
-        "../../../../plans/v2/inventories/project-conversion-corpus.json"
-    ))
-    .unwrap();
+    let inventory = inventory();
     assert_eq!(inventory.projects.len(), 28);
     let catalogue = Arc::new(Catalogue::builtin().unwrap());
     let mut converted_paths = BTreeSet::new();
-    for (index, project) in inventory.projects.iter().enumerate() {
-        let bytes = std::fs::read(root.join(&project.path)).unwrap();
-        let digest = Sha256::digest(&bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        assert_eq!(digest, project.sha256, "{}", project.path);
-        let capture = Arc::new(capture_project(&bytes, &project.container));
-        let mut namespace = [199; 16];
-        namespace[..8].copy_from_slice(&u64::try_from(index).unwrap().to_le_bytes());
-        let converted = prepare_project_conversion(
-            Arc::clone(&capture),
-            ProjectNamespace::from_bytes(namespace),
-            Arc::clone(&catalogue),
-            corpus_conversion_limits(),
-        )
-        .and_then(|prepared| prepared.validate())
-        .unwrap_or_else(|error| panic!("{}: {error}", project.path));
-        assert!(Arc::ptr_eq(converted.report().capture().unwrap(), &capture));
-        converted
-            .report()
-            .verify_candidate(converted.document())
-            .unwrap();
+    for project in &inventory.projects {
+        let converted = convert_fixture(&root, project, &catalogue);
+        let repeated = convert_fixture(&root, project, &catalogue);
+        assert_eq!(
+            Sha256::digest(converted.report().export_json().as_bytes()),
+            Sha256::digest(repeated.report().export_json().as_bytes()),
+            "report drift for {}",
+            project.path
+        );
+        drop(repeated);
+        let path = native_fixture_path(&root, project);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            encode_fixture(&converted),
+            "fixture drift: {}",
+            path.display()
+        );
+        let mut file = std::fs::File::open(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let archive::DecodedArchive::Native {
+            document,
+            assets: bundled_assets,
+            ..
+        } = archive::decode(&mut file, archive::ArchiveLimits::DEFAULT).unwrap()
+        else {
+            panic!("expected native archive at {}", path.display());
+        };
+        assert_eq!(&*document, converted.document(), "{}", project.path);
+        assert_eq!(
+            bundled_assets.iter().count(),
+            converted.assets().iter().count()
+        );
+        for asset in converted.assets().iter() {
+            assert_eq!(
+                bundled_assets
+                    .get(asset.id(), asset.encoding())
+                    .unwrap()
+                    .bytes(),
+                asset.bytes()
+            );
+        }
+        converted.report().verify_candidate(&document).unwrap();
         let encoded = encode_envelope(
             converted.document(),
             converted.assets(),
@@ -390,7 +567,7 @@ fn native_sampler_probe_input() -> (map_probe::ProbeInput, Vec<ExpectedSamplerPr
             capture,
             ProjectNamespace::from_bytes(namespace),
             Arc::clone(&catalogue),
-            corpus_conversion_limits(),
+            project_import_limits(),
         )
         .unwrap()
         .validate()

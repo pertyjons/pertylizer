@@ -80,7 +80,9 @@ fn native_asset_free_and_sample_packages_round_trip_canonical_source_and_digest(
                 original.bytes()
             );
         }
-        let directory = directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
+        let mut directory =
+            directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
+        directory.validate_native(&mut Cursor::new(&bytes)).unwrap();
         let names: Vec<_> = directory
             .entries
             .iter()
@@ -333,7 +335,7 @@ fn mismatched_local_names_offsets_trailing_bytes_and_crc_refuse() {
 fn descriptor_fixture(wide: bool, signature: bool) -> Vec<u8> {
     let mut bytes = encoded(false);
     let directory = directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
-    let entry = directory.project().unwrap();
+    let entry = directory.document("project.json").unwrap();
     let central = usize::try_from(entry.data.get() + entry.compressed.get()).unwrap();
     let crc = entry.crc;
     let compressed = entry.compressed.get();
@@ -407,7 +409,7 @@ fn signed_unsigned_and_zip64_data_descriptors_preserve_the_native_document() {
             assert_eq!(*document, expected);
             let mut damaged = bytes;
             let dir = directory::read(&mut Cursor::new(&damaged), ArchiveLimits::DEFAULT).unwrap();
-            let entry = dir.project().unwrap();
+            let entry = dir.document("project.json").unwrap();
             let at = usize::try_from(entry.data.get() + entry.compressed.get()).unwrap();
             damaged[at + if signature { 4 } else { 0 }] ^= 1;
             assert!(matches!(
@@ -532,7 +534,7 @@ impl Seek for Counted<'_> {
 fn quota_refusal_and_partial_decode_do_not_drain_compressed_data_on_drop() {
     let bytes = encoded(false);
     let dir = directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
-    let entry = dir.project().unwrap();
+    let entry = dir.document("project.json").unwrap();
     let reads = Cell::new(0);
     let mut reader = Counted {
         cursor: Cursor::new(&bytes),
@@ -567,7 +569,7 @@ fn quota_refusal_and_partial_decode_do_not_drain_compressed_data_on_drop() {
 fn decompressor_does_not_read_during_unwinding() {
     let bytes = encoded(false);
     let dir = directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
-    let entry = dir.project().unwrap();
+    let entry = dir.document("project.json").unwrap();
     let reads = Cell::new(0);
     let before_drop = Cell::new(0);
     let mut reader = Counted {
@@ -720,7 +722,7 @@ fn undeclared_overlapping_compressed_ranges_refuse_after_dispatch() {
         ("project.json", json.as_bytes(), CompressionMethod::Deflated),
     ]);
     let directory = directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
-    let root = directory.project().unwrap();
+    let root = directory.document("project.json").unwrap();
     let central = usize::try_from(root.data.get() + root.compressed.get()).unwrap();
     let first = &directory.entries[0];
     let overlapping = root.local.get() + 1 - first.data.get();
@@ -737,7 +739,7 @@ fn undeclared_overlapping_compressed_ranges_refuse_after_dispatch() {
 fn compressed_tail_and_truncated_stream_refuse_even_with_matching_decoded_crc() {
     let original = encoded(false);
     let directory = directory::read(&mut Cursor::new(&original), ArchiveLimits::DEFAULT).unwrap();
-    let entry = directory.project().unwrap();
+    let entry = directory.document("project.json").unwrap();
     let data = usize::try_from(entry.data.get()).unwrap();
     let end = usize::try_from(entry.data.get() + entry.compressed.get()).unwrap();
     for tail in [vec![0], vec![0; 9000]] {
@@ -797,7 +799,7 @@ fn native_container_rejects_a_declared_compressed_tail() {
     bytes[footer + 16..footer + 20]
         .copy_from_slice(&u32::try_from(central + 1).unwrap().to_le_bytes());
     // Directory closure, decoded size and CRC are otherwise all consistent.
-    let directory = directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
+    let mut directory = directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
     directory.validate_native(&mut Cursor::new(&bytes)).unwrap();
     assert!(codec::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT).is_err());
 }
@@ -876,7 +878,7 @@ fn full_zip64_overrides_must_agree_with_zip32_member_values() {
     let json = br#"{"file_type":"project","version":"1.0","song":{}}"#;
     let original = zip_entries(&[("project.json", json, CompressionMethod::Deflated)]);
     let directory = directory::read(&mut Cursor::new(&original), ArchiveLimits::DEFAULT).unwrap();
-    let entry = directory.project().unwrap();
+    let entry = directory.document("project.json").unwrap();
     let mut value = Vec::new();
     value.extend_from_slice(&entry.decoded.get().to_le_bytes());
     value.extend_from_slice(&entry.compressed.get().to_le_bytes());
@@ -1044,4 +1046,71 @@ fn early_writer_failure_retains_output_even_when_drop_attempts_more_writes() {
     assert!(writer.writes_after_failure > 0);
     writer.output.get_mut().clear();
     assert!(writer.output.get_ref().is_empty());
+}
+
+#[test]
+fn source_members_preserve_directory_order_and_refuse_corrupt_supporting_data() {
+    let source = zip_entries(&[
+        ("project.json", b"{}", CompressionMethod::Stored),
+        ("sample.wav", b"data", CompressionMethod::Stored),
+    ]);
+    let footer = source.len() - 22;
+    let central = usize::try_from(directory::u32_at(&source, footer + 16).unwrap()).unwrap();
+    // Swap only the central records. Physical payload offsets remain unchanged.
+    let mut reversed = source.clone();
+    let first_len = 46
+        + "project.json".len()
+        + usize::from(directory::u16_at(&source, central + 30).unwrap())
+        + usize::from(directory::u16_at(&source, central + 32).unwrap());
+    reversed[central..footer].rotate_left(first_len);
+    let mut entries =
+        super::SourceArchiveMembers::open(Cursor::new(&reversed), ArchiveLimits::DEFAULT).unwrap();
+    assert_eq!(entries.remaining().get(), 2);
+    let sample = entries.next().unwrap().unwrap();
+    assert_eq!(sample.name(), "sample.wav");
+    assert_eq!(sample.payload(), b"data");
+    assert_eq!(entries.next().unwrap().unwrap().name(), "project.json");
+    assert!(entries.next().is_none());
+
+    let offset = reversed
+        .windows(4)
+        .position(|bytes| bytes == b"data")
+        .unwrap();
+    reversed[offset] ^= 1;
+    let mut entries =
+        super::SourceArchiveMembers::open(Cursor::new(&reversed), ArchiveLimits::DEFAULT).unwrap();
+    assert!(entries.next().unwrap().is_err());
+    assert!(entries.next().is_none());
+}
+
+#[test]
+fn source_member_legacy_name_requires_an_unambiguous_encoding() {
+    let name = "räv.wav";
+    for (has_unicode_override, mut bytes) in [
+        (true, unicode_zip(name, name, b"wave")),
+        (
+            false,
+            zip_entries(&[(name, b"wave", CompressionMethod::Stored)]),
+        ),
+    ] {
+        let footer = bytes.len() - 22;
+        let central = usize::try_from(directory::u32_at(&bytes, footer + 16).unwrap()).unwrap();
+        for flags_at in [6, central + 8] {
+            let flags = directory::u16_at(&bytes, flags_at).unwrap() & !0x0800;
+            bytes[flags_at..flags_at + 2].copy_from_slice(&flags.to_le_bytes());
+        }
+        let mut members =
+            super::SourceArchiveMembers::open(Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
+        let member = members.next().unwrap();
+        if has_unicode_override {
+            assert_eq!(member.unwrap().name(), name);
+        } else {
+            assert!(matches!(
+                member,
+                Err(ArchiveError::Structure(
+                    "unsupported legacy ZIP name encoding"
+                ))
+            ));
+        }
+    }
 }

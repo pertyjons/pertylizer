@@ -52,20 +52,24 @@ impl<B: SaveBackend> SaveHost<B> {
                 .and_then(|s| s.state.as_ref())
                 .and_then(|s| s.active.as_ref())
                 .ok_or(SaveError::MissingDestination)?,
-            SaveIntent::SaveAs(path) | SaveIntent::ExportCopy(path) => path,
+            SaveIntent::SaveAs(path)
+            | SaveIntent::ExportCopy(path)
+            | SaveIntent::ExportPortable(path, _) => path,
             SaveIntent::Autosave => return Err(SaveError::MissingDestination),
         };
         let target = self
             .backend
             .normalize_destination(&pending.capture, requested)
             .map_err(SaveError::Backend)?;
-        let export = matches!(pending.intent, SaveIntent::ExportCopy(_));
+        let export = matches!(
+            pending.intent,
+            SaveIntent::ExportCopy(_) | SaveIntent::ExportPortable(_, _)
+        );
         self.check_destination(&target, Some(index), export)?;
-        if bytes::<SavePublication<B::Error>>(1)?
+        let receipt_storage = bytes::<SavePublication<B::Error>>(1)?
             .add(bytes::<RecoveryCleanup<B::Error>>(cleanup.capacity())?)?
-            .add(target.storage()?)?
-            > self.limits.receipt_storage
-        {
+            .add(target.storage()?)?;
+        if receipt_storage > self.limits.receipt_storage {
             return Err(SaveError::Capacity);
         }
         let replacement = if export {
@@ -92,21 +96,90 @@ impl<B: SaveBackend> SaveHost<B> {
         } else {
             false
         };
+        let ledger = &self.sessions[index]
+            .state
+            .as_ref()
+            .ok_or(SaveError::ExpiredSession)?
+            .uncertain_destinations;
+        let prior = ledger.iter().position(|(path, _)| path == &target);
+        // Preflight space for either outcome before the irreversible write.
+        // On refusal the old ledger and all its witnesses stay usable.
+        let mut expanded = None;
+        if !export && prior.is_none() && ledger.len() == ledger.capacity() {
+            let count = ledger.len().checked_add(1).ok_or(SaveError::Capacity)?;
+            let mut next = Vec::new();
+            next.try_reserve_exact(count)?;
+            self.check_extra(
+                bytes::<(SavePath, Option<crate::format::PublicationId>)>(
+                    next.capacity() - ledger.capacity(),
+                )?
+                .add(target.storage()?)?,
+            )?;
+            expanded = Some(next);
+        }
         let state = self
             .sessions
             .get_mut(index)
             .and_then(|s| s.state.as_mut())
             .ok_or(SaveError::ExpiredSession)?;
-        let outcome = self
-            .backend
-            .write_project(&target, &pending.capture)
-            .map_err(SaveError::Backend)?;
+        let mut redactions = Vec::new();
+        let outcome = if let SaveIntent::ExportPortable(_, policy) = pending.intent {
+            let snapshot = pending.capture.snapshot();
+            let image = crate::sampling::prepare_portable_project(
+                snapshot.document().candidate(),
+                snapshot.assets(),
+                policy,
+                self.limits.capture_storage,
+            )
+            .map_err(|error| SaveError::Portable(Box::new(error)))?;
+            if receipt_storage.add(image.redaction_backing()?)? > self.limits.receipt_storage {
+                return Err(SaveError::Capacity);
+            }
+            let outcome = self
+                .backend
+                .write_portable(&target, &image)
+                .map_err(SaveError::Backend)?
+                .ok_or(SaveError::PortableUnavailable)?;
+            redactions = image.into_redactions();
+            outcome
+        } else {
+            let witness = if !export && let Some(index) = prior {
+                DestinationWitness::Active(state.uncertain_destinations[index].1)
+            } else if !export && state.active.as_ref() == Some(&target) {
+                DestinationWitness::Active(state.saved_publication.or_else(|| {
+                    (state.saved_marker_validity == SavedMarkerValidity::NoMarker)
+                        .then_some(state.recovery_base_publication)
+                        .flatten()
+                }))
+            } else {
+                DestinationWitness::Other
+            };
+            self.backend
+                .write_project(&target, &pending.capture, witness)
+                .map_err(SaveError::Backend)?
+        };
         let publication = match outcome {
             ProjectWriteOutcome::Durable { publication } => publication,
-            ProjectWriteOutcome::ReplacedWithoutDurability(source) => {
-                if replaces_active && state.saved.is_some() {
-                    state.saved_marker_validity = SavedMarkerValidity::Invalidated;
+            ProjectWriteOutcome::ReplacedWithoutDurability {
+                publication,
+                source,
+            } => {
+                if replaces_active {
+                    if state.saved.is_some() {
+                        state.saved_marker_validity = SavedMarkerValidity::Invalidated;
+                    }
                     state.saved_publication = None;
+                }
+                if let Some(path) = replacement {
+                    if let Some(index) = prior {
+                        state.uncertain_destinations[index].1 = publication;
+                    } else {
+                        if let Some(mut next) = expanded {
+                            next.append(&mut state.uncertain_destinations);
+                            state.uncertain_destinations = next;
+                        }
+                        state.uncertain_destinations.push((path, publication));
+                    }
                 }
                 return Err(SaveError::ReplacedWithoutDurability {
                     destination: target,
@@ -120,6 +193,9 @@ impl<B: SaveBackend> SaveHost<B> {
             state.active = replacement;
             state.saved = Some((state_id, revision));
             state.saved_marker_validity = SavedMarkerValidity::Current;
+            if let Some(index) = prior {
+                let _confirmed = state.uncertain_destinations.swap_remove(index);
+            }
             state.saved_publication = publication;
             state.recovery_base_publication = publication;
             let owner = pending.id.session.ordinal;
@@ -142,7 +218,10 @@ impl<B: SaveBackend> SaveHost<B> {
             request: pending.id,
             revision,
             history_state: state_id,
-            kind: if export {
+            redactions,
+            kind: if let SaveIntent::ExportPortable(_, policy) = pending.intent {
+                SavePublicationKind::Portable(policy)
+            } else if export {
                 SavePublicationKind::ExportCopy
             } else {
                 SavePublicationKind::Manual
@@ -229,6 +308,7 @@ impl<B: SaveBackend> SaveHost<B> {
             revision: pending.capture.snapshot().revision(),
             history_state: pending.capture.history_state(),
             kind: SavePublicationKind::Autosave,
+            redactions: Vec::new(),
             destination: None,
             publication: None,
             cleanup,

@@ -64,6 +64,12 @@ impl PreparedPortableProject {
     pub fn redactions(&self) -> &[ProvenanceRedaction] {
         &self.redactions
     }
+    pub(crate) fn redaction_backing(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
+        bytes::<ProvenanceRedaction>(self.redactions.capacity())
+    }
+    pub(crate) fn into_redactions(self) -> Vec<ProvenanceRedaction> {
+        self.redactions
+    }
     pub const fn policy(&self) -> SourceProvenancePolicy {
         self.policy
     }

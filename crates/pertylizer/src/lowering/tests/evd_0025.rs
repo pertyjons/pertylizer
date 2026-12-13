@@ -39,7 +39,7 @@ fn profile(rate: f32, block: u64) -> HostProfile {
     .expect("profile")
 }
 
-/// Every saved project anywhere in the repository, loaded, with its path for the report.
+/// Every V1 saved project in the repository, loaded with its path for the report.
 fn saved_projects() -> Vec<(String, crate::project::ProjectFile)> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut found = Vec::new();
@@ -70,6 +70,26 @@ fn saved_projects() -> Vec<(String, crate::project::ProjectFile)> {
                 continue;
             }
             let project = if name.ends_with(".ptz.zip") {
+                // Both project formats use this suffix. Only V1 is an input to
+                // the legacy lowerer; corrupt archives must still fail loudly.
+                use synth_project_v2::{archive, format::EnvelopeKind};
+                let mut file = std::fs::File::open(&path).unwrap();
+                let kind =
+                    archive::inspect_project_kind(&mut file, archive::ArchiveLimits::DEFAULT)
+                        .unwrap_or_else(|e| {
+                            panic!("{} must identify its format: {e}", path.display())
+                        });
+                if kind == EnvelopeKind::NativeV3 {
+                    assert!(
+                        matches!(
+                            archive::decode(&mut file, archive::ArchiveLimits::DEFAULT),
+                            Ok(archive::DecodedArchive::Native { .. })
+                        ),
+                        "{} must validate as native",
+                        path.display()
+                    );
+                    continue;
+                }
                 let mut library = synth_sampler::SampleLibrary::default();
                 crate::bundle::load_bundle(&path, &mut library)
                     .unwrap_or_else(|e| panic!("{} must load: {e}", path.display()))

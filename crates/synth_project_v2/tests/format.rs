@@ -40,6 +40,18 @@ fn envelope() -> Value {
 }
 
 #[test]
+fn checked_in_native_fixture_validates_with_its_declared_asset_closure() {
+    let source = include_str!("../../../schemas/fixtures/native-project-v3.json");
+    let assets = CanonicalAssets::default();
+    let envelope = DecodedEnvelope::decode(source, FormatReadLimits::DEFAULT).unwrap();
+    let publication = envelope.publication();
+    let document = envelope.validate(&assets).unwrap();
+    let encoded =
+        encode_envelope(&document, &assets, publication, FormatReadLimits::DEFAULT).unwrap();
+    assert_eq!(encoded, source.trim_end());
+}
+
+#[test]
 fn native_envelope_round_trip_preserves_digest_identity_and_metadata() {
     let (mut candidate, assets) = fixture::fixture();
     // Nemesis exposed binary64 rounding loss in the default JSON decoder.

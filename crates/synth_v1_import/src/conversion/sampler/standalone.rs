@@ -131,6 +131,7 @@ impl StandaloneSamplerNodeTrace {
             if let Some(scalars) = self.replay.take_captured_scalars()? {
                 scalars.emit_report(report)?;
             }
+            self.replay.emit_common_qualifications(report)?;
             Ok(())
         })
     }

@@ -99,7 +99,7 @@ For each endpoint or proposed connection distinguish these questions:
   route to cutoff is a separate operation.
 
 References: [graph edits and preview](../../crates/synth_project_v2/src/authoring/operations/edits.rs),
-[owned-patch compiler](../../crates/synth_project_v2/tests/support/owned_patch.rs),
+[owned-patch compiler](../../crates/synth_native_render/src/owned_patch.rs),
 [port rejection cases](../../crates/synth_project_v2/tests/support/owned_patch_native_dsp.rs)
 and [execution inventory](../../plans/v2/inventories/module-readiness.md).
 

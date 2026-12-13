@@ -212,7 +212,7 @@ pub struct PublicationFact {
     pub durability: Option<PublicationDurability>,
 }
 impl PublicationFact {
-    fn has_unknown_outcome(&self) -> bool {
+    pub fn has_unknown_outcome(&self) -> bool {
         self.outcome == PublicationOutcome::InFlight
             || self.durability == Some(PublicationDurability::InFlight)
     }
@@ -853,14 +853,20 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
             };
             // The worker is already joined; perform inspection outside its
             // cold record lock, then compare the exact token again before append.
-            match presence {
-                Some(Presence::KnownAbsent) if fact.temporary.try_exists()? => {
-                    return Err(JobError::NotReady);
+            if matches!(
+                presence,
+                Some(Presence::KnownAbsent | Presence::KnownPresent)
+            ) {
+                let exists = match std::fs::symlink_metadata(&fact.temporary) {
+                    Ok(_) => true,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+                    Err(error) => return Err(error.into()),
+                };
+                match (presence, exists) {
+                    (Some(Presence::KnownAbsent), true) => return Err(JobError::NotReady),
+                    (Some(Presence::KnownPresent), false) => return Err(JobError::State),
+                    _ => {}
                 }
-                Some(Presence::KnownPresent) if !fact.temporary.try_exists()? => {
-                    return Err(JobError::State);
-                }
-                _ => {}
             }
         }
         let mut r = record.lock().map_err(|_| JobError::Poisoned)?;

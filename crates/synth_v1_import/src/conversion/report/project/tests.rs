@@ -403,6 +403,7 @@ fn whole_value_operation_references_stay_in_the_reviewed_source_inventory() {
         (PathBuf::from("conversion/project/sections.rs"), 1),
         (PathBuf::from("conversion/project/groups/reporting.rs"), 1),
         (PathBuf::from("conversion/sampler/nodes.rs"), 1),
+        (PathBuf::from("conversion/sample_library/reporting.rs"), 2),
         (
             PathBuf::from("conversion/project/mod_grids/reporting.rs"),
             2,
@@ -790,7 +791,7 @@ fn whole_value_dispatch_input_references_stay_in_the_reviewed_scope_inventory() 
         (PathBuf::from("project/song_transport.rs"), 3),
         (PathBuf::from("sample_library/metadata.rs"), 3),
         (PathBuf::from("sample_library/reporting.rs"), 3),
-        (PathBuf::from("sampler/nodes.rs"), 5),
+        (PathBuf::from("sampler/nodes.rs"), 6),
     ]);
     assert_eq!(
         actual, expected,

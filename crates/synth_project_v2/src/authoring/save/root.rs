@@ -122,6 +122,27 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         &self.host
     }
 
+    /// Keep exclusive file authority across a separately prepared export. Every live project path and the recovery namespace are
+    /// excluded. The caller owns the synchronous export writer and its result.
+    pub fn publish_export<T, E>(
+        &mut self,
+        session: &SaveSessionId,
+        path: &SavePath,
+        writer: impl FnOnce(&SavePath) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<FileOpenError<B::Error>>,
+    {
+        self.check_session(session)?;
+        self.host
+            .check_published_session(session)
+            .map_err(FileOpenError::from)?;
+        self.host
+            .check_destination(path, None, true)
+            .map_err(FileOpenError::from)?;
+        writer(path)
+    }
+
     /// Verify that `session` is currently admitted on this file root.
     pub fn check_session(&self, session: &SaveSessionId) -> OpenResult<(), B> {
         self.host.session_index(session)?;
@@ -167,20 +188,67 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         &mut self,
         application_limits: ApplicationLimits,
     ) -> OpenResult<(SaveSessionId, ApplicationService<P>), B> {
-        let _registration = self.host.preflight_registration(None, None)?;
+        let (session, application, ()) =
+            self.create_unsaved_with(application_limits, |namespace| {
+                let root = prepare_fresh_project_root(namespace)?;
+                let loaded =
+                    LoadedProject::new(root.candidate, crate::assets::CanonicalAssets::default())
+                        .map_err(SaveError::from)?;
+                Ok::<_, FileOpenError<B::Error>>((loaded, ()))
+            })?;
+        Ok((session, application))
+    }
+
+    /// Build a separate untitled document in a fresh root-selected namespace.
+    /// The producer can retain session evidence alongside the loaded content.
+    /// No incumbent is retired and no source path is registered. The exclusive
+    /// borrow spans construction, validation and admission. An untitled
+    /// session never inherits a publication ID from its source.
+    pub fn create_unsaved_with<P, T, E>(
+        &mut self,
+        application_limits: ApplicationLimits,
+        build: impl FnOnce(ProjectNamespace) -> Result<(LoadedProject, T), E>,
+    ) -> Result<(SaveSessionId, ApplicationService<P>, T), E>
+    where
+        E: From<FileOpenError<B::Error>>,
+    {
+        let _registration = self
+            .host
+            .preflight_registration(None, None)
+            .map_err(FileOpenError::from)?;
         self.vacant_admission()?;
         let namespace = self.namespace_with(&[], getrandom::fill)?;
-        let root = prepare_fresh_project_root(namespace)?;
-        let loaded = LoadedProject::new(root.candidate, crate::assets::CanonicalAssets::default())
-            .map_err(SaveError::from)?;
+        let (loaded, evidence) = build(namespace)?;
+        if loaded.document().data().allocation.namespace() != namespace {
+            return Err(FileOpenError::NamespaceMismatch.into());
+        }
+        let (session, application) = self.open_detached(loaded, application_limits)?;
+        Ok((session, application, evidence))
+    }
+
+    /// Open an already validated native document without a file association.
+    /// Bundled examples retain their authored IDs and cannot confer a saved marker
+    /// or manual publication witness. The open instance is always fresh.
+    pub fn open_detached<P>(
+        &mut self,
+        loaded: LoadedProject,
+        application_limits: ApplicationLimits,
+    ) -> OpenResult<(SaveSessionId, ApplicationService<P>), B> {
+        let _registration = self.host.preflight_registration(None, None)?;
+        let namespace = loaded.document().data().allocation.namespace();
         let row = self
             .admitted
             .iter_mut()
             .find(|row| row.is_none())
-            .ok_or(SaveError::Capacity)?;
+            .ok_or(SaveError::Capacity)
+            .map_err(FileOpenError::from)?;
         let application =
-            SaveHost::<B>::open_loaded(loaded, &mut self.instances, application_limits)?;
-        let session = self.host.register_new(&application)?;
+            SaveHost::<B>::open_loaded(loaded, &mut self.instances, application_limits)
+                .map_err(FileOpenError::from)?;
+        let session = self
+            .host
+            .register_new(&application)
+            .map_err(FileOpenError::from)?;
         *row = Some(AdmittedNamespace {
             session: session.clone(),
             namespace,
@@ -195,6 +263,25 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         path: SavePath,
         application_limits: ApplicationLimits,
     ) -> OpenResult<(SaveSessionId, ApplicationService<P>), B> {
+        // A live writer must first confirm the replacement. Rereading its
+        // visible bytes cannot mint a clean marker, including through an alias.
+        for state in self
+            .host
+            .sessions
+            .iter()
+            .filter_map(|slot| slot.state.as_ref())
+        {
+            for (pending, _) in &state.uncertain_destinations {
+                if self
+                    .host
+                    .backend
+                    .same_destination(pending, &path)
+                    .map_err(SaveError::Backend)?
+                {
+                    return Err(SaveError::UnconfirmedDestination.into());
+                }
+            }
+        }
         let _registration = self.host.preflight_registration(Some(&path), None)?;
         let row = self
             .admitted
@@ -218,6 +305,50 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         Ok((session, application))
     }
 
+    /// Stage a cold successor for mounting. Its manual, recovery and export
+    /// writes remain fenced until the identified incumbent is actually closed.
+    pub fn stage_cold_open<P>(
+        &mut self,
+        incumbent: &SaveSessionId,
+        owner: &ApplicationService<P>,
+        intent: ColdOpenIntent,
+        limits: ApplicationLimits,
+    ) -> OpenResult<SaveRecoveryOpen<P, B::Error>, B> {
+        self.check_session(incumbent)?;
+        let index = self.host.session_index(incumbent)?;
+        self.host.check_application(index, owner)?;
+        if owner.read().runtime().has_runtime_claims() {
+            return Err(SaveError::RuntimeStillActive.into());
+        }
+        self.host.check_published_session(incumbent)?;
+        if self
+            .host
+            .sessions
+            .iter()
+            .filter_map(|slot| slot.state.as_ref())
+            .any(|row| row.staged_for == Some(incumbent.ordinal))
+        {
+            return Err(SaveError::Capacity.into());
+        }
+        self.host.staging_for = Some(incumbent.ordinal);
+        let opened = match intent {
+            ColdOpenIntent::Native(path) => {
+                self.open_native(path, limits)
+                    .map(|(session, application)| SaveRecoveryOpen {
+                        session,
+                        application,
+                        cleanup: None,
+                    })
+            }
+            ColdOpenIntent::Recovery(id, mode) => self.open_recovery_as(&id, limits, mode),
+        };
+        self.host.staging_for = None;
+        opened
+    }
+
+    pub fn preview_recovery(&mut self, id: &RecoveryId) -> OpenResult<LoadedProject, B> {
+        Ok(self.host.preview_recovery(id)?)
+    }
     pub fn offer_recovery(&mut self) -> OpenResult<RecoveryDiscovery, B> {
         Ok(self.host.offer_recovery()?)
     }

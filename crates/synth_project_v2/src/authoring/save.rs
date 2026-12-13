@@ -28,11 +28,13 @@ struct PendingSave {
     intent: SaveIntent,
 }
 struct SessionState {
+    staged_for: Option<SessionOrdinal>,
     id: SaveSessionId,
     lifetime: SnapshotLifetime,
     active: Option<SavePath>,
     saved: Option<(HistoryStateId, ProjectRevision)>,
     saved_marker_validity: SavedMarkerValidity,
+    uncertain_destinations: Vec<(SavePath, Option<crate::format::PublicationId>)>,
     saved_publication: Option<crate::format::PublicationId>,
     recovery_base_publication: Option<crate::format::PublicationId>,
     last_sequence: SaveSequence,
@@ -57,6 +59,7 @@ struct RecoveryRow<B: SaveBackend> {
 #[must_use]
 pub struct SaveHost<B: SaveBackend> {
     backend: B,
+    staging_for: Option<SessionOrdinal>,
     recovery_policy: RecoveryPolicy,
     root: Arc<()>,
     limits: SaveLimits,
@@ -118,6 +121,7 @@ impl<B: SaveBackend> SaveHost<B> {
             Err(cause) => return Err(SaveBuildError { backend, cause }),
         };
         let host = Self {
+            staging_for: None,
             recovery_policy: backend.recovery_policy(),
             backend,
             root: Arc::new(()),
@@ -146,6 +150,12 @@ impl<B: SaveBackend> SaveHost<B> {
             total = total.add(bytes::<PendingSave>(slot.queue.capacity())?)?;
             if let Some(state) = &slot.state {
                 total = total.add(arc_body::<()>()?)?.add(arc_body::<()>()?)?;
+                total = total.add(bytes::<(SavePath, Option<crate::format::PublicationId>)>(
+                    state.uncertain_destinations.capacity(),
+                )?)?;
+                for (path, _) in &state.uncertain_destinations {
+                    total = total.add(path.storage()?)?;
+                }
                 if let Some(path) = &state.active {
                     total = total.add(path.storage()?)?;
                 }
@@ -164,6 +174,18 @@ impl<B: SaveBackend> SaveHost<B> {
     fn check_extra(&self, extra: SnapshotStorageBytes) -> HostResult<(), B> {
         if self.retained_storage_bytes()?.add(extra)? > self.limits.storage {
             return Err(SaveError::Capacity);
+        }
+        Ok(())
+    }
+    fn check_published_session(&self, id: &SaveSessionId) -> HostResult<(), B> {
+        let state = self.state(self.session_index(id)?)?;
+        if state.staged_for.is_some_and(|incumbent| {
+            self.sessions
+                .iter()
+                .filter_map(|row| row.state.as_ref())
+                .any(|row| row.id.ordinal == incumbent)
+        }) {
+            return Err(SaveError::ReplacementChanged);
         }
         Ok(())
     }
@@ -250,6 +272,7 @@ impl<B: SaveBackend> SaveHost<B> {
     ) -> HostResult<SaveRequestId, B> {
         let index = self.session_index(id)?;
         self.check_application(index, application)?;
+        self.check_published_session(id)?;
         if matches!(intent, SaveIntent::Autosave)
             && self.recovery_policy == RecoveryPolicy::Disabled
         {

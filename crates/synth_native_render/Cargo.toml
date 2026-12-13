@@ -1,0 +1,31 @@
+[package]
+name = "synth_native_render"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Native project compiler and offline rendering for Pertylizer Studio"
+
+[lib]
+test = false
+doctest = false
+
+[features]
+# The white-box conformance harnesses compile the shared modules in their own
+# test crates and select their own mixed-host feature.
+mixed-source-rehearsal = []
+
+[dependencies]
+getrandom.workspace = true
+hound.workspace = true
+libm.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+synth_core_v2 = { path = "../synth_core_v2" }
+synth_engine_v2 = { path = "../synth_engine_v2", default-features = false, features = ["simulated-ingress"] }
+synth_project_v2 = { path = "../synth_project_v2" }
+synth_script_v2 = { path = "../synth_script_v2" }
+
+[lints]
+workspace = true

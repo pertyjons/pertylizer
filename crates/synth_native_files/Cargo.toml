@@ -1,0 +1,35 @@
+[package]
+name = "synth_native_files"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+synth_project_v2 = { path = "../synth_project_v2" }
+synth_v1_import = { path = "../synth_v1_import" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Native file authority must reject hard-link aliases between open documents.
+same-file = "1.0.6"
+
+[dev-dependencies]
+getrandom.workspace = true
+hound.workspace = true
+synth_core_v2 = { path = "../synth_core_v2" }
+zip.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[lints]
+workspace = true

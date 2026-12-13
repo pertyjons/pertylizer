@@ -3,10 +3,7 @@ use super::{
     palette::Palette,
     preview::{Navigation, Workspace},
 };
-use crate::{
-    document::{self, Error},
-    song::Song,
-};
+use crate::{document::Error, song::Song};
 use pert_ui::{CommandId, CommandPaletteController, CommandScope, KeyChord, MenuItem, prelude::*};
 use std::{
     cell::RefCell,
@@ -22,22 +19,23 @@ pub(super) struct Session {
 }
 
 impl Session {
-    fn available(&self, direction: HistoryDirection) -> bool {
+    fn available(&self, direction: HistoryDirection) -> Result<bool, RuntimeError> {
         let song = self.owner.borrow();
-        let applied = song.core.history_position().get();
         match direction {
-            Undo => applied > 0,
+            Undo => song.core.history_position().map(|pos| pos.get() > 0),
             Redo => song.can_redo(),
         }
+        .map_err(crate::document::app_error)
     }
     fn edit(&self, ui: &mut Runtime, direction: HistoryDirection) -> Result<Option<String>, Error> {
         let step = |direction| -> Result<_, Error> {
             let mut song = self.owner.borrow_mut();
             let old = song.core.snapshot();
-            let prepared = song
-                .core
-                .prepare_history(old.revision().expected(), direction)?;
-            document::publish(&mut song.core, prepared)?;
+            song.core
+                .change_history(old.revision().expected(), direction)?;
+            if song.core.snapshot().revision() == old.revision() {
+                return Err("No history step available".into());
+            }
             Ok(old)
         };
         let old = step(direction)?;
@@ -98,10 +96,10 @@ impl Commands {
                 })?;
             let active = current.clone();
             ui.command_enabled(&id, move |_, _| {
-                Ok(active
+                active
                     .borrow()
                     .upgrade()
-                    .is_some_and(|s| s.available(direction)))
+                    .map_or(Ok(false), |s| s.available(direction))
             })?;
             items.push((key, id));
         }

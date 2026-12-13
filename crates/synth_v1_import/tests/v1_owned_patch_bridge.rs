@@ -14,7 +14,7 @@ mod history_owner_conformance;
 mod native_template_runtime_controls;
 #[path = "../../synth_project_v2/tests/support/native_template_runtime_host.rs"]
 mod native_template_runtime_host;
-#[path = "../../synth_project_v2/tests/support/owned_patch.rs"]
+#[path = "../../synth_native_render/src/owned_patch.rs"]
 mod owned_patch;
 #[path = "../../synth_project_v2/tests/support/owned_patch_cases.rs"]
 mod owned_patch_cases;
@@ -25,7 +25,7 @@ mod runtime_imports;
 mod runtime_protocol;
 #[path = "../../synth_project_v2/tests/support/sample_map_fixture.rs"]
 mod sample_map_fixture;
-#[path = "../../synth_project_v2/tests/support/sampler_core_bridge.rs"]
+#[path = "../../synth_native_render/src/sampler_core_bridge.rs"]
 mod sampler_core_bridge;
 #[path = "../../synth_project_v2/tests/support/standalone_runtime_probe.rs"]
 mod standalone_runtime_probe;

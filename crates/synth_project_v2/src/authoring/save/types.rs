@@ -162,12 +162,13 @@ pub enum SaveIntent {
     Save,
     SaveAs(SavePath),
     ExportCopy(SavePath),
+    ExportPortable(SavePath, crate::sampling::SourceProvenancePolicy),
     Autosave,
 }
 impl SaveIntent {
     pub(super) fn storage(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
         match self {
-            Self::SaveAs(p) | Self::ExportCopy(p) => p.storage(),
+            Self::SaveAs(p) | Self::ExportCopy(p) | Self::ExportPortable(p, _) => p.storage(),
             Self::Save | Self::Autosave => Ok(SnapshotStorageBytes::NONE),
         }
     }
@@ -228,8 +229,17 @@ pub enum CloseDisposition {
 pub enum SavePublicationKind {
     Manual,
     ExportCopy,
+    Portable(crate::sampling::SourceProvenancePolicy),
     Autosave,
 }
+/// The manual publication known at the exact requested name. A distinct name
+/// carries no authority to replace another writer's publication.
+#[derive(Clone, Copy, Debug)]
+pub enum DestinationWitness {
+    Other,
+    Active(Option<crate::format::PublicationId>),
+}
+
 /// The filesystem cut and its durability are separate observable facts.
 #[derive(Debug)]
 #[must_use]
@@ -241,7 +251,10 @@ pub enum ProjectWriteOutcome<E> {
     },
     /// Replacement completed. The destination contains the captured bytes,
     /// but a later durability step failed; the saved marker must not advance.
-    ReplacedWithoutDurability(E),
+    ReplacedWithoutDurability {
+        publication: Option<crate::format::PublicationId>,
+        source: E,
+    },
 }
 #[derive(Debug)]
 #[must_use]
@@ -275,6 +288,7 @@ pub struct SavePublication<E> {
     pub revision: ProjectRevision,
     pub history_state: HistoryStateId,
     pub kind: SavePublicationKind,
+    pub redactions: Vec<crate::sampling::ProvenanceRedaction>,
     pub destination: Option<SavePath>,
     /// Manual/export witness; autosave never grants manual-file authority.
     pub publication: Option<crate::format::PublicationId>,
@@ -299,6 +313,12 @@ pub struct SaveReplacement<P, E: std::error::Error + 'static> {
 }
 
 #[must_use]
+pub enum ColdOpenIntent {
+    Native(SavePath),
+    Recovery(RecoveryId, RecoveryOpenMode),
+}
+
+#[must_use]
 pub struct SaveRecoveryOpen<P, E> {
     pub session: SaveSessionId,
     pub application: crate::authoring::application::ApplicationService<P>,
@@ -309,6 +329,10 @@ pub struct SaveRecoveryOpen<P, E> {
 pub enum SaveError<E: std::error::Error + 'static> {
     #[error("cannot reserve recovery line identity: {0}")]
     RecoveryIdentity(#[from] crate::format::PublicationError),
+    #[error("portable project export is unavailable for this file host")]
+    PortableUnavailable,
+    #[error("portable project preparation: {0}")]
+    Portable(#[source] Box<crate::sampling::PortableProjectError>),
     #[error("save backend failed: {0}")]
     Backend(E),
     #[error("project replaced at {destination:?}, but durability failed: {source}")]
@@ -337,6 +361,8 @@ pub enum SaveError<E: std::error::Error + 'static> {
     NoFailedRecoveryAllocation,
     #[error("save identity counter is exhausted")]
     CounterExhausted,
+    #[error("a live session must confirm this file's replacement before it can be opened")]
+    UnconfirmedDestination,
     #[error("save capability belongs to a different host")]
     ForeignHost,
     #[error("save session has expired")]
@@ -542,7 +568,17 @@ pub trait SaveBackend: Sized {
         &mut self,
         destination: &SavePath,
         capture: &CanonicalCapture,
+        _witness: DestinationWitness,
     ) -> Result<ProjectWriteOutcome<Self::Error>, Self::Error>;
+    /// Publish only the validated projected bytes. An unsupported adapter
+    /// refuses before writing; it cannot substitute the original capture.
+    fn write_portable(
+        &mut self,
+        _destination: &SavePath,
+        _image: &crate::sampling::PreparedPortableProject,
+    ) -> Result<Option<ProjectWriteOutcome<Self::Error>>, Self::Error> {
+        Ok(None)
+    }
     /// Allocates a fresh independent line, never an inherited path-wide slot.
     /// Partial allocation failures must not create a new line on every timer tick.
     /// Only a refusal known to have created no persistent entry may retry automatically.

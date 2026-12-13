@@ -3900,7 +3900,6 @@ dependencies = [
  "rayon",
  "ringbuf",
  "rustix 1.1.6",
- "same-file",
  "schemars",
  "serde",
  "serde_json",
@@ -3914,6 +3913,7 @@ dependencies = [
  "synth_engine_v2",
  "synth_mcp",
  "synth_modules",
+ "synth_native_files",
  "synth_osc",
  "synth_project_v2",
  "synth_sampler",
@@ -3943,6 +3943,8 @@ dependencies = [
  "serde_json",
  "synth_core_v2",
  "synth_engine_v2",
+ "synth_native_files",
+ "synth_native_render",
  "synth_project_v2",
  "synth_script_v2",
  "synth_v1_import",
@@ -5280,6 +5282,41 @@ dependencies = [
  "synth_core",
  "synth_dsp",
  "synth_sampler",
+]
+
+[[package]]
+name = "synth_native_files"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "hound",
+ "rustix 1.1.6",
+ "same-file",
+ "serde",
+ "serde_json",
+ "sha2",
+ "synth_core_v2",
+ "synth_project_v2",
+ "synth_v1_import",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "zip 8.6.0",
+]
+
+[[package]]
+name = "synth_native_render"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "hound",
+ "libm",
+ "sha2",
+ "synth_core_v2",
+ "synth_engine_v2",
+ "synth_project_v2",
+ "synth_script_v2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

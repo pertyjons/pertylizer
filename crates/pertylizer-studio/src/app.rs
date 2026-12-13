@@ -3,6 +3,7 @@ mod files;
 mod keyboard;
 pub(crate) mod palette;
 mod preview;
+mod recovery;
 use crate::views::{outline, patch::PatchCanvas};
 use pert_ui::{
     EdgeMode, Icon, InlineReadout, ListSelection, MenuBar, MenuItem, RegionLayout, SelectionMode,
@@ -45,21 +46,29 @@ pub(crate) fn mount_document(
     root_key: String,
 ) -> Result<WidgetId, RuntimeError> {
     let commands = commands::Commands::new(ui)?;
-    mount_with_commands(ui, song, path, endpoint, root_key, commands)
+    mount_with_commands(
+        ui,
+        Rc::new(std::cell::RefCell::new(song)),
+        path,
+        endpoint,
+        root_key,
+        commands,
+        None,
+    )
 }
 
+type SongOwner = Rc<std::cell::RefCell<crate::song::Song>>;
 fn mount_with_commands(
     ui: &mut Runtime,
-    song: crate::song::Song,
+    owner: SongOwner,
     path: Option<PathBuf>,
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
     root_key: String,
     commands: commands::Commands,
+    previous: Option<(&WidgetId, crate::document::CloseDocument)>,
 ) -> Result<WidgetId, RuntimeError> {
     let history_warning = ui.signal(String::new());
-    let mut song = song;
-    song.history_warning = Some(history_warning.clone());
-    let owner = Rc::new(std::cell::RefCell::new(song));
+    owner.borrow_mut().history_warning = Some(history_warning.clone());
     let song = owner.borrow();
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
@@ -360,7 +369,7 @@ fn mount_with_commands(
         .fixed()
         .top(Row::new(header.into_iter().chain(palette).collect::<Vec<_>>()).key("patch-heading"))
         .center(editor.key("editor"));
-    let file_status = ui.signal("Keyboard preview · No audio".to_owned());
+
     let mut tab_views = vec![
         Tab::new("start", "Start", Label::new("Pertylizer Studio\n\nV2 development workspace.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window; close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome")).detachable(false),
         Tab::new("patch", "Patch Editor", patch.key("patch-view")).fixed(),
@@ -383,6 +392,37 @@ fn mount_with_commands(
         pert_ui::Container::new(Retained::new(view, live).key("other-graphs"))
             .key("parameter-host"),
     ));
+    if let Some(report) = &song.import_report {
+        tab_views.push(Tab::new(
+            "conversion-report",
+            "Conversion report",
+            files::report_view(ui, &owner, report),
+        ));
+    }
+    let mut initial_status = match synth_native_render::owned_patch::jobs::inspect_arrangement(
+        &snapshot,
+        synth_core_v2::DeviceSampleRate::DVD_QUALITY,
+    ) {
+        Ok(()) => "Keyboard preview · No audio · Arrangement ready for WAV export".to_owned(),
+        Err(reason) => format!("Editing only · {reason}"),
+    };
+    if let Some(report) = &song.import_report {
+        initial_status = format!(
+            "Imported V1 project · Unsaved · {} conversion report entries · {initial_status}",
+            report.entries().count()
+        );
+    }
+    if previous.is_none() && song.core.workspace.has_recovery() {
+        match song.core.workspace.find_recovery() {
+            Ok(message) if song.core.workspace.has_selected_offer() => {
+                initial_status.push_str(&format!(" · {message} · Open File → Recovery"))
+            }
+            Err(error) => initial_status.push_str(&format!(" · Recovery discovery: {error}")),
+            _ => {}
+        }
+    }
+    let file_status = ui.signal(initial_status);
+    let recovery_status = ui.signal(String::new());
 
     let tabs = Tabs::new(tab_views)
         .selected("patch")
@@ -437,19 +477,22 @@ fn mount_with_commands(
             .essential(),
             ToolGroup::new(
                 "messages",
-                [Label::new(ReadSignal::combine(
-                    (&file_status, &nav.status, &history_warning),
-                    |(file, navigation, warning)| {
-                        if !warning.is_empty() {
-                            format!("{warning} · {file} · {navigation}")
-                        } else if navigation.is_empty() {
-                            file.clone()
-                        } else {
-                            format!("{file} · {navigation}")
-                        }
-                    },
-                )?)
-                .key("status")],
+                [
+                    Label::new(ReadSignal::combine(
+                        (&file_status, &nav.status, &history_warning),
+                        |(file, navigation, warning)| {
+                            if !warning.is_empty() {
+                                format!("{warning} · {file} · {navigation}")
+                            } else if navigation.is_empty() {
+                                file.clone()
+                            } else {
+                                format!("{file} · {navigation}")
+                            }
+                        },
+                    )?)
+                    .key("status"),
+                    Label::new(recovery_status.read_only()).key("autosave-status"),
+                ],
             )
             .essential(),
         ],
@@ -470,8 +513,24 @@ fn mount_with_commands(
         .center(tools.key("global-tools-layout"))
         .bottom(footer.key("status-bar"));
     drop(song);
-    let files = files::Files::new(ui, owner, path, file_status, mcp_document.clone())?;
-    let file_items = files.menu();
+    let files = files::Files::new(
+        ui,
+        owner.clone(),
+        path,
+        file_status.clone(),
+        recovery_status,
+        mcp_document.clone(),
+    )?;
+    let mut file_items = files.menu();
+    if owner.borrow().core.workspace.has_recovery() {
+        file_items.push(recovery::menu(
+            &owner,
+            &mounted,
+            endpoint.clone(),
+            &file_status,
+            &commands,
+        ));
+    }
     let keyboard_mode = |key, label, mode| {
         let tools = global.clone();
         MenuItem::new(key, label, move |_| keyboard::show(&tools, mode))
@@ -545,11 +604,48 @@ fn mount_with_commands(
         root_key,
     );
     let root = ui.mount_tree(element)?;
+    let mut warning = None;
+    if let Some((previous, close)) = previous {
+        let retirement = ui
+            .children(previous)
+            .and_then(|_| close.finish().map_err(crate::document::app_error));
+        match retirement {
+            Err(error) => {
+                if let Err(rollback) = ui.unmount(&root) {
+                    return Err(pert_ui::ApplicationError::from(format!(
+                        "Retirement failed ({error}). Candidate view cleanup failed ({rollback})."
+                    ))
+                    .into());
+                }
+                return Err(error);
+            }
+            Ok(cleanup) => {
+                warning = cleanup;
+                if let Err(error) = ui.unmount(previous) {
+                    warning = Some(format!(
+                        "Previous document closed. Its view could not be removed ({error}). {}",
+                        warning.unwrap_or_default()
+                    ));
+                }
+            }
+        }
+    }
     commands.attach(&session);
     if let (Some(endpoint), Some(mcp_document)) = (&endpoint, &mcp_document) {
         endpoint.attach(mcp_document);
     }
     mounted.replace(Some(root.clone()));
+    owner
+        .borrow()
+        .core
+        .workspace
+        .set_feedback(file_status.clone());
+    owner.borrow_mut().core.status = Some(file_status.clone());
+    if let Some(warning) = warning
+        && let Err(error) = file_status.set(warning.clone())
+    {
+        eprintln!("Studio document replacement: {warning}. Status update failed: {error}");
+    }
     Ok(root)
 }
 
@@ -2173,6 +2269,85 @@ mod tests {
         assert!(visible(&ui, "submenu/patch-help"));
         Driver::new(&mut ui).key(KeyCode::Enter)?;
         assert!(visible(&ui, "patch"));
+        Ok(())
+    }
+
+    #[test]
+    fn replacement_switches_commands_only_after_the_original_closes() -> TestResult {
+        use crate::song::Song;
+        use std::cell::RefCell;
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+        let commands = commands::Commands::new(&mut ui)?;
+        let owner = Rc::new(RefCell::new(
+            Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?,
+        ));
+        let root = mount_with_commands(
+            &mut ui,
+            owner.clone(),
+            None,
+            None,
+            "original".into(),
+            commands.clone(),
+            None,
+        )?;
+        Driver::new(&mut ui).settle()?;
+        let stale = owner
+            .borrow()
+            .core
+            .close_intent()
+            .map_err(|e| e as Box<dyn std::error::Error>)?;
+        {
+            let mut song = owner.borrow_mut();
+            let revision = song.core.snapshot().revision();
+            let (_, node, _) = song
+                .parameter_nodes()
+                .map_err(|e| e as Box<dyn std::error::Error>)?
+                .into_iter()
+                .find(|(_, _, kind)| kind == "envelope")
+                .ok_or("envelope")?;
+            song.write_field_json(revision.expected(), node, "/attack", "1.25")
+                .map_err(|e| e as Box<dyn std::error::Error>)?;
+        }
+        let replace = |ui: &mut Runtime, close| {
+            let next = Song::connection_lab().map_err(crate::document::app_error)?;
+            mount_with_commands(
+                ui,
+                Rc::new(RefCell::new(next)),
+                None,
+                None,
+                "replacement".into(),
+                commands.clone(),
+                Some((&root, close)),
+            )
+        };
+        assert!(replace(&mut ui, stale).is_err());
+        let show_analyze = |ui: &mut Runtime, root: &WidgetId| -> TestResult {
+            let focus = ui
+                .find_descendant(root, "toggle-keyboard")?
+                .ok_or("keyboard")?;
+            ui.focus(&focus)?;
+            let mut driver = Driver::new(ui);
+            driver.chord(pert_ui::KeyChord::primary('p').shifted(), KeyCode::KeyP)?;
+            driver.type_text("Analyze")?;
+            driver.key(KeyCode::Enter)?;
+            driver.settle()?;
+            let tabs = ui.find_descendant(root, "views")?.ok_or("views")?;
+            let analyze = ui.find(&tabs, &["analyze"])?.ok_or("analyze")?;
+            assert!(ui.bounds(&analyze)?.is_some());
+            Ok(())
+        };
+        Driver::new(&mut ui).settle()?;
+        show_analyze(&mut ui, &root)?;
+        let close = owner
+            .borrow()
+            .core
+            .close_intent()
+            .map_err(|e| e as Box<dyn std::error::Error>)?;
+        let next = replace(&mut ui, close)?;
+        Driver::new(&mut ui).settle()?;
+        assert!(ui.children(&root).is_err());
+        show_analyze(&mut ui, &next)?;
         Ok(())
     }
 

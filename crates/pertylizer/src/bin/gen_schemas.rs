@@ -1,8 +1,9 @@
 //! Generator for JSON Schema documents describing Pertylizer's save/load
 //! formats. Run with `cargo run -p pertylizer --bin gen_schemas`.
 //!
-//! Emits four files under `schemas/`:
+//! Emits schema and fixture files under `schemas/`:
 //! - `project.schema.json` — full project (`file_type: "project"`)
+//! - `fixtures/native-project-v3.json` — project.json for a fresh native archive
 //! - `patch.schema.json` — single instrument patch
 //! - `bundle-metadata.schema.json` — metadata.json inside `.zip` bundles
 //! - `descriptors.json` — machine-readable module, port, compatibility, and
@@ -49,8 +50,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     write_schema::<Patch>(&out_dir, "patch.schema.json", true, None)?;
     write_schema::<BundleMetadata>(&out_dir, "bundle-metadata.schema.json", false, None)?;
     write_descriptors(&out_dir)?;
+    write_native_fixture(&out_dir)?;
 
     println!("Wrote schemas to {}", out_dir.display());
+    Ok(())
+}
+
+/// Generate a reproducible project.json member using the native writer.
+fn write_native_fixture(out_dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    use synth_project_v2::{
+        assets::CanonicalAssets,
+        authoring::save::prepare_fresh_project_root,
+        format::{FormatReadLimits, PublicationId, encode_envelope},
+        identity::ProjectNamespace,
+    };
+    let assets = CanonicalAssets::default();
+    let namespace = ProjectNamespace::from_bytes(*b"schema fixture 3");
+    let root = prepare_fresh_project_root(namespace)?;
+    let document = root.candidate.validate(&assets)?;
+    let envelope = encode_envelope(
+        &document,
+        &assets,
+        PublicationId::from([3; 32]),
+        FormatReadLimits::DEFAULT,
+    )?;
+    let fixtures = out_dir.join("fixtures");
+    std::fs::create_dir_all(&fixtures)?;
+    std::fs::write(fixtures.join("native-project-v3.json"), envelope)?;
     Ok(())
 }
 

@@ -270,6 +270,7 @@ impl SaveBackend for FileBackend {
         &mut self,
         destination: &SavePath,
         capture: &CanonicalCapture,
+        _witness: synth_project_v2::authoring::save::DestinationWitness,
     ) -> Result<ProjectWriteOutcome<WriteError>, WriteError> {
         self.write(destination.as_path(), capture, None)?;
         #[cfg(unix)]
@@ -281,7 +282,10 @@ impl SaveBackend for FileBackend {
                 .and_then(fs::File::open)
                 .and_then(|directory| directory.sync_all());
             if let Err(error) = result {
-                return Ok(ProjectWriteOutcome::ReplacedWithoutDurability(error.into()));
+                return Ok(ProjectWriteOutcome::ReplacedWithoutDurability {
+                    publication: None,
+                    source: error.into(),
+                });
             }
         }
         // This remains a development fixture, not non-Unix crash qualification.

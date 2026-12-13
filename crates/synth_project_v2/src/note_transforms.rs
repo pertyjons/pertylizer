@@ -622,12 +622,22 @@ impl ProjectDocument {
             clock_capacity,
             stream_domain,
         } = request;
-        let seed = self
-            .data()
-            .seed
-            .ok_or(ControlledNoteTransformError::MissingProjectSeed)?;
         let (sources, controls, tempo_required) =
             self.prepare_generation_inputs(placement, placement_pass, transport_pass, limits)?;
+        let random = self.data().seed.map(NoteRandomContext::new);
+        // Straight authored notes have no random operand. Preserve an absent
+        // seed, while still refusing graph processing and probability gates
+        // that would otherwise run without their explicit seed context.
+        if random.is_none()
+            && (controls.keys().next().is_some()
+                || sources.raw().iter().any(|source| {
+                    source
+                        .expression()
+                        .is_some_and(|expression| expression.probability.is_some())
+                }))
+        {
+            return Err(ControlledNoteTransformError::MissingProjectSeed.into());
+        }
         let scripts =
             self.prepare_script_cache(|| controls.keys().copied(), limits.graph, limits.work)?;
         let binding = self.placement_clock_binding(placement, placement_pass)?;
@@ -644,7 +654,7 @@ impl ProjectDocument {
                 limits,
                 Preparation {
                     stream_domain,
-                    random: Some(NoteRandomContext::new(seed)),
+                    random,
                     sources: Some(sources),
                     controls: Some(&controls),
                     scripts: Some(&scripts),

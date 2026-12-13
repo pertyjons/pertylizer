@@ -723,6 +723,14 @@ fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_error
     for graph_failure in [false, true] {
         let (mut data, assets) = fixture();
         data.seed = None;
+        // A probability gate needs a seed. Straight notes have no random operand.
+        data.patterns[0].notes[0].expression = Some(synth_project_v2::notes::NoteExpression {
+            vibrato: None,
+            accent: None,
+            gate: None,
+            ghost: false,
+            probability: Some(synth_project_v2::sampling::UnitValue::try_from(0.5).unwrap()),
+        });
         if graph_failure {
             data.instruments[0].performance.max_voices = 1024_u32.try_into().unwrap();
         }

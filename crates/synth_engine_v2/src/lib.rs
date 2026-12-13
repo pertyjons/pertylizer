@@ -10,7 +10,7 @@
 //!
 //! # Consumer boundary
 //!
-//! Studio uses this engine directly. The shipping V1 application keeps its
+//! Studio uses this engine directly and through synth_native_render. The shipping V1 application keeps its
 //! engine dependency behind opt-in features and in test targets. The engine
 //! itself has no GUI, MCP, OSC, CPAL, filesystem or project-loading dependency.
 //! The `crate_boundary` tests enforce these restrictions.

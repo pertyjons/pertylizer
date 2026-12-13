@@ -37,8 +37,6 @@ pub mod mcp_shared;
 pub mod mod_grid_build;
 pub mod module_factory;
 pub mod module_targets;
-#[cfg(test)]
-mod native_test_support;
 pub mod panic_hook;
 pub mod patch;
 pub mod patches;

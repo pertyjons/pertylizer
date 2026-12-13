@@ -506,3 +506,224 @@ fn every_report_resource_quota_has_an_exact_success_and_one_below_refusal() {
         ));
     }
 }
+
+#[test]
+fn resource_review_captured_empty_metadata_has_only_empty_container_evidence() {
+    for kind in [
+        StandaloneSourceKind::Patch,
+        StandaloneSourceKind::GroupTemplate,
+    ] {
+        for metadata in [
+            serde_json::json!({"samples":[]}),
+            serde_json::json!([[]]),
+            serde_json::json!([[], 5]),
+        ] {
+            let bytes = serde_json::to_vec(&metadata).unwrap();
+            let (capture, _, _) = fixture_source(kind, &root(8), &[("metadata.json", &bytes)]);
+            let (package, report) = converted(kind, capture);
+            report.verify_package(&package).unwrap();
+            let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
+            let path = if metadata.is_array() {
+                "/0"
+            } else {
+                "/samples"
+            };
+            let rows: Vec<_> = json["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|entry| {
+                    entry["source_document"] == "metadata.json" && entry["source_path"] == path
+                })
+                .collect();
+            assert!(
+                rows.iter()
+                    .any(|row| row["action"]["kind"] == "empty_source_container")
+            );
+            assert!(!rows.iter().any(|row| row["action"]["kind"] == "omitted"));
+            assert!(
+                !rows.iter().any(|row| matches!(
+                    row["action"]["kind"].as_str(),
+                    Some("exact" | "normalized")
+                ))
+            );
+            if metadata == serde_json::json!([[], 5]) {
+                assert!(json["entries"].as_array().unwrap().iter().any(
+                    |row| row["source_document"] == "metadata.json"
+                        && row["source_path"] == ""
+                        && row["action"]["kind"] == "unqualified"
+                        && row["action"]["capability"] == "v1_metadata_table_repair"
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn resource_review_captured_regions_distinguish_type_rejection_from_native_absence() {
+    for kind in [
+        StandaloneSourceKind::Patch,
+        StandaloneSourceKind::GroupTemplate,
+    ] {
+        for (crop, invalid) in [
+            (serde_json::json!({"start":5,"end":3}), false),
+            (serde_json::json!([5, 3, 9]), false),
+            (serde_json::json!([0, 1, 9]), false),
+            (serde_json::json!({"start":10,"end":20}), false),
+            (serde_json::json!({"start":{"x":1},"end":3}), true),
+        ] {
+            let metadata = serde_json::json!({"samples":[{"id":8,"name":"Selected","sample_rate":48000,"channels":1,"frame_count":2,"root_note":60,"crop":crop,"loop_region":null}]});
+            let bytes = serde_json::to_vec(&metadata).unwrap();
+            let (capture, _, _) = fixture_source(kind, &root(8), &[("metadata.json", &bytes)]);
+            let (package, report) = converted(kind, capture);
+            report.verify_package(&package).unwrap();
+            let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
+            assert_eq!(
+                json["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["source_document"] == "metadata.json"
+                        && row["source_path"] == "/samples/0/crop"
+                        && row["action"]["reason"] == "invalid_value"),
+                invalid
+            );
+        }
+    }
+}
+
+#[test]
+fn captured_samplers_name_playback_differences_without_claiming_project_hydration() {
+    for kind in [
+        StandaloneSourceKind::Patch,
+        StandaloneSourceKind::GroupTemplate,
+    ] {
+        for (direction, mode, offset, reverse_end, loop_advance) in [
+            ("forward", "sustain", 0.0, false, false),
+            ("reverse", "sustain", 1.0, true, false),
+            ("forward", "loop", 0.0, false, true),
+            ("reverse", "loop", 1.0, true, true),
+            ("ping_pong", "loop", 1.0, false, false),
+        ] {
+            let mut source = root(8);
+            source["modules"][0]["parameters"] = serde_json::json!({
+                "sample_select":{"sample_id":8}, "direction":direction,
+                "play_mode":mode, "start_offset":offset
+            });
+            let (package, report) = converted(kind, pair(kind, &source));
+            report.verify_package(&package).unwrap();
+            let graph = match &package {
+                ValidatedPackage::Preset(preset) => match &preset.body().content {
+                    synth_project_v2::standalone::PresetContent::Patch(patch) => &patch.graph,
+                    synth_project_v2::standalone::PresetContent::Instrument(instrument) => {
+                        &instrument.patch.graph
+                    }
+                },
+                ValidatedPackage::Template(template) => &template.body().graph,
+            };
+            let sampler = graph
+                .nodes
+                .iter()
+                .find_map(|node| match &node.definition {
+                    synth_project_v2::graph::NodeDefinition::Sampler(value) => Some(value),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(sampler.start_offset.as_normalized().as_f32(), offset);
+            assert_eq!(
+                sampler.direction,
+                match direction {
+                    "reverse" => synth_project_v2::choices::PlayDirection::Reverse,
+                    "ping_pong" => synth_project_v2::choices::PlayDirection::PingPong,
+                    _ => synth_project_v2::choices::PlayDirection::Forward,
+                }
+            );
+            assert_eq!(
+                sampler.play_mode,
+                if mode == "loop" {
+                    synth_project_v2::choices::SamplerPlayMode::Loop
+                } else {
+                    synth_project_v2::choices::SamplerPlayMode::Sustain
+                }
+            );
+            let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
+            let capabilities: Vec<_> = json["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|row| {
+                    row["source_path"] == "/modules/0" && row["action"]["kind"] == "unqualified"
+                })
+                .filter_map(|row| row["action"]["capability"].as_str())
+                .collect();
+            for (name, expected) in [
+                ("v1_sampler_execution", true),
+                ("v1_sampler_reverse_end", reverse_end),
+                ("v1_sampler_loop_advance", loop_advance),
+                ("v1_sampler_project_hydration", false),
+                ("v1_mod_grid_sampler_selection_without_hydration", false),
+                ("v1_sampler_hydration_root", false),
+            ] {
+                assert_eq!(
+                    capabilities.contains(&name),
+                    expected,
+                    "{direction} {mode} {offset}: {name}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn captured_sampler_repair_diagnostics_follow_retained_metadata_and_parameters() {
+    for kind in [
+        StandaloneSourceKind::Patch,
+        StandaloneSourceKind::GroupTemplate,
+    ] {
+        for repaired in [false, true] {
+            for selected in [8, 333] {
+                let mut source = root(selected);
+                source["modules"][0]["parameters"] =
+                    serde_json::json!({"sample_select":{"sample_id":selected},"level":0.25});
+                if repaired {
+                    source["modules"][0]["parameters"]["level"] =
+                        serde_json::json!({"invalid":true});
+                }
+                let name = if repaired {
+                    serde_json::json!({"invalid":true})
+                } else {
+                    serde_json::json!("Selected")
+                };
+                let metadata = serde_json::json!({"samples":[{"id":8,"name":name,"sample_rate":48000,"channels":1,"frame_count":2,"root_note":48,"crop":null,"loop_region":null}]});
+                let bytes = serde_json::to_vec(&metadata).unwrap();
+                let (capture, _, _) = fixture_source(kind, &source, &[("metadata.json", &bytes)]);
+                let (package, report) = converted(kind, capture);
+                report.verify_package(&package).unwrap();
+                let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
+                let capabilities: Vec<_> = json["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|row| {
+                        row["source_path"] == "/modules/0" && row["action"]["kind"] == "unqualified"
+                    })
+                    .filter_map(|row| row["action"]["capability"].as_str())
+                    .collect();
+                for name in [
+                    "v1_sampler_metadata_root_repair",
+                    "v1_sampler_parameter_repair",
+                ] {
+                    assert_eq!(
+                        capabilities.contains(&name),
+                        repaired && selected == 8,
+                        "{name} repaired={repaired} sample={selected}"
+                    );
+                }
+                assert_eq!(
+                    capabilities.contains(&"v1_sampler_execution"),
+                    selected == 8
+                );
+            }
+        }
+    }
+}

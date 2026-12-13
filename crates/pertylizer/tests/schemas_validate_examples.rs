@@ -36,6 +36,7 @@ const SCHEMA_FILES: &[&str] = &[
     "patch.schema.json",
     "bundle-metadata.schema.json",
     "descriptors.json",
+    "fixtures/native-project-v3.json",
 ];
 
 /// Regenerate schemas into a temp directory and byte-compare with the

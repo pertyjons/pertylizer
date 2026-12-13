@@ -1,6 +1,6 @@
 # Phase 10D complete-producer source-law conformance
 
-Status: Repaired controls and independent reread passed; promoted. No exit accepted.
+The original source-law controls and reread below were promoted at the November checkpoint. The [December exit audit](phase-10d-exit-audit.md#december-exit-evidence) records the independent assessment of the complete conversion and all 28 frozen source projects, including corrupt and aliased WAVs in both supported versions.
 
 The 231-path generated-schema address register is intentionally limited to
 component routes. Exact-leaf source coverage is now enforced by the complete

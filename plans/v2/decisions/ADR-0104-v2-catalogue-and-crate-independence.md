@@ -122,7 +122,7 @@ continue deepening V2's coupling to `synth_core` or violate the existing
   on `synth_core` and `synth_script` directly and also calls `synth_project_v2`'s V1
   conversion APIs (`src/song.rs`, `src/main.rs` `--conversion-report`, plus `#[path]`
   include `project_runtime_conversion_limits.rs`).
-- `crates/synth_project_v2/tests/support/owned_patch_modulation.rs`,
+- `crates/synth_native_render/src/owned_patch_modulation.rs`,
   `owned_patch_modulation_original.rs`, and `standalone_template_runtime_probe.rs`
   read modulation-depth constants directly from `synth_modules`
   (`CUTOFF_MOD_SEMITONES`, `PITCH_MOD_SEMITONES`, `DETUNE_MOD_SEMITONES`,

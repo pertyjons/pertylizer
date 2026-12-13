@@ -7,6 +7,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+synth_native_files = { path = "../synth_native_files" }
+synth_native_render = { path = "../synth_native_render" }
 tempfile.workspace = true
 rmcp = { version = "~3.1.4", features = ["transport-io"] }
 schemars.workspace = true

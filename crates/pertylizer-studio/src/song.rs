@@ -1,27 +1,32 @@
-//! Convert the bundled Stockholm song with the same source reader as the corpus.
-#[path = "../../synth_v1_import/tests/support/project_runtime_conversion_limits.rs"]
-mod conversion_limits;
-
+//! Studio document editing and native file operations.
 use crate::document::Error;
 use crate::views::module::{FieldSync, Follow};
 use serde_json::Value;
 use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc};
+use synth_native_files::io::atomic::{self, DurableWriteOutcome};
 use synth_project_v2::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::{
         parameter_fields::{self, ParameterOwner},
         revision::ExpectedRevision,
     },
-    format::PublicationId,
     identity::{GraphId, NodeId},
 };
 use synth_project_v2::{
     format::FormatReadLimits, identity::ProjectNamespace, json::CanonicalJsonDepth,
 };
-use synth_v1_import::{
-    authoring::copy::legacy_modules::library::instruments::mixer::song::timeline::LegacyNoteCount,
-    conversion::{catalogue::Catalogue, project::*, report::*, source::*},
-};
+use synth_v1_import::conversion::{catalogue::Catalogue, project::*, report::*, source::*};
+
+pub(crate) fn write_conversion_report(path: &Path, report: &ConversionReport) -> Result<(), Error> {
+    use std::io::Write;
+    match atomic::write_new_durable_with(path, |file| -> Result<(), Error> {
+        Ok(file.write_all(report.export_json().as_bytes())?)
+    })? {
+        DurableWriteOutcome::Durable(()) => {}
+        DurableWriteOutcome::ReplacedWithoutDurability { error, .. } => return Err(error.into()),
+    }
+    Ok(())
+}
 
 pub(crate) fn load() -> Result<ValidatedProjectConversion, Error> {
     let capture = SourceCapture::plain(
@@ -36,15 +41,7 @@ pub(crate) fn load() -> Result<ValidatedProjectConversion, Error> {
             primary: FormatReadLimits::DEFAULT,
         },
     )?;
-    let mut limits = conversion_limits::limits();
-    limits.census.total = ProjectOwnerCount::new(20_000);
-    limits.note_owners.notes = LegacyNoteCount::new(100_000);
-    limits.note_owners.notes_per_pattern = LegacyNoteCount::new(10_000);
-    limits.report.entries = ReportEntries::new(1_000_000);
-    limits.report.encoded_bytes = ReportBytes::new(256 << 20);
-    limits.report.native_capture_bytes = ReportBytes::new(64 << 20);
-    limits.report.native_index_values = JsonValueCount::new(2_000_000);
-    limits.report.native_index_pointer_bytes = JsonPointerBytes::new(256 << 20);
+    let limits = synth_v1_import::conversion::limits::project_import_limits();
     Ok(prepare_project_conversion(
         Arc::new(capture),
         ProjectNamespace::from_bytes(*b"Studio Stockholm"),
@@ -58,6 +55,13 @@ use synth_project_v2::{
     document::ProjectCandidate,
     graph::{GraphDefinition, NodeDefinition},
 };
+
+#[must_use]
+pub(crate) enum SaveOutcome {
+    Durable,
+    Cleanup(String),
+    Unconfirmed(std::io::Error),
+}
 
 pub(crate) struct ConnectionCase {
     pub cable: GraphConnection,
@@ -198,15 +202,9 @@ pub(crate) fn restore(
     revision: synth_project_v2::authoring::revision::ProjectRevision,
 ) -> Result<(), Error> {
     use synth_project_v2::authoring::operations::HistoryDirection;
-    let prepared = song
-        .core
-        .prepare_history(revision.expected(), HistoryDirection::Undo)?;
-    crate::document::publish(&mut song.core, prepared)?;
-    song.rejected = song
-        .core
-        .history()
-        .get(song.core.history_position().get())
-        .map(|change| change.operation());
+    song.core
+        .change_history(revision.expected(), HistoryDirection::Undo)?;
+    song.rejected = song.core.next_redo()?;
     Ok(())
 }
 
@@ -260,30 +258,21 @@ pub(crate) struct Song {
     // A view rollback must never become an available redo. The id remains
     // unique across prefix trimming and branch replacement.
     rejected: Option<synth_project_v2::authoring::operations::OperationId>,
+    pub(crate) import_report: Option<Arc<ConversionReport>>,
     followers: std::cell::RefCell<Followers>,
-    native_file: std::cell::RefCell<Option<(std::path::PathBuf, PublicationId)>>,
     bindings:
         std::cell::RefCell<std::collections::HashMap<pert_ui::ParameterId, pert_ui::ParameterId>>,
     pub case: Option<ConnectionCase>,
-    pub core: synth_project_v2::authoring::operations::ApplicationCore,
+    pub core: crate::document::Document,
 }
-fn open_regular(path: &Path) -> Result<std::fs::File, Error> {
-    if !std::fs::metadata(path)?.is_file() {
-        return Err("Native project source must be a regular file".into());
-    }
-    let file = std::fs::File::open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err("Native project source changed while opening".into());
-    }
-    Ok(file)
-}
+use synth_project_v2::authoring::save::{DirtyState, SaveError, SaveIntent, SavePath};
 
 impl Song {
-    pub(crate) fn can_redo(&self) -> bool {
-        self.core
-            .history()
-            .get(self.core.history_position().get())
-            .is_some_and(|change| Some(change.operation()) != self.rejected)
+    pub(crate) fn can_redo(&self) -> Result<bool, Error> {
+        Ok(self
+            .core
+            .next_redo()?
+            .is_some_and(|id| Some(id) != self.rejected))
     }
 
     pub(crate) fn apply(&mut self, operation: ProjectOperation) -> Result<(), Error> {
@@ -329,100 +318,111 @@ impl Song {
     }
 
     pub fn open() -> Result<Self, Error> {
-        let (document, assets, _) = load()?.into_parts();
+        let mut bytes = std::io::Cursor::new(include_bytes!(
+            "../../../assets/examples/native-projects/Escape from Stockholm.ptz.zip"
+        ));
+        Self::from_native(archive::decode(&mut bytes, ArchiveLimits::DEFAULT)?)
+    }
+
+    pub fn import_v1(path: &Path) -> Result<Self, Error> {
+        Self::from_document(crate::document::Workspace::new()?.initial_import(path)?)
+    }
+
+    #[cfg(test)]
+    pub fn import_in(path: &Path, workspace: &crate::document::Workspace) -> Result<Self, Error> {
+        Self::from_document(workspace.import(path)?)
+    }
+
+    pub fn from_document(core: crate::document::Document) -> Result<Self, Error> {
         Ok(Self {
+            import_report: core.report()?,
+            case: None,
+            core,
             bindings: Default::default(),
             history_warning: None,
             rejected: None,
             followers: Default::default(),
-            native_file: Default::default(),
-            case: None,
-            core: crate::document::open_core(document.into_candidate(), assets)?,
         })
     }
+
     pub fn open_native(path: &Path) -> Result<Self, Error> {
-        let path = path.canonicalize()?;
-        let archive = archive::decode(&mut open_regular(&path)?, ArchiveLimits::DEFAULT)?;
+        Self::open_in(path, &crate::document::Workspace::new()?)
+    }
+
+    pub fn open_in(path: &Path, workspace: &crate::document::Workspace) -> Result<Self, Error> {
+        Self::from_document(workspace.open(path)?)
+    }
+
+    fn from_native(archive: DecodedArchive) -> Result<Self, Error> {
         let DecodedArchive::Native {
-            document,
-            assets,
-            publication,
+            document, assets, ..
         } = archive
         else {
             return Err("Legacy project requires explicit V1 conversion".into());
         };
+        let core = crate::document::open_core(document.into_candidate(), assets)?;
         Ok(Self {
             bindings: Default::default(),
             history_warning: None,
             rejected: None,
             followers: Default::default(),
-            native_file: std::cell::RefCell::new(Some((path, publication))),
+            import_report: None,
             case: None,
-            core: crate::document::open_core(document.into_candidate(), assets)?,
+            core,
         })
     }
 
-    pub fn save_native(&self, path: &Path) -> Result<(), Error> {
-        if !path
-            .file_name()
-            .and_then(|f| f.to_str())
-            .is_some_and(|f| f.to_ascii_lowercase().ends_with(".ptz.zip"))
-        {
-            return Err("Native project destination must end in .ptz.zip".into());
-        }
-        let directory = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let destination = match path.canonicalize() {
-            Ok(existing) => existing,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => directory
-                .canonicalize()?
-                .join(path.file_name().ok_or("Missing destination filename")?),
-            Err(error) => return Err(error.into()),
-        };
-        let directory = destination
-            .parent()
-            .ok_or("Missing destination directory")?;
-        let expected = self
-            .native_file
-            .borrow()
-            .as_ref()
-            .filter(|(saved, _)| saved == &destination)
-            .map(|(_, id)| *id);
-        let publication = PublicationId::generate()?;
-        let snapshot = self.core.snapshot();
-        let mut temp = tempfile::NamedTempFile::new_in(directory)?;
-        archive::encode(
-            temp.as_file_mut(),
-            snapshot.document(),
-            snapshot.assets(),
-            publication,
-            ArchiveLimits::DEFAULT,
-        )?;
-        temp.as_file().sync_all()?;
-        if let Some(expected) = expected {
-            // Serialize overlapping replacements by Studio publishers. Reopen
-            // the name after obtaining the lock in case its inode was replaced.
-            let lock = open_regular(&destination)?;
-            lock.try_lock()?;
-            let current =
-                archive::decode(&mut open_regular(&destination)?, ArchiveLimits::DEFAULT)?;
-            if !matches!(current, DecodedArchive::Native {publication,..} if publication==expected)
-            {
-                return Err("Destination changed since the last native open or save".into());
-            }
-            temp.persist(&destination)?;
+    pub fn has_unsaved_changes(&self) -> Result<bool, Error> {
+        Ok(self.core.observed()?.dirty != DirtyState::Clean)
+    }
+
+    pub fn write_report(&self, path: &Path) -> Result<(), Error> {
+        self.core.export_report(path)
+    }
+
+    pub fn export_portable(
+        &self,
+        path: &Path,
+        expected: ExpectedRevision,
+        policy: synth_project_v2::sampling::SourceProvenancePolicy,
+    ) -> Result<Vec<synth_project_v2::sampling::ProvenanceRedaction>, Error> {
+        let path = SavePath::try_from(std::path::absolute(path)?)?;
+        let publication = self
+            .core
+            .save(expected, SaveIntent::ExportPortable(path, policy))?;
+        Ok(publication.redactions)
+    }
+
+    pub fn save_native(&self, path: &Path) -> Result<SaveOutcome, Error> {
+        use synth_native_files::native_project::{NativeFileError, NativeServiceError};
+        let destination = std::path::absolute(path)?;
+        let intent = if self.core.active_path()?.as_ref() == Some(&destination) {
+            SaveIntent::Save
         } else {
-            temp.persist_noclobber(&destination)?;
+            SaveIntent::SaveAs(SavePath::try_from(destination)?)
+        };
+        match self
+            .core
+            .save(self.core.snapshot().revision().expected(), intent)
+        {
+            Ok(publication) => {
+                if publication.cleanup.is_empty() {
+                    Ok(SaveOutcome::Durable)
+                } else {
+                    Ok(SaveOutcome::Cleanup(format!("{:?}", publication.cleanup)))
+                }
+            }
+            Err(error) => match *error {
+                NativeServiceError::Publication(failure) => match failure.cause {
+                    SaveError::ReplacedWithoutDurability {
+                        source: NativeFileError::Durability(error),
+                        ..
+                    } => Ok(SaveOutcome::Unconfirmed(error.source)),
+                    other => Err(other.into()),
+                },
+                other => Err(other.into()),
+            },
         }
-        // The rename is already visible even if syncing the directory fails.
-        #[cfg(unix)]
-        let durable = std::fs::File::open(directory).and_then(|dir| dir.sync_all());
-        self.native_file.replace(Some((destination, publication)));
-        #[cfg(unix)]
-        durable?;
-        Ok(())
     }
     pub fn parameter_nodes(&self) -> Result<Vec<(GraphId, NodeId, String)>, Error> {
         let snapshot = self.core.snapshot();
@@ -507,7 +507,8 @@ impl Song {
             history_warning: None,
             rejected: None,
             followers: Default::default(),
-            native_file: Default::default(),
+            import_report: None,
+
             case: None,
             core: crate::document::open_core(project, Default::default())?,
         })
@@ -705,16 +706,16 @@ mod tests {
                 if i % 2 == 0 { "1.25" } else { "2.25" },
             )?;
         }
-        assert_eq!(song.core.history().len(), 32);
+        assert_eq!(song.core.history_len()?, 32);
         let revision = song.core.snapshot().revision();
         restore(&mut song, revision)?;
-        assert!(!song.can_redo());
+        assert!(!song.can_redo()?);
         assert_eq!(song.read_field(node, "/attack")?["native_value"], 1.25);
         let revision = song.core.snapshot().revision();
         song.write_field_json(revision.expected(), node, "/attack", "3.25")?;
         assert_eq!(
-            song.core.history_position().get(),
-            song.core.history().len()
+            song.core.history_position()?.get(),
+            song.core.history_len()?
         );
         assert_eq!(song.read_field(node, "/attack")?["native_value"], 3.25);
         Ok(())
@@ -742,7 +743,7 @@ mod tests {
         }
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("envelope.ptz.zip");
-        song.save_native(&path)?;
+        assert!(matches!(song.save_native(&path)?, SaveOutcome::Durable));
         let mut reopened = Song::open_native(&path)?;
         assert_eq!(
             song.core.snapshot().document(),
@@ -759,7 +760,7 @@ mod tests {
             "/attack",
             "0.125",
         )?;
-        reopened.save_native(&path)?;
+        assert!(matches!(reopened.save_native(&path)?, SaveOutcome::Durable));
         assert_eq!(
             Song::open_native(&path)?.read_field(node, "/attack")?["native_value"],
             0.125
@@ -772,6 +773,80 @@ mod tests {
         std::fs::write(&unrelated, b"existing file")?;
         assert!(reopened.save_native(&unrelated).is_err());
         assert_eq!(std::fs::read(unrelated)?, b"existing file");
+        Ok(())
+    }
+
+    #[test]
+    fn studio_history_reaches_the_manual_marker_and_invalidates_pending_close() -> Result<(), Error>
+    {
+        use synth_project_v2::authoring::operations::HistoryDirection;
+        let mut song = Song::connection_lab()?;
+        let source = song.core.snapshot();
+        let node = source.document().data().instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter()
+            .find(|node| matches!(node.definition, NodeDefinition::Envelope(_)))
+            .ok_or("Envelope")?
+            .id;
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("history.ptz.zip");
+        assert!(matches!(song.save_native(&path)?, SaveOutcome::Durable));
+        let close = song.core.close_intent()?;
+        song.write_field_json(source.revision().expected(), node, "/attack", "12.5")?;
+        assert!(song.has_unsaved_changes()?);
+        assert!(close.finish().is_err());
+        let edited = song.core.snapshot();
+        song.core
+            .change_history(edited.revision().expected(), HistoryDirection::Undo)?;
+        assert!(!song.has_unsaved_changes()?);
+        assert_eq!(song.core.snapshot().document(), source.document());
+        song.core.change_history(
+            song.core.snapshot().revision().expected(),
+            HistoryDirection::Redo,
+        )?;
+        assert!(song.has_unsaved_changes()?);
+        assert_eq!(song.core.snapshot().document(), edited.document());
+        Ok(())
+    }
+
+    #[test]
+    fn studio_v1_import_is_fresh_unsaved_and_keeps_its_report_across_native_save()
+    -> Result<(), Error> {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/v2-reference/projects/subtractive-voice.ptz");
+        let dir = tempfile::tempdir()?;
+        let original = dir.path().join("source.ptz.zip");
+        let bytes = std::fs::read(source)?;
+        std::fs::write(&original, &bytes)?;
+        let first = Song::import_v1(&original)?;
+        assert!(first.has_unsaved_changes()?);
+        assert!(first.save_native(&original).is_err());
+        let snapshot = first.core.snapshot();
+        let other = Song::import_in(&original, &first.core.workspace)?;
+        assert_ne!(
+            other
+                .core
+                .snapshot()
+                .document()
+                .data()
+                .allocation
+                .namespace(),
+            snapshot.document().data().allocation.namespace()
+        );
+        let report = first.import_report.as_ref().ok_or("missing report")?;
+        report.verify_candidate(snapshot.document())?;
+        let output = dir.path().join("native.ptz.zip");
+        assert!(matches!(first.save_native(&output)?, SaveOutcome::Durable));
+        assert!(!first.has_unsaved_changes()?);
+        let reopened = Song::open_native(&output)?;
+        assert!(!reopened.has_unsaved_changes()?);
+        assert_eq!(reopened.core.snapshot().document(), snapshot.document());
+        let report_path = dir.path().join("report.json");
+        first.write_report(&report_path)?;
+        assert_eq!(std::fs::read(report_path)?, report.export_json().as_bytes());
+        assert_eq!(std::fs::read(original)?, bytes);
         Ok(())
     }
 
@@ -842,7 +917,8 @@ mod tests {
             history_warning: None,
             rejected: None,
             followers: Default::default(),
-            native_file: Default::default(),
+            import_report: None,
+
             case: None,
             core: crate::document::open_core(root.candidate, Default::default())?,
         };

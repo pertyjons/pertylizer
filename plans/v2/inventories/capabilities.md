@@ -1051,7 +1051,7 @@ After building, it takes one sample-library read guard for both bundle selection
 extensions to `.ptz`. The result string reports the actual written path. This shared library guard makes that
 branch decision consistent with the writer's library, but the project was captured earlier: it does not establish
 one atomic project-plus-assets revision. The plain writer calls `ProjectFile::save`, the bundle writer calls
-`save_bundle`; both reach [atomic I/O](../../../crates/pertylizer/src/io/atomic.rs), writing a temporary file
+`save_bundle`; both reach [atomic I/O](../../../crates/synth_native_files/src/io/atomic.rs), writing a temporary file
 before replacing the destination. Destination replacement is separate from correctness of the captured content.
 
 **Failure limit:** the pre-drain and engine builder discard the boolean from `wait_for_pending_commands`.

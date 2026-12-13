@@ -11,18 +11,17 @@
 | Supersedes | — |
 | Superseded by | — |
 
-## Studio workspace amendment — 2026-12-13
+## Studio workspace and renderer amendments — 2026-12-13
 
-On 2026-12-13 the maintainer approved promoting Studio to a permanent
-workspace application with its own reusable components. This brings its
-existing normal engine dependency into the workspace and extends the original
-single-consumer approval only for this development application. For the
-workspace counts below, add `pertylizer-studio` to the normal and combined
-consumer sets. With default features it is the only normal consumer of
-`synth_engine_v2`. Enabling V1 lowering or all features adds only `pertylizer`.
-No build edge is permitted. The V1 feature and source restrictions, including
-the later ADR-0088 exceptions, continue to apply to V1. Studio remains outside
-the shipping build and does not establish a stable engine API.
+The December 12 renderer approval and December 13 workspace approval
+apply together. The default normal engine consumers in the workspace are
+`pertylizer-studio` and `synth_native_render`. Studio uses the engine directly
+for its catalogue and the renderer uses simulated ingress for offline streams.
+The V1 application joins them only with opt-in lowering or mixed features.
+No build edge is permitted. The native file service has no direct engine edge.
+Studio remains a development application outside the shipping build.
+The V1 source restrictions and ADR-0088 exceptions continue to apply.
+The original decision below describes the earlier V1 integration.
 
 ## Durable boundary
 

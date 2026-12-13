@@ -2298,7 +2298,13 @@ non-undoable lifecycle intent and protected Application replacement.
 
 #### Exit gate
 
-- [ ] P10C-R003 is delivered and qualified by actual native recovery codec tests:
+Accepted for Pertylizer Studio on Linux x86_64 on 2026-12-12. The
+[exit evidence](phase-10d-exit-audit.md#december-exit-evidence) maps the ten
+criteria to their executable controls. Per Jonsson, the repository maintainer,
+owns the deferred Windows and macOS tests before the first
+supported Studio file workflow on each platform.
+
+- [x] P10C-R003 is delivered and qualified by actual native recovery codec tests:
       version/discriminator and asset validation, crash/reopen, failed cleanup,
       repeated semantic states and stale-head/deletion refusal. No native recovery
       consumer, including an earlier 10E consumer, claims or activates support
@@ -2306,28 +2312,28 @@ non-undoable lifecycle intent and protected Application replacement.
       evidence of native durable ordering. Explicit non-undoable opens obey
       APP-INV-005 and ADR-0102's fresh-document policy.
 
-- [ ] Every bundled example converts to a valid native document with an empty
+- [x] Every bundled example converts to a valid native document with an empty
       unexplained-loss set; explicit reported loss is permitted under ADR-0102.
       The source-field/capability corpus exercises every prescribed report/refusal
       and confirms that native round trips need no V1 runtime or parity claim.
-- [ ] Load-save-load preserves the semantic project digest, asset digests,
+- [x] Load-save-load preserves the semantic project digest, asset digests,
       stable identities, editor metadata and permitted explicit absences. Invalid
       typed references refuse before open; valid editing-only content retains
       authored intent and reproduces actionable compile diagnostics.
-- [ ] A newer, older, malformed, or wrongly discriminated file cannot be
+- [x] A newer, older, malformed, or wrongly discriminated file cannot be
       mistaken for the current format.
-- [ ] Missing, corrupt, or mismatched embedded/external assets are named before
+- [x] Missing, corrupt, or mismatched embedded/external assets are named before
       playback or render and cannot produce an apparently clean load.
-- [ ] Standalone patches/templates and full projects share one graph and
+- [x] Standalone patches/templates and full projects share one graph and
       parameter serialization model.
-- [ ] All built-in patches, group templates, sample maps/zones, and tuning
+- [x] All built-in patches, group templates, sample maps/zones, and tuning
       definitions validate, round-trip, and compile or produce an intentional
       named exclusion.
-- [ ] Source/native asset identity survives preparation at two render sample
+- [x] Source/native asset identity survives preparation at two render sample
       rates; cache differences do not alter the semantic project digest.
-- [ ] Asset orphan collection preserves blobs retained by undo, recovery,
+- [x] Asset orphan collection preserves blobs retained by undo, recovery,
       active plans, and jobs, and provenance redaction follows package policy.
-- [ ] `LegacyProjectLowerer` is no longer needed for newly saved projects.
+- [x] `LegacyProjectLowerer` is no longer needed for newly saved projects.
 
 ### Phase 10E: MCP, CLI, import, and service migration
 

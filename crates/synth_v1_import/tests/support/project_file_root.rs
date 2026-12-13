@@ -53,6 +53,7 @@ impl SaveBackend for Backend {
         &mut self,
         _: &SavePath,
         _: &CanonicalCapture,
+        _witness: synth_project_v2::authoring::save::DestinationWitness,
     ) -> Result<ProjectWriteOutcome<NoIo>, NoIo> {
         Err(NoIo)
     }

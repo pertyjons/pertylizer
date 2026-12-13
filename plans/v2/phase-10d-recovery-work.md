@@ -1,7 +1,10 @@
 # Phase 10D durable recovery work
 
-Status: Resumed at the maintainer's request after the 2026-11-13 pause. The current
-implementation draft is not qualified or enabled. The initial rejected design
+Status: Resumed at the maintainer's request after the 2026-11-13 pause. The December implementation enables the guarded
+adapter for Studio on Linux x86_64. The Studio restart control opens the
+original before recovering its unsaved edit. Process-death controls read back
+the manual and recovery archives at the writer cuts. Windows and macOS
+execution is deferred by maintainer decision. The initial rejected design
 below remains historical; the separately
 [approved publication proposal](phase-10d-recovery-publication-proposal.md)
 supersedes it.
@@ -203,8 +206,8 @@ saved marker for future recovery association. Repository-local backend fixtures
 and their changed policy controls are migrated; they are not durable native
 ordering evidence.
 
-The [storage prototype](../../crates/pertylizer/src/io/native_recovery.rs) is
-compiled only in Linux x86_64/aarch64 unit tests. It uses actual native V3 ZIP/PCM
+At the November checkpoint the [storage prototype](../../crates/synth_native_files/src/io/native_recovery.rs) was
+compiled only in Linux x86_64/aarch64 unit tests. The December extraction builds it in the shared file library on both Linux architectures; activation and runtime qualification are separate. It uses actual native V3 ZIP/PCM
 archives, closed version-1 cache/head metadata, independent persistent lines,
 nonblocking kernel locks, exact observed/uncertain head checks and fresh closure
 republication before collection. Its nonblocking regular-file open uses the
@@ -380,6 +383,8 @@ and any later application-to-model edge retain their separate approval gates.
 
 
 ## Stop before native-format app integration — 2026-11-13
+
+Historical checkpoint. The maintainer selected Pertylizer Studio for native-format integration on 2026-12-12.
 
 The maintainer requires stopping before native-format integration in the app and
 is unsure whether that integration should proceed. A separate explicit decision

@@ -51,6 +51,7 @@ pub(super) struct TraceRow {
     pub target: Option<(SampleId, Field)>,
     pub disposition: Disposition,
     pub anchor_only: bool,
+    pub rejected_compound: bool,
     pub dependency: Option<MetadataDependency>,
 }
 #[derive(Debug, Clone, Copy)]
@@ -138,6 +139,7 @@ pub struct LibraryTrace {
     pub(super) expected: Vec<SampleAsset>,
     pub(super) decoded: Vec<(SampleId, SampleDecodeEvidence)>,
     pub(super) rows: Vec<TraceRow>,
+    pub(super) empty_metadata: Option<(SourceCoordinate, bool)>,
     pub(super) source_records: std::collections::BTreeMap<SampleId, SourceCoordinate>,
 }
 impl LibraryTrace {
@@ -259,21 +261,7 @@ impl LibraryTrace {
                     CapturedOrigin::Library
                 };
                 report.with_captured_origin(origin, |report| {
-                    if !row.anchor_only
-                        && matches!(
-                            &action,
-                            ReportAction::Normalized {
-                                reason: Normalization::NativeDefault,
-                                ..
-                            }
-                        )
-                        && row
-                            .coordinate
-                            .capture()
-                            .member(row.coordinate.member())
-                            .and_then(|member| member.value(row.coordinate.pointer()))
-                            .is_some_and(|raw| raw.starts_with(['{', '[']))
-                    {
+                    if row.rejected_compound {
                         report.record_at_interpreted(
                             row.coordinate.clone(),
                             ReportAction::Omitted {
@@ -340,6 +328,32 @@ impl LibraryTrace {
             }
             locations.insert(actual.id(), format!("/sampling/samples/{index}"));
         }
+        if let Some((coordinate, typed)) = self.empty_metadata {
+            // Captured reports already use their EmptySourceContainer evidence.
+            // A complete project instead binds this empty source pool to the
+            // native pool, which may also contain independently decoded WAVs.
+            let destination = ReportDestination::SnapshotField {
+                field: SnapshotFieldPath::parse("/sampling/samples".into())?,
+            };
+            let action = if !typed {
+                ReportAction::Normalized {
+                    destination,
+                    reason: Normalization::SourceRepair,
+                    policy: PolicyId::new("v1_metadata_empty_pool_salvage_v1".into())?,
+                    evidence: None,
+                }
+            } else if report.candidate()?.data().sampling.samples().is_empty() {
+                ReportAction::Exact { destination }
+            } else {
+                ReportAction::Normalized {
+                    destination,
+                    reason: Normalization::SourceType,
+                    policy: PolicyId::new("v1_empty_metadata_pool_then_decoded_samples_v1".into())?,
+                    evidence: None,
+                }
+            };
+            report.record_at_interpreted(coordinate, action)?;
+        }
         let pairs = self
             .decoded
             .iter()
@@ -386,7 +400,17 @@ impl LibraryTrace {
                     }
                 }
             };
-            report.record_at_interpreted(row.coordinate, action)?;
+            if let ReportAction::Omitted { reason } = action {
+                report.omit_at_interpreted_value(row.coordinate, reason)?;
+            } else {
+                if row.rejected_compound {
+                    report.omit_at_interpreted_value(
+                        row.coordinate.clone(),
+                        Omission::InvalidValue,
+                    )?;
+                }
+                report.record_at_interpreted(row.coordinate, action)?;
+            }
         }
         Ok(())
     }

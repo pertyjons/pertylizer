@@ -1,4 +1,4 @@
-//! Actual standalone JSON/member admission; no ZIP or destination-import claim.
+//! Standalone package admission through bounded JSON members and physical archives.
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 #[path = "support/standalone_fixture.rs"]
@@ -32,6 +32,91 @@ fn packages() -> [ValidatedPackage; 2] {
                 .unwrap(),
         )),
     ]
+}
+
+#[test]
+fn standalone_zip_round_trip_preserves_each_body_and_asset_without_project_authority() {
+    use std::io::Cursor;
+    use synth_project_v2::archive::{self, ArchiveLimits};
+    for package in packages() {
+        let limits = ArchiveLimits::DEFAULT;
+        let mut archive = Cursor::new(Vec::new());
+        archive::encode_package(&mut archive, &package, limits).unwrap();
+        let reread = archive::decode_package(&mut archive, limits).unwrap();
+        assert_eq!(
+            reread.semantic_digest().unwrap(),
+            package.semantic_digest().unwrap()
+        );
+        for asset in package.assets().iter() {
+            assert_eq!(
+                reread
+                    .assets()
+                    .get(asset.id(), asset.encoding())
+                    .unwrap()
+                    .bytes(),
+                asset.bytes()
+            );
+        }
+        assert!(archive::decode(&mut archive, limits).is_err());
+        assert!(
+            archive::decode_package(&mut Cursor::new(&archive.get_ref()[..16]), limits).is_err()
+        );
+    }
+}
+
+#[test]
+fn standalone_archive_refuses_missing_duplicate_foreign_and_undeclared_members() {
+    use std::io::{Cursor, Read, Write};
+    use synth_project_v2::archive::{self, ArchiveError, ArchiveLimits};
+    let mut valid = Cursor::new(Vec::new());
+    archive::encode_package(&mut valid, &packages()[0], ArchiveLimits::DEFAULT).unwrap();
+    let mut original = zip::ZipArchive::new(valid).unwrap();
+    for extra in [
+        None,
+        Some("project.json"),
+        Some("another.json"),
+        Some("unknown"),
+    ] {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for index in 0..original.len() {
+            let mut entry = original.by_index(index).unwrap();
+            if extra.is_none() && entry.name() == "package.json" {
+                continue;
+            }
+            writer.start_file(entry.name(), options).unwrap();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+        if let Some(name) = extra {
+            writer.start_file(name, options).unwrap();
+            writer.write_all(b"{}").unwrap();
+        }
+        let mut bytes = writer.finish().unwrap().into_inner();
+        if extra == Some("another.json") {
+            let locations: Vec<_> = bytes
+                .windows(12)
+                .enumerate()
+                .filter_map(|(index, name)| (name == b"another.json").then_some(index))
+                .collect();
+            assert_eq!(locations.len(), 2);
+            for index in locations {
+                bytes[index..index + 12].copy_from_slice(b"package.json");
+            }
+        }
+        let error =
+            archive::decode_package(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT).unwrap_err();
+        match extra {
+            None => assert!(matches!(error, ArchiveError::Missing(name) if name == "package.json")),
+            Some("another.json") => assert!(matches!(
+                error,
+                ArchiveError::Structure("duplicate member name")
+            )),
+            Some(name) => assert!(matches!(error, ArchiveError::Member(member) if member == name)),
+        }
+    }
 }
 
 fn encoded() -> Value {

@@ -368,15 +368,30 @@ mod tests {
 
     fn save_and_reopen(ui: &mut Runtime, root: &pert_ui::WidgetId) -> Result<(), Error> {
         // Drive File > Save, including its asynchronous directory listing.
-        let open_menu = |ui: &mut Runtime, key: KeyCode| -> Result<(), Error> {
+        let open_menu = |ui: &mut Runtime, item: &str| -> Result<(), Error> {
             let mut driver = Driver::new(ui);
-            for key in [KeyCode::F10, KeyCode::ArrowDown, key, KeyCode::Enter] {
+            for key in [KeyCode::F10, KeyCode::ArrowDown] {
                 driver.key(key).map_err(|e| e.to_string())?;
             }
             driver.settle().map_err(|e| e.to_string())?;
+            let menu = ui.focused().ok_or("File menu has no focus")?;
+            let mut driver = Driver::new(ui);
+            let row = driver
+                .semantics(&menu)
+                .map_err(|e| e.to_string())?
+                .items
+                .iter()
+                .position(|row| row.name.as_deref() == Some(item))
+                .ok_or_else(|| format!("Missing File menu item {item}"))?;
+            driver.key(KeyCode::Home).map_err(|e| e.to_string())?;
+            for _ in 0..row {
+                driver.key(KeyCode::ArrowDown).map_err(|e| e.to_string())?;
+            }
+            driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
+            driver.settle().map_err(|e| e.to_string())?;
             Ok(())
         };
-        open_menu(ui, KeyCode::End)?;
+        open_menu(ui, "Save…")?;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             ui.flush(ui.now())?;
@@ -396,7 +411,7 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        open_menu(ui, KeyCode::Home)?;
+        open_menu(ui, "Open…")?;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             ui.flush(ui.now())?;

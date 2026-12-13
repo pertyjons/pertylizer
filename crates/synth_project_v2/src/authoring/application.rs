@@ -88,9 +88,21 @@ impl<P> ApplicationService<P> {
             runtime: self.compilation.observation(),
         }
     }
+    pub fn preview_connection(
+        &self,
+        expected: ExpectedRevision,
+        connection: super::operations::GraphConnection,
+    ) -> Result<super::operations::ConnectionPreview, super::operations::OperationDiagnostic> {
+        self.core.preview_connection(expected, connection)
+    }
     pub fn history(&self) -> &[CommittedChange] {
         self.core.history()
     }
+    /// Reports the history storage charge including reserved entry capacity.
+    pub fn retained_history_bytes(&self) -> Option<super::operations::HistoryByteCount> {
+        self.core.retained_history_bytes()
+    }
+
     pub fn history_position(&self) -> super::operations::HistoryPosition {
         self.core.history_position()
     }
@@ -329,6 +341,9 @@ pub struct ReservedApplicationOperation<'a, P> {
     compilation: &'a mut CompilationCoordinator<P>,
 }
 impl<'a, P> ReservedApplicationOperation<'a, P> {
+    pub fn proposed_result(&self) -> &OperationResult {
+        self.canonical.proposed_result()
+    }
     pub(in crate::authoring) fn refuse(
         self,
         diagnostic: super::operations::OperationDiagnostic,

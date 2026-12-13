@@ -1,16 +1,111 @@
 # Phase 10D requirement and delivery audit
 
-Status: Open working-tree audit; approval and V3 implementation status updated on 2026-11-12.
-Phase exit is not achieved. The 2026-11-13 recovery continuation and
-[catalogue refresh](phase-10d-work.md#recovery-continuation-provenance-refresh--2026-11-13)
-postdate earlier receipts. The repaired complete gate was intentionally interrupted
-during command 7 at the maintainer's
-[stop before native-format app integration](phase-10d-recovery-work.md#stop-before-native-format-app-integration--2026-11-13).
-Commands 1–6 passed; no complete pass or phase exit follows. Native-format app
-integration requires a separate explicit maintainer decision.
+Phase 10D passed its ten exit criteria for Pertylizer Studio on Linux x86_64
+on 2026-12-12. The [delivery receipt](reviews/phase-10d-studio-delivery-results.md)
+records the independent review, Studio checks and complete repository gate.
+The maintainer selected Studio for integration and deferred Windows and macOS
+runtime verification. The November stop and its later checkpoint receipt are
+retained below as historical records.
 The [master plan](master-plan.md#phase-10d-project-format-v2-assets-and-conversion)
 defines the full scope. The local W/E/G labels below index its work bullets,
 exit bullets and repository commands; they do not replace requirement IDs.
+
+## December 12 implementation checkpoint
+
+The maintainer deferred Windows and macOS runtime testing on December 12 because
+no test hosts are available. Current delivery targets Linux. Record cross-builds
+separately from execution. Per Jonsson, the repository maintainer, owns Windows and macOS identity, durable
+replacement and recovery qualification before the first supported Studio file
+workflow ships on each OS. Windows native writes and recovery refuse.
+The macOS Unix writer can attempt manual saves. Studio labels successful saves
+outside Linux x86_64 as having unverified durability. Studio recovery is
+disabled there, including on Linux aarch64.
+
+The maintainer approved extracting the shared file and recovery library on December 12. Studio and pertylizer depend on the internal `synth_native_files` crate. It owns the atomic writer, recovery store, file authority and explicit import service.
+
+The experimental file service owns explicit V1 capture and cold import through its normal
+`synth_v1_import` dependency. Studio creates independent project and export destinations with private temporary-file permissions (0600 on Linux); replacing an existing project preserves its ordinary permission bits. The legacy app uses the bridge through the shared file service and keeps its direct importer declaration in dev-dependencies for corpus tests. The source reader bounds physical input, ZIP
+metadata, decoded members, source indexing and report construction. A conversion
+failure must publish no session. A successful import must open untitled and
+unsaved with the immutable report bound to that session. The source-path and
+incumbent checks are in the [file-service tests](../../crates/synth_native_files/src/native_project/tests.rs).
+
+The two frozen V1 roots remain inputs. Their native example counterparts live in
+[assets/examples/native-projects](../../assets/examples/native-projects/) and
+[corpus/v2-reference/native-projects](../../corpus/v2-reference/native-projects/).
+The [corpus control](../../crates/pertylizer/tests/support/best_effort_corpus.rs)
+compares all 28 conversions against checked-in native archives and verifies source
+members against the V1 reader. Regenerate the examples with
+`cargo test -p pertylizer --test native_project_parameters best_effort_corpus::regenerate_native_project_fixtures -- --exact --ignored`.
+The [generator](../../crates/pertylizer/src/bin/gen_schemas.rs) emits a
+[native V3 envelope fixture](../../schemas/fixtures/native-project-v3.json).
+Production publications still require fresh random IDs.
+
+### Conversion evidence for the frozen inputs
+
+The 231-entry [source-field register](inventories/project-source-fields.json)
+describes the V1 generated schema. Its 35 historical gap entries group into ten
+categories. The current controls for those categories are:
+
+| Registered source concerns | Independent observable |
+|---|---|
+| Instrument category, hex color, allocation counters and discarded per-note track | Both source versions pass through the complete producer. Tests compare category and RGBA, vary counters and track identity, and inspect retained originals and omission reasons. [Value and identity controls](../../crates/synth_v1_import/src/conversion/project/complete/source_law.rs) |
+| Track mode and saved focus | A valid track retains instance allocation. An invalid required mode omits the track. Zero may be an actual instrument ID, and fallback follows source order. [Track modes](../../crates/synth_v1_import/src/conversion/project/complete/source_law_track_mode.rs), [complete conversion](../../crates/synth_v1_import/tests/support/project_complete_conversion.rs) |
+| Host-track and pinned pattern automation | The native target, owner and window follow the source placement and its host track. [Window controls](../../crates/synth_v1_import/src/conversion/project/complete/source_law_automation_windows.rs), [target controls](../../crates/synth_v1_import/tests/support/project_automation_targets.rs) |
+| Script slot keys and values, sidechain source tap | Controls exercise alias selection, omitted/dangling references and the source of a sidechain signal. [Graph controls](../../crates/synth_v1_import/tests/graph_parts.rs), [sidechain controls](../../crates/synth_v1_import/tests/sidechain.rs) |
+| Source file type and version | Physical capture dispatch and native decoding enforce independent format boundaries. [Archive controls](../../crates/synth_project_v2/src/archive/tests.rs), [file-service controls](../../crates/synth_native_files/src/native_project/tests.rs) |
+
+For each of the 28 projects, the corpus test independently parses the source
+members and compares every scalar and empty-container value with an original
+at its exact member and pointer in the retained report. An unqualified execution
+notice cannot satisfy this check. The sealed complete producer also enforces
+ownership of each disposition. The native reread checks identities, document
+values, canonical asset bytes and semantic digest against the validated
+conversion. A direct V1 capture remains available for examining deliberate loss.
+
+### Studio delivery
+
+The approved shared renderer compiles the canonical capture directly. File →
+Export arrangement as WAV and `--render-wav` use a bounded, revision-pinned
+offline job with separate preparation and output custody. The two-rate test
+checks the WAV headers, sample rates and nonzero PCM at 44.1 and 48 kHz, compares the captured revision and
+exercises output collision. The workspace test compiles the checked-in
+subtractive project at both rates and refuses an empty arrangement.
+
+The File menu and `--import-v1` admit explicit V1 sources, retain a per-import
+report and start without a manual path. Studio's default Stockholm example
+opens the checked-in native archive. The File menu exposes report export and
+portable redaction. Standalone preset and template archives use the approved
+version-1 ZIP layout. The physical reader shares the project codec's structural,
+CRC, size and asset-closure checks. The filesystem test round-trips both kinds,
+including selected sample PCM, and exercises destination ownership.
+
+The Linux x86_64 Studio constructor enables guarded recovery. The explicit
+restart test uses the same constructor with an isolated cache, opens the
+original manual file and reconnects the selected recovery before saving.
+The file-service suite exercises real process exits at every manual Save and
+Save As writer cut with a live recovery capture, and at recovery archive and
+head publication cuts. Snapshot/restart controls cover repeated semantic states,
+failed cleanup, guarded retries, path aliases and old-head rejection. A regular
+file obstructing the cache must leave ordinary manual saving available.
+
+### December exit evidence
+
+| Master-plan exit | Evidence |
+|---|---|
+| E01 | [Filesystem process-exit and guarded publication tests](../../crates/synth_native_files/src/native_project/tests.rs), [head, asset and cleanup tests](../../crates/synth_native_files/src/io/native_recovery/tests.rs) and [Studio restart](../../crates/pertylizer-studio/src/document.rs). Linux x86_64 is the qualified recovery consumer. The [file-service open/import controls](../../crates/synth_native_files/src/native_project/tests.rs) and [Studio import test](../../crates/pertylizer-studio/src/song.rs) verify fresh unsaved identity and immutable report custody. Native replacement stages a cold open. [File → Import V1](../../crates/pertylizer-studio/src/app/files.rs) checks the incumbent revision, creates an independent session and retires the incumbent through its checked close intent. |
+| E02 | All 28 frozen inputs pass the source-value and native archive comparisons above. Repeating each conversion produces the same exported report digest. The [complete producer control](../../crates/synth_v1_import/tests/support/project_complete_conversion.rs) also checks corrupt and aliased WAVs through root and Mod Grid samplers under V1.0 and V1.1. |
+| E03 | [Native corpus reread](../../crates/pertylizer/tests/support/best_effort_corpus.rs) compares the whole document, including editor state, identities, optionals and canonical PCM. The [compiler](../../crates/synth_native_render/src/offline_export.rs) diagnoses a valid unsupported arrangement while Studio retains its editable document. |
+| E04–E05 | [Envelope dispatch and exact asset closure](../../crates/synth_project_v2/tests/format.rs), [bounded reader failures](../../crates/synth_project_v2/tests/format_read.rs) and [archive admission](../../crates/synth_project_v2/src/archive/tests.rs) precede document registration. |
+| E06 | [Package I/O](../../crates/synth_native_files/src/native_project/packages.rs) and [snapshot exports](../../crates/synth_project_v2/tests/snapshot_package_export.rs) use the canonical preset and template bodies. The guarded package round trip checks both kinds and embedded PCM. |
+| E07 | [Built-in registry probes](../../crates/pertylizer/tests/native_builtin_projects.rs) cover 68 patches and 12 templates with named host exclusions. [Sample map census](phase-10d-sample-map-inventory-work.md) and [built-in tuning controls](phase-10d-builtin-tuning-work.md) cover the corresponding maps, zones and tuning definitions. |
+| E08 | [Two-rate canonical PCM checks](phase-10d-resampled-pcm-reference-method.md), [production compiler and digest check](../../crates/synth_native_render/tests/arrangement.rs) and [Studio WAV output tests](../../crates/pertylizer-studio/src/document/render.rs). |
+| E09 | [Collection controls](../../crates/synth_project_v2/src/authoring/operations/asset_collection/tests.rs) check history and exclusive ownership. The [runtime control](../../crates/synth_project_v2/tests/support/owned_patch_application.rs) retains orphan PCM through active plan retirement. The [recovery store](../../crates/synth_native_files/src/io/native_recovery.rs) fences collection by the durable head. [Offline job controls](../../crates/synth_native_render/src/owned_patch_jobs.rs) retain pinned source material. [Portable image preparation](../../crates/synth_project_v2/src/sampling/portability.rs) applies the selected provenance policy. |
+| E10 | Studio opens the saved V3 archive into its native document service. The [Studio CLI](../../crates/pertylizer-studio/src/main.rs) renders a checked-in native project using the shared compiler. New native V3 projects saved by Studio render without legacy lowering. The older egui app still saves V1 projects and retains its separate lowering feature. |
+
+The W/E/G tables below describe the November checkpoint with later updates identified in the affected rows. Current acceptance
+uses the maintained complete gate in [workflow/gates.md](../../docs/workflow/gates.md)
+and the [locked Studio qualification](reviews/phase-10d-studio-delivery-results.md) in its separate workspace.
 
 ## Historical checkpoint — 2026-11-09
 
@@ -55,7 +150,7 @@ integration, full source-law qualification and the final complete repository
 gate remain due. Keep the full W/E/G audit below authoritative; component
 verification does not close Phase 10D.
 
-## Evidence boundary
+### Evidence boundary
 
 Scoped evidence proves the named component and host, not a shipping file handler.
 Open means required work is known to remain. Unverified means the available
@@ -115,11 +210,11 @@ Model result of 1926 tests across 106 suites (five ignored). Its subsequent 19-c
 verification and the remaining source-law/capability audit remain open.
 No phase exit follows.
 
-## Master-plan work
+### Master-plan work
 
 | Index | Requirement and authoritative evidence | Current assessment and remaining proof |
 |---|---|---|
-| W01 | P10C-R003: durable versioned recovery, head/order/capture metadata, asset ownership, crash/reopen, failed cleanup, repeated states and stale deletion. [Publication proposal](phase-10d-recovery-publication-proposal.md), [save recovery coordinator](../../crates/synth_project_v2/src/authoring/save/recovery.rs). | Open. The proposal is approved; concrete durable recovery remains unimplemented. The coordinator and test backend are not the concrete native durable codec. Verify actual persisted heads and asset custody without timestamp authority, an ID log or hidden checkpoints before activation. |
+| W01 | P10C-R003: durable versioned recovery, head/order/capture metadata, asset ownership, crash/reopen, failed cleanup, repeated states and stale deletion. [Publication proposal](phase-10d-recovery-publication-proposal.md), [save recovery coordinator](../../crates/synth_project_v2/src/authoring/save/recovery.rs). | December update: the shared file library implements Linux storage and restart controls. Studio activates guarded recovery on Linux x86_64. The December E01 row records the persisted-head, restart and asset-custody controls. |
 | W02 | Non-undoable native/import handlers, APP-INV-005 and ADR-0102 fresh untitled unsaved imports. [Protected root](../../crates/synth_project_v2/src/authoring/save/root.rs), [managed import/native controls](../../crates/synth_v1_import/tests/support/owned_patch_runtime_import_tests.rs), [runtime refusal repair](phase-10d-runtime-reservation-work.md). | Scoped model/native runtime evidence; production open remains open. The controls use virtual validated file payloads. The application still owns V1 ProjectFile state; bare constructors and the playback switch are not the product handler. |
 | W03 | Exact discriminator/version before body decode. [Envelope](../../crates/synth_project_v2/src/format.rs), [format controls](../../crates/synth_project_v2/tests/format.rs), [standalone controls](../../crates/synth_project_v2/tests/standalone_format.rs). | Current project envelope is version 3 with required publication identity and explicit version 2 refusal; standalone version 1 is unchanged. Targeted tests, independent V3 review and the complete V3 gate pass. Shipping handlers remain open. |
 | W04a-d | Separate container/envelope decode, version conversion, domain/reference validation, and open/compile results. [ZIP host](../../crates/synth_project_v2/src/archive/codec.rs), [complete converter](../../crates/synth_v1_import/src/conversion/project/complete.rs), [native replacement](../../crates/synth_project_v2/src/authoring/save/root/native.rs). | Scoped types and composition exist. Production archive/backend/application composition must join these actual stages without handing decoded data saved-file authority. |
@@ -142,7 +237,7 @@ No phase exit follows.
 | W18 | Compile/round-trip every programmatic builtin patch/group template. [Actual registry corpus](../../crates/pertylizer/tests/native_builtin_projects.rs), [preset method](phase-10d-preset-runtime-method.md), [template method](phase-10d-template-runtime-method.md). | Nine refreshed controls cover 68 patches and 12 templates through actual native package probes, with explicit host exclusions. This qualifies those declared registries/hosts, not arbitrary future constructors or the app renderer. |
 | W19 | Formatting/key-order-independent semantic project digest, used in native/migration tests rather than as audio digest. [Format controls](../../crates/synth_project_v2/tests/format.rs), [observation guard](../../crates/synth_project_v2/tests/observation_digest.rs). | Scoped digest/round-trip controls exist. P05-R002 was discharged by its earlier structural/lifecycle guard and independent review; production use still obeys that invariant. |
 
-## Original exit bullets
+### Original exit bullets
 
 | Index | Required proof | Assessment |
 |---|---|---|
@@ -157,7 +252,7 @@ No phase exit follows.
 | E09 | GC preserves undo/recovery/plans/jobs; portable redaction follows policy. | Scoped memory/runtime/portable-image evidence; durable recovery ownership/collection remains open. |
 | E10 | Newly saved native projects do not need LegacyProjectLowerer. | Open: application project_flow/project_apply/v2_flow still use V1 state and lowering. A development native compiler is not the production native save/open route. |
 
-## Final delivery commands
+### Final delivery commands
 
 All commands below are due for the final stable implementation under
 [AGENTS.md](../../AGENTS.md). This is a final-delivery checklist, not a claim
@@ -201,7 +296,10 @@ warnings/errors; repairs invalidate every affected result.
 | G31 | `cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings` |
 | G32 | `cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets` |
 
-## Decisions and next actions
+### Decisions and next actions
+
+These decisions and outstanding steps were recorded in November 2026. The
+[December exit evidence](#december-exit-evidence) supersedes this action list.
 
 The concrete [archive dependency request](phase-10d-archive-dependency-proposal.md),
 [native recovery publication/format request](phase-10d-recovery-publication-proposal.md)
@@ -212,13 +310,11 @@ edges and codec promotion are qualified in the worktree by the
 The application dependency and cold file service are implemented. The
 [native V3 publication slice](phase-10d-v3-publication-work.md) implements the
 required publication witness and explicitly refuses native version 2; its
-[complete repository gate](reviews/phase-10d-v3-publication-quality-result.txt) passes. Concrete native recovery storage and
-product GUI ownership integration remain due. The version 2 and unanswered-
+[complete repository gate](reviews/phase-10d-v3-publication-quality-result.txt) passed. Concrete native recovery storage and
+product GUI ownership integration were still due at that checkpoint. The version 2 and unanswered-
 approval statements in the historical checkpoint above describe that older
 snapshot only.
 
-Before claiming exit: establish source-field/disposition coverage for all 28
-inputs; finish the actual feature-matrix checks for this independently reviewed
-checkpoint; implement approved production archive/recovery/application paths;
-resave examples and regenerate the selected format's fixtures; then run the
-complete delivery gate and verify every work/exit row against actual artifacts.
+November's remaining work included source-field and disposition coverage for
+the 28 inputs, the feature matrix, the approved recovery and application
+paths, resaved examples, updated fixtures and the complete delivery gate.

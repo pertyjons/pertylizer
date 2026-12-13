@@ -200,6 +200,7 @@ impl SaveBackend for MemoryBackend {
         &mut self,
         path: &SavePath,
         capture: &CanonicalCapture,
+        _witness: DestinationWitness,
     ) -> Result<ProjectWriteOutcome<TestError>, TestError> {
         if self.fail_write {
             return Err(TestError::Injected);
@@ -216,7 +217,10 @@ impl SaveBackend for MemoryBackend {
             capture.history_state(),
         ));
         Ok(if self.fail_durability {
-            ProjectWriteOutcome::ReplacedWithoutDurability(TestError::Injected)
+            ProjectWriteOutcome::ReplacedWithoutDurability {
+                publication: None,
+                source: TestError::Injected,
+            }
         } else {
             ProjectWriteOutcome::Durable { publication: None }
         })
@@ -1449,7 +1453,13 @@ fn unrelated_recovery_files_do_not_consume_manual_path_storage() {
     );
     let before = host.retained_storage_bytes().unwrap();
     let destination = path("independent-manual");
-    let exact = before.add(destination.storage().unwrap()).unwrap();
+    // Manual publication reserves one destination witness before the write,
+    // even when a durable result will let the host discard that reservation.
+    let exact = before
+        .add(destination.storage().unwrap())
+        .unwrap()
+        .add(bytes::<(SavePath, Option<crate::format::PublicationId>)>(1).unwrap())
+        .unwrap();
     let _request = request(
         &mut host,
         &id,

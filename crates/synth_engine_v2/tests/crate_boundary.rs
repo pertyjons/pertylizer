@@ -219,22 +219,6 @@ fn line_leading_lowering_path_attributes_keep_declared_entry_points() {
     ));
 }
 
-/// Nothing that ships depends on the experimental crate, and the one thing that
-/// may is a measurement harness.
-///
-/// # Why this is narrower than "nothing names it at all"
-///
-/// The Phase 1 exit gate's bullet is "the crate can be deleted without affecting
-/// V1 behavior or public APIs", and the earlier form of this check enforced it
-/// by forbidding the *name* anywhere in any manifest. That is stricter than the
-/// bullet: a dev-dependency reached only by an example affects neither V1's
-/// behaviour nor any public API, and deleting the crate would delete the
-/// harnesses with it — which is correct, since they exist to measure it.
-///
-/// So the check keeps the original manifest-wide scan, which has no false
-/// negatives, and carves out exactly one occurrence in exactly one crate. The
-/// companion test then requires that occurrence to be used only by the
-/// harnesses, which is what makes the exception falsifiable rather than a hole.
 /// Ask Cargo, rather than the manifest text, who depends on this crate.
 ///
 /// `--edges` selects which dependency kinds count and `--invert` lists the
@@ -246,12 +230,7 @@ fn dependents(edges: &str) -> Vec<String> {
 
 /// The same question, asked with extra features switched on.
 ///
-/// Separate from [`dependents`] because the two carry different claims.
-/// `dependents` asks what a **default** build links, which is the sentence that
-/// holds the Phase 1 exit gate's deletability claim. This one asks what a build
-/// that opts in links, which is what stops ADR-0056's exception from being a
-/// hole: without it the default answer would stay unchanged while any number of
-/// crates linked the experimental crate behind features, and nothing would say so.
+/// Resolve opt-in consumers as well as the renderer present in the default graph.
 fn dependents_with_features(edges: &str, features: &[&str]) -> Vec<String> {
     let flags: Vec<String> = features
         .iter()
@@ -327,31 +306,12 @@ fn dependents_with_flags(edges: &str, flags: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Nothing that ships depends on the experimental crate.
-///
-/// # Why this asks Cargo instead of reading the manifests
-///
-/// The Phase 1 exit gate's bullet is "the crate can be deleted without affecting
-/// V1 behavior or public APIs". An earlier form of this check enforced it by
-/// forbidding the crate's *name* anywhere in any `crates/*/Cargo.toml`, and a
-/// later one classified dependency tables — and both were scans for a spelling.
-/// TOML has many valid spellings of one dependency: a quoted key, a sub-table, a
-/// target-specific table, a renamed package, a `[workspace.dependencies]` alias
-/// inherited by a member, and string escapes inside any of them. A scan for a
-/// grammar fails **open**, one spelling at a time.
-///
-/// `cargo tree --edges normal --invert` answers the question Cargo itself
-/// resolves: which crates reach this one through normal dependency edges.
-/// Aliases, inheritance and escapes are already resolved by the time it
-/// answers, so there is no spelling left to miss.
+/// A resolved workspace graph includes aliases and inherited dependencies.
 #[test]
-fn nothing_that_ships_depends_on_the_experimental_crate() {
-    assert_eq!(
-        dependents("normal"),
-        [STUDIO],
-        "only Studio may use the engine by default"
-    );
-    // `build` is a separate edge kind and is equally fatal to deletability.
+fn only_studio_and_its_renderer_use_the_engine_by_default() {
+    let shipping = dependents("normal");
+    assert_eq!(shipping, [STUDIO, "synth_native_render"]);
+    // Check build dependencies independently of ordinary runtime edges.
     let building = dependents("build");
     assert!(
         building.is_empty(),
@@ -368,16 +328,22 @@ fn nothing_that_ships_depends_on_the_experimental_crate() {
 /// Cargo for the same reason as above.
 #[test]
 fn only_named_nonshipping_consumers_reach_it_by_default() {
+    assert!(
+        !read(&repo_root().join("crates/synth_native_files/Cargo.toml"))
+            .contains("synth_engine_v2")
+    );
     let all = dependents("normal,build,dev");
     assert_eq!(
         all,
         vec![
             V1_APPLICATION.to_owned(),
             STUDIO.to_owned(),
+            "synth_native_files".to_owned(),
+            "synth_native_render".to_owned(),
             PROJECT_CONFORMANCE_CONSUMER.to_owned(),
             V1_IMPORT_CONSUMER.to_owned(),
         ],
-        "unexpected default engine consumer"
+        "the native file service reaches the engine only through the named project and importer test oracles"
     );
 }
 
@@ -446,26 +412,17 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/derived_pcm_render.rs".to_owned(),
             "tests/support/exact_recording_backend.rs".to_owned(),
             "tests/support/native_sampler_map_runtime_probe.rs".to_owned(),
-            "tests/support/owned_patch.rs".to_owned(),
             "tests/support/owned_patch_application.rs".to_owned(),
             "tests/support/owned_patch_cases.rs".to_owned(),
             "tests/support/owned_patch_core_original.rs".to_owned(),
-            "tests/support/owned_patch_core_storage.rs".to_owned(),
             "tests/support/owned_patch_core_storage_tests.rs".to_owned(),
-            "tests/support/owned_patch_effects.rs".to_owned(),
             "tests/support/owned_patch_effects_original.rs".to_owned(),
             "tests/support/owned_patch_graph_aux_original.rs".to_owned(),
             "tests/support/owned_patch_ir_original.rs".to_owned(),
-            "tests/support/owned_patch_ir_storage.rs".to_owned(),
             "tests/support/owned_patch_ir_storage_tests.rs".to_owned(),
-            "tests/support/owned_patch_jobs.rs".to_owned(),
-            "tests/support/owned_patch_modulation.rs".to_owned(),
-            "tests/support/owned_patch_native_kinds.rs".to_owned(),
             "tests/support/owned_patch_pcm.rs".to_owned(),
             "tests/support/owned_patch_pcm_tests.rs".to_owned(),
-            "tests/support/owned_patch_program_storage.rs".to_owned(),
             "tests/support/owned_patch_program_storage_tests.rs".to_owned(),
-            "tests/support/owned_patch_project_graph.rs".to_owned(),
             "tests/support/owned_patch_project_graph_tests.rs".to_owned(),
             "tests/support/owned_patch_runtime.rs".to_owned(),
             "tests/support/owned_patch_runtime_capture.rs".to_owned(),
@@ -474,13 +431,9 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/owned_patch_runtime_running_tests.rs".to_owned(),
             "tests/support/owned_patch_runtime_tests.rs".to_owned(),
             "tests/support/owned_patch_sampler_original.rs".to_owned(),
-            "tests/support/owned_patch_scripts.rs".to_owned(),
-            "tests/support/owned_patch_source_storage.rs".to_owned(),
             "tests/support/owned_patch_source_storage_tests.rs".to_owned(),
-            "tests/support/owned_patch_sources.rs".to_owned(),
             "tests/support/sampler_bank_original.rs".to_owned(),
             "tests/support/sampler_bank_rate_tests.rs".to_owned(),
-            "tests/support/sampler_core_bridge.rs".to_owned(),
             "tests/support/standalone_template_runtime_probe.rs".to_owned(),
             "tests/tuning.rs".to_owned(),
         ],
@@ -501,7 +454,7 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
         ),
         (
             "sampler_bank_rate_tests.rs",
-            &["crates/synth_project_v2/tests/support/sampler_core_bridge.rs"][..],
+            &["crates/synth_native_render/src/sampler_core_bridge.rs"][..],
         ),
         (
             "standalone_template_runtime_probe.rs",
@@ -636,17 +589,17 @@ fn only_the_measurement_harnesses_reach_the_experimental_crate() {
     );
 }
 
-/// ADR-0056 allows lowering to add only V1 alongside Studio.
+/// Enabling legacy lowering adds the legacy app alongside Studio's native renderer.
 #[test]
-fn enabling_the_lowering_feature_adds_exactly_one_dependent() {
+fn enabling_lowering_adds_the_legacy_app_beside_the_studio_renderer() {
+    let shipping = dependents_with_features("normal", &[LOWERING_FEATURE]);
     assert_eq!(
-        dependents_with_features("normal", &[LOWERING_FEATURE]),
-        [V1_APPLICATION, STUDIO],
-        "only V1 may join Studio when lowering is enabled"
+        shipping,
+        [V1_APPLICATION, STUDIO, "synth_native_render"],
+        "the optional lowering feature adds only the legacy app"
     );
 
-    // A build edge is as fatal to deletability as a normal one, and the feature
-    // must not have created one.
+    // Legacy lowering must not create any build dependency.
     let building = dependents_with_features("build", &[LOWERING_FEATURE]);
     assert!(
         building.is_empty(),
@@ -654,13 +607,14 @@ fn enabling_the_lowering_feature_adds_exactly_one_dependent() {
     );
 }
 
-/// Check every optional edge, including features outside the V1 application.
+/// All features together must leave the set of normal engine consumers closed.
 #[test]
-fn no_feature_adds_an_unlisted_engine_consumer() {
+fn all_features_keep_only_the_three_approved_engine_consumers() {
+    let shipping = dependents_with_flags("normal", &["--all-features"]);
     assert_eq!(
-        dependents_with_flags("normal", &["--all-features"]),
-        [V1_APPLICATION, STUDIO],
-        "only V1 may join Studio with all features enabled"
+        shipping,
+        [V1_APPLICATION, STUDIO, "synth_native_render"],
+        "only Studio, its renderer and optional legacy lowering reach the engine"
     );
 
     let building = dependents_with_flags("build", &["--all-features"]);
@@ -1649,6 +1603,8 @@ fn all_four_v2_crates_exclude_v1_workspace_crates_under_adr_0104() {
         "synth_core_v2",
         "synth_script_v2",
         "synth_engine_v2",
+        "synth_native_files",
+        "synth_native_render",
         "synth_project_v2",
         "synth_v1_import",
     ] {
@@ -2095,12 +2051,8 @@ fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge(
     assert_eq!(
         sources,
         [
-            "src/app_services/native_project.rs",
-            "src/app_services/native_project/tests.rs",
-            "src/io/native_project.rs",
-            "src/io/native_recovery.rs",
-            "src/io/native_recovery/types.rs",
-            "src/native_test_support.rs",
+            "src/bin/gen_schemas.rs",
+            "src/lowering/tests/evd_0025.rs",
             "tests/native_archive.rs",
             "tests/native_builtin_projects.rs",
             "tests/native_project_parameters.rs",
@@ -2119,11 +2071,10 @@ fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge(
             "tests/support/native_builtin_oracle.rs",
         ]
     );
-    assert!(
-        read(&application.join("src/lib.rs")).contains("#[cfg(test)]\nmod native_test_support;")
-    );
-    assert!(read(&application.join("src/io/mod.rs")).contains(
-        "#[cfg(all(\n    test,\n    target_os = \"linux\",\n    any(target_arch = \"x86_64\", target_arch = \"aarch64\")\n))]\nmod native_recovery;"
+    let library = repo_root().join("crates/synth_native_files");
+    assert!(read(&library.join("src/lib.rs")).contains("#[cfg(test)]\nmod native_test_support;"));
+    assert!(read(&library.join("src/io/mod.rs")).contains(
+        "#[cfg(all(\n    target_os = \"linux\",\n    any(target_arch = \"x86_64\", target_arch = \"aarch64\")\n))]\npub(crate) mod native_recovery;"
     ));
     assert_eq!(
         line_leading_helper_callers("native_builtin_oracle.rs"),
@@ -2272,10 +2223,16 @@ fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge(
         );
         packages
     };
-    let consumers = [V1_APPLICATION, STUDIO, V1_IMPORT_CONSUMER]
-        .map(str::to_owned)
-        .into_iter()
-        .collect();
+    let consumers = [
+        V1_APPLICATION,
+        STUDIO,
+        "synth_native_files",
+        "synth_native_render",
+        V1_IMPORT_CONSUMER,
+    ]
+    .map(str::to_owned)
+    .into_iter()
+    .collect();
     assert_eq!(
         dependents("normal"),
         consumers,
@@ -3017,8 +2974,15 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "complete_conversion::file_root::conversion_failure_retains_source_and_reservation_until_explicit_cancel",
                 "complete_conversion::file_root::post_mint_staging_refusal_keeps_job_reservation_and_never_registers_the_successor",
                 "complete_corpus::bundled_plain_projects_convert_and_round_trip_with_verified_mandatory_reports",
+                "complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions",
+                "complete_conversion::corrupt_and_aliased_waves_dispose_root_and_grid_samplers_through_complete_conversion",
+                "complete_conversion::resource_review_mod_grid_compound_sampler_reference_has_complete_dispositions",
+                "complete_conversion::resource_review_metadata_omissions_keep_native_values_and_exact_child_originals",
+                "complete_conversion::resource_review_invalid_metadata_compounds_and_empty_tables_have_leaf_dispositions",
+                "complete_conversion::resource_review_invalid_root_and_grid_sampler_compounds_preserve_fallback_and_originals",
+                "complete_conversion::resource_review_v1_typed_unrepresentable_regions_are_normalized_not_invalid",
             ][..],
-            "test result: ok. 26 passed; 0 failed; 0 ignored",
+            "test result: ok. 33 passed; 0 failed; 0 ignored",
         ),
         (
             "project_sections",
@@ -3661,7 +3625,7 @@ fn production_project_archive_uses_approved_rust_codec_dependencies() {
 
 #[test]
 fn application_file_identity_dependency_is_only_a_windows_normal_edge() {
-    let manifest = read(&repo_root().join("crates/pertylizer/Cargo.toml"));
+    let manifest = read(&repo_root().join("crates/synth_native_files/Cargo.toml"));
     assert_eq!(manifest.matches("same-file").count(), 1);
     let mut section = "";
     let mut declarations = 0;

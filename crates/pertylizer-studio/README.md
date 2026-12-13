@@ -54,7 +54,11 @@ cargo run --locked -- --capture preview.png
 ```
 
 Open an existing native archive with `--project FILE.ptz.zip`. The File menu opens
-and saves native archives including edits to the bundled example. Canvas layout
+and saves native archives including edits to the bundled example. To import a V1
+project, choose Import V1 in the File menu or start with `--import-v1 FILE`.
+The imported document starts untitled. Its report records conversion changes
+and omissions and can be exported from the File menu. On Linux x86_64 the
+File menu also offers surviving autosaves after a restart. Canvas layout
 gestures remain local to Studio.
 
 To connect an MCP client to the same document as the visible Studio window,
@@ -84,7 +88,7 @@ its parameter names, units and limits.
 ## Try it
 
 - Patch Editor opens **Escape from Stockholm → Carpenter Pulse Bass**. The bundled
-  song is converted with the V2 project converter. Both browsers and the canvas
+  song opens from its checked-in native archive. Both browsers and the canvas
   use its validated document. Select **Pad → Carpenter Strings** to see nine
   voice modules and three ordered channel inserts.
 - Every card draws all the sockets its type declares, each with its short name:
@@ -122,7 +126,15 @@ its parameter names, units and limits.
 - Drag module titles to move them, middle-drag or scroll to pan, and use
   Ctrl/Cmd+wheel to zoom. Fold either left panel independently. Drag a view tab
   out for a separate window and close it to redock.
-- Save the native project from the File menu to retain filter edits. Audio is disconnected.
+- Save the native project from the File menu to retain filter edits. To hear a
+  supported arrangement, choose **Export arrangement as WAV (48 kHz)…**. To
+  render from the command line, specify the native archive, a new output path,
+  sample rate and exclusive end tick. From the Studio directory:
+
+  ```bash
+  cargo run --locked -- --render-wav ../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip voice.wav 48000 960
+  ```
+
 - Run `cargo run --locked -- --conversion-report report.json` for the converter's
   full field-level report, including normalization, omissions and unqualified
   execution behavior.
@@ -132,6 +144,9 @@ its parameter names, units and limits.
 Studio shares the root workspace's lockfile, build profiles, lints and CI.
 V1 stays the default application. Studio uses the V2 model, engine and script
 compiler directly and reaches V1 only through `synth_v1_import`.
+Studio and the legacy application share native file handling through
+`synth_native_files`. Studio and compiler tests use `synth_native_render`
+for offline rendering.
 
 Put reusable Studio controls in [src/components](src/components/mod.rs).
 The progressive knob takes a parameter and a logarithmic scale. The module
@@ -216,8 +231,21 @@ may be applied, and the panel says the Script will not run until it does.
 **Revert** reads the Script from the project again.
 
 Run `cargo run --locked -- --connection-lab` from this directory
-for a smaller starting patch. Studio can save the edited graph in a native project archive. Audio rendering
-is exercised by the owned-patch integration test with the creation presets.
+for a smaller starting patch. Use File → Save to write a native project archive. File → Import V1 project
+opens a new unsaved document and retains its conversion report. File → Export
+preset or template writes the selected instrument or module group with its
+declared audio assets.
+
+File → Export arrangement as WAV renders the current revision at 48 kHz. The
+command line also accepts the sample rate and exclusive end tick. For example,
+from this directory run:
+
+```bash
+cargo run --locked -- --render-wav ../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip voice.wav 44100 960
+```
+
+Choose a new output file. A project with unsupported arrangement features
+remains available for editing and Studio reports the render refusal.
 
 ## Verification
 

@@ -122,11 +122,11 @@ integrated and tested against those operations.
 | `wavetable_osc` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
 
 The exact admission rules live in the source, not this abbreviated table:
-[voice mapping](../../../crates/synth_project_v2/tests/support/owned_patch_native_kinds.rs),
-[envelope/amplifier/sampler composition](../../../crates/synth_project_v2/tests/support/owned_patch.rs),
-[effect mapping](../../../crates/synth_project_v2/tests/support/owned_patch_effects.rs),
+[voice mapping](../../../crates/synth_native_render/src/owned_patch_native_kinds.rs),
+[envelope/amplifier/sampler composition](../../../crates/synth_native_render/src/owned_patch.rs),
+[effect mapping](../../../crates/synth_native_render/src/owned_patch_effects.rs),
 [actual native field-refusal controls](../../../crates/synth_v1_import/tests/support/owned_patch_native_dsp.rs),
-[Matrix mapping](../../../crates/synth_project_v2/tests/support/owned_patch_modulation.rs),
+[Matrix mapping](../../../crates/synth_native_render/src/owned_patch_modulation.rs),
 [Core kinds](../../../crates/synth_engine_v2/src/node.rs),
 [native model](../../../crates/synth_project_v2/src/graph.rs) and
 [authoring factories](../../../crates/synth_project_v2/src/authoring/operations/factories.rs).

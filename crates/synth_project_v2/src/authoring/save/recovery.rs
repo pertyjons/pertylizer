@@ -95,6 +95,34 @@ impl<B: SaveBackend> SaveHost<B> {
         });
         Ok(index)
     }
+    pub const fn recovery_policy(&self) -> RecoveryPolicy {
+        self.recovery_policy
+    }
+
+    /// Inspect the selected archive under its exact retained claim, without
+    /// consuming the offer or registering any open document.
+    pub fn preview_recovery(&mut self, id: &RecoveryId) -> HostResult<LoadedProject, B> {
+        let index = self.recovery_index(id)?;
+        let row = self.recovery[index]
+            .as_ref()
+            .ok_or(SaveError::ExpiredRecovery)?;
+        if row.owner.is_some() || (self.offer != Some(id.incarnation) && !row.inspection) {
+            return Err(SaveError::ExpiredRecovery);
+        }
+        let head = row.head.as_ref().ok_or(SaveError::ExpiredRecovery)?;
+        match self
+            .backend
+            .load_recovery(&row.line, head, RecoveryOpenMode::Unsaved)
+            .map_err(SaveError::Backend)?
+        {
+            RecoveryRead::Ready { project, .. } => Ok(*project),
+            RecoveryRead::Inspection(source) => Err(SaveError::RecoveryInspection {
+                id: id.clone(),
+                source,
+            }),
+        }
+    }
+
     pub fn offer_recovery(&mut self) -> HostResult<RecoveryDiscovery, B> {
         if self.recovery_policy == RecoveryPolicy::Disabled {
             return Ok(RecoveryDiscovery::Exhausted);

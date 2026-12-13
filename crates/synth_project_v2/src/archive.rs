@@ -3,11 +3,15 @@
 
 mod codec;
 mod directory;
+mod inventory;
+pub use inventory::{ArchiveMemberCount, SourceArchiveMember, SourceArchiveMembers};
 mod member;
 #[cfg(test)]
 mod tests;
 
-pub use codec::{DecodedArchive, decode, encode};
+pub use codec::{
+    DecodedArchive, decode, decode_package, encode, encode_package, inspect_project_kind,
+};
 
 use crate::format::{AssetReadError, ByteLength, FormatError, FormatReadError, FormatReadLimits};
 use std::io;
@@ -62,6 +66,8 @@ pub enum ArchiveError {
     Zip(#[source] Box<zip_v2::result::ZipError>),
     #[error(transparent)]
     Format(#[from] FormatError),
+    #[error(transparent)]
+    Package(#[from] crate::format::package::PackageFormatError),
     #[error(transparent)]
     Read(#[from] FormatReadError),
     #[error(transparent)]

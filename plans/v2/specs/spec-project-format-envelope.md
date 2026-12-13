@@ -33,6 +33,17 @@ The [approved native V3 publication change](../phase-10d-recovery-publication-pr
 owns the explicit publication-metadata determinism exception and native V2
 rejection. Recovery cache qualification remains separate from this envelope.
 
+### Standalone package container
+
+On 2026-12-12 the maintainer approved ZIP storage for standalone presets and
+templates. Each archive contains one UTF-8 `package.json` and exactly the
+canonical asset entries declared in that envelope. The discriminator is
+`pertylizer-preset` or `pertylizer-template`, with integer version 1. The
+existing standalone JSON body, version and asset identities retain their
+meaning. FORMAT-INV-001's entry, path, compression, size and ordering rules
+apply to this container. Readers reject mixed project/package envelopes,
+duplicate members, missing assets and undeclared members before insertion.
+
 ## Invariants
 
 1. **FORMAT-INV-001** — Every native project is ZIP with DEFLATE method 8 for
@@ -188,7 +199,8 @@ rejection. Recovery cache qualification remains separate from this envelope.
    new-instance publication and failed transition; old audio never plays under
    a new document. Original source paths are never implicit save destinations.
    Every import is a new untitled unsaved native document; explicit Save As/export
-   may select any path, including the source, under ordinary host overwrite policy.
+   may select any path, subject to ordinary host overwrite policy. Studio holds
+   the imported source as a session-owned input and refuses that destination and its aliases.
    Keep the immutable conversion report and source as session/job data for the
    opened import lifetime, available for inspection/export. Native saves do not
    persist the report and native reopen does not recreate it; the UI states this.
@@ -243,26 +255,28 @@ and the prior project until the declared publication step.
 
 All archive/codec/hash/file operations run off audio. Limits apply before and during decode and use checked
 arithmetic. No absolute path is extracted from a project. Platform-safe atomic replacement/durability is
-tested per supported OS before cutover; Linux is prioritized, not proof for other platforms.
+tested per supported OS before cutover. Per Jonsson, the repository maintainer, owns the
+Windows and macOS qualification before the first supported Studio file workflow on each OS.
+[Platform qualification](../phase-10d-exit-audit.md#december-12-implementation-checkpoint)
+records the Linux x86_64 evidence and current Windows and macOS behavior.
 
 ## Conformance tests
 
-| Invariant | Named test obligation and first consumer |
+| Invariant | Executable controls |
 |---|---|
-| FORMAT-INV-001 | asset_free_project_is_deflated_zip_and_paths_are_closed; required before 10D; specified conformance, not an executed V2 claim |
-| FORMAT-INV-002 | strict_envelope_unknown_duplicate_missing_old_version_rejection; required before 10D; specified conformance, not an executed V2 claim |
-| FORMAT-INV-003 | asset_digest_length_path_and_closure_rejection; required before 10D; specified conformance, not an executed V2 claim |
-| FORMAT-INV-004 | canonical_pcm_header_and_finite_bit_round_trip; required before 10D; specified conformance, not an executed V2 claim |
-| FORMAT-INV-005 | lying_archive_sizes_and_decode_budget_refusal; required before 10D; specified conformance, not an executed V2 claim |
-| FORMAT-INV-006 | invalid_open_preserves_old_project_valid_unrenderable_opens_editable; best_effort_v1_reports_every_loss_and_validates_native_result; required before 10D; specified conformance, not an executed V2 claim |
-| FORMAT-INV-007 | atomic_save_failure_replacement_and_asset_lease_retention; required before 10C/10D; specified conformance, not an executed V2 claim |
+| FORMAT-INV-001 | Asset-free and embedded project ZIP round trips, illegal paths and undeclared members in [archive tests](../../../crates/synth_project_v2/src/archive/tests.rs). |
+| FORMAT-INV-002 | Discriminator, version and closed-field handling in [envelope tests](../../../crates/synth_project_v2/tests/format.rs) and [standalone dispatch](../../../crates/synth_project_v2/tests/standalone_format.rs). |
+| FORMAT-INV-003 | Missing, excess and mismatched asset entries in [manifest tests](../../../crates/synth_project_v2/tests/format.rs). |
+| FORMAT-INV-004 | Truncated PCM, invalid shape, digest mismatch and nonfinite samples in [bounded reader tests](../../../crates/synth_project_v2/tests/format_read.rs). |
+| FORMAT-INV-005 | Compressed tails, archive input limits, CRC errors and ZIP64 metadata in [archive tests](../../../crates/synth_project_v2/src/archive/tests.rs). |
+| FORMAT-INV-006 | [Editing-only replacement](../../../crates/synth_project_v2/tests/support/owned_patch_runtime_replacement_tests.rs), [complete corpus and native reread](../../../crates/pertylizer/tests/support/best_effort_corpus.rs), and [corrupt or aliased sample dependencies](../../../crates/synth_v1_import/tests/support/project_complete_conversion.rs). |
+| FORMAT-INV-007 | [Guarded saves, process exits and path ownership](../../../crates/synth_native_files/src/native_project/tests.rs) and [recovery capture, head ordering and cleanup](../../../crates/synth_native_files/src/io/native_recovery/tests.rs). |
 
 ## Unresolved questions
 
-No unresolved choice blocks this envelope contract. 10A supplies the complete document schema and valid
-examples. 10C/10D implement history/GC/recovery records and platform replacement tests before enabling those
-consumers. New standalone patch/template exports require their own closed versioned schemas; V1 export API
-changes outside recorded approvals remain gated.
+The project, preset and template envelope decisions are recorded above. Windows
+and macOS runtime qualification is pending. Changes to V1 export APIs outside
+the recorded approvals still require a separate decision.
 
 ## Conversion diagnostic export
 

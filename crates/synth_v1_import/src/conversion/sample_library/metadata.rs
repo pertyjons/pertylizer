@@ -149,6 +149,7 @@ fn omit(
     trace.rows.push(TraceRow {
         dependency: None,
         anchor_only: false,
+        rejected_compound: false,
         coordinate: trace.capture.coordinate(member, path)?,
         target: None,
         disposition: Disposition::Omitted(reason),
@@ -217,6 +218,9 @@ fn census<'a>(
         out.typed = false;
         return Ok(out);
     }
+    if member.value(&path.member("0")).is_none() {
+        trace.empty_metadata = Some((trace.capture.coordinate(&name, path.clone())?, out.typed));
+    }
     for index in 0usize.. {
         let row_path = path.member(&index.to_string());
         let Some(raw) = member.value(&row_path) else {
@@ -258,11 +262,12 @@ fn row(
     id: SampleId,
     field: Field,
     disposition: Disposition,
-    present: bool,
+    source: LeafSource,
 ) -> Result<(), LibraryConversionError> {
     trace.rows.push(TraceRow {
         dependency: None,
-        anchor_only: !present,
+        anchor_only: !source.present,
+        rejected_compound: source.rejected_compound,
         coordinate: trace.capture.coordinate(member, path)?,
         target: Some((id, field)),
         disposition,
@@ -276,6 +281,7 @@ fn normalized(reason: Normalization, policy: &'static str) -> Disposition {
 struct LeafSource {
     typed: bool,
     present: bool,
+    rejected_compound: bool,
 }
 fn leaf(
     trace: &mut LibraryTrace,
@@ -294,7 +300,10 @@ fn leaf(
             id,
             field,
             normalized(Normalization::SourceRepair, "v1_metadata_leaf_salvage_v1"),
-            source.present,
+            LeafSource {
+                rejected_compound: false,
+                ..source
+            },
         )?;
     }
     let disposition = match disposition {
@@ -304,7 +313,7 @@ fn leaf(
         }
         other => other,
     };
-    row(trace, member, path, id, field, disposition, source.present)
+    row(trace, member, path, id, field, disposition, source)
 }
 fn scalar_disposition(valid: bool, present: bool) -> Disposition {
     if valid {
@@ -333,6 +342,7 @@ pub(super) fn convert(
         expected: Vec::new(),
         decoded: Vec::new(),
         rows: Vec::new(),
+        empty_metadata: None,
         source_records: std::collections::BTreeMap::new(),
     };
     let metadata = census(&capture, &mut trace, limit)?;
@@ -367,6 +377,7 @@ pub(super) fn convert(
         trace.rows.push(TraceRow {
             dependency: None,
             anchor_only: false,
+            rejected_compound: false,
             coordinate: capture.coordinate(
                 &SourceMemberName::parse("metadata.json".into())?,
                 JsonPointer::root(),
@@ -379,6 +390,7 @@ pub(super) fn convert(
         trace.rows.push(TraceRow {
             dependency: None,
             anchor_only: false,
+            rejected_compound: false,
             coordinate: omission.coordinate,
             target: None,
             disposition: Disposition::Omitted(omission.reason),
@@ -404,6 +416,7 @@ pub(super) fn convert(
             target: None,
             disposition: Disposition::Omitted(dependency.reason()),
             anchor_only: false,
+            rejected_compound: false,
             dependency: Some(dependency),
         });
     }
@@ -488,7 +501,11 @@ fn constructor(
                 Normalization::SourceDefault,
                 "v1_imported_sample_constructor_v1",
             ),
-            false,
+            LeafSource {
+                typed: true,
+                present: false,
+                rejected_compound: false,
+            },
         )?;
     }
     Ok(())
@@ -540,6 +557,7 @@ fn apply(
         LeafSource {
             typed,
             present: true,
+            rejected_compound: false,
         },
         Disposition::Exact,
     )?;
@@ -555,6 +573,10 @@ fn apply(
         LeafSource {
             typed,
             present: fields.contains_key("name"),
+            rejected_compound: name.is_none()
+                && fields
+                    .get("name")
+                    .is_some_and(|v| v.get().starts_with(['{', '['])),
         },
         if name.is_some() {
             Disposition::Exact
@@ -589,6 +611,10 @@ fn apply(
         LeafSource {
             typed,
             present: fields.contains_key("root_note"),
+            rejected_compound: !valid
+                && fields
+                    .get("root_note")
+                    .is_some_and(|v| v.get().starts_with(['{', '['])),
         },
         disposition,
     )?;
@@ -641,7 +667,11 @@ fn apply(
                 Normalization::SourceDefault,
                 "v1_imported_sample_constructor_v1",
             ),
-            false,
+            LeafSource {
+                typed: true,
+                present: false,
+                rejected_compound: false,
+            },
         )?;
     }
     Ok(SampleAsset::new(
@@ -657,6 +687,7 @@ struct RegionChoice {
     value: Option<SampleRegion>,
     crossfade: SampleFrameLength,
     bounded: bool,
+    decoded: bool,
 }
 fn region(
     raw: Option<&str>,
@@ -668,6 +699,7 @@ fn region(
         value: None,
         crossfade: SampleFrameLength::new(0),
         bounded: false,
+        decoded: false,
     };
     let Some(fields) = raw.and_then(|text| region_fields(text, looping)) else {
         return out;
@@ -684,6 +716,7 @@ fn region(
         };
         out.crossfade = SampleFrameLength::new(fade);
     }
+    out.decoded = true;
     let low = crop.map_or(0, |v| v.start().as_u64());
     let high = crop.map_or(frames.as_u64(), |v| v.end().as_u64());
     if start < end && end <= high && start >= low {
@@ -728,6 +761,8 @@ fn regions(
         LeafSource {
             typed,
             present: raw.is_some(),
+            rejected_compound: raw
+                .is_some_and(|raw| raw.starts_with(['{', '[']) && !choice.decoded),
         },
         disposition,
     )?;
@@ -779,6 +814,9 @@ fn regions(
                 LeafSource {
                     typed,
                     present: fields.contains_key(key),
+                    rejected_compound: fields.get(key).is_some_and(|raw| {
+                        raw.get().starts_with(['{', '[']) && integer(raw.get()).is_none()
+                    }),
                 },
                 reason,
             )?;

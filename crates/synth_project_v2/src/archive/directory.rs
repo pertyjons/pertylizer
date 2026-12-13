@@ -7,6 +7,7 @@ use std::io::{Read, Seek, SeekFrom};
 pub(super) struct Entry {
     pub name: Vec<u8>,
     raw_name: Vec<u8>,
+    unicode_override: bool,
     local_name: Vec<u8>,
     pub local: ZipOffset,
     pub data: ZipOffset,
@@ -80,10 +81,11 @@ pub(super) fn read<R: Read + Seek>(
             return Err(ArchiveError::Structure("multipart member"));
         }
         entries.try_reserve(1)?;
-        let effective_name = effective_name(&name, &extra)?;
+        let (effective_name, unicode_override) = effective_name(&name, &extra)?;
         entries.push(Entry {
             name: effective_name,
             raw_name: name,
+            unicode_override,
             local_name: Vec::new(),
             local: ZipOffset::new(sizes.offset),
             data: ZipOffset::new(0),
@@ -100,7 +102,6 @@ pub(super) fn read<R: Read + Seek>(
     if entries.len() != footer.count {
         return Err(ArchiveError::Structure("directory entry count mismatch"));
     }
-    entries.sort_unstable_by_key(|entry| entry.local);
     let mut used = footer.used;
     for entry in &mut entries {
         local(reader, entry, footer.start, &mut used, limits)?;
@@ -248,7 +249,8 @@ fn footer<R: Read + Seek>(reader: &mut R, limits: ArchiveLimits) -> Result<Foote
 /// Match the pinned V1 ZIP reader's sequential Unicode Path overrides. Legacy
 /// dispatch uses the effective central name; native names must also agree with
 /// their raw and local representations before publication.
-fn effective_name(raw: &[u8], extra: &[u8]) -> Result<Vec<u8>, ArchiveError> {
+fn effective_name(raw: &[u8], extra: &[u8]) -> Result<(Vec<u8>, bool), ArchiveError> {
+    let mut unicode_override = false;
     let mut name = Vec::new();
     name.try_reserve_exact(raw.len())?;
     name.extend_from_slice(raw);
@@ -286,6 +288,7 @@ fn effective_name(raw: &[u8], extra: &[u8]) -> Result<Vec<u8>, ArchiveError> {
             _ => {}
         }
         if kind == 0x7075 {
+            unicode_override = true;
             let checksum = u32_at(value, 1)?;
             let replacement = value
                 .get(5..)
@@ -299,7 +302,7 @@ fn effective_name(raw: &[u8], extra: &[u8]) -> Result<Vec<u8>, ArchiveError> {
         }
         at = end;
     }
-    Ok(name)
+    Ok((name, unicode_override))
 }
 
 struct Expanded {
@@ -407,7 +410,7 @@ fn local<R: Read + Seek>(
     }
     let name = read_bytes(reader, name_len)?;
     let extra = read_bytes(reader, extra_len)?;
-    entry.local_name = effective_name(&name, &extra)?;
+    entry.local_name = effective_name(&name, &extra)?.0;
     if name != entry.raw_name
         || u16_at(&header, 6)? != entry.flags
         || u16_at(&header, 8)? != entry.method
@@ -435,20 +438,20 @@ fn local<R: Read + Seek>(
 }
 
 impl Directory {
-    pub fn project(&self) -> Result<&Entry, ArchiveError> {
+    pub fn document(&self, name: &'static str) -> Result<&Entry, ArchiveError> {
         let mut found = self
             .entries
             .iter()
-            .filter(|entry| entry.name == b"project.json");
+            .filter(|entry| entry.name == name.as_bytes());
         let entry = found
             .next()
-            .ok_or_else(|| ArchiveError::Missing("project.json".into()))?;
+            .ok_or_else(|| ArchiveError::Missing(name.into()))?;
         if found.next().is_some() {
-            return Err(ArchiveError::Structure("duplicate project.json"));
+            return Err(ArchiveError::Structure("duplicate document member"));
         }
         Ok(entry)
     }
-    pub fn validate_native<R: Read + Seek>(&self, reader: &mut R) -> Result<(), ArchiveError> {
+    pub fn validate_native<R: Read + Seek>(&mut self, reader: &mut R) -> Result<(), ArchiveError> {
         if self.end != self.footer {
             return Err(ArchiveError::Structure("undeclared directory trailer"));
         }
@@ -459,6 +462,7 @@ impl Directory {
         if names.windows(2).any(|pair| pair[0] == pair[1]) {
             return Err(ArchiveError::Structure("duplicate member name"));
         }
+        self.entries.sort_unstable_by_key(|entry| entry.local);
         let mut expected = ZipOffset::new(0);
         for (index, entry) in self.entries.iter().enumerate() {
             entry.validate_native()?;
@@ -488,6 +492,18 @@ impl Directory {
     }
 }
 impl Entry {
+    pub(super) fn check_source_name_encoding(&self) -> Result<(), ArchiveError> {
+        // With bit 11 clear, raw high bytes denote CP437, even if they happen
+        // to form valid UTF-8. A Unicode Path override has already passed
+        // validation in effective_name.
+        if self.flags & 0x0800 == 0 && !self.name.is_ascii() && !self.unicode_override {
+            return Err(ArchiveError::Structure(
+                "unsupported legacy ZIP name encoding",
+            ));
+        }
+        Ok(())
+    }
+
     fn validate_native(&self) -> Result<(), ArchiveError> {
         let name = String::from_utf8_lossy(&self.name);
         let mode = self.external >> 16;

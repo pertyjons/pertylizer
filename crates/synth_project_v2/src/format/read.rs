@@ -42,6 +42,16 @@ impl FormatReadBudget {
         self.finish(result)
     }
 
+    /// Admit an uninterpreted source member before format-specific conversion.
+    pub(crate) fn read_source(
+        &mut self,
+        reader: impl Read,
+        declared: ByteLength,
+    ) -> Result<Vec<u8>, FormatReadError> {
+        let result = self.read_payload(reader, declared, MemberKind::Source);
+        self.finish(result)
+    }
+
     pub fn read_asset(
         &mut self,
         reader: impl Read,

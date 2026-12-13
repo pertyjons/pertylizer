@@ -167,6 +167,22 @@ impl From<crate::io::atomic::AtomicWriteError> for ExportError {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn export_error_preserves_atomic_cleanup_diagnostics() {
+    let source = crate::io::AtomicWriteError::Cleanup {
+        path: "output.wav".into(),
+        temporary: "surviving-temp".into(),
+        prior: ExportError::Cancelled.to_string(),
+        source: std::io::Error::other("temporary is busy"),
+    };
+    let expected = source.to_string();
+    let ExportError::Io(error) = ExportError::from(source) else {
+        panic!("cleanup must return an I/O failure to the exporter")
+    };
+    assert_eq!(error.to_string(), expected);
+}
+
 /// Start an offline WAV export in a background thread.
 ///
 /// Returns an `ExportProgress` handle that can be polled from the GUI

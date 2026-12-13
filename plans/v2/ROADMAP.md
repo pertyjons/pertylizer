@@ -77,7 +77,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Complete | 0B |
 | [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Complete | 10A |
 | [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Complete | 10B |
-| [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Active | 10A–10C |
+| [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Complete for Studio on Linux x86_64 | 10A–10C |
 | [10E](master-plan.md#phase-10e-mcp-cli-import-and-service-migration) | MCP, CLI, import, service, and public-facade migration | Not started | 10A–10D |
 | [11](master-plan.md#phase-11-gui-and-workflow-migration) | GUI and workflow migration | Not started | 9A, 10E |
 | [12](master-plan.md#phase-12-default-cutover-and-v1-retirement) | Default cutover and V1 retirement | Not started | 9, 11 |
@@ -307,8 +307,9 @@ conversion, validation, opening, canonical source assets, and prepared caches.
 
 Exit requires deterministic semantic round trips, explicit rejection of wrong
 versions, asset integrity diagnostics, and a one-shot current-format converter.
-P10C-R003 additionally requires a concrete qualified versioned native recovery codec, durable capture/head/order
-metadata and asset ownership before 10D may exit; it cannot remain open.
+Studio qualified P10C-R003 on Linux x86_64 through the native recovery store
+and restart controls. The [December exit evidence](phase-10d-exit-audit.md#december-exit-evidence)
+records the ten master-plan criteria and platform follow-ups.
 
 ### Phase 10E — services and external surfaces
 

@@ -446,7 +446,7 @@ fn converted_programmatic_presets_with_capture(
 )> {
     use synth_project_v2::{
         document::{ChannelMix, InstrumentCategory, PerformanceSettings},
-        format::package::{DecodedPackage, ValidatedPackage},
+        format::package::ValidatedPackage,
         standalone::PresetContent,
         values::LinearGain,
     };
@@ -564,16 +564,22 @@ fn converted_programmatic_presets_with_capture(
         assert_eq!(preset.body().source_context, None);
         assert_eq!(preset.assets().iter().count(), 0);
         let encoded = converted.package.encode(FormatReadLimits::DEFAULT).unwrap();
-        let restored = DecodedPackage::decode(&encoded, FormatReadLimits::DEFAULT)
-            .unwrap()
-            .validate(synth_project_v2::assets::CanonicalAssets::default())
-            .unwrap();
+        let restored = archive_round_trip(&converted.package);
         assert_eq!(encoded, restored.encode(FormatReadLimits::DEFAULT).unwrap());
         converted.report.verify_package(&restored).unwrap();
         check_standalone_dispositions(&source_value, &converted.report, &patch.name);
-        packages.push((patch.name, Arc::new(converted.package)));
+        packages.push((patch.name, Arc::new(restored)));
     }
     packages
+}
+
+fn archive_round_trip(
+    package: &synth_project_v2::format::package::ValidatedPackage,
+) -> synth_project_v2::format::package::ValidatedPackage {
+    use synth_project_v2::archive::{ArchiveLimits, decode_package, encode_package};
+    let mut archive = std::io::Cursor::new(Vec::new());
+    encode_package(&mut archive, package, ArchiveLimits::DEFAULT).unwrap();
+    decode_package(&mut archive, ArchiveLimits::DEFAULT).unwrap()
 }
 
 fn check_standalone_dispositions(
@@ -638,9 +644,7 @@ fn converted_programmatic_templates_with_capture(
     Arc<synth_project_v2::format::package::ValidatedPackage>,
 )> {
     use synth_project_v2::{
-        editor::CanvasPosition,
-        format::package::{DecodedPackage, ValidatedPackage},
-        standalone::TemplateOrigin,
+        editor::CanvasPosition, format::package::ValidatedPackage, standalone::TemplateOrigin,
         values::CanvasCoordinate,
     };
     use synth_v1_import::{
@@ -744,10 +748,7 @@ fn converted_programmatic_templates_with_capture(
         assert_eq!(body.layout.groups[0].name, body.metadata.name);
         assert_eq!(body.layout.groups[0].color, body.metadata.color);
         let encoded = converted.package.encode(FormatReadLimits::DEFAULT).unwrap();
-        let restored = DecodedPackage::decode(&encoded, FormatReadLimits::DEFAULT)
-            .unwrap()
-            .validate(synth_project_v2::assets::CanonicalAssets::default())
-            .unwrap();
+        let restored = archive_round_trip(&converted.package);
         assert_eq!(encoded, restored.encode(FormatReadLimits::DEFAULT).unwrap());
         assert_eq!(
             converted.package.semantic_digest().unwrap(),
@@ -755,7 +756,7 @@ fn converted_programmatic_templates_with_capture(
         );
         converted.report.verify_package(&restored).unwrap();
         check_standalone_dispositions(&source_value, &converted.report, &original.name);
-        packages.push((original.name, Arc::new(converted.package)));
+        packages.push((original.name, Arc::new(restored)));
     }
     packages
 }
