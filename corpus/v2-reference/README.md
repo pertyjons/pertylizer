@@ -89,7 +89,7 @@ unit tests under `corpus::` and runs none of these integration tests.
 ## Rendering a case
 
 ```bash
-cargo run --release -- render \
+cargo run -p pertylizer --release -- render \
   --input corpus/v2-reference/projects/subtractive-voice.ptz \
   --output /tmp/CORPUS-0001.wav \
   --sample-rate 44100 --bit-depth 32f --seconds 2 --tail-seconds 1 \
@@ -103,7 +103,7 @@ one build must produce the same digest.
 ## Comparing two renders
 
 ```bash
-cargo run --release -- compare \
+cargo run -p pertylizer --release -- compare \
   --reference /tmp/CORPUS-0001.v1.wav \
   --candidate /tmp/CORPUS-0001.v2.wav \
   --result-json /tmp/CORPUS-0001.comparison.json
@@ -157,7 +157,7 @@ both, and compare:
 ```bash
 # The claim: the insert chain runs in the authored order (CORPUS-0005-P3).
 # The counterfactual: the same two modules, order reversed.
-cargo run --release -- compare \
+cargo run -p pertylizer --release -- compare \
   --reference /tmp/authored.wav --candidate /tmp/reversed.wav \
   --result-json /tmp/order.json
 ```

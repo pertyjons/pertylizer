@@ -4,6 +4,10 @@
 
 # Pertylizer
 
+New development targets [Studio and Core V2](crates/pertylizer-studio/README.md).
+Run `cargo run` from the repository root to start Studio. The features and
+downloads below describe V1, retained for reference and existing releases.
+
 [![Build & Test](https://github.com/pertyjons/pertylizer/actions/workflows/build.yml/badge.svg)](https://github.com/pertyjons/pertylizer/actions/workflows/build.yml)
 
 > **Disclaimer:** This application is primarily AI-generated (built with Claude Code). The author takes no
@@ -242,7 +246,7 @@ build instruments and graph assets, compose songs, edit patterns, set parameters
 play notes in real time — all while the synth keeps running.
 
 - **Streamable HTTP** on `http://127.0.0.1:9850/mcp` (enabled by default in GUI mode)
-- **stdio** transport via `cargo run -- --headless`
+- **stdio** transport via `cargo run -p pertylizer -- --headless`
 - **Audio analysis tools** (`analyze_harmony`, `analyze_section`, `analyze_mix_bus`) give agents quantitative,
   deterministic feedback on harmony, mix balance, and per-track contribution
 - **Graph authoring tools** create, inspect, duplicate, bind, and edit pooled Note Grid and Mod Grid graphs without
@@ -325,7 +329,7 @@ Press `H` to show a semi-transparent overlay with:
 
 ```bash
 # Start the synth first (OSC telemetry enabled by default)
-cargo run
+cargo run -p pertylizer
 
 # In another terminal, start the visualizer
 cd visualizer && cargo run
@@ -371,42 +375,39 @@ cd visualizer && cargo run
 ## Building & Running
 
 ```bash
-# Build
+# Studio
 cargo build
-
-# Run with GUI (MCP + OSC telemetry enabled by default)
 cargo run
+cargo check-v2
+cargo clippy-v2
+cargo test-v2
 
-# Run the V2 development application
-cargo run --locked -p pertylizer-studio
-
-# Run without OSC telemetry
-cargo run -- --no-osc
-
-# Run headless (no GUI, MCP server on stdio)
-cargo run -- --headless
-
-# Render a saved project to WAV and exit — no GUI, no audio device
-cargo run -- render --input song.ptz --output song.wav --seconds 60
-
-# Tests, lints, formatting
-cargo fmt --check
-cargo build
-cargo clippy --workspace --all-targets
-cargo test --workspace
-cargo doc --workspace --no-deps
+# V1 reference application
+cargo run -p pertylizer
+cargo run -p pertylizer -- --no-osc
+cargo run -p pertylizer -- --headless
+cargo run -p pertylizer -- render --input song.ptz --output song.wav --seconds 60
 ```
 
-[Pertylizer Studio](crates/pertylizer-studio/README.md) is the V2 development application.
-The default build and release executable remain V1.
+At the root, `cargo test` runs Studio's own tests. The V2 aliases select the
+eight packages below, including the import bridge. Its tests still compile
+some V1 dependencies. See [verification gates](docs/workflow/gates.md) for
+workspace checks and feature-specific tests.
 
-`--workspace` is required rather than optional: `default-members` selects only
-the `pertylizer` package, so without it every other crate's tests, benches and
-examples go unbuilt. `cargo doc` is in the list because `[build] warnings =
-"deny"` covers rustdoc too — a broken intra-doc link fails CI while the other
-commands stay silent.
+## Studio and V2
 
-## Workspace Crates
+| Package | Role |
+|---|---|
+| `pertylizer-studio` | Development application |
+| `synth_core_v2` | Units and identity |
+| `synth_script_v2` | Script compiler and VM |
+| `synth_engine_v2` | Audio engine |
+| `synth_project_v2` | Project model |
+| `synth_native_files` | Native file handling |
+| `synth_native_render` | Offline rendering |
+| `synth_v1_import` | Best-effort V1 conversion |
+
+## V1 reference and visualizer
 
 | Crate                | Description                                                   |
 |----------------------|---------------------------------------------------------------|

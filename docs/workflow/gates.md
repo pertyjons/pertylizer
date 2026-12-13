@@ -43,11 +43,11 @@ dependency closure because CI runs it before installing Linux system libraries.
 
 ## Targeted Rust gate
 
-Use for ordinary Rust changes outside the boundary-sensitive set (one or more
-affected packages):
+Use for ordinary Studio and other non-boundary changes outside `synth_engine_v2`.
+Run these commands for every affected package.
 
 ```bash
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy -p <pkg1> [-p <pkg2> ...] --all-targets -- -D warnings
 cargo test -p <pkg1> [-p <pkg2> ...]
 ```
@@ -63,19 +63,37 @@ When editing feature-gated code (`v2-lowering`, `v2-mixed-app`,
 `mixed-transfer-rehearsal`, `mixed-source-rehearsal`), also run the matching
 feature commands listed under the Core Rust gate below.
 
-## Core Rust gate
+## V2 gate
 
-Use for boundary-sensitive changes (admission, scheduling, identity,
-concurrency, persistence, protocol, real-time boundaries, production-facing
-APIs) and ordinary merges to `main`:
+Run the following commands, including the documentation checks.
+For ordinary `synth_engine_v2` changes also run the [targeted Rust gate](#targeted-rust-gate)
+on `pertylizer` because its tests and optional features use the engine.
 
 ```bash
 python3 -B scripts/check_v2_docs.py
 python3 -B -m unittest scripts/test_check_v2_docs.py
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo fmt --all --check
+cargo check-v2
+cargo clippy-v2
+cargo test-v2
 ```
+
+The aliases in `.cargo/config.toml` select Studio, the four `*_v2` crates,
+native files, native render and V1 import. Bare `cargo test` selects only Studio.
+
+## Core Rust gate
+
+For boundary-sensitive changes and ordinary merges to `main`, run the
+[V2 gate](#v2-gate) and apply the following checks.
+
+- Changes to any of `synth_core_v2`, `synth_script_v2`, `synth_engine_v2`,
+  `synth_project_v2`, `synth_native_files` or `synth_v1_import` also require
+  the targeted Rust gate on `pertylizer`. V1 uses them through shipping,
+  optional or test dependencies. Include feature commands below when the
+  affected consumer uses those features.
+- For legacy changes run the targeted Rust gate on all affected V1 packages
+  and consumers. This includes `pertylizer` for `native_project_parameters`.
+  Use workspace Clippy and tests if the affected set is unclear.
 
 Add `--evidence` to `check_v2_docs.py` only when the EVD-0016 simulator
 dependency closure or evidence files changed.
@@ -111,11 +129,17 @@ Add **only** the feature-gated commands whose surface was touched by the diff:
   cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
   ```
 
-`--workspace` is required for the core gate because root `Cargo.toml` sets
-`default-members = ["crates/pertylizer"]`, so bare `cargo test` omits
-standalone V2 crates. `project_tagged_tuning_reader_survives_json_feature_unions`
-is marked `#[ignore]` so `cargo test --workspace` stays fast (minutes rather
-than 40+ minutes).
+## CI selection
+
+[Quality CI](../../.github/workflows/quality.yml) uses the V2 aliases for PRs
+confined to Studio sources, tests and Markdown or `synth_native_render/src`.
+It checks MSRV for the alias packages and runs rustdoc and feature variants
+for Studio and the renderer. All other PRs, pushes to main and manual runs
+include the full workspace job and workspace MSRV. Both paths check evidence, standalone probes,
+mixed transfer, mixed source and the JSON matrix. Tagged releases continue
+to test the workspace on all three platforms. Release builds select
+`-p pertylizer` explicitly and build the visualizer separately.
+A future Studio distribution should omit the V1 visualizer.
 
 ## JSON feature-union matrix gate
 
@@ -142,7 +166,14 @@ enforced locally on Clippy):
 ```bash
 python3 -B scripts/check_v2_docs.py --evidence
 python3 -B -m unittest scripts/test_check_v2_docs.py
-cargo fmt --check
+cargo fmt --all --check
+cargo build
+cargo check-v2
+cargo clippy-v2
+cargo test-v2
+cargo doc -p pertylizer-studio -p synth_native_render --no-deps
+cargo check -p pertylizer-studio -p synth_native_render --all-targets --no-default-features
+cargo check -p pertylizer-studio -p synth_native_render --all-targets --all-features
 cargo build --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p pertylizer --all-targets --features v2-lowering -- -D warnings
@@ -165,6 +196,7 @@ cargo check -p pertylizer --no-default-features --features v2-mixed-app
 cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app -- -D warnings
 cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
 cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
+cargo +1.100.1 check-v2
 cargo +1.100.1 check --workspace
 cargo +1.100.1 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
 cargo +1.100.1 check -p synth_v1_import --all-targets --features mixed-source-rehearsal

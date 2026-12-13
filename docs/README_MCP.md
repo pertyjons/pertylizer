@@ -30,7 +30,7 @@ You can either **run a pre-built binary** or **compile from source** — both ex
 
 Grab the latest `pertylizer` executable from the
 [GitHub Releases](https://github.com/pertyjons/pertylizer/releases) page (or use whatever binary you've already
-built). Invocation is identical to the `cargo run` examples below — just substitute the executable path:
+built). Invocation is identical to the `cargo run -p pertylizer` examples below — just substitute the executable path:
 
 ```bash
 ./pertylizer                # GUI + HTTP MCP on port 9850
@@ -40,24 +40,24 @@ built). Invocation is identical to the `cargo run` examples below — just subst
 
 ### Option B — Compile from source
 
-Requires Rust 1.95+ (edition 2024). From the repo root:
+Requires Rust 1.100.1+ (edition 2024). From the repo root:
 
 ```bash
-cargo build --release       # produces target/release/pertylizer
-cargo run --release          # build + run in one step
+cargo build -p pertylizer --release       # produces target/release/pertylizer
+cargo run -p pertylizer --release          # build + run in one step
 ```
 
-For development, plain `cargo run` (debug build) works too but is significantly slower at audio-heavy workloads.
+For development, plain `cargo run -p pertylizer` (debug build) works too but is significantly slower at audio-heavy workloads.
 
 ---
 
-The MCP server runs in two transport modes — pick whichever fits your client. All commands below use `cargo run`,
-but the pre-built binary works identically (replace `cargo run --` with `./pertylizer`).
+The MCP server runs in two transport modes — pick whichever fits your client. All commands below use `cargo run -p pertylizer`,
+but the pre-built binary works identically (replace `cargo run -p pertylizer --` with `./pertylizer`).
 
 ### Streamable HTTP (default, GUI mode)
 
 ```bash
-cargo run
+cargo run -p pertylizer
 ```
 
 This starts the synth with the egui GUI **and** an HTTP MCP server on
@@ -82,7 +82,7 @@ a Pertylizer server bug.
 ### Stdio (headless mode)
 
 ```bash
-cargo run -- --headless
+cargo run -p pertylizer -- --headless
 ```
 
 No GUI, no window. The MCP server speaks JSON-RPC over stdin/stdout. Audio still plays through the default output
@@ -94,7 +94,7 @@ integration model).
 OSC telemetry to the visualizer is enabled by default. If you don't need the visualizer:
 
 ```bash
-cargo run -- --no-osc
+cargo run -p pertylizer -- --no-osc
 ```
 
 ---
@@ -109,13 +109,13 @@ Add Pertylizer as an MCP server with the CLI:
 claude mcp add --transport http pertylizer http://127.0.0.1:9850/mcp
 ```
 
-Start Pertylizer first (`cargo run`), then launch Claude Code in any project. The tools appear under the
+Start Pertylizer first (`cargo run -p pertylizer`), then launch Claude Code in any project. The tools appear under the
 `pertylizer` namespace.
 
 ### Stdio transport (headless)
 
 ```bash
-claude mcp add pertylizer -- cargo run --manifest-path /path/to/pertylizer/Cargo.toml -- --headless
+claude mcp add pertylizer -- cargo run -p pertylizer --manifest-path /path/to/pertylizer/Cargo.toml -- --headless
 ```
 
 Claude Code will spawn Pertylizer as a child process whenever the MCP server is needed.

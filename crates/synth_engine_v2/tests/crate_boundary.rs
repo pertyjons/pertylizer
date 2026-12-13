@@ -813,8 +813,8 @@ fn root_packages(selection: &[&str]) -> Vec<String> {
 /// literal release paths. This checks the repository's conventions, not arbitrary
 /// shell expansion or the contents of a generated release archive.
 #[test]
-fn studio_stays_out_of_default_builds_and_release_packages() {
-    assert_eq!(root_packages(&[]), [V1_APPLICATION]);
+fn studio_is_the_development_default_and_v1_is_packaged() {
+    assert_eq!(root_packages(&[]), [STUDIO]);
     let workflow = read(&repo_root().join(".github/workflows/build.yml"));
     assert!(!workflow.contains(STUDIO), "release workflow names Studio");
     let builds: Vec<_> = workflow
@@ -823,7 +823,7 @@ fn studio_stays_out_of_default_builds_and_release_packages() {
         .filter(|line| line.contains("cargo b"))
         .collect();
     let expected = [
-        "run: cargo build --release",
+        "run: cargo build --release -p pertylizer",
         "run: cargo build --release --manifest-path visualizer/Cargo.toml",
     ];
     assert_eq!(builds, expected.repeat(3), "check the three release builds");

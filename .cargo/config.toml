@@ -2,3 +2,8 @@
 # Deny warnings in local workspace crates (dedicated Cargo mechanism, stabilized
 # in Rust 1.97 — replaces the blanket `rustflags = ["-D", "warnings"]`).
 warnings = "deny"
+
+[alias]
+check-v2 = "check -p pertylizer-studio -p synth_core_v2 -p synth_script_v2 -p synth_engine_v2 -p synth_project_v2 -p synth_v1_import -p synth_native_files -p synth_native_render --all-targets"
+test-v2 = "test -p pertylizer-studio -p synth_core_v2 -p synth_script_v2 -p synth_engine_v2 -p synth_project_v2 -p synth_v1_import -p synth_native_files -p synth_native_render"
+clippy-v2 = "clippy -p pertylizer-studio -p synth_core_v2 -p synth_script_v2 -p synth_engine_v2 -p synth_project_v2 -p synth_v1_import -p synth_native_files -p synth_native_render --all-targets -- -D warnings"

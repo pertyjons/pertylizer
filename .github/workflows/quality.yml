@@ -15,8 +15,32 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.select.outputs.full }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: select
+        # Compare the tested PR merge against its base. Any other path,
+        # missing parent or diff error keeps the full workspace checks.
+        run: |
+          full=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+             git diff --quiet --no-renames HEAD^1 HEAD -- . \
+               ':(exclude)crates/pertylizer-studio/src/' \
+               ':(exclude)crates/pertylizer-studio/tests/' \
+               ':(exclude)crates/pertylizer-studio/*.md' \
+               ':(exclude)crates/synth_native_render/src/'; then
+            full=false
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+
   workspace:
     name: Workspace
+    needs: scope
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -33,11 +57,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
       - name: Format check
-        run: cargo fmt --check
-      - name: Build
-        run: cargo build --workspace
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets
+        run: cargo fmt --all --check
+      - name: Studio and V2
+        if: needs.scope.outputs.full == 'false'
+        run: |
+          cargo build
+          cargo check-v2
+          cargo clippy-v2
+          cargo test-v2
+          cargo doc -p pertylizer-studio -p synth_native_render --no-deps
+          cargo check -p pertylizer-studio -p synth_native_render --all-targets --no-default-features
+          cargo check -p pertylizer-studio -p synth_native_render --all-targets --all-features
       - name: Standalone serialization consumer Clippy
         env:
           CARGO_TARGET_DIR: target/project-serialization-probe
@@ -46,22 +76,8 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/sample-map-editor-probe
         run: cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
-      - name: V2 GUI Clippy
-        run: cargo clippy -p pertylizer --all-targets --features v2-lowering
-      - name: Test
-        run: cargo test --workspace
       - name: JSON feature-union matrix
         run: cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
-      - name: V2 backend retirement tests
-        run: 'cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::'
-      - name: V2 GUI tests
-        run: 'cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::'
-      - name: Mixed application checks
-        run: |
-          cargo check -p pertylizer --no-default-features --features v2-mixed-app
-          cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app
-          cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
-          cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
       - name: Mixed transfer rehearsal tests
         run: |
           cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
@@ -76,6 +92,40 @@ jobs:
           cargo clippy -p synth_v1_import --all-targets --features mixed-source-rehearsal
           cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
           cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
+
+  full-workspace:
+    name: Full workspace and V1
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
+      - name: Build
+        run: cargo build --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets
+      - name: Test
+        run: cargo test --workspace
+      - name: V2 GUI Clippy
+        run: cargo clippy -p pertylizer --all-targets --features v2-lowering
+      - name: V2 backend retirement tests
+        run: 'cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::'
+      - name: V2 GUI tests
+        run: 'cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::'
+      - name: Mixed application checks
+        run: |
+          cargo check -p pertylizer --no-default-features --features v2-mixed-app
+          cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app
+          cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
+          cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
       # The oversized-callback resource probe (LIMIT-0001, EVD-0006) has a
       # #[cfg(not(debug_assertions))] arm that dev-profile test runs never
       # compile; without this step no gate would ever execute or type-check it.
@@ -91,6 +141,7 @@ jobs:
         run: cargo check -p pertylizer --no-default-features --features v2-lowering
 
   msrv:
+    needs: scope
     name: Rust 1.100.1
     runs-on: ubuntu-latest
     steps:
@@ -103,7 +154,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
+      - name: Check Studio and V2 at MSRV
+        if: needs.scope.outputs.full == 'false'
+        run: cargo check-v2
       - name: Check workspace at MSRV
+        if: needs.scope.outputs.full == 'true'
         run: cargo check --workspace
       - name: Check exact project source mixed conformance at MSRV
         run: |

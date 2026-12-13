@@ -24,7 +24,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
       - name: Build
-        run: cargo build --release
+        run: cargo build --release -p pertylizer
       - name: Clippy
         run: cargo clippy --workspace --all-targets
       - name: Test
@@ -32,7 +32,7 @@ jobs:
       - name: JSON feature-union matrix
         run: cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
       - name: Format check
-        run: cargo fmt --check
+        run: cargo fmt --all --check
       - name: Build visualizer
         run: cargo build --release --manifest-path visualizer/Cargo.toml
       - name: Assemble package
@@ -53,7 +53,7 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --release
+        run: cargo build --release -p pertylizer
       - name: Clippy
         run: cargo clippy --workspace --all-targets
       - name: Test
@@ -61,7 +61,7 @@ jobs:
       - name: JSON feature-union matrix
         run: cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
       - name: Format check
-        run: cargo fmt --check
+        run: cargo fmt --all --check
       - name: Build visualizer
         run: cargo build --release --manifest-path visualizer/Cargo.toml
       - name: Assemble package
@@ -82,7 +82,7 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --release
+        run: cargo build --release -p pertylizer
       - name: Clippy
         run: cargo clippy --workspace --all-targets
       - name: Test
@@ -90,7 +90,7 @@ jobs:
       - name: JSON feature-union matrix
         run: cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
       - name: Format check
-        run: cargo fmt --check
+        run: cargo fmt --all --check
       - name: Build visualizer
         run: cargo build --release --manifest-path visualizer/Cargo.toml
       - name: Assemble package

@@ -3,6 +3,8 @@
 > **Status:** proposed.
 >
 > **Planning baseline:** Pertylizer `33bf1162`, 2026-08-17.
+> The package counts and V1 default below describe that baseline. Preserve
+> today's Studio default when adding the proposed tool.
 
 ## Objective
 

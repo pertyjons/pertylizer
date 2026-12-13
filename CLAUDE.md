@@ -10,6 +10,13 @@ a nested `AGENTS.md` take precedence for files below that directory.
 All code, comments, UI strings, documentation, and commit messages are in
 **English**.
 
+### Development scope
+
+Develop new features in Studio and V2. Keep V1 and its standalone visualizer
+as references and maintain existing import, verification and release paths.
+At the workspace root Cargo defaults to Studio. Select V1 explicitly with
+`-p pertylizer`. The egui and V1 engine guidance below applies to legacy code.
+
 ### Project phase and compatibility
 
 Pertylizer is in active development. Backward compatibility is **not promised**.
@@ -65,7 +72,8 @@ the EVD-0016 closure changes.
 | Documentation-checker behavior | The fast documentation gate plus author diff review; use the evidence gate when simulator selection, validation or dependency controls change |
 | Normative documentation, ADRs, specifications, process rules, or evidence conclusions | The fast documentation gate plus one independent semantic review |
 | Evidence method, harness, digest, phase exit, or Core V2 code in the EVD-0016 simulator dependency closure | The evidence gate plus the review required by the change's other risk |
-| Ordinary Rust behavior outside the boundary-sensitive set below (one or more packages) | The targeted Rust gate on every affected package plus author review of the complete diff |
+| Ordinary Studio and other Rust changes outside the `synth_engine_v2` and boundary-sensitive rows | The targeted Rust gate on every affected package plus author review of the complete diff |
+| Ordinary `synth_engine_v2` behavior | The V2 gate and targeted Rust gate on `pertylizer` plus author diff review |
 | Admission, scheduling, identity, concurrency, persistence, protocol, real-time boundaries, or production-facing APIs | The core Rust gate (plus only the affected feature-gated checks) plus one independent uncommitted review |
 | JSON/serde numeric decoding, tagged tuning readers, `serialization_probe`, or `crate_boundary`-pinned tests (`synth_v1_import`, `project_fresh_root`, `native_project_parameters`) | The core Rust gate plus the JSON feature-union matrix gate plus one independent uncommitted review |
 | Features, dependencies, build configuration, phase exit, or release | The complete repository gate plus one independent uncommitted review |
@@ -75,6 +83,10 @@ The commands for each gate (fast documentation, evidence, targeted Rust, core
 Rust, JSON feature-union matrix, and complete repository gate) and when each
 command is needed are in [`docs/workflow/gates.md`](docs/workflow/gates.md).
 Read it before running a gate.
+
+The core Rust gate includes the V2 gate. For changes to any shared crate
+listed in [the core gate](docs/workflow/gates.md#core-rust-gate), also
+verify the V1 application. Keep all applicable feature and review checks.
 
 Use the core Rust gate instead of the targeted Rust gate when a diff touches
 admission, scheduling, identity, concurrency, persistence, a protocol, a
@@ -216,10 +228,10 @@ git merge --squash <branch>
 Inspect the staged squash and run the merge gate required by the table above
 (the core Rust gate plus affected feature checks, adding the JSON feature-union
 matrix or complete repository gate whenever its row above applies; CI runs the
-workspace suite, MSRV, and the 8-way JSON feature-union matrix on every push to
-`main` and PR). Reuse the branch's completed independent reviews for unchanged
-reviewed content; a squash merge alone does not require another independent
-review. New changes and conflict resolutions follow the risk-selected
+full workspace on main and selected PRs, with MSRV and the 8-way JSON
+feature-union matrix on every PR and push to main). Reuse the branch's completed
+independent reviews for unchanged reviewed content. A squash merge
+alone does not require another independent review. New changes and conflict resolutions follow the risk-selected
 verification and review rules above. A prior review waiver does not become a
 qualifying independent review through merging.
 

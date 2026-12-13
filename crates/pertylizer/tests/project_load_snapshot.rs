@@ -14,7 +14,7 @@
 //! the new path preserves behavior.
 //!
 //! Workflow:
-//!   - Run `cargo test --test project_load_snapshot` to verify.
+//!   - Run `cargo test -p pertylizer --test project_load_snapshot` to verify.
 //!   - Set `UPDATE_SNAPSHOTS=1` to (re)generate fixtures from current
 //!     behavior. Review the diff before committing.
 

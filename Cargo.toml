@@ -29,8 +29,8 @@ members = [
 ]
 exclude = ["visualizer"]
 
-# Default to run the main application
-default-members = ["crates/pertylizer"]
+# Develop in Studio. Release builds select V1 explicitly.
+default-members = ["crates/pertylizer-studio"]
 
 # Upstream egui-remixicon 0.34 targets egui 0.34. The local font adapter
 # uses the same egui release as the application.

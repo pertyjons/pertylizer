@@ -7,7 +7,7 @@ Pertylizer synthesizer.
 
 ```bash
 # 1. Start the synth (OSC telemetry enabled by default on UDP port 9000)
-cargo run
+cargo run -p pertylizer
 
 # 2. In another terminal, start the visualizer
 cd visualizer && cargo run --release

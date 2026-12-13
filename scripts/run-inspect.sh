@@ -10,4 +10,4 @@
 # Extra args are forwarded to `cargo run`, e.g.:  scripts/run-inspect.sh --release
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec env EGUI_INSPECTION=1 cargo run --features egui-inspection "$@"
+exec env EGUI_INSPECTION=1 cargo run -p pertylizer --features egui-inspection "$@"

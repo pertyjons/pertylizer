@@ -42,7 +42,7 @@ lists the available controls, limits and remaining local actions.
 From the repository root, run the workspace package with the shared lockfile.
 
 ```bash
-cargo run --locked -p pertylizer-studio
+cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui
@@ -147,8 +147,8 @@ its parameter names, units and limits.
 ## Workspace and components
 
 Studio shares the root workspace's lockfile, build profiles, lints and CI.
-V1 stays the default application. Studio uses the V2 model, engine and script
-compiler directly and reaches V1 only through `synth_v1_import`.
+Studio is the development default. V1 remains the release application.
+Studio uses the V2 model, engine and script compiler directly and reaches V1 only through `synth_v1_import`.
 Studio and the legacy application share native file handling through
 `synth_native_files`. Studio and compiler tests use `synth_native_render`
 for offline rendering.

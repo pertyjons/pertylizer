@@ -5,13 +5,13 @@
 //! ```bash
 //! # Run with GUI (MCP + OSC telemetry enabled by default; ports from
 //! # pertylizer.toml next to the executable, defaults 9850 / 9000)
-//! cargo run
+//! cargo run -p pertylizer
 //!
 //! # Run headless (no GUI, MCP server on stdio)
-//! cargo run -- --headless
+//! cargo run -p pertylizer -- --headless
 //!
 //! # Run without OSC telemetry
-//! cargo run -- --no-osc
+//! cargo run -p pertylizer -- --no-osc
 //! ```
 
 use std::path::PathBuf;
