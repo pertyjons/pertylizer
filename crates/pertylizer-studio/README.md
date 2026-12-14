@@ -75,6 +75,32 @@ leaves the project unchanged. A disconnected Connection Lab oscillator needs
 a cable from oscillator output to filter input. Try MIDI 69 (A4) with Connection Lab’s reference
 tuning. See the [D1 plan](audition-plan.md) for the automated cutoff test.
 
+## Write a phrase
+
+Run `cargo run --locked -- --phrase-lab` for a chromatic saw patch. The
+bundled Stockholm instruments require voice policies outside the preview
+renderer. Start at low volume and check **Audio** for Linux ALSA playback.
+
+1. Open **Patterns → New bar**. Click A4 under beat 1 and C4 under beat 3.
+2. Click **Loop**. Drag the first note up or down and move it one cell right.
+   Drag the right edge to extend it. Listen on the next pass. The footer
+   shows the playing pattern ID and rendered revision. Changes made after
+   the worker has begun rendering a bar wait for the following bar.
+3. Press Escape during a drag to cancel. Right-click a note to remove it.
+   Use Undo and Redo, then **Stop** or **Panic**. Save and reopen the project
+   and select the pattern in the Project row to play it again.
+
+This local preview uses the keyboard instrument at Loop start and a fixed
+4/4 bar at 120 BPM. It accepts plain full-velocity C4–C5 notes on sixteenths,
+one at a time. Overlaps, note processing and automation are unsupported.
+Before adjacent notes and at the end of the bar the preview sends note-off
+one engine quantum (64 frames) early to allow retriggering. The authored
+length stays exact. Stop the loop before starting another preview. Replacing
+the project or editing anything outside the playing notes stops the loop.
+This includes creating a new bar or editing another pattern.
+Patterns are reusable project objects. Edits affect all placements of that
+pattern. New bar creates an unplaced pattern. Arrangement remains a mockup.
+
 ## Commands and history
 
 Open **Edit → Command palette** with Ctrl/Cmd+Shift+P and search for Analyze.

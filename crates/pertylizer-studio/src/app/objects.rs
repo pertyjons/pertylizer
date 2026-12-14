@@ -192,6 +192,7 @@ fn rows_for(data: &ProjectCandidate, view: Workspace, only: Option<Object>) -> V
 #[derive(Clone)]
 pub(super) struct Browser {
     owner: SongOwner,
+    revision: Signal<synth_project_v2::authoring::revision::ProjectRevision>,
     selections: Vec<(Workspace, Signal<Option<Item>>)>,
 }
 
@@ -215,15 +216,17 @@ impl Browser {
         .collect();
         Self {
             owner: owner.clone(),
+            revision: ui.signal(snapshot.revision()),
             selections,
         }
     }
     // Retain only the signals. The document owns this callback and may be
     // mutably borrowed when it publishes a new immutable snapshot.
     pub(super) fn observer(&self, status: Signal<String>) -> crate::document::SnapshotObserver {
+        let revision = self.revision.clone();
         let selections = self.selections.clone();
         Box::new(move |snapshot| {
-            let mut failure = None;
+            let mut failure = revision.set(snapshot.revision()).err();
             let mut missing = Vec::new();
             for (view, signal) in &selections {
                 let mut refresh = || -> Result<(), RuntimeError> {
@@ -260,6 +263,19 @@ impl Browser {
             .iter()
             .find(|(v, _)| *v == view)
             .map(|(_, s)| s)
+    }
+    pub(super) fn revision(
+        &self,
+    ) -> ReadSignal<synth_project_v2::authoring::revision::ProjectRevision> {
+        self.revision.read_only()
+    }
+    pub(super) fn pattern(&self) -> Result<ReadSignal<Option<PatternId>>, RuntimeError> {
+        self.selection(Workspace::Patterns)
+            .ok_or(RuntimeError::Unmounted)?
+            .map(|item| match item.as_ref().map(|i| i.target) {
+                Some(Object::Pattern(id)) => Some(id),
+                _ => None,
+            })
     }
     fn items(&self, view: Workspace) -> Vec<Item> {
         inventory(self.owner.borrow().core.snapshot().document().data(), view)

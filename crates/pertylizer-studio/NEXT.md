@@ -31,7 +31,15 @@ test covers a competing save from another document.
 
 For the [listening check](README.md#commands-and-history), use the same
 audio device and sample rate across both runs. Physical playback remains
-a manual check. Step 3 is a one-bar Piano Roll phrase.
+a manual check.
+
+## Step 3 — write a phrase
+
+[Phrase Lab](README.md#write-a-phrase) opens with a playable saw. The Patterns
+tab edits one native bar through project operations. Run
+`cargo test -p pertylizer-studio piano_roll` for pointer edits, history, file
+reopen, loop replacement and rendered pitch and gate checks. Listen through
+a physical device before accepting the demonstration. Arrangement is next.
 
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
 after this demonstration. The open items below are a backlog.
@@ -187,7 +195,7 @@ a format change and needs approval.
 ## User's chosen UI direction
 
 - Follow the [workspace specification](workspace-spec.md) for the Studio trial.
-  Patterns hosts the Piano Roll preview. The specialist tab list remains experimental.
+  Patterns hosts the one-bar Piano Roll. The specialist tab list remains experimental.
 - The first row contains File, Edit, View, Settings and Help without branding.
 - Second row: inline Play, Stop and Record buttons, navigation history, inline BPM,
   time signature, song position and audio status. Keep those extra readouts.

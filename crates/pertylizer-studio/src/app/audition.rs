@@ -3,6 +3,7 @@
 mod cutoff;
 mod device;
 mod output;
+mod sequence;
 mod worker;
 
 #[cfg(test)]
@@ -31,6 +32,7 @@ struct Press {
     instrument: InstrumentId,
     note: MidiNote,
     revision: ProjectRevision,
+    sequence: Option<sequence::Sequence>,
     controls: cutoff::Lane,
     latch: bool,
     release: AtomicBool,
@@ -87,6 +89,7 @@ struct Report {
     event: Event,
 }
 enum Event {
+    Bar(ProjectRevision),
     Applied,
     Prepared(synth_core_v2::DeviceSampleRate, Vec<NodeId>, Option<String>),
     Rendering(VoiceCount, Option<synth_core_v2::DeviceSampleRate>),
@@ -176,7 +179,10 @@ impl State {
         {
             return Ok(());
         }
-        let note = super::keyboard::note_name(press.note);
+        let note = press.sequence.as_ref().map_or_else(
+            || super::keyboard::note_name(press.note),
+            |s| format!("Pattern {}", s.id().as_u64()),
+        );
         let id = press.instrument.as_u64();
         let route = if press.output.is_some() {
             "Audio output"
@@ -184,6 +190,21 @@ impl State {
             "No audio output"
         };
         let text = match report.event {
+            Event::Bar(revision) => {
+                let Some(sequence) = &press.sequence else {
+                    return Ok(());
+                };
+                if sequence
+                    .pending(revision)
+                    .map_err(pert_ui::ApplicationError::new)?
+                {
+                    return Ok(());
+                }
+                return self.live.set(format!(
+                    "Loop · {note} · revision {}",
+                    revision.ordinal().as_u64()
+                ));
+            }
             Event::Applied => {
                 if let Some(publication) = press
                     .controls
@@ -385,6 +406,9 @@ impl Controller {
         let Some(press) = state.current.borrow().clone() else {
             return;
         };
+        if press.sequence.is_some() {
+            return;
+        }
         let available = state.available.borrow();
         if available
             .as_ref()
@@ -493,7 +517,7 @@ impl Controller {
                 .current
                 .borrow()
                 .as_ref()
-                .filter(|p| !p.released() && !p.stopped())
+                .filter(|p| p.sequence.is_none() && !p.released() && !p.stopped())
                 .map(|p| (p.instrument, p.note))
         })
     }
@@ -502,11 +526,57 @@ impl Controller {
         instrument: InstrumentId,
         note: MidiNote,
     ) -> Result<bool, RuntimeError> {
+        self.start(instrument, note, None)
+    }
+
+    pub(super) fn play_bar(
+        &self,
+        instrument: InstrumentId,
+        bar: super::phrase::Bar,
+    ) -> Result<bool, RuntimeError> {
+        let Some((_, first)) = bar.notes.first() else {
+            self.state
+                .status
+                .set("Add a note before starting the loop".into())?;
+            return Ok(false);
+        };
+        let note = first.pitch;
+        let revision = self.snapshot.borrow().revision();
+        self.start(
+            instrument,
+            note,
+            Some(sequence::Sequence::new(bar, revision)),
+        )
+    }
+
+    fn start(
+        &self,
+        instrument: InstrumentId,
+        note: MidiNote,
+        sequence: Option<sequence::Sequence>,
+    ) -> Result<bool, RuntimeError> {
+        let looping = sequence.is_some();
         self.state.finish_cancel(false)?;
         if self.held().is_some() {
+            if looping {
+                self.state
+                    .status
+                    .set("Release the keyboard before looping".into())?;
+            }
             return Ok(false);
         }
         let state = &self.state;
+        if state
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| p.sequence.is_some())
+        {
+            state
+                .status
+                .set("Stop the current loop before starting another preview".into())?;
+            return Ok(false);
+        }
         if state.current.borrow().is_some() && !state.settled.get() {
             state
                 .status
@@ -538,6 +608,10 @@ impl Controller {
                 .and_then(|old| old.output.clone())
                 .unwrap_or_default()
         });
+        let label = sequence.as_ref().map_or_else(
+            || super::keyboard::note_name(note),
+            |s| format!("Pattern {}", s.id().as_u64()),
+        );
         let press = Arc::new(Press {
             missing_at_press: output
                 .as_ref()
@@ -547,16 +621,21 @@ impl Controller {
             note,
             revision: snapshot.revision(),
             controls: cutoff::Lane::default(),
-            latch: state.hold.get()?,
+            sequence,
+            latch: !looping && state.hold.get()?,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),
         });
+        let mut accepted = false;
         let message = match self.requests.try_send(Request {
             press: press.clone(),
             snapshot,
         }) {
             Ok(()) => {
-                state.physical.set(Some((instrument, note)));
+                accepted = true;
+                if !looping {
+                    state.physical.set(Some((instrument, note)));
+                }
                 let previous = state.current.replace(Some(press));
                 state.previous.set(
                     previous
@@ -573,17 +652,13 @@ impl Controller {
                 state.waiting.set(None);
                 state.live.set(String::new())?;
                 state.warning.set(String::new())?;
-                format!(
-                    "Preparing {} · Instrument {}",
-                    super::keyboard::note_name(note),
-                    instrument.as_u64()
-                )
+                format!("Preparing {} · Instrument {}", label, instrument.as_u64())
             }
             Err(mpsc::TrySendError::Full(_)) => "Preview busy. Try again.".to_owned(),
             Err(mpsc::TrySendError::Disconnected(_)) => "Preview worker unavailable".to_owned(),
         };
         state.status.set(message)?;
-        Ok(state.physical.get().is_some())
+        Ok(accepted)
     }
     pub(super) fn pointer_up(&self) -> Result<(), RuntimeError> {
         self.state.physical.set(None);
@@ -614,6 +689,7 @@ impl Controller {
     }
     fn release(&self) -> Result<(), RuntimeError> {
         if let Some(press) = self.state.current.borrow().as_ref()
+            && press.sequence.is_none()
             && !press.release.swap(true, Ordering::AcqRel)
         {
             self.state.physical.set(None);
@@ -676,7 +752,17 @@ impl Controller {
             return self.state.status.set(String::new());
         };
         let mut reason = "Project changed".to_owned();
-        if let Some(edit) = cutoff::classify(&before, snapshot, press.instrument) {
+        if let Some(sequence) = &press.sequence {
+            match sequence.update(&before, snapshot) {
+                Ok(()) => {
+                    return self.state.live.set(format!(
+                        "Loop · Pattern {} · edit queued for next bar",
+                        sequence.id().as_u64()
+                    ));
+                }
+                Err(message) => reason = message.to_owned(),
+            }
+        } else if let Some(edit) = cutoff::classify(&before, snapshot, press.instrument) {
             if self
                 .state
                 .rejected
@@ -745,6 +831,7 @@ mod tests {
             note,
             revision: song.core.snapshot().revision(),
             controls: cutoff::Lane::default(),
+            sequence: None,
             latch: false,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),
@@ -793,6 +880,7 @@ mod tests {
             note: MidiNote::new(69)?,
             revision,
             controls: cutoff::Lane::default(),
+            sequence: None,
             latch: false,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),

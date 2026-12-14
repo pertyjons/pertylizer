@@ -38,7 +38,8 @@ struct Tail {
 
 impl Tail {
     fn can_reuse(&self, press: &Press) -> bool {
-        !self.has_preview
+        press.sequence.is_none()
+            && !self.has_preview
             && !self.owner.stopped()
             && self.owner.same_output(press)
             && self.owner.instrument == press.instrument
@@ -89,12 +90,18 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                         press.instrument,
                         press.note,
                         rate,
-                        CutoffControls::Available,
+                        if press.sequence.is_some() {
+                            CutoffControls::Disabled
+                        } else {
+                            CutoffControls::Available
+                        },
                     )?;
                     if press.stopped() {
                         return Ok(None);
                     }
-                    plan.press()?;
+                    if press.sequence.is_none() {
+                        plan.press()?;
+                    }
                     (plan, device)
                 }
             };
@@ -162,6 +169,8 @@ fn render(
         retire(plan);
         return Ok(None);
     }
+    let mut cursor = super::sequence::Cursor::new();
+    let mut announced = None;
     let mut batch = Vec::new();
     let mut revision = press.revision;
     const FRAMES: usize = super::device::BLOCK;
@@ -191,7 +200,27 @@ fn render(
             released = true;
         }
         press.controls.submit(&mut plan, &mut batch)?;
-        plan.render(&mut buffer)?;
+        if let Some(sequence) = &press.sequence {
+            if let Some(revision) = cursor.render(sequence, rate, &mut plan, &mut buffer)?
+                && announced != Some(revision)
+            {
+                // A slow UI must not stall playback. Retry at the next bar.
+                match ui.send(Report {
+                    press: press.clone(),
+                    event: Event::Bar(revision),
+                }) {
+                    Ok(()) => announced = Some(revision),
+                    Err(SendError::Full(_)) => {}
+                    Err(SendError::Closed(_)) => {
+                        drop(device);
+                        retire(plan);
+                        return Ok(None);
+                    }
+                }
+            }
+        } else {
+            plan.render(&mut buffer)?;
+        }
         if press.stopped() {
             drop(device);
             retire(plan);
@@ -229,7 +258,7 @@ fn render(
                 return Ok(None);
             }
         }
-        if !started && !released {
+        if !started && !released && (press.sequence.is_none() || cursor.triggered) {
             initial_silence += period;
             if !reported_silence && initial_silence >= Duration::from_secs(1) {
                 if !report(Event::Silent) {
@@ -329,6 +358,7 @@ mod tests {
                 note,
                 revision,
                 controls: cutoff::Lane::default(),
+                sequence: None,
                 latch: false,
                 release: AtomicBool::new(true),
                 stop: AtomicBool::new(false),
@@ -435,6 +465,7 @@ mod tests {
             note: synth_core_v2::MidiNote::new(69)?,
             revision: snapshot.revision(),
             controls: cutoff::Lane::default(),
+            sequence: None,
             latch: false,
             release: AtomicBool::new(true),
             stop: AtomicBool::new(false),

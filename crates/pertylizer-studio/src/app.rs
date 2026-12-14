@@ -7,8 +7,10 @@ mod layout;
 mod objects;
 pub(crate) mod palette;
 mod patch;
+mod phrase;
 mod preview;
 mod recovery;
+mod roll;
 mod shell;
 mod workspace;
 use pert_ui::MenuItem;
@@ -92,7 +94,7 @@ fn mount_with_commands(
         .import_report
         .as_ref()
         .map(|report| files::report_view(ui, &owner, report));
-    let tabs = workspace::tabs(ui, &session.nav, patch.view, parameters, report)?;
+    let tabs = workspace::tabs(ui, &session, patch.view, parameters, report)?;
     let mut initial_status = match synth_native_render::owned_patch::jobs::inspect_arrangement(
         &snapshot,
         synth_core_v2::DeviceSampleRate::DVD_QUALITY,

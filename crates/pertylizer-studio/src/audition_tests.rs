@@ -21,38 +21,8 @@ pub(crate) fn prepare(snapshot: &ProjectSnapshot) -> Result<Audition, Error> {
     )?)
 }
 
-fn saw_project() -> Result<Value, Error> {
-    let lab: Value = serde_json::from_str(include_str!(
-        "../../synth_project_v2/tests/fixtures/studio_connection.json"
-    ))?;
-    let mut project = lab["project"].clone();
-    project["tunings"][0]["scale"]["degrees"] = Value::Array(
-        (0..12)
-            .map(|degree| json!({"kind":"cents","value":degree*100}))
-            .collect(),
-    );
-    let graph = &mut project["instruments"][0]["patch"]["graph"];
-    for node in graph["nodes"].as_array_mut().ok_or("nodes")? {
-        let definition = &mut node["definition"];
-        if let Some(osc) = definition.get_mut("oscillator") {
-            osc["waveform"] = json!("Sawtooth");
-        }
-        if let Some(env) = definition.get_mut("envelope") {
-            env["release"] = json!(0.25);
-        }
-        if let Some(filter) = definition.get_mut("filter") {
-            filter["cutoff"] = json!(8000.0);
-        }
-    }
-    graph["edges"]
-        .as_array_mut()
-        .ok_or("edges")?
-        .push(json!({"id":"54","from":lab["cases"][0]["from"],"to":lab["cases"][0]["to"]}));
-    project["allocation"]["high_water"] = json!("54");
-    project["placements"] = json!([]);
-    project["tracks"] = json!([]);
-    Ok(project)
-}
+use crate::song::saw_project;
+
 fn snapshot(project: Value) -> Result<ProjectSnapshot, Error> {
     Ok(open_core(serde_json::from_value(project)?, Default::default())?.snapshot())
 }

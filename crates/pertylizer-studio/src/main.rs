@@ -58,7 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut mcp = false;
             let mut path = None;
             let mut import = None;
-            let mut cables = false;
+            let mut lab = None;
             let mut iter = args.iter();
             while let Some(arg) = iter.next() {
                 if arg == "--project" && path.is_none() {
@@ -69,13 +69,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     import = Some(PathBuf::from(iter.next().ok_or("Missing V1 project path")?));
                 } else if arg == "--mcp" && !mcp {
                     mcp = true;
-                } else if arg == "--connection-lab" && !cables {
-                    cables = true;
+                } else if lab.is_some() && (arg == "--connection-lab" || arg == "--phrase-lab") {
+                    return Err("Select one project source.".into());
+                } else if arg == "--connection-lab" {
+                    lab = Some(song::Song::connection_lab as fn() -> _);
+                } else if arg == "--phrase-lab" {
+                    lab = Some(song::Song::phrase_lab);
                 } else {
-                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
+                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab | --phrase-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
                 }
             }
-            if (cables && (path.is_some() || import.is_some()))
+            if (lab.is_some() && (path.is_some() || import.is_some()))
                 || (path.is_some() && import.is_some())
             {
                 return Err("Select one project source.".into());
@@ -85,8 +89,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     song::Song::open_native(path)
                 } else if let Some(path) = &import {
                     song::Song::import_v1(path)
-                } else if cables {
-                    song::Song::connection_lab()
+                } else if let Some(create) = lab {
+                    create()
                 } else {
                     song::Song::open()
                 }
