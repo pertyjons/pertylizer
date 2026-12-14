@@ -2,15 +2,15 @@
 
 ## Step 1 — play a patch
 
-1. Verify the prototype on-screen keyboard. Select an instrument in the Patch
-   Editor, press a piano key with the pointer and show its held state. Releasing the
-   pointer, including outside the key, must end the press. This first check can
-   run with audio disconnected.
-2. Connect that gesture to V2 audio for the selected instrument. Verify that a
-   press starts the note and release lets the envelope finish. Show the reason
-   when the selected patch cannot play.
-3. Connect oscillator → filter → amplifier and change cutoff while holding a
-   note. Use this audible check to demonstrate the first workflow.
+D1.1 renders a selected instrument to PCM without a device or arrangement.
+See [the CLI](README.md#preview-an-instrument) and [D1 checks](audition-plan.md).
+D1.2 connects the keyboard to a document-owned background renderer. Verify
+Hold, Panic, release and cancellation in [Connection Lab](README.md#preview-an-instrument).
+The footer reports signal and refusal. Device playback is still pending.
+
+Next, implement D1.3. Apply eligible cutoff edits to the held voice, including
+undo and MCP edits. Other project changes stop preview. Then connect a real
+output device in D1.4 and verify the audible change and release.
 
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
 after this demonstration. The open items below are a backlog.
@@ -20,7 +20,7 @@ after this demonstration. The open items below are a backlog.
 [Stage A](ui-foundation.md) organizes the document session and editor area.
 B and C add project navigation, detached focus, panel recovery and compact
 layout checks. See [verification](workspace-spec.md#verification-and-release-limits).
-D starts with the audible patch demonstration above.
+D starts with the [audible patch demonstration](audition-plan.md).
 
 ## Workspace integration — 2026-12-13
 

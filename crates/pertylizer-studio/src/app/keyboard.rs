@@ -1,8 +1,9 @@
-//! Global keyboard prototype. Pointer feedback only, with no audio connection.
-use super::context::Instruments;
+//! Keyboard gestures and visual feedback for device-free V2 audition.
+use super::{audition::Controller, context::Instruments};
 use pert_ui::component::*;
 use pert_ui::{Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowMode, prelude::*};
 use std::cell::RefCell;
+use std::rc::Rc;
 use synth_core_v2::MidiNote;
 use synth_project_v2::identity::InstrumentId;
 
@@ -17,6 +18,7 @@ pub(super) fn panels(
     ui: &Runtime,
     context: Instruments,
     tools: ToolWindowController,
+    audition: Rc<Controller>,
 ) -> Result<(ToolWindow, ToolWindow), RuntimeError> {
     let target = context.target()?;
     let pinned = context.pin();
@@ -27,7 +29,11 @@ pub(super) fn panels(
         let mode = if pin.is_some() { "Pinned" } else { "Following" };
         format!("Keyboard    /    {name}    ·    {mode}")
     })?;
+    let latch = audition.clone();
     let controls = Row::new([
+        pert_ui::Toggle::new(latch.hold(), "Hold")
+            .on_change(move |_, on| latch.hold_changed(on))
+            .key("keyboard-hold"),
         Button::new(caption, move |_| context.toggle_pin())
             .enabled(target.map(Option::is_some)?)
             .key("pin-instrument"),
@@ -71,7 +77,8 @@ pub(super) fn panels(
             Keys {
                 keys: RefCell::default(),
                 target,
-                held: None,
+                audition,
+                captured: false,
                 notes,
             },
         ),
@@ -89,14 +96,17 @@ struct Keys {
     // White keys first so black keys paint on top and win hit tests.
     keys: RefCell<Vec<(MidiNote, Rect)>>,
     target: ReadSignal<Option<InstrumentId>>,
-    held: Option<(InstrumentId, MidiNote)>,
+    audition: Rc<Controller>,
+    captured: bool,
 }
 
 impl Component for Keys {
     fn take_children(&mut self) -> Vec<Element> {
         Vec::new()
     }
-    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        cx.read_paint(&self.audition.status().read_only())?;
+        cx.read_paint(&self.audition.hold().read_only())?;
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
@@ -156,28 +166,42 @@ impl Component for Keys {
                 let Some(instrument) = self.target.get()? else {
                     return Ok(InputOutcome::Ignored);
                 };
+                if self.captured || self.audition.held().is_some() {
+                    return Ok(InputOutcome::Handled);
+                }
                 cx.capture_pointer()?;
+                self.captured = true;
+                if !self.audition.press(instrument, note)? {
+                    return Ok(InputOutcome::Handled);
+                }
                 self.notes.update(|notes| {
                     if notes.len() == HISTORY_SIZE {
                         let _oldest = notes.remove(0);
                     }
                     notes.push(note);
                 })?;
-                self.held = Some((instrument, note));
             }
-            PointerKind::Release(PointerButton::Primary) if self.held.is_some() => self.held = None,
+            PointerKind::Release(PointerButton::Primary) if self.captured => {
+                self.captured = false;
+                self.audition.pointer_up()?;
+            }
             _ => return Ok(InputOutcome::Ignored),
         }
         cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.held = None;
+        self.captured = false;
+        self.audition.cancel_input();
         cx.invalidate(Invalidation::Paint);
+    }
+    fn unmounted(&mut self) {
+        self.audition.cancel_input();
     }
     fn inspect(&self) -> ComponentDetails {
         let held = self
-            .held
+            .audition
+            .held()
             .map_or_else(String::new, |(_, note)| note.to_string());
         ComponentDetails {
             properties: [
@@ -185,7 +209,8 @@ impl Component for Keys {
                 (
                     "held_instrument".to_owned(),
                     pert_ui::InspectValue::Text(
-                        self.held
+                        self.audition
+                            .held()
                             .map_or_else(String::new, |(id, _)| Instruments::key(id)),
                     ),
                 ),
@@ -199,8 +224,9 @@ impl Component for Keys {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let dark = Color::from_srgb8(28, 33, 42, 255);
         let light = Color::from_srgb8(232, 237, 244, 255);
+        let held = self.audition.held();
         for &(note, r) in self.keys.borrow().iter() {
-            let color = if self.held.is_some_and(|(_, key)| key == note) {
+            let color = if held.is_some_and(|(_, key)| key == note) {
                 p.color(ColorRole::Primary)
             } else if matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10) {
                 dark
@@ -235,7 +261,7 @@ struct History {
     notes: Vec<MidiNote>,
 }
 
-fn note_name(note: MidiNote) -> String {
+pub(super) fn note_name(note: MidiNote) -> String {
     let pitch = [
         "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B",
     ][usize::from(note.pitch_class())];

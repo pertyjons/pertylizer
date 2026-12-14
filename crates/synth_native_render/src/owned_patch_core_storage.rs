@@ -17,13 +17,14 @@ impl NativeCoreStorageQuote {
     pub(super) const fn from_project(core: NativeCompilationStorageQuote) -> Self {
         Self { core }
     }
-    pub(super) fn for_binding(
+    pub(super) fn for_binding<'a>(
         snapshot: &ProjectSnapshot,
-        binding: &Binding<'_>,
+        route: impl Into<GraphRoute<'a>>,
         graph: NativeGraphArrayStorageQuote,
         ownership: VoiceOwnership,
     ) -> Result<Self> {
-        let authored = VoiceCount::measured(binding.instance.performance.max_voices.as_u32());
+        let route = route.into();
+        let authored = route.voices(ownership)?;
         let producers = ownership.producer_shape(authored);
         let identities = producers
             .ranges()
@@ -35,7 +36,7 @@ impl NativeCoreStorageQuote {
         let voices = VoiceCount::measured(identities.max(1));
         let mut samplers = 0_usize;
         let mut zones = 0_usize;
-        for node in &binding.instance.patch.graph.nodes {
+        for node in &route.instance().patch.graph.nodes {
             if let NodeDefinition::Sampler(sampler) = &node.definition {
                 samplers = samplers
                     .checked_add(1)

@@ -16,7 +16,7 @@ before writing a reusable widget.
 | Shell | [Shell composition](src/app/shell.rs) | Compose the menu, transport, status, global tools and their restore buttons around the editor area. |
 | Editor | [Editor registry](src/app/workspace.rs) | Give each editor a stable key, title and tab policy. Use the same destination for visits, links and commands. |
 | Patch | [Patch composition](src/app/patch.rs) | Own instrument and module trees, canvas selection, Script editing and local panels. |
-| Gesture | [Keyboard](src/app/keyboard.rs) | Capture the resolved instrument and pitch at press. Release or cancellation clears both. |
+| Gesture | [Audition controller](src/app/audition.rs) | Capture the resolved instrument and pitch at press. Release or cancellation clears both. |
 
 ### Open, import and recover
 
@@ -79,5 +79,6 @@ Use a small viewport as well as a desktop layout.
   The existing native WAV export and recovery services keep their owners.
   Analysis needs its own captured source, settings and reference results.
 
-The keyboard currently provides visual feedback. A future audio path needs
-a voice handle and explicit cancellation on teardown before it can play notes.
+The keyboard renders device-free PCM on a document worker. Each gesture owns
+independent release and cancellation flags. The footer identifies the preview
+target while keyboard selection can follow another instrument.

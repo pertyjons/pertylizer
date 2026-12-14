@@ -1,3 +1,4 @@
+mod audition;
 mod commands;
 mod context;
 mod files;
@@ -49,6 +50,7 @@ type SongOwner = Rc<std::cell::RefCell<crate::song::Song>>;
 
 /// Retained by the mounted document. Runtime commands only borrow the active session.
 struct Session {
+    audition: Rc<audition::Controller>,
     owner: SongOwner,
     projection: Rc<palette::Palette>,
     instruments: context::Instruments,
@@ -70,6 +72,7 @@ fn mount_with_commands(
     let nav = workspace::Navigation::new(ui, &owner)?;
     let patch = patch::build(ui, &owner, &nav)?;
     let session = Rc::new(Session {
+        audition: audition::Controller::new(ui, owner.borrow().core.snapshot())?,
         owner: owner.clone(),
         projection: patch.projection,
         instruments: patch.instruments,
@@ -185,8 +188,17 @@ fn mount_with_commands(
             None => detail,
         });
     }
-    owner.borrow_mut().core.projection =
-        Some(session.nav.objects.observer(session.nav.status.clone()));
+    let selections = session.nav.objects.observer(session.nav.status.clone());
+    let audition = Rc::downgrade(&session.audition);
+    owner.borrow_mut().core.projection = Some(Box::new(move |snapshot| {
+        let cancelled = audition
+            .upgrade()
+            .map(|controller| controller.changed(snapshot))
+            .transpose();
+        let refreshed = selections(snapshot);
+        cancelled?;
+        refreshed
+    }));
     commands.attach(&session);
     if let (Some(endpoint), Some(mcp_document)) = (&endpoint, &mcp_document) {
         endpoint.attach(mcp_document);
@@ -260,6 +272,7 @@ pub(crate) fn capture(file: &std::path::Path) -> Result<(), Box<dyn std::error::
 
 #[cfg(test)]
 mod tests {
+    mod audition_ui;
     mod navigation;
     mod wishlist;
     use super::*;
@@ -2154,7 +2167,15 @@ mod tests {
             Some(a),
         );
         let tools = pert_ui::ToolWindowController::new();
-        let (keyboard, history) = keyboard::panels(&ui, context.clone(), tools.clone())?;
+        let audition = audition::Controller::new(
+            &ui,
+            crate::song::Song::connection_lab()
+                .map_err(crate::document::app_error)?
+                .core
+                .snapshot(),
+        )?;
+        let (keyboard, history) =
+            keyboard::panels(&ui, context.clone(), tools.clone(), audition.clone())?;
         let root = ui.mount_tree(
             pert_ui::ToolWindowLayout::new(Label::new("Editor").key("center"))
                 .controller(&tools)
@@ -2179,11 +2200,35 @@ mod tests {
             ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("held_instrument"),Some(pert_ui::InspectValue::Text(value)) if value==key))
         };
         assert!(held(&ui, "instrument-23"));
-        pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary))?;
+        let outside = Point::new(10., 10.)?;
+        assert!(!bounds.contains(outside));
+        pointer(&mut ui, outside, PointerKind::Move)?;
+        assert!(held(&ui, "instrument-23"));
+        pointer(
+            &mut ui,
+            outside,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        assert!(held(&ui, ""));
+        let wait_for_refusal = |ui: &mut Runtime| -> TestResult {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !audition.status().get()?.contains("Cannot preview") {
+                assert!(std::time::Instant::now() < deadline);
+                Driver::new(ui).settle()?;
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            Ok(())
+        };
+        wait_for_refusal(&mut ui)?;
+        pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary))?;
+        assert!(held(&ui, "instrument-24"));
+        wait_for_refusal(&mut ui)?;
+        ui.cancel_input()?;
         assert!(held(&ui, ""));
         pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary))?;
         assert!(held(&ui, "instrument-24"));
         pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary))?;
+        assert!(held(&ui, ""));
         Ok(())
     }
 

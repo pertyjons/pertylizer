@@ -17,17 +17,18 @@ pub struct NativeGraphArrayStorageQuote {
     returned: RuntimeBytes,
 }
 impl NativeGraphArrayStorageQuote {
-    pub(super) fn for_binding(
+    pub(super) fn for_binding<'a>(
         snapshot: &ProjectSnapshot,
-        binding: &Binding<'_>,
+        route: impl Into<GraphRoute<'a>>,
         policy: MixPolicy,
         ownership: VoiceOwnership,
     ) -> Result<Self> {
+        let route = route.into();
         let data = snapshot.document().data();
-        let instance = binding.instance;
+        let instance = route.instance();
         let graph = &instance.patch.graph;
         let stage8 = scripts::counts(graph)?;
-        let stages = performance_stages(policy).len();
+        let stages = route.stages(policy).count();
         let effect_nodes = instance
             .channel
             .inserts
@@ -53,7 +54,7 @@ impl NativeGraphArrayStorageQuote {
             .and_then(|n| n.checked_add(effect_nodes))
             .and_then(|n| n.checked_add(stages))
             .ok_or(source_storage::SourceStorageError::Layout("IR edges"))?;
-        let auxiliary = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
+        let auxiliary = GraphAuxiliaryStorageQuote::for_binding(snapshot, route)?;
         let modulations = auxiliary.route_entries();
         let mut maps = 0usize;
         let mut samples = 0usize;
@@ -97,9 +98,7 @@ impl NativeGraphArrayStorageQuote {
         );
         let producers = SourceStorageEntries::new(
             ownership
-                .producer_shape(VoiceCount::measured(
-                    instance.performance.max_voices.as_u32(),
-                ))
+                .producer_shape(route.voices(ownership)?)
                 .ranges()
                 .len(),
         );

@@ -77,6 +77,43 @@ fn request(
     rate: DeviceSampleRate,
     end: SongTick,
 ) -> std::result::Result<(HostProfile, NativeJobRequest), JobError> {
+    let (host, profile, limits) = settings(rate)?;
+    let source_rate = SourceSampleRate::try_from(rate).map_err(preparation)?;
+    let channels = SourceChannelCount::try_from(2).map_err(preparation)?;
+    let clock = limits.clock;
+    let frames = sources::tempo(snapshot, profile, clock)
+        .map_err(preparation)?
+        .position_of(synth_engine_v2::tempo::MusicalTick::new(end.as_u64()))
+        .map_err(preparation)?;
+    let request = NativeJobRequest {
+        kind: AudioJobKind::ExportNewWav,
+        shape: PcmShape::new(
+            source_rate,
+            channels,
+            SourceFrameCount::try_from(frames.as_u64()).map_err(preparation)?,
+        ),
+        source_stop: end,
+        host,
+        limits,
+        mix: MixPolicy::FloatHeadroom,
+        transfers: SessionTransferLimits {
+            session: SessionLimits {
+                commands: SessionCommandCapacity::new(4).map_err(preparation)?,
+                command_bytes: PreparedBytes::limit(1 << 20).map_err(preparation)?,
+            },
+            control_bytes: PreparedBytes::limit(128 << 20).map_err(preparation)?,
+        },
+        qualifications: ResultQualificationCount::new(4096),
+        destination: None,
+        #[cfg(test)]
+        probe: NativeJobProbe::None,
+    };
+    Ok((profile, request))
+}
+
+pub(super) fn settings(
+    rate: DeviceSampleRate,
+) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
     let source_rate = SourceSampleRate::try_from(rate).map_err(preparation)?;
     let channels = SourceChannelCount::try_from(2).map_err(preparation)?;
     let host = NativeHostSettings {
@@ -95,56 +132,30 @@ fn request(
         SourceFrameCount::try_from(1).map_err(preparation)?,
     ))?;
     let clock = NoteClockSegmentCount::new(4096);
-    let frames = sources::tempo(snapshot, profile, clock)
-        .map_err(preparation)?
-        .position_of(synth_engine_v2::tempo::MusicalTick::new(end.as_u64()))
-        .map_err(preparation)?;
-    let request = NativeJobRequest {
-        kind: AudioJobKind::ExportNewWav,
-        shape: PcmShape::new(
-            source_rate,
-            channels,
-            SourceFrameCount::try_from(frames.as_u64()).map_err(preparation)?,
-        ),
-        source_stop: end,
-        host,
-        limits: NativeLimits {
-            passes: SourcePassCount::new(4096),
-            graph_nodes: NodeCount::measured(4096),
-            graph_edges: EdgeCount::measured(8192),
-            source: NoteTransformLimits {
-                graph: NoteGridAnalysisLimits {
-                    nodes: 4096.try_into().map_err(preparation)?,
-                    edges: 8192.try_into().map_err(preparation)?,
-                },
-                sources: NoteSourceCount::new(65_536),
-                material: NoteMaterialCount::new(65_536),
-                work: NoteTransformWork::new(16_000_000),
+    let limits = NativeLimits {
+        passes: SourcePassCount::new(4096),
+        graph_nodes: NodeCount::measured(4096),
+        graph_edges: EdgeCount::measured(8192),
+        source: NoteTransformLimits {
+            graph: NoteGridAnalysisLimits {
+                nodes: 4096.try_into().map_err(preparation)?,
+                edges: 8192.try_into().map_err(preparation)?,
             },
-            clock,
-            projection: ProjectionLimits {
-                inputs: ProjectionInputCount::new(65_536),
-                work: ProjectionWork::new(16_000_000),
-            },
-            notes: ExactNoteBuildLimits {
-                events: ExactNoteEventCount::new(131_072),
-                work: ProjectionWork::new(16_000_000),
-            },
-            pcm: PreparedBytes::measured(128 << 20),
-            pcm_profile: sampler_core_bridge::preparation_profile(profile).map_err(preparation)?,
+            sources: NoteSourceCount::new(65_536),
+            material: NoteMaterialCount::new(65_536),
+            work: NoteTransformWork::new(16_000_000),
         },
-        mix: MixPolicy::FloatHeadroom,
-        transfers: SessionTransferLimits {
-            session: SessionLimits {
-                commands: SessionCommandCapacity::new(4).map_err(preparation)?,
-                command_bytes: PreparedBytes::limit(1 << 20).map_err(preparation)?,
-            },
-            control_bytes: PreparedBytes::limit(128 << 20).map_err(preparation)?,
+        clock,
+        projection: ProjectionLimits {
+            inputs: ProjectionInputCount::new(65_536),
+            work: ProjectionWork::new(16_000_000),
         },
-        qualifications: ResultQualificationCount::new(4096),
-        destination: None,
-        #[cfg(test)]
-        probe: NativeJobProbe::None,
+        notes: ExactNoteBuildLimits {
+            events: ExactNoteEventCount::new(131_072),
+            work: ProjectionWork::new(16_000_000),
+        },
+        pcm: PreparedBytes::measured(128 << 20),
+        pcm_profile: sampler_core_bridge::preparation_profile(profile).map_err(preparation)?,
     };
-    Ok((profile, request))
+    Ok((host, profile, limits))
 }

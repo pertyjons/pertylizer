@@ -25,6 +25,21 @@ pub struct NativeIntent {
     target: Option<ExactNoteTarget>,
     filter: Option<VoiceFilter>,
 }
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn transpose_note(
+    note: synth_core_v2::MidiNote,
+    semitones: synth_core_v2::Semitones,
+) -> Option<synth_core_v2::MidiNote> {
+    let offset = semitones.as_f32().round();
+    // No key on the MIDI keyboard can survive a larger offset.
+    if !(-127.0..=127.0).contains(&offset) {
+        return None;
+    }
+    let shifted = i16::from(note.as_u8()) + offset as i16;
+    u8::try_from(shifted)
+        .ok()
+        .and_then(|raw| synth_core_v2::MidiNote::new(raw).ok())
+}
 impl NativeIntent {
     pub const fn source(&self) -> &NoteIntervalDisposition {
         &self.source
@@ -56,20 +71,6 @@ impl NativeIntent {
         }
         let mut filter = None;
         let target = if let NoteIntervalDisposition::Interval(note) = &source {
-            #[allow(clippy::cast_possible_truncation)]
-            let transpose_note = |note: synth_core_v2::MidiNote,
-                                  semitones: synth_core_v2::Semitones|
-             -> Option<synth_core_v2::MidiNote> {
-                let offset = semitones.as_f32().round();
-                // No key on the MIDI keyboard can survive a larger offset.
-                if !(-127.0..=127.0).contains(&offset) {
-                    return None;
-                }
-                let shifted = i16::from(note.as_u8()) + offset as i16;
-                u8::try_from(shifted)
-                    .ok()
-                    .and_then(|raw| synth_core_v2::MidiNote::new(raw).ok())
-            };
             // V1's
             // arrangement fallback differs from the instance's rejecting transpose.
             let placed_key = transpose_note(note.pitch(), placed.transpose.as_semitones())

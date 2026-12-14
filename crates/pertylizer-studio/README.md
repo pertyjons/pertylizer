@@ -32,7 +32,36 @@ their editor. Patch panels can also open in separate windows. Press F10
 to reach View before any control has focus. View → Layout returns windows
 to the workspace and resets panels and splits through separate actions.
 Panel preferences carry across document changes within the running app.
-Window positions and project selections do not carry across. The keyboard is silent.
+Window positions and project selections do not carry across.
+
+## Preview an instrument
+
+Run `cargo run --locked -- --connection-lab` and press A4 on the keyboard.
+The footer explains the missing connection. Connect oscillator 42 out to
+filter 43 in, then press A4 again. **Rendering** confirms a nonzero signal.
+The keyboard computes stereo samples without sending them to a device.
+Release anywhere or enable **Hold** before pressing and turn it off to release.
+**Panic** stops preview immediately. Hiding or detaching the keyboard, editing
+the project or replacing it also cancels the gesture.
+
+From the repository root, render a single MIDI key from a native archive
+without an audio device. For example, for instrument ID 23 and A4 run
+
+```bash
+cargo run --locked -- --audition song.ptz.zip 23 69 note.wav
+```
+
+Use the instrument ID from your project. The command creates a new 48 kHz
+stereo float WAV, holds the key at full velocity for one second and records
+one more second for release. Later tails are cut. Existing files are preserved.
+The instrument can have no track or placement. The preview skips track mix
+and keeps instrument, channel and master processing.
+
+This first preview requires a tuned polyphonic patch with voice stealing
+disabled and at least two voices. It uses up to eight preview voices and
+leaves the project unchanged. A disconnected Connection Lab oscillator needs
+a cable from oscillator output to filter input. Try MIDI 69 (A4) with Connection Lab’s reference
+tuning. See the [D1 plan](audition-plan.md) for the automated cutoff test.
 
 ## Commands and history
 

@@ -1402,3 +1402,7 @@ mod tests {
         jobs.forget(cancelled.token.unwrap()).unwrap();
     }
 }
+
+#[cfg(not(test))]
+#[path = "audition.rs"]
+pub mod audition;

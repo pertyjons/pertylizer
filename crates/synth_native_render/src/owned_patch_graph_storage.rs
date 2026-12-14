@@ -12,8 +12,12 @@ pub struct GraphAuxiliaryStorageQuote {
     prepared: RuntimeBytes,
 }
 impl GraphAuxiliaryStorageQuote {
-    pub(super) fn for_binding(snapshot: &ProjectSnapshot, binding: &Binding<'_>) -> Result<Self> {
-        let instance = binding.instance;
+    pub(super) fn for_binding<'a>(
+        snapshot: &ProjectSnapshot,
+        route: impl Into<GraphRoute<'a>>,
+    ) -> Result<Self> {
+        let route = route.into();
+        let instance = route.instance();
         let channel = effects::EffectStorageQuote::for_entries(SourceStorageEntries::new(
             instance.channel.insert_order.len(),
         ))?;

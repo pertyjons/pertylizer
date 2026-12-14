@@ -38,3 +38,42 @@ fn production_compiler_prepares_the_bundled_song_at_two_rates_and_reports_empty_
             .contains("no placed patterns")
     );
 }
+
+#[test]
+fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
+    use synth_core_v2::MidiNote;
+    use synth_native_render::owned_patch::jobs::audition::Audition;
+    use synth_project_v2::document::StealingStrategy;
+    let source =
+        include_bytes!("../../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut Cursor::new(source), ArchiveLimits::DEFAULT).unwrap()
+    else {
+        panic!("native project")
+    };
+    let mut candidate = document.into_candidate();
+    candidate.placements.clear();
+    candidate.tracks.clear();
+    let instrument = &mut candidate.instruments[0];
+    instrument.performance.stealing_strategy = StealingStrategy::None;
+    let id = instrument.id;
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
+    let snapshot = registry.open(candidate, assets).unwrap().snapshot();
+    let mut audition = Audition::prepare(
+        &snapshot,
+        id,
+        MidiNote::new(69).unwrap(),
+        DeviceSampleRate::DVD_QUALITY,
+        None,
+    )
+    .unwrap();
+    assert_eq!(audition.voices().get(), 8);
+    let mut samples = [0.; 512];
+    audition.press().unwrap();
+    audition.render(&mut samples).unwrap();
+    assert!(samples.iter().any(|v| *v != 0.));
+    audition.release().unwrap();
+    audition.render(&mut samples).unwrap();
+    assert!(audition.released());
+}

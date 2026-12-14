@@ -413,26 +413,28 @@ pub struct BindingTableQuote {
     derived: BindingEntries,
 }
 impl BindingTableQuote {
-    fn for_binding(
+    fn for_binding<'a>(
         snapshot: &ProjectSnapshot,
-        binding: &Binding<'_>,
+        route: impl Into<GraphRoute<'a>>,
         limits: &NativeLimits,
         policy: MixPolicy,
     ) -> Result<Self> {
-        let _validated_edges = effects::source_budget(snapshot, binding.instance, limits)?;
-        let stage8 = scripts::counts(&binding.instance.patch.graph)?;
-        let authored = binding
-            .instance
+        let route = route.into();
+        let instance = route.instance();
+        let _validated_edges = effects::source_budget(snapshot, instance, limits)?;
+        let stage8 = scripts::counts(&instance.patch.graph)?;
+        let authored = instance
             .patch
             .graph
             .nodes
             .len()
             .checked_add(stage8.hosted_scripts)
-            .and_then(|n| n.checked_add(binding.instance.channel.inserts.nodes.len()))
+            .and_then(|n| n.checked_add(instance.channel.inserts.nodes.len()))
             .and_then(|n| n.checked_add(snapshot.document().data().master.effects.nodes.len()))
             .ok_or(Fault::BindingLayout)?;
-        let derived = performance_stages(policy)
-            .len()
+        let derived = route
+            .stages(policy)
+            .count()
             .checked_add(stage8.macro_nodes)
             .ok_or(Fault::BindingLayout)?;
         let quote = Self {
@@ -896,6 +898,64 @@ struct Binding<'a> {
     track: &'a InstrumentTrack,
     shared_tracks: bool,
 }
+/// The same route determines the storage quotes and the emitted signal path.
+#[derive(Clone, Copy)]
+enum GraphRoute<'a> {
+    Arrangement(&'a Binding<'a>),
+    Audition(&'a InstrumentInstance),
+}
+impl<'a> From<&'a Binding<'a>> for GraphRoute<'a> {
+    fn from(binding: &'a Binding<'a>) -> Self {
+        Self::Arrangement(binding)
+    }
+}
+impl<'a> GraphRoute<'a> {
+    fn instance(self) -> &'a InstrumentInstance {
+        match self {
+            Self::Arrangement(binding) => binding.instance,
+            Self::Audition(instance) => instance,
+        }
+    }
+
+    fn stages(self, policy: MixPolicy) -> impl Iterator<Item = &'static PerformanceStage> {
+        performance_stages(policy).iter().filter(move |stage| {
+            !(matches!(self, Self::Audition(_)) && matches!(stage, PerformanceStage::TrackMix))
+        })
+    }
+
+    fn voices(self, ownership: VoiceOwnership) -> Result<VoiceCount> {
+        let instance = self.instance();
+        let authored = instance.performance.max_voices.as_u32();
+        if matches!(self, Self::Arrangement(_)) {
+            return Ok(VoiceCount::measured(authored));
+        }
+        // D1's independent preview budget. The native integration test prepares
+        // this full width against the actual LiveInputStream admission check.
+        const PREVIEW_LIMIT: VoiceCount = VoiceCount::measured(8);
+        if !matches!(ownership, VoiceOwnership::Exclusive) {
+            return Err(unsupported(
+                instance.id,
+                "preview requires exclusive ownership",
+            ));
+        }
+        if instance.performance.allocation_mode != AllocationMode::Polyphonic
+            || instance.performance.stealing_strategy != StealingStrategy::None
+        {
+            return Err(unsupported(
+                instance.id,
+                "preview requires polyphony without voice stealing",
+            ));
+        }
+        if authored < 2 {
+            return Err(unsupported(
+                instance.id,
+                "preview requires at least two voices",
+            ));
+        }
+        Ok(VoiceCount::measured(authored.min(PREVIEW_LIMIT.get())))
+    }
+}
+
 fn source_placement<'a>(
     snapshot: &'a ProjectSnapshot,
     request: &PlacementSourceRequest,
@@ -1520,17 +1580,28 @@ fn lower_graph(
             snapshot, binding, host, limits, policy, ownership,
         );
     }
-    if let Some(tap) = &binding.instance.performance.sidechain
-        && effects::detector_edge_count(binding.instance) != 0
-        && tap.owner
-            != synth_project_v2::document::AudioTapOwner::Channel(binding.instance.channel.id)
+    compile_route(snapshot, binding.into(), host, limits, policy, ownership)
+}
+
+fn compile_route(
+    snapshot: &ProjectSnapshot,
+    route: GraphRoute<'_>,
+    host: HostProfile,
+    limits: &NativeLimits,
+    policy: MixPolicy,
+    ownership: VoiceOwnership,
+) -> Result<GraphProduct> {
+    let instance = route.instance();
+    if let Some(tap) = &instance.performance.sidechain
+        && effects::detector_edge_count(instance) != 0
+        && tap.owner != synth_project_v2::document::AudioTapOwner::Channel(instance.channel.id)
     {
         return Err(unsupported(
-            binding.instance.id,
+            instance.id,
             "sidechain source outside the single instrument",
         ));
     }
-    let ready = lower_graph_ir(snapshot, binding, host, limits, policy, ownership)?;
+    let ready = lower_graph_ir(snapshot, route, host, limits, policy, ownership)?;
     #[cfg(test)]
     core_storage::hooks::core_entry();
     let plan = compile_core(&ready.ir, &RenderConfig::new(host)).into_plan()?;
@@ -1561,24 +1632,24 @@ struct GraphIrProduct {
     modulations: Vec<LoweredModulation>,
     dispositions: Vec<Disposition>,
 }
-fn lower_graph_ir(
+fn lower_graph_ir<'a>(
     snapshot: &ProjectSnapshot,
-    binding: &Binding<'_>,
+    route: impl Into<GraphRoute<'a>>,
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
     ownership: VoiceOwnership,
 ) -> Result<GraphIrProduct> {
     check_pcm_profile(host, limits)?;
+    let route = route.into();
     let data = snapshot.document().data();
-    let instance = binding.instance;
+    let instance = route.instance();
     let graph = &instance.patch.graph;
-    let binding_quote = BindingTableQuote::for_binding(snapshot, binding, limits, policy)?;
-    let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
+    let binding_quote = BindingTableQuote::for_binding(snapshot, route, limits, policy)?;
+    let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, route)?;
     let graph_quote =
-        NativeGraphArrayStorageQuote::for_binding(snapshot, binding, policy, ownership)?;
-    let core_quote =
-        NativeCoreStorageQuote::for_binding(snapshot, binding, graph_quote, ownership)?;
+        NativeGraphArrayStorageQuote::for_binding(snapshot, route, policy, ownership)?;
+    let core_quote = NativeCoreStorageQuote::for_binding(snapshot, route, graph_quote, ownership)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
@@ -2296,13 +2367,12 @@ fn lower_graph_ir(
         .ok_or_else(|| unsupported(graph.id, "output port"))?;
     let gate_address = core(gate)?;
     let patch_owner = checked(LogicalPatchIdentity::new(ns, instance.patch.id.as_u64()))?;
-    let track_owner = checked(LogicalTrackIdentity::new(ns, binding.track.id.as_u64()))?;
     let channel_owner = checked(LogicalChannelIdentity::new(
         ns,
         instance.channel.id.as_u64(),
     ))?;
     let master_owner = checked(LogicalBusIdentity::new(ns, data.master.id.as_u64()))?;
-    for stage in performance_stages(policy) {
+    for stage in route.stages(policy) {
         let (role, kind, scope) = match stage {
             PerformanceStage::PatchTrim => (
                 DerivedNodeRole::PatchOutputTrim { owner: patch_owner },
@@ -2326,21 +2396,28 @@ fn lower_graph_ir(
                 },
                 ExecutionScope::Voice,
             ),
-            PerformanceStage::TrackMix => (
-                if binding.shared_tracks {
-                    DerivedNodeRole::SharedInstanceTrackMix {
-                        owner: instance_owner,
-                    }
-                } else {
-                    DerivedNodeRole::TrackPerformanceMix { owner: track_owner }
-                },
-                IrNodeKind::Balance {
-                    level: amplitude(binding.track.mix.volume.as_normalized().as_f32())?,
-                    pan: pan(binding.track.mix.pan.as_f32())?,
-                    muted: binding.track.mix.mute,
-                },
-                ExecutionScope::Voice,
-            ),
+            PerformanceStage::TrackMix => {
+                let GraphRoute::Arrangement(binding) = route else {
+                    return Err(unsupported(instance.id, "audition track mix"));
+                };
+                let track_owner =
+                    checked(LogicalTrackIdentity::new(ns, binding.track.id.as_u64()))?;
+                (
+                    if binding.shared_tracks {
+                        DerivedNodeRole::SharedInstanceTrackMix {
+                            owner: instance_owner,
+                        }
+                    } else {
+                        DerivedNodeRole::TrackPerformanceMix { owner: track_owner }
+                    },
+                    IrNodeKind::Balance {
+                        level: amplitude(binding.track.mix.volume.as_normalized().as_f32())?,
+                        pan: pan(binding.track.mix.pan.as_f32())?,
+                        muted: binding.track.mix.mute,
+                    },
+                    ExecutionScope::Voice,
+                )
+            }
             PerformanceStage::InstanceTrim => (
                 DerivedNodeRole::InstanceTrim {
                     owner: instance_owner,
@@ -2422,8 +2499,33 @@ fn lower_graph_ir(
     }) {
         builder = effects::connect_detectors(builder, snapshot, instance, &authored, &derived)?;
     }
-    let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
-    let mut declarations = ownership.declarations(voices, stealing_policy(instance, ownership)?)?;
+    let voices = route.voices(ownership)?;
+    let mut declarations = match route {
+        GraphRoute::Arrangement(_) => {
+            ownership.declarations(voices, stealing_policy(instance, ownership)?)?
+        }
+        GraphRoute::Audition(_) => {
+            let capacity = HeldNoteCount::measured(voices.get());
+            let mut producers =
+                source_storage::reserve(SourceStorageEntries::new(1), "audition producer")?;
+            source_storage::push(
+                &mut producers,
+                NoteProducerDeclaration {
+                    compiled: false,
+                    simultaneous_notes: capacity,
+                    simultaneous_holds: EventCount::measured(1),
+                },
+                "audition producer",
+            )?;
+            PlanDeclarations {
+                note_producers: producers,
+                held_notes: capacity,
+                voices_per_instrument: voices,
+                stealing: StealingPolicy::None,
+                ..PlanDeclarations::default()
+            }
+        }
+    };
     if builder.needs_delay_clock() {
         declarations.delay_clock = Some(std::sync::Arc::new(sources::tempo(
             snapshot,
@@ -2568,3 +2670,46 @@ pub fn compile_mixed(
 #[cfg(any(not(test), feature = "mixed-source-rehearsal"))]
 #[path = "owned_patch_jobs.rs"]
 pub mod jobs;
+
+#[test]
+fn audition_quotes_omit_exactly_the_track_stage() {
+    use crate::owned_patch_cases::{capture, fixture, limits, profile};
+    let (data, assets) = fixture();
+    let snapshot = capture(data, assets);
+    let instance = &snapshot.document().data().instruments[0];
+    let track = bind_instance(&snapshot, instance.id).unwrap();
+    let preview = GraphRoute::Audition(instance);
+    let policy = MixPolicy::FloatHeadroom;
+    let ownership = VoiceOwnership::Exclusive;
+    let quote = |route| {
+        NativeGraphArrayStorageQuote::for_binding(&snapshot, route, policy, ownership).unwrap()
+    };
+    let full = quote(GraphRoute::Arrangement(&track));
+    let live = quote(preview);
+    assert_eq!(live.node_entries().get() + 1, full.node_entries().get());
+    assert_eq!(live.edge_entries().get() + 1, full.edge_entries().get());
+    let graph =
+        lower_graph_ir(&snapshot, preview, profile(), &limits(), policy, ownership).unwrap();
+    assert_eq!(
+        graph.ir.voice_instances(),
+        preview.voices(ownership).unwrap()
+    );
+    #[cfg(feature = "mixed-source-rehearsal")]
+    {
+        let one = HeldNoteCount::measured(1);
+        let mixed = VoiceOwnership::Mixed(MixedVoiceSplit::new(one, one).unwrap());
+        let check_refusal = |error| {
+            assert!(matches!(error, Some(Fault::Unsupported {
+                owner, field: "preview requires exclusive ownership",
+            }) if owner == EntityIdentity::of(instance.id)));
+        };
+        check_refusal(
+            NativeGraphArrayStorageQuote::for_binding(&snapshot, preview, policy, mixed).err(),
+        );
+        check_refusal(
+            lower_graph_ir(&snapshot, preview, profile(), &limits(), policy, mixed).err(),
+        );
+    }
+    assert_eq!(graph.ir.nodes().len(), live.node_entries().get());
+    assert_eq!(graph.ir.edges().len(), live.edge_entries().get());
+}

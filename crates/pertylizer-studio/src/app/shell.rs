@@ -28,6 +28,7 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     let meter = ui.signal(meter);
     let position = ui.signal("001:01".to_owned());
     let audio_status = ui.signal("Disconnected".to_owned());
+    let panic = session.audition.clone();
     let transport = Toolbar::new(
         ui,
         [
@@ -37,6 +38,7 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
                     unavailable("play", "Play", Icon::PlayArrow),
                     unavailable("stop", "Stop", Icon::Stop),
                     unavailable("record", "Record", Icon::Record),
+                    Button::new("Panic", move |_| panic.stop()).key("audition-panic"),
                 ],
             )
             .essential(),
@@ -96,7 +98,12 @@ pub(super) fn build(
     } = messages;
     let transport = transport(ui, session)?;
     let global = session.nav.defaults.global.clone();
-    let (keys, history) = keyboard::panels(ui, session.instruments.clone(), global.clone())?;
+    let (keys, history) = keyboard::panels(
+        ui,
+        session.instruments.clone(),
+        global.clone(),
+        session.audition.clone(),
+    )?;
     let nav = &session.nav;
     let keyboard_open = nav.defaults.keyboard_open.clone();
     let history_open = nav.defaults.history_open.clone();
@@ -131,6 +138,13 @@ pub(super) fn build(
                 .join(" · ")
         },
     )?;
+    let status = ReadSignal::combine((&session.audition.status(), &status), |(preview, other)| {
+        if preview.is_empty() {
+            other.clone()
+        } else {
+            format!("{preview} · {other}")
+        }
+    })?;
     let footer = Toolbar::new(
         ui,
         [ToolGroup::new(
@@ -163,10 +177,16 @@ pub(super) fn build(
         "editor-space",
         super::layout::EditorSpace(vec![tabs.key("views")]),
     ));
+    let audition = session.audition.clone();
     let tools = ToolWindowLayout::new(viewport.key("editor-viewport"))
         .controller(&global)
         .on_change(move |_, change| match change.key.as_str() {
-            "keyboard" => keyboard_open.set(change.expanded),
+            "keyboard" => {
+                if !change.expanded || change.kind == pert_ui::ToolWindowChangeKind::Mode {
+                    audition.stop()?;
+                }
+                keyboard_open.set(change.expanded)
+            }
             "note-history" => history_open.set(change.expanded),
             _ => Ok(()),
         })

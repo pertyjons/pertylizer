@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 mod app;
+#[cfg(test)]
+mod audition_tests;
 mod components;
 mod document;
 mod matrix;
@@ -21,6 +23,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let song = song::load().map_err(|e| e as Box<dyn std::error::Error>)?;
             song::write_conversion_report(Path::new(file), song.report())
                 .map_err(|e| e as Box<dyn std::error::Error>)?;
+        }
+        [flag, project, instrument, key, output] if flag == "--audition" => {
+            audition_file(
+                Path::new(project),
+                synth_project_v2::identity::InstrumentId::try_from(
+                    instrument
+                        .to_str()
+                        .ok_or("Invalid instrument ID")?
+                        .parse::<u64>()?,
+                )?,
+                synth_core_v2::MidiNote::new(key.to_str().ok_or("Invalid MIDI key")?.parse()?)?,
+                Path::new(output),
+            )
+            .map_err(|error| error.to_string())?;
         }
         [flag, project, output, rate, end] if flag == "--render-wav" => {
             render_file(
@@ -54,7 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 } else if arg == "--connection-lab" && !cables {
                     cables = true;
                 } else {
-                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab] | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
+                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
                 }
             }
             if (cables && (path.is_some() || import.is_some()))
@@ -93,6 +109,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .run()?;
         }
     }
+    Ok(())
+}
+
+fn audition_file(
+    project: &Path,
+    instrument: synth_project_v2::identity::InstrumentId,
+    key: synth_core_v2::MidiNote,
+    output: &Path,
+) -> Result<(), document::Error> {
+    use synth_native_render::owned_patch::jobs::audition::Audition;
+    let song = song::Song::open_native(project)?;
+    let snapshot = song.core.snapshot();
+    let preview = Audition::prepare(
+        &snapshot,
+        instrument,
+        key,
+        synth_core_v2::DeviceSampleRate::DVD_QUALITY,
+        None,
+    )?;
+    let voices = preview.voices();
+    let destination = std::path::absolute(output)?;
+    let directory = destination.parent().ok_or("Invalid audition destination")?;
+    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
+    preview.write_note(std::io::BufWriter::new(temporary.as_file_mut()))?;
+    temporary.as_file().sync_all()?;
+    temporary.persist_noclobber(&destination)?;
+    println!(
+        "Instrument {} · MIDI {} · {} preview voices · no track mix · {}",
+        instrument.as_u64(),
+        key.as_u8(),
+        voices.get(),
+        destination.display()
+    );
     Ok(())
 }
 
