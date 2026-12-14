@@ -781,7 +781,7 @@ pub(crate) fn lower_to_reg_into(
     Ok((layout, admission))
 }
 
-/// Convenience allocating wrapper over [`lower_to_reg_into`] + [`verify_reg_code`].
+/// Convenience allocating wrapper over `lower_to_reg_into` + [`verify_reg_code`].
 pub fn lower_to_reg(
     ops: &[Op],
     constants: &[f32],
