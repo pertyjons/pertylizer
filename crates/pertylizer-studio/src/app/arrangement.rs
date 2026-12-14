@@ -9,6 +9,7 @@ use super::{
     workspace::Editor,
 };
 pub(crate) use edit::lab;
+pub(super) use edit::regular_meter;
 use edit::{Mode, Occupancy, Slot};
 use pert_ui::{RegionLayout, component::*, prelude::*};
 use std::cell::Cell;
@@ -19,6 +20,7 @@ use synth_project_v2::{
     },
     automation::SongTick,
     identity::{PatternId, PlacementId, TrackId},
+    notes::TickSpan,
     timeline::{LoopMode, Placement},
 };
 
@@ -188,10 +190,12 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         source: source.clone(),
         message: message.clone(),
         copy: copy.read_only(),
+        position: session.audition.position(),
+        playhead: None,
         start: start.read_only(),
         offset: offset.read_only(),
         size: Cell::new(None),
-        revision: None,
+        page: None,
         rows: Vec::new(),
         meter: false,
     };
@@ -231,6 +235,14 @@ struct Clip {
     modified: bool,
     selected: bool,
 }
+#[derive(PartialEq)]
+struct Page {
+    revision: ProjectRevision,
+    start: SongTick,
+    offset: usize,
+    selected: Option<PlacementId>,
+}
+
 struct Timeline {
     owner: SongOwner,
     browser: Browser,
@@ -238,10 +250,12 @@ struct Timeline {
     source: ReadSignal<Option<PatternId>>,
     message: Signal<String>,
     copy: ReadSignal<bool>,
+    position: ReadSignal<Option<SongTick>>,
+    playhead: Option<TickSpan>,
     start: ReadSignal<SongTick>,
     offset: ReadSignal<usize>,
     size: Cell<Option<Size>>,
-    revision: Option<ProjectRevision>,
+    page: Option<Page>,
     rows: Vec<RowData>,
     meter: bool,
 }
@@ -258,7 +272,9 @@ impl Timeline {
         ))
     }
     fn choose(&self, clip: &Clip) -> Result<(), RuntimeError> {
-        if self.revision != Some(self.owner.borrow().core.snapshot().revision()) {
+        if self.page.as_ref().map(|page| page.revision)
+            != Some(self.owner.borrow().core.snapshot().revision())
+        {
             return self.message.set("Timeline changed. Select again".into());
         }
         let (id, source) = match clip.state {
@@ -306,8 +322,23 @@ impl Component for Timeline {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let selected = cx.read(&self.selected)?;
         let start = cx.read(&self.start)?;
+        self.playhead = cx
+            .read_paint(&self.position)?
+            .and_then(|at| at.as_u64().checked_sub(start.as_u64()))
+            .filter(|tick| *tick < PAGE)
+            .map(TickSpan::new);
         let offset = cx.read(&self.offset)?;
-        self.revision = Some(cx.read(&self.browser.revision())?);
+        // Playhead updates leave clip geometry, selection and note previews intact.
+        let page = Page {
+            revision: cx.read(&self.browser.revision())?,
+            selected,
+            start,
+            offset,
+        };
+        if self.page.as_ref() == Some(&page) {
+            return Ok(());
+        }
+        self.page = Some(page);
         let snapshot = self.owner.borrow().core.snapshot();
         self.meter = edit::regular_meter(&snapshot);
         self.rows.clear();
@@ -475,6 +506,10 @@ impl Component for Timeline {
                     }
                 }
             }
+        }
+        if let Some(offset) = self.playhead {
+            let x = LEFT + w * offset.as_u64() as f32 / BAR.as_u64() as f32;
+            p.fill_line(Rect::new(x, 0., 2., TOP + h * self.rows.len() as f32)?, ink);
         }
         Ok(())
     }

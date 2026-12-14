@@ -114,9 +114,22 @@ and two unplaced patterns (Rise and Answer).
 3. Turn off **Independent copy**, choose **Next pattern** and click bar 4 on
    Sine. Choose a clip by clicking it. The lower Piano Roll edits that source.
 4. Click bar 1 and move the first note. Bars 1 and 2 change together.
-   Bars 3 and 4 retain their notes. To hear all tracks, use
-   **File → Export arrangement as WAV (48 kHz)…**. The transport Play button
-   remains a preview control.
+   Bars 3 and 4 retain their notes.
+5. Start at low volume with **Audio** enabled on Linux. Click **▶ Play
+   arrangement** in the top toolbar. Watch the line cross the current page
+   and the bar and beat advance. Turn on **Loop song** to repeat the whole
+   arrangement. Turn it off to finish the current pass or press **Stop**.
+6. Compare with **File → Export arrangement as WAV (48 kHz)…**.
+
+Play prepares one stereo pass in the background from bar 1 through the end
+of the last placement. The first pass can take a moment to prepare. The
+preview uses the WAV renderer at the device rate and holds up to 128 MiB
+of stereo audio (about 5 min 49 s at 48 kHz). With Audio off, the playhead
+runs at a simulated 48 kHz. Playback requires constant 4/4 and supports
+the same pattern sources as export. Loop song is local to this session.
+An enabled project loop region is unsupported. Stop the pattern loop or
+release a held key first. Editing the project, switching Audio or pressing
+Panic stops playback. Press Play again to hear the new version.
 
 **Next pattern** changes the source for subsequent clicks. Placing a copy
 keeps the original as source until you click the copy. **Remove placement**

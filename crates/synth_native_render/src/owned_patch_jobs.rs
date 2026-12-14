@@ -6,7 +6,7 @@ pub mod conversion;
 pub mod wav;
 use sha2::{Digest, Sha256};
 use synth_engine_v2::{
-    host::session::transfer::{SessionControl, SessionTransferLimits},
+    host::session::transfer::{SessionAudio, SessionControl, SessionTransferLimits},
     render::AudioBlockMut,
     sample::selection::SelectionLimits,
     time::{FrameCount, SampleTime},
@@ -357,6 +357,56 @@ fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
         }
     }
 }
+
+fn start_exact(
+    program: &NativeProgram,
+    host: HostProfile,
+    transfers: SessionTransferLimits,
+) -> std::result::Result<(SessionControl, SessionAudio), JobError> {
+    let (mut control, mut audio) = SessionControl::prepare_exact(
+        std::sync::Arc::clone(program.shared_plan()),
+        program.notes().stream().try_copy().map_err(preparation)?,
+        host,
+        transfers,
+    )
+    .map_err(preparation)?;
+    audio
+        .enqueue(
+            control
+                .prepare_play(SampleTime::ZERO)
+                .map_err(preparation)?,
+        )
+        .map_err(|(_, error)| preparation(error))?;
+    Ok((control, audio))
+}
+
+fn render_block(audio: &mut SessionAudio, block: &mut [f32]) -> std::result::Result<(), JobError> {
+    let frames = block.len() / 2;
+    block.fill(f32::NAN);
+    audio
+        .render(
+            AudioBlockMut::new(block, frames, ChannelLayout::Stereo).map_err(|error| {
+                JobError::Execution {
+                    stage: JobStage::Rendering,
+                    message: error.to_string(),
+                }
+            })?,
+        )
+        .map_err(|error| JobError::Execution {
+            stage: JobStage::Rendering,
+            message: error.to_string(),
+        })?;
+    for sample in block.iter().copied() {
+        if !sample.is_finite() {
+            return Err(JobError::Execution {
+                stage: JobStage::Rendering,
+                message: "offline renderer produced non-finite audio".into(),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn run_audio(
     context: &Context,
     options: &NativeJobRequest,
@@ -404,20 +454,7 @@ fn run_audio(
         ));
     }
     context.checkpoint()?;
-    let (mut control, mut audio) = SessionControl::prepare_exact(
-        std::sync::Arc::clone(program.shared_plan()),
-        program.notes().stream().try_copy().map_err(preparation)?,
-        host,
-        options.transfers,
-    )
-    .map_err(preparation)?;
-    audio
-        .enqueue(
-            control
-                .prepare_play(SampleTime::ZERO)
-                .map_err(preparation)?,
-        )
-        .map_err(|(_, error)| preparation(error))?;
+    let (control, mut audio) = start_exact(&program, host, options.transfers)?;
     let total = usize::try_from(options.shape.frames().as_u64())
         .map_err(|_| JobError::Limit("offline frame address"))?;
     let mut samples = Vec::new();
@@ -452,27 +489,8 @@ fn run_audio(
         context.checkpoint()?;
         let frames = (total - completed).min(block_limit);
         let block = &mut buffer[..frames * 2];
-        block.fill(f32::NAN);
-        audio
-            .render(
-                AudioBlockMut::new(block, frames, ChannelLayout::Stereo).map_err(|error| {
-                    JobError::Execution {
-                        stage: JobStage::Rendering,
-                        message: error.to_string(),
-                    }
-                })?,
-            )
-            .map_err(|error| JobError::Execution {
-                stage: JobStage::Rendering,
-                message: error.to_string(),
-            })?;
+        render_block(&mut audio, block)?;
         for sample in block.iter().copied() {
-            if !sample.is_finite() {
-                return Err(JobError::Execution {
-                    stage: JobStage::Rendering,
-                    message: "offline renderer produced non-finite audio".into(),
-                });
-            }
             hash.update(sample.to_le_bytes());
             let sample = f64::from(sample);
             peak = peak.max(sample.abs());
@@ -538,7 +556,7 @@ fn run_audio(
 
 #[path = "offline_export.rs"]
 mod offline_export;
-pub use offline_export::{admit_wav, arrangement_end, inspect_arrangement};
+pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
 
 #[cfg(test)]
 mod tests {
@@ -710,6 +728,28 @@ mod tests {
             .unwrap();
         assert_eq!(result.operation().effect(), OperationEffect::Complete);
     }
+    #[test]
+    fn arrangement_preview_uses_the_captured_sampler_after_edits() {
+        let mut service = service();
+        let snapshot = service.read().snapshot().clone();
+        silence(&mut service);
+        let preview =
+            ArrangementPreview::prepare(&snapshot, DeviceSampleRate::CD_QUALITY, || false)
+                .unwrap()
+                .unwrap();
+        assert_eq!(
+            preview.position(FrameCount::ZERO).unwrap(),
+            SongTick::new(0)
+        );
+        assert!(
+            preview
+                .stereo()
+                .iter()
+                .flatten()
+                .any(|sample| *sample != 0.)
+        );
+    }
+
     #[test]
     fn actual_render_and_analysis_keep_captured_audio_after_later_edits() {
         let mut service = service();

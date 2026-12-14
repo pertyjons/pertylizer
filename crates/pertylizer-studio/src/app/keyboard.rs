@@ -192,11 +192,11 @@ impl Component for Keys {
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
         self.captured = false;
-        self.audition.cancel_input();
+        self.audition.cancel_keyboard();
         cx.invalidate(Invalidation::Paint);
     }
     fn unmounted(&mut self) {
-        self.audition.cancel_input();
+        self.audition.cancel_keyboard();
     }
     fn inspect(&self) -> ComponentDetails {
         let held = self

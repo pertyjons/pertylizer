@@ -46,7 +46,13 @@ a physical device before accepting the demonstration.
 [Arrangement Lab](README.md#arrange-a-song) uses two instrument tracks and a
 shared Piano Roll. Run `cargo test -p pertylizer-studio arrange_two` to place
 links and an independent copy, check undo and redo, edit the original, compare
-the first note of each rendered bar and reopen the saved song. The next
+the first note of each rendered bar and reopen the saved song.
+
+D4.1 adds arrangement playback. The same test compares every stereo sample
+against the WAV payload. Run `cargo test -p pertylizer-studio arrangement_transport`
+to check empty input, position wrap, natural completion, Stop, Panic and
+undo during playback. Listen on Linux and compare the loop boundary with
+the end of the exported audio before accepting device playback. The next
 workflow is balancing the two parts in Mixer and listening to the export.
 
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence

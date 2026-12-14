@@ -77,3 +77,49 @@ fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
     audition.render(&mut samples).unwrap();
     assert!(audition.released());
 }
+
+#[test]
+fn arrangement_preview_inverts_tempo_ramps() -> Result<(), Box<dyn std::error::Error>> {
+    use synth_engine_v2::time::FrameCount;
+    use synth_native_render::owned_patch::jobs::ArrangementPreview;
+    use synth_project_v2::{
+        automation::SongTick,
+        transport::{TempoChange, TempoShape},
+    };
+    let source =
+        include_bytes!("../../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut Cursor::new(source), ArchiveLimits::DEFAULT)?
+    else {
+        return Err("native project".into());
+    };
+    let mut candidate = document.into_candidate();
+    let quarter = SongTick::TICKS_PER_QUARTER;
+    candidate.transport.tempo_changes = vec![
+        TempoChange {
+            at: SongTick::new(0),
+            bpm: 120.0.try_into()?,
+            shape: TempoShape::LinearPeriod,
+        },
+        TempoChange {
+            at: SongTick::new(quarter),
+            bpm: 60.0.try_into()?,
+            shape: TempoShape::Step,
+        },
+    ];
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
+    let song = registry.open(candidate, assets)?.snapshot();
+    let preview = ArrangementPreview::prepare(&song, DeviceSampleRate::DVD_QUALITY, || false)?
+        .ok_or("cancelled")?;
+    // The period rises from 0.5 to 1 second per quarter. The first half
+    // averages 0.625 s per quarter and the whole ramp averages 0.75 s.
+    for (tick, frame) in [(quarter / 2, 15_000), (quarter, 36_000)] {
+        assert_eq!(preview.position(FrameCount::new(frame))?.as_u64(), tick);
+        assert_eq!(
+            preview.position(FrameCount::new(frame - 1))?.as_u64(),
+            tick - 1
+        );
+    }
+    Ok(())
+}

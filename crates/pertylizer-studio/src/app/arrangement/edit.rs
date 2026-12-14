@@ -58,7 +58,7 @@ pub(super) fn tracks(s: &ProjectSnapshot) -> impl Iterator<Item = &InstrumentTra
     })
 }
 
-pub(super) fn regular_meter(s: &ProjectSnapshot) -> bool {
+pub(in crate::app) fn regular_meter(s: &ProjectSnapshot) -> bool {
     let t = &s.document().data().transport;
     t.default_meter.numerator.as_u16() == 4
         && t.default_meter.denominator.as_u16() == 4

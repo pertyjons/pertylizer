@@ -186,7 +186,10 @@ impl Commands {
     }
 
     pub(super) fn attach(&self, session: &Rc<Session>) {
-        self.current.replace(Rc::downgrade(session));
+        // The old session can outlive its widgets during document replacement.
+        if let Some(previous) = self.current.replace(Rc::downgrade(session)).upgrade() {
+            previous.audition.cancel_input();
+        }
     }
 
     pub(super) fn menu(&self, ui: &Runtime) -> Result<Vec<MenuItem>, RuntimeError> {

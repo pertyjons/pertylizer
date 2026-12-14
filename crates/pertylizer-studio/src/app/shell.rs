@@ -26,7 +26,15 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     );
     let tempo = ui.signal(bpm);
     let meter = ui.signal(meter);
-    let position = ui.signal("001:01".to_owned());
+    let play = session.audition.clone();
+    let stop = play.clone();
+    let repeat = play.clone();
+    let position = play.position().map(|tick| {
+        let beat = tick.map_or(0, |tick| {
+            tick.as_u64() / synth_project_v2::automation::SongTick::TICKS_PER_QUARTER
+        });
+        format!("{:03}:{:02}", beat / 4 + 1, beat % 4 + 1)
+    })?;
     let audio = session.audition.clone();
     let panic = session.audition.clone();
     let transport = Toolbar::new(
@@ -35,8 +43,18 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
             ToolGroup::new(
                 "playback",
                 [
-                    unavailable("play", "Play", Icon::PlayArrow),
-                    unavailable("stop", "Stop", Icon::Stop),
+                    Button::icon(Icon::PlayArrow, "Play arrangement", move |_| play.play())
+                        .frameless()
+                        .key("play"),
+                    Button::icon(Icon::Stop, "Stop", move |_| stop.output_changed())
+                        .frameless()
+                        .key("stop"),
+                    pert_ui::Toggle::new(repeat.repeat(), "Loop song")
+                        .on_change(move |_, on| {
+                            repeat.repeat_changed(on);
+                            Ok(())
+                        })
+                        .key("loop-song"),
                     unavailable("record", "Record", Icon::Record),
                     Button::new("Panic", move |_| panic.stop()).key("audition-panic"),
                 ],
@@ -58,7 +76,7 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
                         .label("Meter")
                         .width_hint("4/4")
                         .key("time-signature"),
-                    InlineReadout::new(position.read_only())
+                    InlineReadout::new(position)
                         .label("Position")
                         .width_hint("001:01")
                         .key("position"),
@@ -182,7 +200,11 @@ pub(super) fn build(
         .on_change(move |_, change| match change.key.as_str() {
             "keyboard" => {
                 if !change.expanded || change.kind == pert_ui::ToolWindowChangeKind::Mode {
-                    audition.stop()?;
+                    if audition.playing_arrangement() {
+                        audition.hold().set(false)?;
+                    } else {
+                        audition.stop()?;
+                    }
                 }
                 keyboard_open.set(change.expanded)
             }

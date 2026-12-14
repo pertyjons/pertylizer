@@ -1,5 +1,5 @@
 //! One cold render owner per document. Device callbacks consume only queued stereo frames.
-use super::{Event, Press, Report, Request, cutoff, device::Device, output::Generation};
+use super::{Event, Press, Report, Request, Source, cutoff, device::Device, output::Generation};
 use pert_ui::{SendError, UiSender};
 use std::{
     sync::{
@@ -11,6 +11,9 @@ use std::{
 use synth_core_v2::DeviceSampleRate;
 use synth_native_render::owned_patch::jobs::audition::{Audition, CutoffControls};
 use synth_project_v2::authoring::{jobs::JobError, revision::ProjectRevision};
+
+#[path = "transport.rs"]
+mod transport;
 
 fn send(ui: &UiSender<Report>, mut report: Report) -> bool {
     loop {
@@ -38,11 +41,11 @@ struct Tail {
 
 impl Tail {
     fn can_reuse(&self, press: &Press) -> bool {
-        press.sequence.is_none()
+        matches!(press.source, Source::Key(..))
             && !self.has_preview
             && !self.owner.stopped()
             && self.owner.same_output(press)
-            && self.owner.instrument == press.instrument
+            && self.owner.source.patch().map(|p| p.0) == press.source.patch().map(|p| p.0)
             && self.revision == press.revision
     }
 }
@@ -67,7 +70,7 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                     let Tail {
                         mut plan, device, ..
                     } = old;
-                    plan.press_key(press.note)?;
+                    plan.press_key(press.source.patch().ok_or(JobError::State)?.1)?;
                     (plan, device)
                 }
                 incompatible => {
@@ -85,12 +88,16 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                     let rate = device
                         .as_ref()
                         .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
+                    let Some((instrument, note)) = press.source.patch() else {
+                        transport::play(&press, &request.snapshot, device, rate, &ui)?;
+                        return Ok(None);
+                    };
                     let mut plan = Audition::prepare(
                         &request.snapshot,
-                        press.instrument,
-                        press.note,
+                        instrument,
+                        note,
                         rate,
-                        if press.sequence.is_some() {
+                        if matches!(press.source, Source::Pattern(..)) {
                             CutoffControls::Disabled
                         } else {
                             CutoffControls::Available
@@ -99,7 +106,7 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                     if press.stopped() {
                         return Ok(None);
                     }
-                    if press.sequence.is_none() {
+                    if matches!(press.source, Source::Key(..)) {
                         plan.press()?;
                     }
                     (plan, device)
@@ -200,7 +207,7 @@ fn render(
             released = true;
         }
         press.controls.submit(&mut plan, &mut batch)?;
-        if let Some(sequence) = &press.sequence {
+        if let Source::Pattern(_, _, sequence) = &press.source {
             if let Some(revision) = cursor.render(sequence, rate, &mut plan, &mut buffer)?
                 && announced != Some(revision)
             {
@@ -258,7 +265,7 @@ fn render(
                 return Ok(None);
             }
         }
-        if !started && !released && (press.sequence.is_none() || cursor.triggered) {
+        if !started && !released && (matches!(press.source, Source::Key(..)) || cursor.triggered) {
             initial_silence += period;
             if !reported_silence && initial_silence >= Duration::from_secs(1) {
                 if !report(Event::Silent) {
@@ -354,11 +361,9 @@ mod tests {
             Arc::new(Press {
                 missing_at_press: synth_engine_v2::time::FrameCount::ZERO,
                 output: None,
-                instrument,
-                note,
+                source: Source::Key(instrument, note),
                 revision,
                 controls: cutoff::Lane::default(),
-                sequence: None,
                 latch: false,
                 release: AtomicBool::new(true),
                 stop: AtomicBool::new(false),
@@ -377,7 +382,7 @@ mod tests {
             let mut plan = Audition::prepare(
                 &snapshot,
                 instrument,
-                press.note,
+                press.source.patch().ok_or("key")?.1,
                 DeviceSampleRate::DVD_QUALITY,
                 CutoffControls::Available,
             )?;
@@ -461,19 +466,20 @@ mod tests {
         let press = Arc::new(Press {
             missing_at_press: gate.missing(),
             output: Some(gate.clone()),
-            instrument: synth_project_v2::identity::InstrumentId::try_from(23)?,
-            note: synth_core_v2::MidiNote::new(69)?,
+            source: Source::Key(
+                synth_project_v2::identity::InstrumentId::try_from(23)?,
+                synth_core_v2::MidiNote::new(69)?,
+            ),
             revision: snapshot.revision(),
             controls: cutoff::Lane::default(),
-            sequence: None,
             latch: false,
             release: AtomicBool::new(true),
             stop: AtomicBool::new(false),
         });
         let mut plan = Audition::prepare(
             &snapshot,
-            press.instrument,
-            press.note,
+            press.source.patch().ok_or("key")?.0,
+            press.source.patch().ok_or("key")?.1,
             DeviceSampleRate::DVD_QUALITY,
             CutoffControls::Available,
         )?;

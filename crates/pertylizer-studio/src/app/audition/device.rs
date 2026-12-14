@@ -359,6 +359,18 @@ impl Device {
         remember_failure(&self.gate, &mut self.errors);
     }
 
+    pub(super) fn queued(&self) -> Result<FrameCount, JobError> {
+        u64::try_from(self.producer.occupied_len())
+            .map(FrameCount::new)
+            .map_err(|_| JobError::State)
+    }
+
+    // After the last frame leaves the ring, feed silence for the preload
+    // interval so closing the stream does not immediately discard its last period.
+    pub(super) fn drain_margin(&self) -> FrameCount {
+        self.target
+    }
+
     pub fn publish(&mut self, pcm: &[f32; BLOCK * 2]) -> Result<(), JobError> {
         self.healthy()?;
         if self.gate.cancelled() {

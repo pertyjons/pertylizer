@@ -5,6 +5,7 @@ mod device;
 mod output;
 mod sequence;
 mod worker;
+use synth_project_v2::automation::SongTick;
 
 #[cfg(test)]
 pub(super) static DEVICE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -26,13 +27,34 @@ use synth_project_v2::{
     identity::{InstrumentId, NodeId},
 };
 
+enum Source {
+    Key(InstrumentId, MidiNote),
+    Pattern(InstrumentId, MidiNote, sequence::Sequence),
+    Arrangement { repeat: AtomicBool },
+}
+
+impl Source {
+    fn patch(&self) -> Option<(InstrumentId, MidiNote)> {
+        match self {
+            Self::Key(id, note) | Self::Pattern(id, note, _) => Some((*id, *note)),
+            Self::Arrangement { .. } => None,
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Key(_, note) => super::keyboard::note_name(*note),
+            Self::Pattern(_, _, sequence) => format!("Pattern {}", sequence.id().as_u64()),
+            Self::Arrangement { .. } => "arrangement".into(),
+        }
+    }
+}
+
 struct Press {
     output: Option<Arc<output::Gate>>,
     missing_at_press: FrameCount,
-    instrument: InstrumentId,
-    note: MidiNote,
+    source: Source,
     revision: ProjectRevision,
-    sequence: Option<sequence::Sequence>,
     controls: cutoff::Lane,
     latch: bool,
     release: AtomicBool,
@@ -89,6 +111,8 @@ struct Report {
     event: Event,
 }
 enum Event {
+    Position(SongTick),
+    Playing(synth_core_v2::DeviceSampleRate),
     Bar(ProjectRevision),
     Applied,
     Prepared(synth_core_v2::DeviceSampleRate, Vec<NodeId>, Option<String>),
@@ -114,6 +138,8 @@ struct State {
     physical: Cell<Option<(InstrumentId, MidiNote)>>,
     hold: Signal<bool>,
     audio: Signal<bool>,
+    repeat: Signal<bool>,
+    position: Signal<Option<SongTick>>,
     status: Signal<String>,
     live: Signal<String>,
     warning: Signal<String>,
@@ -143,6 +169,7 @@ impl State {
     }
 
     fn end_controls(&self) -> Result<(), RuntimeError> {
+        self.position.set(None)?;
         self.rejected.borrow_mut().clear();
         self.rejection.set(String::new())?;
         self.drafts.borrow_mut().clear();
@@ -179,19 +206,36 @@ impl State {
         {
             return Ok(());
         }
-        let note = press.sequence.as_ref().map_or_else(
-            || super::keyboard::note_name(press.note),
-            |s| format!("Pattern {}", s.id().as_u64()),
-        );
-        let id = press.instrument.as_u64();
+        if let Event::Position(at) = report.event {
+            return self.position.set(Some(at));
+        }
         let route = if press.output.is_some() {
             "Audio output"
         } else {
             "No audio output"
         };
+        let Some((instrument, _)) = press.source.patch() else {
+            let message = match report.event {
+                Event::Playing(rate) => {
+                    return self.status.set(format!(
+                        "Playing arrangement · {route} · {} Hz",
+                        rate.as_u32()
+                    ));
+                }
+                Event::Finished => "Arrangement finished".to_owned(),
+                Event::Failed(reason) => format!("Cannot play arrangement · {reason}"),
+                _ => return Ok(()),
+            };
+            self.current.take();
+            self.end_controls()?;
+            return self.status.set(press.diagnostic(message));
+        };
+        let note = press.source.label();
+        let id = instrument.as_u64();
         let text = match report.event {
+            Event::Playing(_) | Event::Position(_) => return Ok(()),
             Event::Bar(revision) => {
-                let Some(sequence) = &press.sequence else {
+                let Source::Pattern(_, _, sequence) = &press.source else {
                     return Ok(());
                 };
                 if sequence
@@ -307,6 +351,28 @@ impl State {
     }
 }
 
+fn arrangement_refusal(
+    data: &synth_project_v2::document::ProjectCandidate,
+) -> Option<&'static str> {
+    if data
+        .transport
+        .loop_region
+        .is_some_and(|region| region.enabled)
+    {
+        return Some("Arrangement playback does not support project loop regions");
+    }
+    if data
+        .placements
+        .iter()
+        .any(|entry| matches!(entry, synth_project_v2::timeline::Placement::Automation(_)))
+    {
+        return Some("Arrangement playback does not support automation placements");
+    }
+    data.placements
+        .is_empty()
+        .then_some("Place a pattern in Arrangement before playing")
+}
+
 pub(super) struct Controller {
     snapshot: RefCell<ProjectSnapshot>,
     state: Rc<State>,
@@ -325,6 +391,8 @@ impl Controller {
             rejected: RefCell::default(),
             physical: Cell::default(),
             hold: ui.signal(false),
+            repeat: ui.signal(false),
+            position: ui.signal(None),
             audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
             status: ui.signal(String::new()),
             live: ui.signal(String::new()),
@@ -406,9 +474,9 @@ impl Controller {
         let Some(press) = state.current.borrow().clone() else {
             return;
         };
-        if press.sequence.is_some() {
+        let Source::Key(instrument, _) = press.source else {
             return;
-        }
+        };
         let available = state.available.borrow();
         if available
             .as_ref()
@@ -458,7 +526,7 @@ impl Controller {
                 .data()
                 .instruments
                 .iter()
-                .find(|i| i.id == press.instrument)
+                .find(|i| i.id == instrument)
                 .and_then(|i| i.patch.graph.nodes.iter().find(|n| n.id == node))
                 .map(|n| &n.definition)
             else {
@@ -517,8 +585,8 @@ impl Controller {
                 .current
                 .borrow()
                 .as_ref()
-                .filter(|p| p.sequence.is_none() && !p.released() && !p.stopped())
-                .map(|p| (p.instrument, p.note))
+                .filter(|p| matches!(p.source, Source::Key(..)) && !p.released() && !p.stopped())
+                .and_then(|p| p.source.patch())
         })
     }
     pub(super) fn press(
@@ -526,7 +594,7 @@ impl Controller {
         instrument: InstrumentId,
         note: MidiNote,
     ) -> Result<bool, RuntimeError> {
-        self.start(instrument, note, None)
+        self.start(Source::Key(instrument, note))
     }
 
     pub(super) fn play_bar(
@@ -542,40 +610,73 @@ impl Controller {
         };
         let note = first.pitch;
         let revision = self.snapshot.borrow().revision();
-        self.start(
+        self.start(Source::Pattern(
             instrument,
             note,
-            Some(sequence::Sequence::new(bar, revision)),
-        )
+            sequence::Sequence::new(bar, revision),
+        ))
     }
 
-    fn start(
-        &self,
-        instrument: InstrumentId,
-        note: MidiNote,
-        sequence: Option<sequence::Sequence>,
-    ) -> Result<bool, RuntimeError> {
-        let looping = sequence.is_some();
+    pub(super) fn position(&self) -> ReadSignal<Option<SongTick>> {
+        self.state.position.read_only()
+    }
+    pub(super) fn repeat(&self) -> Signal<bool> {
+        self.state.repeat.clone()
+    }
+    pub(super) fn repeat_changed(&self, on: bool) {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Arrangement { repeat } = &press.source
+        {
+            repeat.store(on, Ordering::Release);
+        }
+    }
+    pub(super) fn play(&self) -> Result<(), RuntimeError> {
+        self.state.finish_cancel(false)?;
+        let snapshot = self.snapshot.borrow();
+        if let Some(message) = arrangement_refusal(snapshot.document().data()) {
+            return self.state.status.set(message.into());
+        }
+        if !super::arrangement::regular_meter(&snapshot) {
+            return self
+                .state
+                .status
+                .set("Arrangement playback requires constant 4/4".into());
+        }
+        drop(snapshot);
+        self.start(Source::Arrangement {
+            repeat: AtomicBool::new(self.state.repeat.get()?),
+        })
+        .map(|_| ())
+    }
+
+    fn start(&self, source: Source) -> Result<bool, RuntimeError> {
+        let looping = !matches!(source, Source::Key(..));
         self.state.finish_cancel(false)?;
         if self.held().is_some() {
             if looping {
                 self.state
                     .status
-                    .set("Release the keyboard before looping".into())?;
+                    .set("Release the keyboard before looping or playing".into())?;
             }
             return Ok(false);
         }
         let state = &self.state;
-        if state
-            .current
-            .borrow()
-            .as_ref()
-            .is_some_and(|p| p.sequence.is_some())
-        {
-            state
-                .status
-                .set("Stop the current loop before starting another preview".into())?;
-            return Ok(false);
+        match state.current.borrow().as_ref().map(|p| &p.source) {
+            Some(Source::Arrangement { .. }) => {
+                if !matches!(source, Source::Arrangement { .. }) {
+                    state
+                        .status
+                        .set("Stop the arrangement before starting another preview".into())?;
+                }
+                return Ok(false);
+            }
+            Some(Source::Pattern(..)) => {
+                state
+                    .status
+                    .set("Stop the current loop before starting another preview".into())?;
+                return Ok(false);
+            }
+            _ => {}
         }
         if state.current.borrow().is_some() && !state.settled.get() {
             state
@@ -608,20 +709,21 @@ impl Controller {
                 .and_then(|old| old.output.clone())
                 .unwrap_or_default()
         });
-        let label = sequence.as_ref().map_or_else(
-            || super::keyboard::note_name(note),
-            |s| format!("Pattern {}", s.id().as_u64()),
-        );
+        let label = source.label();
+        let preparing = match source.patch() {
+            Some((instrument, _)) => {
+                format!("Preparing {} · Instrument {}", label, instrument.as_u64())
+            }
+            None => "Preparing arrangement".into(),
+        };
         let press = Arc::new(Press {
             missing_at_press: output
                 .as_ref()
                 .map_or(FrameCount::ZERO, |gate| gate.missing()),
             output,
-            instrument,
-            note,
+            source,
             revision: snapshot.revision(),
             controls: cutoff::Lane::default(),
-            sequence,
             latch: !looping && state.hold.get()?,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),
@@ -634,7 +736,7 @@ impl Controller {
             Ok(()) => {
                 accepted = true;
                 if !looping {
-                    state.physical.set(Some((instrument, note)));
+                    state.physical.set(press.source.patch());
                 }
                 let previous = state.current.replace(Some(press));
                 state.previous.set(
@@ -652,7 +754,7 @@ impl Controller {
                 state.waiting.set(None);
                 state.live.set(String::new())?;
                 state.warning.set(String::new())?;
-                format!("Preparing {} · Instrument {}", label, instrument.as_u64())
+                preparing
             }
             Err(mpsc::TrySendError::Full(_)) => "Preview busy. Try again.".to_owned(),
             Err(mpsc::TrySendError::Disconnected(_)) => "Preview worker unavailable".to_owned(),
@@ -689,18 +791,32 @@ impl Controller {
     }
     fn release(&self) -> Result<(), RuntimeError> {
         if let Some(press) = self.state.current.borrow().as_ref()
-            && press.sequence.is_none()
+            && let Source::Key(instrument, note) = press.source
             && !press.release.swap(true, Ordering::AcqRel)
         {
             self.state.physical.set(None);
             self.state.status.set(format!(
                 "Releasing {} · Instrument {}",
-                super::keyboard::note_name(press.note),
-                press.instrument.as_u64()
+                super::keyboard::note_name(note),
+                instrument.as_u64()
             ))?;
         }
         Ok(())
     }
+    pub(super) fn playing_arrangement(&self) -> bool {
+        self.state
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| matches!(p.source, Source::Arrangement { .. }))
+    }
+
+    pub(super) fn cancel_keyboard(&self) {
+        if !self.playing_arrangement() {
+            self.cancel_input();
+        }
+    }
+
     pub(super) fn cancel_input(&self) {
         self.cancel_with_reason("Preview stopped".into());
     }
@@ -752,7 +868,7 @@ impl Controller {
             return self.state.status.set(String::new());
         };
         let mut reason = "Project changed".to_owned();
-        if let Some(sequence) = &press.sequence {
+        if let Source::Pattern(_, _, sequence) = &press.source {
             match sequence.update(&before, snapshot) {
                 Ok(()) => {
                     return self.state.live.set(format!(
@@ -762,7 +878,9 @@ impl Controller {
                 }
                 Err(message) => reason = message.to_owned(),
             }
-        } else if let Some(edit) = cutoff::classify(&before, snapshot, press.instrument) {
+        } else if let Source::Key(instrument, _) = press.source
+            && let Some(edit) = cutoff::classify(&before, snapshot, instrument)
+        {
             if self
                 .state
                 .rejected
@@ -816,6 +934,39 @@ impl Drop for Controller {
 mod tests {
     use super::*;
     #[test]
+    fn arrangement_refusals_precede_output_setup() -> Result<(), Box<dyn std::error::Error>> {
+        use synth_project_v2::{
+            identity::{ClipId, PlacementId, TrackId},
+            timeline::{AutomationPlacement, LoopMode, Placement},
+            transport::TransportLoop,
+        };
+        let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+        let mut data = song.core.snapshot().document().data().clone();
+        data.placements = vec![Placement::Automation(AutomationPlacement {
+            id: PlacementId::try_from(1)?,
+            clip: ClipId::try_from(1)?,
+            track: TrackId::try_from(1)?,
+            start: SongTick::new(0),
+            length_override: None,
+            loop_mode: LoopMode::Clip,
+            node_bindings: vec![],
+        })];
+        let region = TransportLoop {
+            start: SongTick::new(0),
+            end: SongTick::new(960),
+            enabled: true,
+        };
+        data.transport.loop_region = Some(region);
+        assert!(arrangement_refusal(&data).is_some_and(|s| s.contains("loop regions")));
+        data.transport.loop_region = Some(TransportLoop {
+            enabled: false,
+            ..region
+        });
+        assert!(arrangement_refusal(&data).is_some_and(|s| s.contains("automation placements")));
+        Ok(())
+    }
+
+    #[test]
     fn retriggers_check_output_identity_and_count_only_new_underruns()
     -> Result<(), Box<dyn std::error::Error>> {
         let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
@@ -827,11 +978,9 @@ mod tests {
                 .as_ref()
                 .map_or(FrameCount::ZERO, |gate| gate.missing()),
             output,
-            instrument,
-            note,
+            source: Source::Key(instrument, note),
             revision: song.core.snapshot().revision(),
             controls: cutoff::Lane::default(),
-            sequence: None,
             latch: false,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),
@@ -876,11 +1025,9 @@ mod tests {
         let press = Arc::new(Press {
             missing_at_press: FrameCount::ZERO,
             output: None,
-            instrument: InstrumentId::try_from(23)?,
-            note: MidiNote::new(69)?,
+            source: Source::Key(InstrumentId::try_from(23)?, MidiNote::new(69)?),
             revision,
             controls: cutoff::Lane::default(),
-            sequence: None,
             latch: false,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),

@@ -211,24 +211,7 @@ fn detached_latch(close: bool) -> TestResult {
     lab.stopped()
 }
 
-#[test]
-fn document_change_and_replacement_retire_the_voice() -> TestResult {
-    let mut lab = Lab::open(true)?;
-    lab.latch()?;
-    {
-        let mut song = lab.session.owner.borrow_mut();
-        let revision = song.core.snapshot().revision();
-        song.write_field_json(
-            revision.expected(),
-            synth_project_v2::identity::NodeId::try_from(44)?,
-            "/release",
-            "0.1",
-        )
-        .map_err(app_error)?;
-    }
-    lab.stopped()?;
-    lab.wait("Project changed")?;
-    lab.latch()?;
+fn replace_document(lab: &mut Lab) -> TestResult {
     let close = lab
         .session
         .owner
@@ -247,6 +230,28 @@ fn document_change_and_replacement_retire_the_voice() -> TestResult {
         Some((&lab.root, close)),
     )?;
     Driver::new(&mut lab.ui).settle()?;
+    Ok(())
+}
+
+#[test]
+fn document_change_and_replacement_retire_the_voice() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    {
+        let mut song = lab.session.owner.borrow_mut();
+        let revision = song.core.snapshot().revision();
+        song.write_field_json(
+            revision.expected(),
+            synth_project_v2::identity::NodeId::try_from(44)?,
+            "/release",
+            "0.1",
+        )
+        .map_err(app_error)?;
+    }
+    lab.stopped()?;
+    lab.wait("Project changed")?;
+    lab.latch()?;
+    replace_document(&mut lab)?;
     lab.stopped()?;
     lab.wait("stopped")?;
     assert!(lab.commands.session()?.audition.held().is_none());
@@ -974,6 +979,90 @@ fn arranged_audio(lab: &Lab) -> Result<Vec<u8>, crate::document::Error> {
 }
 
 #[test]
+fn arrangement_transport_loops_finishes_and_retires_stale_playback() -> TestResult {
+    use crate::app::{
+        arrangement,
+        preview::Workspace,
+        workspace::{Editor, Visit},
+    };
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    lab.session.nav.show(
+        &mut lab.ui,
+        Editor::Preview(Workspace::Arrangement),
+        Visit::Open,
+    )?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.click("play")?;
+    lab.wait("Place a pattern")?;
+    let id = lab
+        .ui
+        .find_descendant(&lab.root, "timeline")?
+        .ok_or("timeline")?;
+    let r = lab.ui.bounds(&id)?.ok_or("bounds")?;
+    let point = Point::new(
+        r.x() + arrangement::LEFT + 10.,
+        r.y() + arrangement::TOP + 10.,
+    )?;
+    for kind in [
+        PointerKind::Press(PointerButton::Primary),
+        PointerKind::Release(PointerButton::Primary),
+    ] {
+        pointer(&mut lab.ui, point, kind)?;
+    }
+    Driver::new(&mut lab.ui).settle()?;
+    let revision = lab.snapshot().revision();
+    let position = lab.session.audition.position();
+    lab.click("loop-song")?;
+    lab.click("play")?;
+    lab.wait("Playing arrangement · No audio output")?;
+    lab.ui.cancel_input()?;
+    lab.click("keyboard-hold")?;
+    assert!(lab.session.audition.hold().get()?);
+    lab.click("toggle-keyboard")?;
+    assert!(!lab.session.audition.hold().get()?);
+    assert!(lab.session.audition.playing_arrangement());
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut previous = 0;
+    loop {
+        Driver::new(&mut lab.ui).settle()?;
+        if let Some(tick) = position.get()? {
+            if tick.as_u64() < previous {
+                break;
+            }
+            previous = tick.as_u64();
+        }
+        assert!(Instant::now() < until, "playhead did not wrap");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(previous > crate::app::phrase::BAR.as_u64() / 2);
+    lab.click("loop-song")?;
+    lab.wait("Arrangement finished")?;
+    assert_eq!(position.get()?, None);
+    assert_eq!(revision, lab.snapshot().revision());
+    for key in ["stop", "audition-panic"] {
+        lab.click("play")?;
+        lab.wait("Playing arrangement")?;
+        lab.click(key)?;
+        lab.wait("Preview stopped")?;
+        assert_eq!(position.get()?, None);
+    }
+    lab.click("play")?;
+    lab.wait("Playing arrangement")?;
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    lab.wait("Project changed")?;
+    assert_eq!(position.get()?, None);
+    assert!(lab.snapshot().document().data().placements.is_empty());
+    lab.history(pert_ui::KeyChord::primary('z').shifted())?;
+    lab.click("play")?;
+    lab.wait("Playing arrangement")?;
+    replace_document(&mut lab)?;
+    lab.wait("Preview stopped")?;
+    assert!(!lab.session.audition.playing_arrangement());
+    assert_eq!(position.get()?, None);
+    Ok(())
+}
+
+#[test]
 fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
     use crate::app::{
         arrangement,
@@ -1063,6 +1152,37 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
             .all(|n| !source.note_order.contains(&n.id))
     );
     let audio = arranged_audio(&lab).map_err(app_error)?;
+    let checkpoints = std::cell::Cell::new(0);
+    let cancelled = synth_native_render::owned_patch::jobs::ArrangementPreview::prepare(
+        &before,
+        synth_core_v2::DeviceSampleRate::DVD_QUALITY,
+        || {
+            checkpoints.set(checkpoints.get() + 1);
+            checkpoints.get() == 4
+        },
+    )?;
+    assert!(cancelled.is_none());
+    let preview = synth_native_render::owned_patch::jobs::ArrangementPreview::prepare(
+        &before,
+        synth_core_v2::DeviceSampleRate::DVD_QUALITY,
+        || false,
+    )?
+    .ok_or("cancelled preview")?;
+    for bar in 0..4 {
+        let frame = synth_engine_v2::time::FrameCount::new(bar * 96_000);
+        assert_eq!(
+            preview.position(frame)?.as_u64(),
+            bar * crate::app::phrase::BAR.as_u64()
+        );
+    }
+    assert!(
+        preview
+            .stereo()
+            .iter()
+            .flatten()
+            .flat_map(|sample| sample.to_le_bytes())
+            .eq(audio.iter().copied())
+    );
     click(&mut lab, 0.5, 0.5)?;
     let grid = bounds(&lab, "embedded-roll")?;
     let cell = |row: f32| {

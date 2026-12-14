@@ -2346,7 +2346,7 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_drag_restores_position_and_transport_is_disabled() -> TestResult {
+    fn interrupted_drag_restores_position_and_only_record_is_disabled() -> TestResult {
         let mut ui = Runtime::new();
         let root = lab(&mut ui)?;
         let oscillator = ui.find_descendant(&root, "node-42")?.ok_or("node-42")?;
@@ -2370,9 +2370,12 @@ mod tests {
         ))?;
         Driver::new(&mut ui).settle()?;
         assert_eq!(ui.bounds(&oscillator)?, Some(before));
-        for key in ["play", "stop", "record"] {
+        for key in ["play", "stop", "loop-song", "record"] {
             let button = ui.find_descendant(&root, key)?.ok_or("transport button")?;
-            assert!(Driver::new(&mut ui).semantics(&button)?.disabled);
+            assert_eq!(
+                Driver::new(&mut ui).semantics(&button)?.disabled,
+                key == "record"
+            );
         }
         Ok(())
     }

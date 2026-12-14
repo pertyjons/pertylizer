@@ -159,3 +159,83 @@ pub(super) fn settings(
     };
     Ok((host, profile, limits))
 }
+
+/// Cold, bounded capture of one pass. Uses the same stereo blocks, clock and
+/// exclusive end as WAV export. Playback can wrap without rebuilding the graph.
+pub struct ArrangementPreview {
+    samples: Vec<f32>,
+    clock: synth_engine_v2::tempo::TempoMap,
+    end: SongTick,
+}
+
+impl ArrangementPreview {
+    /// Returns None when the owner cancels preparation.
+    pub fn prepare(
+        snapshot: &ProjectSnapshot,
+        rate: DeviceSampleRate,
+        cancelled: impl Fn() -> bool,
+    ) -> std::result::Result<Option<Self>, JobError> {
+        let end = arrangement_end(snapshot)?;
+        let (host, options) = request(snapshot, rate, end)?;
+        let frames = options.shape.frames().as_u64();
+        if frames == 0 || frames > (128 << 20) / 8 {
+            return Err(JobError::Limit(
+                "arrangement preview requires 1 frame to 128 MiB of stereo audio",
+            ));
+        }
+        let count = usize::try_from(frames * 2).map_err(preparation)?;
+        let placements = selected_sources(snapshot, &options)?;
+        if cancelled() {
+            return Ok(None);
+        }
+        let program = compile(snapshot, &placements, host, options.limits, options.mix)
+            .map_err(preparation)?;
+        if program.dispositions().len() > options.qualifications.get() {
+            return Err(JobError::Limit("native result qualifications"));
+        }
+        if cancelled() {
+            return Ok(None);
+        }
+        let clock = sources::tempo(snapshot, host, options.limits.clock).map_err(preparation)?;
+        let (_control, mut audio) = start_exact(&program, host, options.transfers)?;
+        let mut samples = Vec::new();
+        samples.try_reserve_exact(count).map_err(preparation)?;
+        let mut buffer = [0.; 512];
+        while samples.len() < count {
+            if cancelled() {
+                return Ok(None);
+            }
+            let n = (count - samples.len()).min(buffer.len());
+            render_block(&mut audio, &mut buffer[..n])?;
+            samples.extend_from_slice(&buffer[..n]);
+        }
+        Ok(Some(Self {
+            samples,
+            clock,
+            end,
+        }))
+    }
+
+    pub fn stereo(&self) -> &[[f32; 2]] {
+        self.samples.as_chunks::<2>().0
+    }
+
+    /// Invert the export clock, including tempo ramps and rounded frame boundaries.
+    pub fn position(&self, frame: FrameCount) -> std::result::Result<SongTick, JobError> {
+        let mut lower = 0;
+        let mut upper = self.end.as_u64();
+        while upper - lower > 1 {
+            let mid = lower + (upper - lower) / 2;
+            let at = self
+                .clock
+                .position_of(synth_engine_v2::tempo::MusicalTick::new(mid))
+                .map_err(preparation)?;
+            if at.as_u64() <= frame.as_u64() {
+                lower = mid;
+            } else {
+                upper = mid;
+            }
+        }
+        Ok(SongTick::new(lower))
+    }
+}
