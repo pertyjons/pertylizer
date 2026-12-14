@@ -61,11 +61,7 @@ pub(super) fn tabs(
     let welcome=Label::new("Pertylizer Studio\n\nV2 development workspace.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window and close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome");
     let mut tabs = vec![Editor::Start.tab(welcome), Editor::Patch.tab(patch)];
     for view in Workspace::ALL {
-        tabs.push(Editor::Preview(view).tab(if view == Workspace::Patterns {
-            super::roll::view(ui, session)?
-        } else {
-            view.content(ui, nav)?
-        }));
+        tabs.push(Editor::Preview(view).tab(view.content(ui, session)?));
     }
     tabs.push(Editor::Parameters.tab(parameters));
     if let Some(view) = report {

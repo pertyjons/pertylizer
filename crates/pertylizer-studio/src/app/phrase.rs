@@ -81,7 +81,7 @@ impl Bar {
             || !p.node_slots.is_empty()
             || p.notes.len() > usize::from(STEPS)
         {
-            return Err("Choose a plain 4/4 bar or click New bar");
+            return Err("Choose a plain 4/4 bar or use Patterns → New bar");
         }
         let mut bar = Self {
             id: p.id,
@@ -95,7 +95,7 @@ impl Bar {
                 || n.ornament.is_some()
                 || n.note_graph.is_some()
             {
-                return Err("This preview needs plain full-velocity notes. Try New bar");
+                return Err("This preview needs plain full-velocity notes. Try Patterns → New bar");
             }
             let tone = Tone {
                 start: n.start,

@@ -1,3 +1,5 @@
+mod arrangement;
+pub(crate) use arrangement::lab as arrangement_lab;
 mod audition;
 mod commands;
 mod context;

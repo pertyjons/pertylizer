@@ -215,7 +215,7 @@ fn release_waits_for_the_next_unrendered_quantum() -> Result<(), Error> {
     Ok(())
 }
 
-fn save_fixture(s: &ProjectSnapshot, file: &std::path::Path) -> Result<(), Error> {
+pub(crate) fn save_fixture(s: &ProjectSnapshot, file: &std::path::Path) -> Result<(), Error> {
     use synth_project_v2::{
         archive::{self, ArchiveLimits},
         format::PublicationId,

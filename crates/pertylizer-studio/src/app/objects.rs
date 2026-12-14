@@ -277,6 +277,14 @@ impl Browser {
                 _ => None,
             })
     }
+    pub(super) fn placement(&self) -> Result<ReadSignal<Option<PlacementId>>, RuntimeError> {
+        self.selection(Workspace::Arrangement)
+            .ok_or(RuntimeError::Unmounted)?
+            .map(|item| match item.as_ref().map(|item| item.target) {
+                Some(Object::Placement(id)) => Some(id),
+                _ => None,
+            })
+    }
     fn items(&self, view: Workspace) -> Vec<Item> {
         inventory(self.owner.borrow().core.snapshot().document().data(), view)
     }

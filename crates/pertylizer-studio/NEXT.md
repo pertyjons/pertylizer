@@ -39,7 +39,15 @@ a manual check.
 tab edits one native bar through project operations. Run
 `cargo test -p pertylizer-studio piano_roll` for pointer edits, history, file
 reopen, loop replacement and rendered pitch and gate checks. Listen through
-a physical device before accepting the demonstration. Arrangement is next.
+a physical device before accepting the demonstration.
+
+## Step 4 — arrange a song
+
+[Arrangement Lab](README.md#arrange-a-song) uses two instrument tracks and a
+shared Piano Roll. Run `cargo test -p pertylizer-studio arrange_two` to place
+links and an independent copy, check undo and redo, edit the original, compare
+the first note of each rendered bar and reopen the saved song. The next
+workflow is balancing the two parts in Mixer and listening to the export.
 
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
 after this demonstration. The open items below are a backlog.

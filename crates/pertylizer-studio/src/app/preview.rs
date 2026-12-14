@@ -3,7 +3,7 @@ use pert_ui::{
     Icon, RegionLayout, ToolEdge, ToolWindow, ToolWindowLayout, component::*, prelude::*,
 };
 
-use super::workspace::{Editor, Navigation};
+use super::workspace::Editor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Workspace {
@@ -38,24 +38,15 @@ impl Workspace {
         }
     }
 
-    pub(super) fn content(self, ui: &Runtime, nav: &Navigation) -> Result<Element, RuntimeError> {
+    pub(super) fn content(
+        self,
+        ui: &Runtime,
+        session: &super::Session,
+    ) -> Result<Element, RuntimeError> {
+        let nav = &session.nav;
         let (heading, left, items, right, details, links): (_, _, _, _, _, &[Self]) = match self {
-            Self::Arrangement => (
-                "Timeline",
-                "Patterns",
-                "Pad intro\n\nBass verse\n\nLead motif\n\nKick loop",
-                "Placement",
-                "Pad intro\n\nStart    1:01\nLength    4 bars",
-                &[Self::Patterns, Self::Mixer],
-            ),
-            Self::Patterns => (
-                "Piano Roll   /   Pad intro",
-                "Patterns",
-                "Pad intro\n\nBass verse\n\nLead motif\n\nKick loop",
-                "Note",
-                "C4\n\nVelocity    96\nLength    1/4",
-                &[Self::Notes, Self::Modulation, Self::Arrangement],
-            ),
+            Self::Arrangement => return super::arrangement::view(ui, session),
+            Self::Patterns => return super::roll::view(ui, session),
             Self::Mixer => (
                 "Channels",
                 "Channels",
@@ -104,16 +95,6 @@ impl Workspace {
                 .push(Link::new(name, nav.open(Editor::Preview(dest))).key(format!("open-{key}")));
         }
         let center = match self {
-            Self::Arrangement => pert_ui::SplitPane::new(
-                pert_ui::SplitAxis::TopBottom,
-                Element::new("timeline", self),
-                RegionLayout::new()
-                    .fixed()
-                    .top(Label::new("Piano Roll    /    Pad intro").key("roll-title"))
-                    .center(Element::new("embedded-roll", Self::Patterns))
-                    .key("detail"),
-            )
-            .key("timeline-split"),
             Self::Analyze => {
                 let compare = ui.signal(true);
                 buttons.push(
@@ -186,83 +167,29 @@ impl Component for Workspace {
             Self::Notes => return graph(p, &["Notes", "Chord", "Arpeggiator", "Output"]),
             Self::Modulation => return graph(p, &["Beat phase", "LFO", "Scale", "Cutoff"]),
             Self::Samples => return wave(p, false),
-            Self::Arrangement | Self::Patterns | Self::Mixer => {}
-            Self::Analyze => return Ok(()),
+            Self::Arrangement | Self::Patterns | Self::Analyze => return Ok(()),
+            Self::Mixer => {}
         }
-        if matches!(self, Self::Mixer) {
-            let width = (w / 5.).min(118.);
-            for (i, (name, gain)) in ["Pad", "Bass", "Lead", "Drums", "Master"]
-                .into_iter()
-                .zip([0.24, 0.42, 0.32, 0.5, 0.16])
-                .enumerate()
-            {
-                let x = width * (i as f32 + 0.5);
-                p.fill_line(Rect::new(x + width / 2. - 1., 0., 1., h)?, line);
-                let label = p.text(name, None, pert_ui::TextStyle::Caption)?;
-                label.paint(p, Point::new(x - label.size().width() / 2., 12.)?, ink)?;
-                let length = h - 60.;
-                p.fill_rect(Rect::new(x - 2., 40., 4., length)?, line);
-                p.fill_rect(
-                    Rect::new(x - 2., 40. + length * gain, 4., length * (1. - gain))?,
-                    blue,
-                );
-                p.fill_rect(
-                    Rect::new(x - width * 0.16, 40. + length * gain, width * 0.32, 10.)?,
-                    ink,
-                );
-            }
-            return Ok(());
-        }
-        let arrangement = matches!(self, Self::Arrangement);
-        let rows: u8 = if arrangement { 6 } else { 24 };
-        let row = h / f32::from(rows);
-        let col = (w - 60.) / 16.;
-        for i in 0..rows {
-            let y = f32::from(i) * row;
-            p.fill_line(Rect::new(0., y, w, 1.)?, line);
-            let name = if arrangement {
-                ["Pad", "Bass", "Lead", "Kick", "Snare", "Hat"][usize::from(i)]
-            } else if i == 11 {
-                "C4"
-            } else if i == 23 {
-                "C3"
-            } else {
-                ""
-            };
-            if !name.is_empty() && row > 14. {
-                let t = p.text(name, None, pert_ui::TextStyle::Caption)?;
-                t.paint(p, Point::new(8., y + (row - t.size().height()) / 2.)?, ink)?;
-            }
-        }
-        for i in 0_u8..16 {
-            let x = 60. + f32::from(i) * col;
-            p.fill_line(
-                Rect::new(x, 0., if i % 4 == 0 { 2. } else { 0.5 }, h)?,
-                line,
+        let width = (w / 5.).min(118.);
+        for (i, (name, gain)) in ["Pad", "Bass", "Lead", "Drums", "Master"]
+            .into_iter()
+            .zip([0.24, 0.42, 0.32, 0.5, 0.16])
+            .enumerate()
+        {
+            let x = width * (i as f32 + 0.5);
+            p.fill_line(Rect::new(x + width / 2. - 1., 0., 1., h)?, line);
+            let label = p.text(name, None, pert_ui::TextStyle::Caption)?;
+            label.paint(p, Point::new(x - label.size().width() / 2., 12.)?, ink)?;
+            let length = h - 60.;
+            p.fill_rect(Rect::new(x - 2., 40., 4., length)?, line);
+            p.fill_rect(
+                Rect::new(x - 2., 40. + length * gain, 4., length * (1. - gain))?,
+                blue,
             );
-            if arrangement {
-                for lane in 0_u8..6 {
-                    if i % 4 == 0 && (i > 0 || lane == 0) && (lane != 2 || i >= 8) {
-                        let color = if lane == 0 {
-                            blue
-                        } else {
-                            p.color(ColorRole::Secondary)
-                        };
-                        p.fill_rect(
-                            Rect::new(
-                                x + 2.,
-                                f32::from(lane) * row + 3.,
-                                (col * 4. - 4.).max(0.),
-                                row - 6.,
-                            )?,
-                            color,
-                        );
-                    }
-                }
-            } else {
-                let y = f32::from([11_u8, 7, 4, 7, 9, 5, 2, 5][usize::from(i % 8)]) * row;
-                p.fill_rect(Rect::new(x + 1., y + 1., col * 0.88, row - 2.)?, blue);
-            }
+            p.fill_rect(
+                Rect::new(x - width * 0.16, 40. + length * gain, width * 0.32, 10.)?,
+                ink,
+            );
         }
         Ok(())
     }

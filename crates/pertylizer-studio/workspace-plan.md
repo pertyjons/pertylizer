@@ -156,7 +156,7 @@ directory. Investigate additions or changes of meaning before extending ranges.
 | Play a patch | Connection Lab renders A4 with live Cutoff preview and supports Linux ALSA output. | Use Carpenter Pulse Bass. Exercise Hold or keyboard input, change cutoff, release and try an unsupported patch. Follow the [active slice](NEXT.md). |
 | Edit with confidence | `edit_with_confidence` verifies drag and cable history, native reopen, stale write refusal and exact A4 samples. | Repeat the [listening check](README.md#commands-and-history) on a device. |
 | Write a phrase | Patterns edits and loops a native one-bar phrase. Note Grid and Mod Grid show examples. | Listen to [Phrase Lab](README.md#write-a-phrase) and check edits on the next pass. |
-| Arrange a song | Arrangement combines a timeline and a resizable piano roll example. | Place two instruments and reuse a phrase. Compare shared edits with independent copies and state which placements change. |
+| Arrange a song | Arrangement places native patterns on bound tracks. The embedded Piano Roll edits linked references together. | Check [Arrangement Lab](README.md#arrange-a-song) with two linked bars, one independent copy and a second instrument. |
 | Mix and export | Mixer is a preview. Patch mixer modules use extras Fader. Project parameters exposes master and return effects. | Balance two parts and listen to the export. Inspect sends, taps and stale results before promising analysis. |
 | Specialist screens | Samples and Analyze show illustrative curves. Analyze can toggle a reference overlay. | Compare rendered A/B snapshots and raw sample audition with a real source before choosing their final presentation. |
 

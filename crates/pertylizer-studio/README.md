@@ -99,7 +99,39 @@ length stays exact. Stop the loop before starting another preview. Replacing
 the project or editing anything outside the playing notes stops the loop.
 This includes creating a new bar or editing another pattern.
 Patterns are reusable project objects. Edits affect all placements of that
-pattern. New bar creates an unplaced pattern. Arrangement remains a mockup.
+pattern. New bar creates an unplaced pattern.
+
+## Arrange a song
+
+Run `cargo run --locked -- --arrangement-lab` and open **Arrangement**.
+The example contains two instruments (Saw and Sine), one track for each
+and two unplaced patterns (Rise and Answer).
+
+1. Click bars 1 and 2 on Saw. Both show the same pattern ID and **linked**.
+2. Enable **Independent copy** and click bar 3 on Saw. The copy has its own
+   pattern and note IDs. One Undo removes both the placement and new pattern.
+   Redo brings them back.
+3. Turn off **Independent copy**, choose **Next pattern** and click bar 4 on
+   Sine. Choose a clip by clicking it. The lower Piano Roll edits that source.
+4. Click bar 1 and move the first note. Bars 1 and 2 change together.
+   Bars 3 and 4 retain their notes. To hear all tracks, use
+   **File → Export arrangement as WAV (48 kHz)…**. The transport Play button
+   remains a preview control.
+
+**Next pattern** changes the source for subsequent clicks. Placing a copy
+keeps the original as source until you click the copy. **Remove placement**
+removes the selected one-bar clip on the visible page and keeps its pattern.
+**Modified** flags placement settings such as gain, transposition or a length
+override. These clips omit the note miniature. Their editor shows source notes
+before placement processing. **Earlier** and **Later** page by four bars and **More
+tracks** cycles through groups of four bound instrument tracks. **Add track**
+uses the current keyboard instrument. The Project row navigates placements
+independently of the source. **Open pattern** follows its selected placement.
+
+Placement requires constant 4/4 and the one-bar patterns supported by the
+Piano Roll. Copying a pattern with editor lane assignments is refused.
+Partial, overlapping and multi-bar clips show as **Other clips** and cannot
+be replaced by clicking the grid. The Project row still navigates them.
 
 ## Commands and history
 

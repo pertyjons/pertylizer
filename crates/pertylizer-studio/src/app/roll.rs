@@ -117,20 +117,29 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     Ok(RegionLayout::new()
         .fixed()
         .top(header)
-        .center(Element::new(
-            "note-editor",
-            Roll {
-                owner: session.owner.clone(),
-                selected,
-                revision: nav.objects.revision(),
-                message,
-                grid: Cell::new(None),
-                bar: Err("Choose a pattern or click New bar"),
-                drag: None,
-            },
-        ))
+        .center(editor(session, selected, message, "note-editor"))
         .bottom(Label::new(help).key("roll-help"))
         .key("roll"))
+}
+
+pub(super) fn editor(
+    session: &Session,
+    selected: ReadSignal<Option<PatternId>>,
+    message: Signal<String>,
+    key: &str,
+) -> Element {
+    Element::new(
+        key,
+        Roll {
+            owner: session.owner.clone(),
+            selected,
+            revision: session.nav.objects.revision(),
+            message,
+            grid: Cell::new(None),
+            bar: Err("Choose a pattern or use Patterns → New bar"),
+            drag: None,
+        },
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -244,7 +253,7 @@ impl Component for Roll {
         let _revision = cx.read(&self.revision)?;
         self.bar = cx
             .read(&self.selected)?
-            .ok_or("Choose a pattern or click New bar")
+            .ok_or("Choose a pattern or use Patterns → New bar")
             .and_then(|id| Bar::read(&self.owner.borrow().core.snapshot(), id));
         Ok(())
     }
@@ -377,8 +386,10 @@ impl Component for Roll {
                 );
             }
             if g.height >= 14. || note.pitch_class() == 0 {
-                p.text(&note_name(note), None, pert_ui::TextStyle::Caption)?
-                    .paint(p, Point::new(4., y)?, ink)?;
+                let label = p.text(&note_name(note), None, pert_ui::TextStyle::Caption)?;
+                let top = (y + (g.height - label.size().height()) / 2.)
+                    .min(size.height() - label.size().height());
+                label.paint(p, Point::new(4., top)?, ink)?;
             }
             p.fill_line(Rect::new(LEFT, y, size.width() - LEFT, 1.)?, line);
         }
