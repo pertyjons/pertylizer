@@ -153,8 +153,8 @@ directory. Investigate additions or changes of meaning before extending ranges.
 | Work | Current evidence | Next check and decision point |
 |---|---|---|
 | Shell and tools | Global keyboard and history, local panels, status toggles and whole tabs run in Studio. | Check hidden parents, focus, density and draft retention before extending detachment. Keep specialist tabs visible for comparison during this trial. Compare opening on demand before choosing a permanent strip. |
-| Play a patch | Visual press, release and pinning. Project editing is available independently. | Use Carpenter Pulse Bass. Exercise Hold or keyboard input, change cutoff, release and try an unsupported patch. Follow the [active slice](NEXT.md). |
-| Edit with confidence | File actions, parameter editing and transaction undo/redo exist. | Undo one drag, redo it, remove and restore a cable, save, reopen and listen. Check stale references and external changes. |
+| Play a patch | Connection Lab renders A4 with live Cutoff preview and supports Linux ALSA output. | Use Carpenter Pulse Bass. Exercise Hold or keyboard input, change cutoff, release and try an unsupported patch. Follow the [active slice](NEXT.md). |
+| Edit with confidence | `edit_with_confidence` verifies drag and cable history, native reopen, stale write refusal and exact A4 samples. | Repeat the [listening check](README.md#commands-and-history) on a device. |
 | Write a phrase | Patterns, Note Grid and Mod Grid show examples with navigation. | Edit a one-bar phrase in Piano Roll. Compare reference ownership and Tracker before adding graph editing. |
 | Arrange a song | Arrangement combines a timeline and a resizable piano roll example. | Place two instruments and reuse a phrase. Compare shared edits with independent copies and state which placements change. |
 | Mix and export | Mixer is a preview. Patch mixer modules use extras Fader. Project parameters exposes master and return effects. | Balance two parts and listen to the export. Inspect sends, taps and stale results before promising analysis. |

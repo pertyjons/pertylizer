@@ -19,13 +19,17 @@ impl Lab {
     }
 
     fn mount(song: Song) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::mount_at(song, None)
+    }
+
+    fn mount_at(song: Song, path: Option<PathBuf>) -> Result<Self, Box<dyn std::error::Error>> {
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
         let commands = commands::Commands::new(&mut ui)?;
         let root = mount_with_commands(
             &mut ui,
             Rc::new(std::cell::RefCell::new(song)),
-            None,
+            path,
             None,
             "test".into(),
             commands.clone(),
@@ -725,5 +729,107 @@ fn existing_out_of_band_cutoff_is_rejected_before_preview() -> TestResult {
     lab.press()?;
     lab.up()?;
     lab.wait("cutoff is outside its executable range")?;
+    lab.stopped()
+}
+
+impl Lab {
+    fn snapshot(&self) -> synth_project_v2::authoring::revision::ProjectSnapshot {
+        self.session.owner.borrow().core.snapshot()
+    }
+
+    fn history(&mut self, chord: pert_ui::KeyChord) -> TestResult {
+        let before = self.revision();
+        let mut driver = Driver::new(&mut self.ui);
+        driver.chord(chord, KeyCode::KeyZ)?;
+        driver.settle()?;
+        assert_ne!(
+            self.revision(),
+            before,
+            "{}",
+            self.session.nav.status.get()?
+        );
+        Ok(())
+    }
+
+    fn audio(&self) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+        let mut voice = crate::audition_tests::prepare(&self.snapshot()).map_err(app_error)?;
+        let mut pcm = vec![0.; 4096];
+        voice.press()?;
+        for block in pcm.as_chunks_mut::<512>().0 {
+            voice.render(block)?;
+        }
+        assert!(pcm.iter().any(|v| v.abs() > 0.001));
+        Ok(pcm)
+    }
+}
+
+#[test]
+fn edit_with_confidence() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut song = Song::connection_lab().map_err(app_error)?;
+    let cable = song.case.take().ok_or("cable")?.cable;
+    song.connect(cable).map_err(app_error)?;
+    let mut lab = Lab::mount_at(song, Some(dir.path().join("patch.ptz.zip")))?;
+    let undo = pert_ui::KeyChord::primary('z');
+    let redo = undo.shifted();
+    let original = lab.snapshot();
+    let initial_audio = lab.audio()?;
+    lab.latch()?;
+    let first = lab.drag_cutoff(-12.)?;
+    let end = Point::new(first.x(), first.y() - 20.)?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    lab.wait("Hz applied")?;
+    let edited = lab.snapshot();
+    let audio = lab.audio()?;
+    assert!(audio != initial_audio, "Cutoff did not affect A4");
+    lab.history(undo)?;
+    lab.wait("Cutoff 1200 Hz applied")?;
+    assert_eq!(lab.snapshot().document(), original.document());
+    lab.history(redo)?;
+    assert_eq!(lab.snapshot().document(), edited.document());
+
+    lab.click("connections")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.type_text("Disconnect Oscillator 1 · Out → Filter 1 · In")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    lab.stopped()?;
+    let disconnected = lab.snapshot();
+    assert!(crate::audition_tests::prepare(&disconnected).is_err());
+    lab.history(undo)?;
+    assert_eq!(lab.snapshot().document(), edited.document());
+    lab.history(redo)?;
+    assert_eq!(lab.snapshot().document(), disconnected.document());
+    lab.history(undo)?;
+    assert_eq!(lab.snapshot().document(), edited.document());
+
+    let saved = lab.revision();
+    crate::test_files::save_and_reopen(&mut lab.ui, &lab.root).map_err(app_error)?;
+    lab.session = lab.commands.session()?;
+    lab.root = lab.session.nav.root.borrow().clone().ok_or("new root")?;
+    assert_ne!(lab.revision().instance(), saved.instance());
+    assert_eq!(lab.snapshot().document(), edited.document());
+    assert!(lab.audio()? == audio, "Reopening changed A4");
+    let song = &lab.session.owner;
+    assert!(!song.borrow().has_unsaved_changes().map_err(app_error)?);
+    assert_eq!(song.borrow().core.history_len().map_err(app_error)?, 0);
+    assert!(
+        song.borrow_mut()
+            .write_field_json(
+                saved.expected(),
+                synth_project_v2::identity::NodeId::try_from(43)?,
+                "/cutoff",
+                "500",
+            )
+            .is_err()
+    );
+    assert_eq!(lab.snapshot().document(), edited.document());
+    lab.latch()?;
+    lab.click("audition-panic")?;
     lab.stopped()
 }

@@ -34,6 +34,7 @@ pub(super) struct InstrumentEditor {
 }
 
 pub(crate) struct Palette {
+    pub(super) action_status: Signal<String>,
     pub(super) catalogue: Vec<PickItem>,
     pub(super) instruments: BTreeMap<String, InstrumentEditor>,
     pub root: Rc<RefCell<Option<WidgetId>>>,
@@ -107,6 +108,7 @@ impl Palette {
         position: Option<Point>,
         proposal: Option<synth_project_v2::authoring::operations::GraphConnection>,
     ) -> Result<(), Error> {
+        self.action_status.set(String::new())?;
         let editor = self
             .instruments
             .get(instrument)
@@ -509,6 +511,7 @@ impl Palette {
         owner: &Rc<RefCell<Song>>,
         old: &ProjectSnapshot,
     ) -> Result<(), Error> {
+        self.action_status.set(String::new())?;
         let new = owner.borrow().core.snapshot();
         let root = self.root.borrow().clone().ok_or("Studio is closed")?;
         for (key, editor) in &self.instruments {
@@ -604,7 +607,6 @@ impl Palette {
         self: &Rc<Self>,
         ui: &Runtime,
         canvas: Element,
-        status: Signal<String>,
     ) -> Result<Element, RuntimeError> {
         let mut groups = Vec::new();
         for category in presentation::Category::ALL {
@@ -615,7 +617,6 @@ impl Palette {
                 .filter(|e| e.kind.as_deref() == Some(category.name()))
             {
                 let owner = self.clone();
-                let status = status.clone();
                 let kind = entry.key.clone();
                 let label = entry.label.clone();
                 let item = MenuItem::new(entry.key.clone(), entry.label.clone(), move |cx| {
@@ -625,14 +626,13 @@ impl Palette {
                         return Ok(());
                     };
                     let owner = owner.clone();
-                    let status = status.clone();
                     cx.defer(move |ui| {
                         let position = owner
                             .instruments
                             .get(&key)
                             .and_then(|e| e.memory.menu_position.take());
                         let result = owner.apply_action(ui, &key, &kind, position, None);
-                        status.set(match result {
+                        owner.action_status.set(match result {
                             Ok(()) => format!("Added {label}"),
                             Err(error) => error.to_string(),
                         })
@@ -653,7 +653,7 @@ impl Palette {
         ))
     }
 
-    pub fn element(self: Rc<Self>, ui: &Runtime, status: Signal<String>) -> Element {
+    pub fn element(self: Rc<Self>, ui: &Runtime) -> Element {
         let picker = QuickPickController::new(ui);
         let open = picker.clone();
         let active = self.active.clone();
@@ -661,7 +661,6 @@ impl Palette {
         for (key, instrument) in &palette.instruments {
             let owner = Rc::downgrade(&palette);
             let instrument_key = key.clone();
-            let feedback = status.clone();
             instrument.memory.on_connect(move |ui, cable| {
                 let owner = owner.upgrade().ok_or(RuntimeError::Unmounted)?;
                 // A cable the patch does not take is made as a matrix route.
@@ -674,7 +673,7 @@ impl Palette {
                 let result = cable.map_err(Error::from).and_then(|cable| {
                     owner.apply_action(ui, &instrument_key, "connect", None, Some(cable))
                 });
-                feedback.set(match result {
+                owner.action_status.set(match result {
                     Ok(()) if routed => "Added a Mod matrix route".to_owned(),
                     Ok(()) => "Connected".to_owned(),
                     Err(e) => e.to_string(),
@@ -800,7 +799,7 @@ impl Palette {
             button,
             edges,
             reset,
-            Label::new(status.read_only()).key("cable-status"),
+            Label::new(palette.action_status.read_only()).key("cable-status"),
         ])
         .key("actions");
         QuickPick::new(picker, buttons, move |cx, item| {

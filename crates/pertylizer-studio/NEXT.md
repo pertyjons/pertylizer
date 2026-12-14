@@ -18,6 +18,21 @@ accepting the demonstration. Other backends still need a shutdown review.
 D1.5 previews Cutoff while dragging. Listen before releasing the dial,
 cancel with Escape, then check one-step undo after a completed drag.
 
+## Step 2 — edit with confidence
+
+Run `cargo test -p pertylizer-studio edit_with_confidence` for the device-free
+Connection Lab demonstration. It drives a multi-move Cutoff drag, keyboard
+undo and redo, cable removal and restoration, then File → Save and Open.
+It compares the entire native document and the first 4096 rendered A4 samples
+before and after reopening. The new session starts clean with empty history
+and rejects a write from the previous session. The separate
+`native_edits_reload_exactly_and_stale_or_invalid_writes_do_not_publish`
+test covers a competing save from another document.
+
+For the [listening check](README.md#commands-and-history), use the same
+audio device and sample rate across both runs. Physical playback remains
+a manual check. Step 3 is a one-bar Piano Roll phrase.
+
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
 after this demonstration. The open items below are a backlog.
 
@@ -163,7 +178,7 @@ a format change and needs approval.
   (such as `sampler/direction = PingPong`).
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
-- **Not connected.** Audio output, Settings → Audio, Help → About and
+- **Not connected.** Settings → Audio, Help → About and
   the module kebab menu's settings. The [workspace plan](workspace-plan.md)
   distinguishes layout previews from connected workflows.
 - **Per-field acceptance.** Steps 4 and 5 of the parameter consistency plan

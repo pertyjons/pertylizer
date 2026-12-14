@@ -4,7 +4,7 @@ Studio is the workspace application for developing V2 musical workflows.
 Run it separately from the shipping Pertylizer executable.
 The [Studio workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)
 defines the milestones and the product decision after the first exported song.
-See [NEXT.md](NEXT.md) for the keyboard slice and current implementation notes.
+See [NEXT.md](NEXT.md) for the keyboard and editing workflows and current implementation notes.
 
 ## UI foundation
 
@@ -80,8 +80,17 @@ tuning. See the [D1 plan](audition-plan.md) for the automated cutoff test.
 Open **Edit → Command palette** with Ctrl/Cmd+Shift+P and search for Analyze.
 Use the arrows and history list in the transport to return to Patch Editor.
 Ctrl/Cmd+Z undoes a project edit. Ctrl/Cmd+Shift+Z redoes it. Focused text
-editors handle their own shortcuts first. Try connecting two sockets and
-undoing the cable, then redo it. The [integration inventory](pert-ui-integration.md)
+editors handle their own shortcuts first.
+
+For D2, start with the connected [Connection Lab patch](#preview-an-instrument).
+Hold A4, drag Cutoff through several values and release the dial. Undo once
+to return to 1200 Hz, then redo and note the new value. Under **Connections**,
+disconnect Oscillator 1 from Filter 1. Playback stops. Undo to restore the
+cable, redo to remove it and undo once more. Play A4 again, then press Panic.
+Save to a new `.ptz.zip` file and reopen it through **File → Open**. Check
+the cable, Cutoff value and tone of A4 against the restored patch.
+
+The [integration inventory](pert-ui-integration.md)
 lists the available controls, limits and remaining local actions.
 
 ## Run

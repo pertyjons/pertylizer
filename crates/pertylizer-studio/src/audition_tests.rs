@@ -11,7 +11,7 @@ use synth_project_v2::{
     values::Frequency,
 };
 
-fn prepare(snapshot: &ProjectSnapshot) -> Result<Audition, Error> {
+pub(crate) fn prepare(snapshot: &ProjectSnapshot) -> Result<Audition, Error> {
     Ok(Audition::prepare(
         snapshot,
         InstrumentId::try_from(23)?,

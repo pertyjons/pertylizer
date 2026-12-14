@@ -535,6 +535,13 @@ mod tests {
             let mut driver = Driver::new(&mut ui);
             driver.chord(chord, KeyCode::KeyZ)?;
             driver.settle()?;
+            let status = ui
+                .find_descendant(&root, "cable-status")?
+                .ok_or("feedback")?;
+            assert_ne!(
+                Driver::new(&mut ui).semantics(&status)?.name.as_deref(),
+                Some("Connected")
+            );
             assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n==count)), "expected {count} cables");
         }
         Ok(())

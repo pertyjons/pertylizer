@@ -170,6 +170,7 @@ pub(super) fn build(
     let projection = Rc::new(palette::Palette {
         editing,
         feedback: ui.signal(None),
+        action_status: ui.signal(String::new()),
         catalogue: palette::catalogue(data.sampling.maps()),
         instruments: editors,
         root: nav.root.clone(),
@@ -178,9 +179,8 @@ pub(super) fn build(
         browser: modules.clone(),
         panels: panels.clone(),
     });
-    let status = ui.signal(String::new());
-    let palette = (!projection.instruments.is_empty())
-        .then(|| projection.clone().element(ui, status.clone()));
+    let status = projection.action_status.clone();
+    let palette = (!projection.instruments.is_empty()).then(|| projection.clone().element(ui));
     let script_editor = projection.clone().script_editor();
     let choices = context.clone();
     let canvas = InstrumentViews {
@@ -190,6 +190,7 @@ pub(super) fn build(
     };
     let instrument_tree = Tree::new(&instruments, 26.0)?.on_selection_change(move |_, change| {
         choices.choose(change.active.as_deref())?;
+        status.set(String::new())?;
         selection.clear()?;
         let source = inventory
             .iter()
@@ -202,7 +203,7 @@ pub(super) fn build(
     let canvas = if projection.instruments.is_empty() {
         canvas
     } else {
-        projection.context_menu(ui, canvas, status)?
+        projection.context_menu(ui, canvas)?
     };
     let editor = ToolWindowLayout::new(canvas)
         .detachable(true)

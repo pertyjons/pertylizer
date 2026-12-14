@@ -11,6 +11,8 @@ mod script;
 #[cfg(test)]
 mod script_tests;
 mod song;
+#[cfg(test)]
+mod test_files;
 mod views;
 
 use pert_ui::prelude::*;
