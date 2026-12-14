@@ -1,5 +1,8 @@
 //! Runtime-wide shortcuts dispatch to the currently mounted document.
-use super::{Session, workspace::Editor};
+use super::{
+    Session,
+    workspace::{Editor, Visit},
+};
 use crate::document::Error;
 use pert_ui::{CommandId, CommandScope, KeyChord, MenuItem, prelude::*};
 use std::{
@@ -77,12 +80,18 @@ impl Commands {
             let id =
                 ui.register_command(name, CommandScope::Application, chords, move |ui, _| {
                     let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
+                    session.nav.status.set(String::new())?;
                     let message = match session.edit(ui, direction) {
                         Ok(None) => format!("{name} completed"),
                         Ok(Some(warning)) => warning,
                         Err(error) => format!("{name} failed: {error}"),
                     };
-                    session.nav.status.set(message)
+                    let notice = session.nav.status.get()?;
+                    session.nav.status.set(if notice.is_empty() {
+                        message
+                    } else {
+                        format!("{message} · {notice}")
+                    })
                 })?;
             let active = current.clone();
             ui.command_enabled(&id, move |_, _| {
@@ -111,7 +120,7 @@ impl Commands {
                         history.forward()?
                     };
                     if let Some(entry) = entry {
-                        session.nav.show(ui, *entry.value(), false)?;
+                        session.nav.show(ui, *entry.value(), Visit::Replay)?;
                     }
                     Ok(())
                 },
@@ -148,7 +157,7 @@ impl Commands {
             let id =
                 ui.register_command(name, CommandScope::Application, vec![], move |ui, _| {
                     let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
-                    session.nav.show(ui, editor, true)
+                    session.nav.show(ui, editor, Visit::Open)
                 })?;
             if editor == Editor::Report {
                 let active = current.clone();

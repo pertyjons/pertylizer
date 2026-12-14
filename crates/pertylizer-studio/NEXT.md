@@ -18,13 +18,13 @@ after this demonstration. The open items below are a backlog.
 ## UI foundation
 
 [Stage A](ui-foundation.md) organizes the document session and editor area.
-For B, verify a round trip from an actual project object, including a return
-after deletion and keyboard focus in a detached editor. Keep the audible
-patch demonstration above as the first musical workflow.
+B and C add project navigation, detached focus, panel recovery and compact
+layout checks. See [verification](workspace-spec.md#verification-and-release-limits).
+D starts with the audible patch demonstration above.
 
 ## Workspace integration — 2026-12-13
 
-Studio uses the root workspace and pinned pert-ui and extras 0.3.176. Run the checks
+Studio uses the root workspace and pinned pert-ui and extras 0.3.176 at `3129aeb`. Run the checks
 below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
 and the pinned public API before introducing any generic widget.
 

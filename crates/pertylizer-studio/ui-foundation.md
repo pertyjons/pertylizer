@@ -62,10 +62,19 @@ Exercise the Studio tests for replacement, registered editors, audition pins,
 keyboard detachment, command history and failed canvas projection.
 Use a small viewport as well as a desktop layout.
 
-- **B** adds object links and return locations, including pattern placement,
-  note processing, modulation bindings, editor selection and window focus.
-- **C** covers native window behavior, restoring layouts, screen changes
-  and accessibility. No layout format is introduced here.
+- **B** uses [project targets](src/app/objects.rs) in visit history.
+  Placement, pattern, pattern or note processing owner, track and grid
+  bindings resolve against the session snapshot. Repeated assignments of
+  the same grid to a track share one read-only row with a count. Following
+  an object link focuses Next in its editor. Previous and Next retain focus
+  while stepping. A failed reveal keeps the forward branch. Window feedback
+  and object diagnostics share the footer. Missing targets clear selection
+  and leave Previous and Next available. The project rows are read-only.
+- **C** uses [session layout](src/app/layout.rs) to carry panel preferences
+  and split sizing across root keys. The framework restores window-mode
+  tools collapsed. View → Layout offers window recovery and a panel reset.
+  No layout file is written. Native activation is a request to the host.
+  Unsupported activation names the window to select manually.
 - **D** connects live audition and transport and coordinates background jobs.
   The existing native WAV export and recovery services keep their owners.
   Analysis needs its own captured source, settings and reference results.

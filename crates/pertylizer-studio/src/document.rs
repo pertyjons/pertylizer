@@ -172,6 +172,7 @@ impl Workspace {
             id,
             snapshot,
             status: None,
+            projection: None,
         })
     }
 
@@ -223,9 +224,12 @@ impl Workspace {
     }
 }
 
+pub(crate) type SnapshotObserver = Box<dyn Fn(&ProjectSnapshot) -> Result<(), RuntimeError>>;
+
 /// A mounted document holds an immutable observation of its current revision.
 /// The workspace retains the sole mutable application and file authority.
 pub(crate) struct Document {
+    pub projection: Option<SnapshotObserver>,
     pub workspace: Workspace,
     pub(crate) id: NativeDocumentId,
     snapshot: ProjectSnapshot,
@@ -392,11 +396,22 @@ impl Document {
         }
     }
     fn update(&mut self, result: OperationResult) -> Result<(), Error> {
+        let before = self.snapshot.revision();
         self.snapshot = self.workspace.files.borrow().snapshot(&self.id)?;
+        let mut refresh_failed = false;
+        if before != self.snapshot.revision()
+            && let Some(refresh) = &self.projection
+            && let Err(error) = refresh(&self.snapshot)
+        {
+            refresh_failed = true;
+            // The edit is already committed. Keep its outcome independent of UI feedback.
+            self.report_status(format!("Could not refresh project selections. {error}"));
+        }
         if !result.diagnostics().is_empty() {
             return Err(format!("Project edit: {:?}", result.diagnostics()).into());
         }
-        if result.effect() == OperationEffect::Complete && self.status.is_some() {
+        if !refresh_failed && result.effect() == OperationEffect::Complete && self.status.is_some()
+        {
             let message = match self.observed() {
                 Ok(observed) if observed.dirty == DirtyState::Clean => {
                     "At saved revision".to_owned()

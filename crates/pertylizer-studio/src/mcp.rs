@@ -364,6 +364,54 @@ mod tests {
     }
 
     mod parameter_round_trip;
+    #[test]
+    fn wishlist_replace_root() -> Result<(), Error> {
+        use pert_ui::prelude::*;
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+        let (endpoint, _server) = Endpoint::channel(&mut ui)?;
+        let stale = ui.mount_tree(Label::new("Stale").key("old"))?;
+        ui.unmount(&stale)?;
+        let root = crate::app::mount_document(
+            &mut ui,
+            Song::connection_lab()?,
+            None,
+            Some(endpoint.clone()),
+            "studio".into(),
+        )?;
+        let current = || endpoint.current.borrow().upgrade().ok_or("no document");
+        let old = current()?;
+        let roots = |ui: &Runtime| {
+            ui.inspect()
+                .components
+                .iter()
+                .filter(|c| c.parent.is_none())
+                .count()
+        };
+        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        let pin = ui.find_descendant(&root, "pin-instrument")?.ok_or("pin")?;
+        ui.focus(&pin)?;
+        let candidate = OpenDocument::new(Rc::new(RefCell::new(Song::connection_lab()?)));
+        for incumbent in [&stale, &root] {
+            let view = if incumbent == &root {
+                Row::new([Label::new("A").key("a"), Label::new("B").key("a")]).key("studio")
+            } else {
+                Label::new("Next").key("next")
+            };
+            assert!(ui.replace_root(incumbent, view).is_err());
+            assert_eq!(roots(&ui), 1);
+            assert_eq!(ui.focused().as_ref(), Some(&pin));
+            assert!(Rc::ptr_eq(&current()?, &old));
+        }
+        let next = ui.replace_root(&root, Label::new("Next").key("studio"))?;
+        assert_eq!(roots(&ui), 1);
+        assert!(ui.focused().is_none());
+        assert_eq!(ui.key(&next)?, "studio");
+        endpoint.attach(&candidate);
+        assert!(Rc::ptr_eq(&current()?, &candidate));
+        Ok(())
+    }
+
     mod window_delivery;
 
     fn save_and_reopen(ui: &mut Runtime, root: &pert_ui::WidgetId) -> Result<(), Error> {

@@ -205,7 +205,7 @@ pub(super) fn build(
         projection.context_menu(ui, canvas, status)?
     };
     let editor = ToolWindowLayout::new(canvas)
-        .detachable(false)
+        .detachable(true)
         .controller(&panels)
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .window(

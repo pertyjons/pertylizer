@@ -89,9 +89,9 @@ A keyboard-only user must be able to reach View and restore hidden tools.
 Use the [integration inventory](pert-ui-integration.md) to choose framework
 controls. Route the Edit menu, command palette and project shortcuts through
 one registration per command. Restore a visited editor without creating a
-new visit. Test a new branch after going back. The current trial records
-typed editor destinations.
-Object selection and viewport restoration remain acceptance work.
+new visit. Test a new branch after going back. Project visits include typed object selections.
+The editor retains its viewport while mounted. History does not snapshot
+individual viewport positions.
 
 Keep up to 32 applied V2 transactions within the document budgets. One mixer
 drag contributes at most one transaction. Cancellation contributes none.
@@ -155,9 +155,9 @@ No UI callback may introduce blocking or allocation into the real-time path.
    one active document and no surviving old editor capable of applying edits.
 5. Keep UI preferences separate from musical state. Treat display geometry,
    tab order and panel sizes as user preferences. Keep project layout fields
-   under their existing project contract. No automatic layout storage is
-   introduced. Future restore needs stable addresses, missing-screen recovery,
-   a reset command and explicit handling of unknown or unavailable tools.
+   under their existing project contract. Use root-relative panel paths for in-memory transfer, offer reset and
+   window recovery, and report partial restoration. Keep filesystem storage
+   outside this trial.
 
 ## Verification and release limits
 
@@ -165,13 +165,17 @@ No UI callback may introduce blocking or allocation into the real-time path.
 |---|---|
 | Global tool geometry and feedback | `global_tools_share_the_bottom_and_record_key_presses`, `footer_restores_both_tools_after_their_headers_hide_them` |
 | Tab retention and window ownership | `global_keyboard_follows_tabs_and_can_leave_the_main_window`, `module_drag_survives_detach_and_redock` |
-| Navigation between examples | `preview_links_keep_global_tools_and_return_to_the_pattern` checks destinations and the comparison toggle. Repeat with real object identities before claiming object navigation. |
+| Navigation between examples | `preview_links_keep_global_tools_and_return_to_the_pattern` checks destinations and the comparison toggle. The project row has separate tests. |
 | Commands and visits | `command_palette_and_navigation_history_restore_editors` opens Analyze and returns through both arrows. |
 | Project edits | `drag_between_free_sockets_creates_a_project_connection` checks undo and redo. `history_rolls_over_and_editing_after_undo_discards_redo` checks the bound and branching. `history_reclaims_applied_entries_under_byte_pressure` checks reclamation before the count limit. `history_refusal_keeps_the_applied_prefix` checks refusal without eviction. |
 | Mixer | `a_fader_sets_its_level_and_the_tree_keeps_every_row` and `an_unmoved_fader_writes_nothing` check publication and control ownership. |
 | Compact patch | `compact_patch_keeps_both_trees_interactive` checks geometry and validation. Repeat with keyboard navigation, large text and the full size matrix in the plan. |
 | Hidden and detached edits | `graph_edits_follow_hidden_and_detached_tabs` exercises document delivery. Also test conflicting drafts, failed replacement and delayed analysis results. |
-| Musical targets | Use the [workflow checks](workspace-plan.md#workflows-that-could-invalidate-the-design) with shared objects, two windows and a removed target. |
+| Musical targets | `placement_round_trip` covers a real placement, a detached editor, unsupported activation, window recovery, deletion and history branching. |
+| Object focus and history | `previous_keeps_keyboard_focus`, `failed_link_keeps_forward_branch` and `graph_links_return_to_the_binding_owner` exercise project links. |
+| Window feedback | `detached_activation_keeps_missing_object_notice` and `stale_window_does_not_block_recovery` check both diagnostic delivery and continued recovery. |
+| Layout | `resized_workspace` clicks instrument and module rows inside the editor viewport and checks footer access at both zoom levels. `replacement_switches_commands_only_after_the_original_closes` checks remount and reset. |
+| Keyboard and panels | `fresh_menu` and `hidden_owner_close` cover both key delivery paths and both hidden owners. |
 | Host integration | Test native close with a hidden owner, initial F10 focus, display removal, MIDI loss, audible release and export separately. |
 
 Headless tests cannot establish compositor behavior or audible playback.

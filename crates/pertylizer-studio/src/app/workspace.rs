@@ -1,5 +1,9 @@
 //! Editor registration and per-document navigation. A visit can also reveal a detached tab.
-use super::preview::Workspace;
+use super::{
+    SongOwner,
+    objects::{Browser, Object},
+    preview::Workspace,
+};
 use pert_ui::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
@@ -8,6 +12,7 @@ pub(super) enum Editor {
     Start,
     Patch,
     Preview(Workspace),
+    Object(Object),
     Parameters,
     Report,
 }
@@ -29,6 +34,7 @@ impl Editor {
             Self::Start => ("start", "Start"),
             Self::Patch => ("patch", "Patch Editor"),
             Self::Preview(view) => view.destination(),
+            Self::Object(object) => object.workspace().destination(),
             Self::Parameters => ("parameters", "Project parameters"),
         }
     }
@@ -38,7 +44,7 @@ impl Editor {
         let tab = Tab::new(key, title, content);
         match self {
             Self::Start => tab.detachable(false),
-            Self::Patch | Self::Preview(_) => tab.fixed(),
+            Self::Patch | Self::Preview(_) | Self::Object(_) => tab.fixed(),
             Self::Parameters | Self::Report => tab,
         }
     }
@@ -75,19 +81,35 @@ pub(super) fn tabs(
         }))
 }
 
+pub(super) enum Visit {
+    Open,
+    Follow(Object),
+    Previous,
+    Next,
+    Replay,
+}
+
 #[derive(Clone)]
 pub(super) struct Navigation {
+    pub(super) defaults: super::layout::Defaults,
+    pub(super) requests: super::layout::Requests,
+    pub(super) objects: Browser,
     pub(super) root: Rc<RefCell<Option<WidgetId>>>,
     pub(super) status: Signal<String>,
+    pub(super) window_status: Signal<String>,
     pub(super) history: NavigationHistory<Editor>,
     shown: Rc<std::cell::Cell<Option<pert_ui::HistoryEntryId>>>,
 }
 
 impl Navigation {
-    pub(super) fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
+    pub(super) fn new(ui: &Runtime, owner: &SongOwner) -> Result<Self, RuntimeError> {
         let nav = Self {
+            defaults: super::layout::Defaults::new(ui),
+            requests: ui.signal(Vec::new()),
+            objects: Browser::new(ui, owner),
             root: Default::default(),
             status: ui.signal(String::new()),
+            window_status: ui.signal(String::new()),
             history: NavigationHistory::new(ui)?,
             shown: Default::default(),
         };
@@ -96,10 +118,24 @@ impl Navigation {
     }
 
     pub(super) fn visit(&self, editor: Editor) -> Result<(), RuntimeError> {
-        self.history.visit(editor, editor.destination().1)?;
+        let editor = self.location(editor)?;
+        let label = if let Editor::Object(object) = editor {
+            format!("{} · {}", editor.destination().1, object.label())
+        } else {
+            editor.destination().1.to_owned()
+        };
+        self.history.visit(editor, label)?;
         self.remember()
     }
 
+    fn location(&self, editor: Editor) -> Result<Editor, RuntimeError> {
+        if let Editor::Preview(view) = editor
+            && let Some(object) = self.objects.current(view)?
+        {
+            return Ok(Editor::Object(object));
+        }
+        Ok(editor)
+    }
     fn remember(&self) -> Result<(), RuntimeError> {
         self.shown
             .set(self.history.current().get()?.map(|entry| entry.id()));
@@ -113,7 +149,7 @@ impl Navigation {
         let nav = self.clone();
         move |cx| {
             let nav = nav.clone();
-            cx.defer(move |ui| nav.show(ui, editor, true))?;
+            cx.defer(move |ui| nav.show(ui, editor, Visit::Open))?;
             Ok(())
         }
     }
@@ -122,8 +158,9 @@ impl Navigation {
         &self,
         ui: &mut Runtime,
         editor: Editor,
-        record: bool,
+        visit: Visit,
     ) -> Result<(), RuntimeError> {
+        let editor = self.location(editor)?;
         let (key, title) = editor.destination();
         let mut reveal = || -> Result<bool, RuntimeError> {
             let Some(root) = self.root.borrow().clone() else {
@@ -135,14 +172,52 @@ impl Navigation {
             let Some(target) = ui.find(&tabs, &[key])? else {
                 return Ok(false);
             };
-            Ok(ui.reveal(&target)?.is_revealed())
+            if ui.window_of(&target)? != pert_ui::host::HostIntegration::current_window(ui)
+                && self.requests.get()?.len() >= Runtime::MAX_WINDOW_REQUESTS
+            {
+                return Err(pert_ui::ApplicationError::from(
+                    "Studio is waiting for earlier window requests.".to_owned(),
+                )
+                .into());
+            }
+            let focus_key = match visit {
+                Visit::Previous => Some("previous-object"),
+                Visit::Open => None,
+                Visit::Next | Visit::Follow(_) | Visit::Replay => Some("next-object"),
+            };
+            let outcome = if matches!(editor, Editor::Object(_))
+                && let Some(key) = focus_key
+                && let Some(button) = ui.find_descendant(&target, key)?
+            {
+                ui.reveal_and_focus(&button)?
+            } else {
+                ui.reveal(&target)?
+            };
+            if let Some(receipt) = outcome.activation() {
+                self.requests
+                    .update(|requests| requests.push((Some(title), receipt.clone())))?;
+            }
+            Ok(outcome.is_revealed())
         };
         let message = match reveal() {
             Ok(true) => {
-                if record {
-                    self.visit(editor)?;
-                } else {
+                // Visiting a source can truncate forward history. Commit both
+                // ends of a link only after its destination is visible.
+                if let Visit::Follow(source) = visit {
+                    self.visit(Editor::Object(source))?;
+                }
+                if matches!(visit, Visit::Replay) {
                     self.remember()?;
+                } else {
+                    self.visit(editor)?;
+                }
+                self.window_status.set(String::new())?;
+                if let Editor::Object(object) = editor
+                    && self.objects.select(object)?.is_none()
+                {
+                    return self.status.set(format!(
+                        "{title} · The project object no longer exists. Choose another object."
+                    ));
                 }
                 return self.status.set(String::new());
             }
@@ -150,7 +225,7 @@ impl Navigation {
             Err(error) => format!("Could not show {title}. {error}"),
         };
         // Both HistoryNavigator and the shortcuts move before revealing.
-        if !record
+        if matches!(visit, Visit::Replay)
             && let Some(id) = self.shown.get()
             && self.history.go_to(id)?.is_none()
         {
@@ -166,7 +241,7 @@ impl Navigation {
         Ok(
             HistoryNavigator::new(ui, self.history.clone(), move |cx, entry| {
                 let (nav, entry) = (nav.clone(), entry.clone());
-                cx.defer(move |ui| nav.show(ui, *entry.value(), false))?;
+                cx.defer(move |ui| nav.show(ui, *entry.value(), Visit::Replay))?;
                 Ok(())
             })?
             .key("navigator"),

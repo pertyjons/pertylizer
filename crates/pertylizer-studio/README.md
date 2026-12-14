@@ -8,7 +8,7 @@ See [NEXT.md](NEXT.md) for the keyboard slice and current implementation notes.
 
 ## UI foundation
 
-The [Stage A architecture](ui-foundation.md) describes the shell, editor
+The [UI foundation](ui-foundation.md) describes the shell, editor
 registry, project replacement and audition selection.
 
 ## Workspace trial
@@ -20,13 +20,19 @@ acceptance cases and outstanding host checks.
 Use **View → Workspace previews** or the tab strip. In Arrangement, resize the
 split above the embedded piano roll. Open Patterns, follow Note Grid back to
 Patterns, then try Mod Grid → Mixer → Analyze → Samples. In Analyze, toggle
-**A** to compare the example curves. Preview content is illustrative and
-does not edit, render or measure the current project.
+**A** to compare the example curves. The **Project** row reads the mounted project. Try Previous and Next in
+Arrangement, then Open pattern and Back. Patterns checks for Note FX and opens a binding when
+available. Mixer checks for track modulation in the same way. The pictures and example panels
+remain illustrative. These links change selection only.
 
 The piano and note-list icons at the bottom restore Keyboard and Note history.
 Drag their divider, pin an instrument and switch tabs. Drag an editor tab out
 to move the whole editor to another window. Local panels can float inside
-their editor. Use View to dock a global tool again. The keyboard is silent.
+their editor. Patch panels can also open in separate windows. Press F10
+to reach View before any control has focus. View → Layout returns windows
+to the workspace and resets panels and splits through separate actions.
+Panel preferences carry across document changes within the running app.
+Window positions and project selections do not carry across. The keyboard is silent.
 
 ## Commands and history
 
@@ -46,7 +52,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui
-and pert-ui-extras 0.3.176 at Git revision `7ca6d3e`. A clean build needs
+and pert-ui-extras 0.3.176 at Git revision `3129aeb`. A clean build needs
 access to that commit, either on the remote or in Cargo's Git cache.
 The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native

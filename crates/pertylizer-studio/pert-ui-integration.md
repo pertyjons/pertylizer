@@ -1,6 +1,6 @@
 # Studio and pert-ui
 
-Studio targets the public facade and extras at the same Git commit, `7ca6d3e`
+Studio targets the public facade and extras at the same Git commit, `3129aeb`
 (0.3.176). The commit matters because two source trees can report the same
 version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
 The sibling checkout may also have experimental document editing on a feature
@@ -27,8 +27,8 @@ current use from work still to try.
 | Need | Public surface | Studio decision |
 |---|---|---|
 | Shell and chrome | RegionLayout, Toolbar, ToolGroup, MenuBar, MenuItem, InlineReadout, InlineToggle, Tooltip | Compose the transport, menus and bottom restore buttons from these controls. |
-| Editors and tools | Tabs, Tab, SplitPane, ToolWindowLayout, ToolWindowController, ToolWindow, StripeGroup | Retain global bottom tools, local panels and whole-editor detachment. Keep the hidden-owner redock limitation in the [plan](workspace-plan.md). |
-| View links | Link, Runtime::reveal, reveal_and_focus, reveal_child, EventContext::defer | Preview links reveal mounted destinations. Add focus on a concrete control when implementing object links. A tab key alone cannot identify a note. |
+| Editors and tools | Tabs, Tab, SplitPane, ToolWindowLayout, ToolWindowController, ToolWindow, StripeGroup | Retain global bottom tools, local panels and whole-editor detachment. Close detached Patch panels through the host even when the owner is hidden. Explicit redock still needs a visible owner. |
+| View links | Link, Runtime::reveal, reveal_and_focus, reveal_child, EventContext::defer | Object visits focus the project selector and monitor the activation receipt. The window feedback component follows the diagram editor notification pattern. |
 | Visits | NavigationHistory, HistoryNavigator, HistoryButtons, Breadcrumb | Use Back, Forward and the searchable list for editor visits. Evaluate side buttons and breadcrumbs when nested editing lands. |
 | Commands | CommandScope, CommandContext, CommandId, KeyChord, MenuItem::command, CommandPalette, CommandReceipt | Edit and editor destinations use runtime commands. File dialogs, global tool toggles and editing a patch still have local actions. |
 | Discovery | QuickPick, SearchField, ContentSearch, CollectionFilter, ListFilter | Module creation and connection pickers use QuickPick. Consider search and filters for large browsers. |
@@ -39,10 +39,19 @@ current use from work still to try.
 | Canvas and geometry | Painter, Path, Shape, Shadow, ViewTransform, ZoomView, ZoomController, ScrollArea | Keep patch hit testing, socket geometry and typed graph gestures in Studio. Evaluate ZoomView against synchronized Piano Roll axes. |
 | Files and feedback | FileDialog, FileBrowser, AlertDialog, Popover, Banner, ToastHost, ProgressBar | Use FileDialog and the status bar. Consider persistent banners for jobs and error recovery. |
 | Live data | LevelMeter, Telemetry, SeriesSource, Mailbox, UiSender, BackgroundTask | Studio uses UI mailboxes. Verify source, rate, capacity and thread ownership before live metering or analysis. No implied audio-thread permission. |
-| Layout recovery | Runtime::capture_workspace, restore_workspace, WorkspaceReport, WorkspacePath | Candidates for layout restoration. Check missing screens, changed document roots and partial restore reports before persistence. |
+| Layout recovery | Runtime::capture_workspace, restore_workspace, WorkspaceReport, WorkspacePath | Transfer only tool layouts and splits across mounted roots in memory. Report incomplete restoration. Reset from the new root’s defaults. Since restore bypasses on_change, WindowFeedback reads both tool states after controller attachment. Check the indicator and first click in replacement_switches_commands_only_after_the_original_closes. |
 | Verification | testing::Driver, Runtime::inspect, Capture, DebugOverlay | Test visible state, geometry and authoritative values after settling. Test native focus and redock separately. |
 
 ## Ownership and exceptions
+
+- The stock tool layout can leave only 64 logical pixels for nested tabs.
+  Studio wraps the tabs in a ScrollArea. EditorSpace reports a minimum of
+  one tab row and seven control rows, then fills the allocated space. Check
+  the two trees at 640 × 480 with 125% zoom in `resized_workspace`.
+- `replace_root` preserves focus on invalid candidates. Its transaction
+  covers widgets only. Studio retains the staged mount because a native
+  close intent can still fail after widget validation. See
+  `wishlist_replace_root` and `replacement_switches_commands_only_after_the_original_closes`.
 
 - The [command router](src/app/commands.rs) follows the open document. Reopening
   installs a new session and visit history under the existing shortcuts.

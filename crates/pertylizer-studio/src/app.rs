@@ -2,6 +2,8 @@ mod commands;
 mod context;
 mod files;
 mod keyboard;
+mod layout;
+mod objects;
 pub(crate) mod palette;
 mod patch;
 mod preview;
@@ -65,7 +67,7 @@ fn mount_with_commands(
 ) -> Result<WidgetId, RuntimeError> {
     let history_warning = ui.signal(String::new());
     owner.borrow_mut().history_warning = Some(history_warning.clone());
-    let nav = workspace::Navigation::new(ui)?;
+    let nav = workspace::Navigation::new(ui, &owner)?;
     let patch = patch::build(ui, &owner, &nav)?;
     let session = Rc::new(Session {
         owner: owner.clone(),
@@ -148,6 +150,7 @@ fn mount_with_commands(
         endpoint.clone(),
         root_key,
     );
+    let prior = previous.as_ref().map(|(root, _)| layout::capture(ui, root));
     let root = ui.mount_tree(element)?;
     let mut warning = None;
     if let Some((previous, close)) = previous {
@@ -175,6 +178,15 @@ fn mount_with_commands(
             }
         }
     }
+    if let Err(error) = session.nav.defaults.mount(ui, &root, prior) {
+        let detail = format!("Could not restore the full panel layout. {error}");
+        warning = Some(match warning {
+            Some(previous) => format!("{previous} {detail}"),
+            None => detail,
+        });
+    }
+    owner.borrow_mut().core.projection =
+        Some(session.nav.objects.observer(session.nav.status.clone()));
     commands.attach(&session);
     if let (Some(endpoint), Some(mcp_document)) = (&endpoint, &mcp_document) {
         endpoint.attach(mcp_document);
@@ -248,6 +260,8 @@ pub(crate) fn capture(file: &std::path::Path) -> Result<(), Box<dyn std::error::
 
 #[cfg(test)]
 mod tests {
+    mod navigation;
+    mod wishlist;
     use super::*;
     use pert_ui::host::HostIntegration;
     use pert_ui::{NativeWindowOptions, Point, PointerButton, PointerEvent, PointerKind};
@@ -1678,14 +1692,17 @@ mod tests {
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
         use workspace::{Editor, Navigation};
-        let nav = Navigation::new(&ui)?;
+        let owner = Rc::new(std::cell::RefCell::new(
+            crate::song::Song::connection_lab().map_err(crate::document::app_error)?,
+        ));
+        let nav = Navigation::new(&ui, &owner)?;
         let missing = Editor::Preview(preview::Workspace::Analyze);
         let root = ui.mount_tree(Button::new("Try", nav.open(missing)).key("try"))?;
         nav.root.replace(Some(root.clone()));
         nav.visit(missing)?;
         nav.visit(Editor::Patch)?;
         let entry = nav.history.back()?.ok_or("no previous entry")?;
-        nav.show(&mut ui, *entry.value(), false)?;
+        nav.show(&mut ui, *entry.value(), workspace::Visit::Replay)?;
         assert_eq!(
             nav.history.current().get()?.ok_or("current")?.value(),
             &Editor::Patch
@@ -1853,11 +1870,52 @@ mod tests {
             .core
             .close_intent()
             .map_err(|e| e as Box<dyn std::error::Error>)?;
+        let toggle = ui
+            .find_descendant(&root, "toggle-keyboard")?
+            .ok_or("toggle")?;
+        Driver::new(&mut ui).click(&toggle)?;
+        Driver::new(&mut ui).settle()?;
+        let panels = layout::capture(&ui, &root).map_err(crate::document::app_error)?;
         let next = replace(&mut ui, close)?;
         Driver::new(&mut ui).settle()?;
         assert!(ui.children(&root).is_err());
         assert!(commands.session()?.instruments.pin().get()?.is_none());
         assert!(!commands.session()?.nav.history.state().get()?.can_go_back());
+        assert_eq!(
+            layout::capture(&ui, &next).map_err(crate::document::app_error)?,
+            panels
+        );
+        let visible = |ui: &Runtime| {
+            ui.inspect()
+                .components
+                .iter()
+                .any(|c| c.key == "piano-keys" && c.visible)
+        };
+        assert!(!visible(&ui));
+        let indicator = ui
+            .find_descendant(&next, "toggle-keyboard")?
+            .ok_or("toggle")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&indicator)?.value,
+            Some(pert_ui::SemanticValue::Bool(false))
+        );
+        for expected in [true, false] {
+            Driver::new(&mut ui).click(&indicator)?;
+            Driver::new(&mut ui).settle()?;
+            assert_eq!(visible(&ui), expected);
+        }
+        commands
+            .session()?
+            .nav
+            .defaults
+            .reset(&mut ui, &next)
+            .map_err(crate::document::app_error)?;
+        Driver::new(&mut ui).settle()?;
+        assert!(visible(&ui));
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&indicator)?.value,
+            Some(pert_ui::SemanticValue::Bool(true))
+        );
         show_analyze(&mut ui, &next)?;
         Ok(())
     }

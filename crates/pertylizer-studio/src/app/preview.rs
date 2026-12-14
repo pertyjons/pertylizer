@@ -146,9 +146,15 @@ impl Workspace {
                     .extent(Length::new(208.)?)
                     .expanded(matches!(self, Self::Mixer)),
             );
+        let header = Row::new(buttons).key("preview-tools");
+        let header = if let Some(strip) = nav.objects.strip(nav, self)? {
+            Column::new([header, strip]).key("preview-header")
+        } else {
+            header
+        };
         let view = RegionLayout::new()
             .fixed()
-            .top(Row::new(buttons).key("preview-tools"))
+            .top(header)
             .center(layout.key("local-tools"));
         Ok(view.key("preview"))
     }

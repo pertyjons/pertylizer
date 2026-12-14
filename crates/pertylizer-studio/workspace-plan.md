@@ -129,10 +129,9 @@ measurements visibly distinct from a rendered test note.
   result separately from key highlighting.
 - On a host with local detachment enabled, detach Modules, activate Mixer
   and close Modules. Repeat with a detached
-  keyboard and a hidden main window. The prototype host refused both closes
-  while the owner was hidden. This trial disables local panel detachment
-  and retains whole-editor detachment. Check reopening via the
-  footer and keyboard navigation before any control has focus.
+  keyboard and a hidden main window. Both host closes pass with pert-ui
+  `3129aeb`. The Patch Editor enables independent panel detachment.
+  Reopen from the footer or Show both panels.
 - At 1280 × 820, 900 × 600 and 640 × 480, try both tools, one and neither.
   Repeat with enlarged UI. Check access to selection, status, panel recovery
   and editor commands. Empty interactive areas or unreachable controls fail.
@@ -180,9 +179,11 @@ for `pertylizer-studio` and the named
 Compare the same example with both bottom panels, either and neither. Repeat in
 a native secondary window and on a single display. If a target is lost, record
 the origin, destination, input, window state and expected target before changing
-the navigation model. Existing limitations include a refused redock when the
-owner is hidden, the first F10 command before focus and restoration across a
-document remount. Track the first two in the local pert-ui wishlist.
+the navigation model. The hidden-owner close, initial F10 and remount checks now have Studio
+regression tests. A direct redock request still requires a visible owner.
+A Linux Wayland probe on 2026-12-14 detached Patch Editor, disabled the
+primary of two Mutter virtual displays and closed the secondary window.
+The original editor returned to the remaining Studio window.
 
 ## Maintaining the plan
 

@@ -95,11 +95,11 @@ pub(super) fn build(
         recovery_status,
     } = messages;
     let transport = transport(ui, session)?;
-    let global = pert_ui::ToolWindowController::new();
+    let global = session.nav.defaults.global.clone();
     let (keys, history) = keyboard::panels(ui, session.instruments.clone(), global.clone())?;
     let nav = &session.nav;
-    let keyboard_open = ui.signal(true);
-    let history_open = ui.signal(true);
+    let keyboard_open = nav.defaults.keyboard_open.clone();
+    let history_open = nav.defaults.history_open.clone();
     let tool_button = |key: &'static str, name: &'static str, icon, open: Signal<bool>| {
         let tools = global.clone();
         pert_ui::InlineToggle::new(open, name)
@@ -114,50 +114,56 @@ pub(super) fn build(
             })
             .key(format!("toggle-{key}"))
     };
+    let status = ReadSignal::combine(
+        (
+            &file_status,
+            &nav.status,
+            &history_warning,
+            &nav.window_status,
+            &recovery_status,
+        ),
+        |(file, navigation, warning, window, recovery)| {
+            [warning, navigation, window, recovery, file]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(" · ")
+        },
+    )?;
     let footer = Toolbar::new(
         ui,
-        [
-            ToolGroup::new(
-                "global-tools",
-                [
-                    tool_button(
-                        "keyboard",
-                        "Keyboard",
-                        ui.fonts().material_icon("piano")?,
-                        keyboard_open.clone(),
-                    ),
-                    tool_button(
-                        "note-history",
-                        "Note history",
-                        ui.fonts().material_icon("queue_music")?,
-                        history_open.clone(),
-                    ),
-                ],
-            )
-            .essential(),
-            ToolGroup::new(
-                "messages",
-                [
-                    Label::new(ReadSignal::combine(
-                        (&file_status, &nav.status, &history_warning),
-                        |(file, navigation, warning)| {
-                            if !warning.is_empty() {
-                                format!("{warning} · {file} · {navigation}")
-                            } else if navigation.is_empty() {
-                                file.clone()
-                            } else {
-                                format!("{file} · {navigation}")
-                            }
-                        },
-                    )?)
-                    .key("status"),
-                    Label::new(recovery_status.read_only()).key("autosave-status"),
-                ],
-            )
-            .essential(),
-        ],
+        [ToolGroup::new(
+            "global-tools",
+            [
+                tool_button(
+                    "keyboard",
+                    "Keyboard",
+                    ui.fonts().material_icon("piano")?,
+                    keyboard_open.clone(),
+                ),
+                tool_button(
+                    "note-history",
+                    "Note history",
+                    ui.fonts().material_icon("queue_music")?,
+                    history_open.clone(),
+                ),
+            ],
+        )
+        .essential()],
     )?;
-    let tools = ToolWindowLayout::new(tabs.key("views"))
+    let message = Label::new(status.clone())
+        .overflow(pert_ui::TextOverflow::Ellipsis)
+        .key("status");
+    let footer = RegionLayout::new()
+        .fixed()
+        .left(footer.key("tools"))
+        .center(pert_ui::Tooltip::new(message, status).key("status-help"));
+    let viewport = ScrollArea::new(Element::new(
+        "editor-space",
+        super::layout::EditorSpace(vec![tabs.key("views")]),
+    ));
+    let tools = ToolWindowLayout::new(viewport.key("editor-viewport"))
         .controller(&global)
         .on_change(move |_, change| match change.key.as_str() {
             "keyboard" => keyboard_open.set(change.expanded),
@@ -187,6 +193,7 @@ pub(super) fn build(
                 "View",
                 vec![
                     MenuItem::submenu("previews", "Workspace previews", commands.previews(ui)?),
+                    MenuItem::submenu("layout", "Layout", super::layout::menu(nav)),
                     keyboard_mode("dock", "Dock keyboard", pert_ui::ToolWindowMode::Docked),
                     keyboard_mode("float", "Float keyboard", pert_ui::ToolWindowMode::Floating),
                     keyboard_mode(
@@ -236,8 +243,16 @@ pub(super) fn build(
     )?
     .content(workspace.key("workspace"));
 
-    Ok(
-        pert_ui::CommandPalette::new(session.palette.clone(), menus.key("menu"))
-            .key("command-palette"),
-    )
+    Ok(Element::new(
+        "window-feedback",
+        super::layout::WindowFeedback {
+            defaults: nav.defaults.clone(),
+            requests: nav.requests.clone(),
+            status: nav.window_status.clone(),
+            children: vec![
+                pert_ui::CommandPalette::new(session.palette.clone(), menus.key("menu"))
+                    .key("command-palette"),
+            ],
+        },
+    ))
 }
