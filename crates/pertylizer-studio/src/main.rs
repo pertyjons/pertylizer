@@ -118,7 +118,7 @@ fn audition_file(
     key: synth_core_v2::MidiNote,
     output: &Path,
 ) -> Result<(), document::Error> {
-    use synth_native_render::owned_patch::jobs::audition::Audition;
+    use synth_native_render::owned_patch::jobs::audition::{Audition, CutoffControls};
     let song = song::Song::open_native(project)?;
     let snapshot = song.core.snapshot();
     let preview = Audition::prepare(
@@ -126,7 +126,7 @@ fn audition_file(
         instrument,
         key,
         synth_core_v2::DeviceSampleRate::DVD_QUALITY,
-        None,
+        CutoffControls::Disabled,
     )?;
     let voices = preview.voices();
     let destination = std::path::absolute(output)?;

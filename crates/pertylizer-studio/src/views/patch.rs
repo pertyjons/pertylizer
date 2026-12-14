@@ -824,9 +824,7 @@ impl Component for PatchCanvas {
             semantics: Some(
                 Semantics::new(SemanticRole::Group)
                     .name("Patch canvas")
-                    .description(
-                        "Drag modules; middle-drag to pan; Ctrl/Cmd+wheel to zoom. No audio.",
-                    ),
+                    .description("Drag modules; middle-drag to pan; Ctrl/Cmd+wheel to zoom."),
             ),
             ..ComponentDetails::default()
         }

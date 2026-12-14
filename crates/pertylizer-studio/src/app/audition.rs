@@ -1,6 +1,13 @@
 //! Document-owned audition. Each accepted gesture has a unique shared allocation.
 //! Release and cancellation never need another slot in the command queue.
+mod cutoff;
+mod device;
+mod output;
 mod worker;
+
+#[cfg(test)]
+pub(super) static DEVICE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 use pert_ui::{Capacity, Mailbox, prelude::*};
 use std::{
     cell::{Cell, RefCell},
@@ -12,23 +19,57 @@ use std::{
     },
 };
 use synth_core_v2::MidiNote;
-use synth_engine_v2::quantities::VoiceCount;
+use synth_engine_v2::{quantities::VoiceCount, time::FrameCount};
 use synth_project_v2::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
-    identity::InstrumentId,
+    identity::{InstrumentId, NodeId},
 };
 
 struct Press {
+    output: Option<Arc<output::Gate>>,
+    missing_at_press: FrameCount,
     instrument: InstrumentId,
     note: MidiNote,
     revision: ProjectRevision,
+    controls: cutoff::Lane,
     latch: bool,
     release: AtomicBool,
     stop: AtomicBool,
-    settled: AtomicBool,
 }
 
 impl Press {
+    fn same_output(&self, next: &Self) -> bool {
+        match (&self.output, &next.output) {
+            (None, None) => true,
+            (Some(old), Some(new)) => Arc::ptr_eq(old, new),
+            _ => false,
+        }
+    }
+
+    fn missed(&self) -> FrameCount {
+        self.output.as_ref().map_or(FrameCount::ZERO, |gate| {
+            FrameCount::new(
+                gate.missing()
+                    .as_u64()
+                    .saturating_sub(self.missing_at_press.as_u64()),
+            )
+        })
+    }
+
+    fn diagnostic(&self, text: String) -> String {
+        if self.output.is_some()
+            && let Some(reason) = device::shutdown_warning()
+        {
+            return reason.to_owned();
+        }
+        let missed = self.missed().as_u64();
+        if missed == 0 {
+            text
+        } else {
+            format!("{text} · Audio underrun: {missed} missing frames")
+        }
+    }
+
     fn stopped(&self) -> bool {
         self.stop.load(Ordering::Acquire)
     }
@@ -46,7 +87,9 @@ struct Report {
     event: Event,
 }
 enum Event {
-    Rendering(VoiceCount),
+    Applied,
+    Prepared(synth_core_v2::DeviceSampleRate, Vec<NodeId>, Option<String>),
+    Rendering(VoiceCount, Option<synth_core_v2::DeviceSampleRate>),
     Silent,
     Finished,
     TailLimit,
@@ -54,23 +97,70 @@ enum Event {
     Failed(String),
 }
 
+struct Draft {
+    token: pert_ui::parameter::EditToken,
+    edit: cutoff::Edit,
+}
+
 struct State {
     current: RefCell<Option<Arc<Press>>>,
-    cancelled: RefCell<Option<Arc<Press>>>,
+    cancelled: RefCell<Option<(Arc<Press>, String)>>,
+    rejected:
+        RefCell<std::collections::BTreeMap<NodeId, (pert_ui::parameter::EditToken, &'static str)>>,
+    rejection: Signal<String>,
     physical: Cell<Option<(InstrumentId, MidiNote)>>,
     hold: Signal<bool>,
+    audio: Signal<bool>,
     status: Signal<String>,
+    live: Signal<String>,
+    warning: Signal<String>,
+    previous: Signal<String>,
+    waiting: Cell<Option<cutoff::PublicationId>>,
+    drafts: RefCell<std::collections::BTreeMap<NodeId, Draft>>,
+    rate: Cell<synth_core_v2::DeviceSampleRate>,
+    available: RefCell<Option<Vec<NodeId>>>,
+    settled: Cell<bool>,
 }
 
 impl State {
+    fn show_rejections(&self) -> Result<(), RuntimeError> {
+        self.rejection.set(
+            self.rejected
+                .borrow()
+                .iter()
+                .map(|(node, (_, reason))| {
+                    format!(
+                        "Filter {} · Cutoff preview skipped · {reason}",
+                        node.as_u64()
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" · "),
+        )
+    }
+
+    fn end_controls(&self) -> Result<(), RuntimeError> {
+        self.rejected.borrow_mut().clear();
+        self.rejection.set(String::new())?;
+        self.drafts.borrow_mut().clear();
+        self.previous.set(String::new())?;
+        self.warning.set(String::new())?;
+        self.live.set(if self.waiting.take().is_some() {
+            "Cutoff preview cancelled".into()
+        } else {
+            String::new()
+        })
+    }
+
     // The mailbox is just a wake-up. Consume the cancelled gesture before
     // accepting any newer UI action, even if delivery is delayed.
     fn finish_cancel(&self, preserve_toggle: bool) -> Result<(), RuntimeError> {
-        if let Some(press) = self.cancelled.take() {
+        if let Some((press, message)) = self.cancelled.take() {
+            self.end_controls()?;
             if !preserve_toggle && press.latch && !press.released() {
                 self.hold.set(false)?;
             }
-            self.status.set("Preview stopped".into())?;
+            self.status.set(press.diagnostic(message))?;
         }
         Ok(())
     }
@@ -88,31 +178,108 @@ impl State {
         }
         let note = super::keyboard::note_name(press.note);
         let id = press.instrument.as_u64();
+        let route = if press.output.is_some() {
+            "Audio output"
+        } else {
+            "No audio output"
+        };
         let text = match report.event {
-            Event::Rendering(voices) if !press.released() => format!(
-                "Rendering {note} · Instrument {id} · {} voices · No audio output",
-                voices.get()
-            ),
+            Event::Applied => {
+                if let Some(publication) = press
+                    .controls
+                    .take_receipt()
+                    .map_err(pert_ui::ApplicationError::new)?
+                    && self.waiting.get() == Some(publication.id)
+                {
+                    let edit = publication.edit;
+                    self.waiting.set(None);
+                    self.live.set(format!(
+                        "Cutoff {} Hz {} · Filter {}",
+                        edit.frequency.as_hertz().as_f32(),
+                        match edit.phase {
+                            cutoff::Phase::Committed => "applied",
+                            cutoff::Phase::Preview => "preview",
+                            cutoff::Phase::Restored => "restored",
+                        },
+                        edit.node.as_u64()
+                    ))?;
+                }
+                return Ok(());
+            }
+            Event::Prepared(rate, nodes, warning) => {
+                self.rate.set(rate);
+                // A gesture can begin while device negotiation is still running.
+                let mut drafts = self.drafts.borrow_mut();
+                drafts.retain(|node, draft| {
+                    if !nodes.contains(node) {
+                        return false;
+                    }
+                    if draft.edit.frequency.as_hertz().as_f32() >= rate.as_f32() / 2.0 {
+                        self.rejected
+                            .borrow_mut()
+                            .insert(*node, (draft.token.clone(), "At or above Nyquist"));
+                        return false;
+                    }
+                    true
+                });
+                self.rejected
+                    .borrow_mut()
+                    .retain(|node, _| nodes.contains(node));
+                self.show_rejections()?;
+                for draft in drafts.values() {
+                    let publication = press
+                        .controls
+                        .publish(draft.edit)
+                        .map_err(pert_ui::ApplicationError::new)?;
+                    self.waiting.set(Some(publication.id));
+                }
+                self.available.replace(Some(nodes));
+                return self.warning.set(warning.unwrap_or_default());
+            }
+            Event::Rendering(voices, rate) if !press.released() => {
+                let route = rate.map_or_else(
+                    || route.to_owned(),
+                    |rate| format!("Audio · {} Hz", rate.as_u32()),
+                );
+                format!(
+                    "Rendering {note} · Instrument {id} · {} voices · {route}",
+                    voices.get()
+                )
+            }
             Event::Silent if !press.released() => {
                 format!("No signal yet · {note} · Instrument {id}")
             }
-            Event::Rendering(_) | Event::Silent => return Ok(()),
+            Event::Rendering(..) | Event::Silent => return Ok(()),
             Event::Finished => {
                 self.current.take();
-                return Ok(());
+                self.end_controls()?;
+                return self.status.set(press.diagnostic(self.status.get()?));
             }
             Event::TailLimit => {
                 self.current.take();
-                format!("Released {note} · Preview tail stopped after 30 seconds")
+                self.end_controls()?;
+                press.diagnostic(format!(
+                    "Released {note} · Preview tail stopped after 30 seconds"
+                ))
             }
-            Event::Released(true) => format!("Released {note} · Instrument {id} · No audio output"),
-            Event::Released(false) => format!("Released {note} · No signal before release"),
+            Event::Released(signal) => {
+                self.settled.set(true);
+                if signal {
+                    format!("Released {note} · Instrument {id} · {route}")
+                } else {
+                    format!("Released {note} · No signal before release")
+                }
+            }
             Event::Failed(reason) => {
                 self.current.take();
+                self.waiting.set(None);
+                self.end_controls()?;
                 if press.latch && !press.released() {
                     self.hold.set(false)?;
                 }
-                format!("Cannot preview {note} · Instrument {id} · {reason}")
+                press.diagnostic(format!(
+                    "Cannot preview {note} · Instrument {id} · {reason}"
+                ))
             }
         };
         self.status.set(text)
@@ -122,6 +289,7 @@ impl State {
 pub(super) struct Controller {
     snapshot: RefCell<ProjectSnapshot>,
     state: Rc<State>,
+    summary: ReadSignal<String>,
     requests: SyncSender<Request>,
     _reports: Mailbox<Report>,
     resets: Mailbox<()>,
@@ -132,14 +300,53 @@ impl Controller {
         let state = Rc::new(State {
             current: RefCell::default(),
             cancelled: RefCell::default(),
+            rejection: ui.signal(String::new()),
+            rejected: RefCell::default(),
             physical: Cell::default(),
             hold: ui.signal(false),
+            audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
             status: ui.signal(String::new()),
+            live: ui.signal(String::new()),
+            warning: ui.signal(String::new()),
+            previous: ui.signal(String::new()),
+            waiting: Cell::new(None),
+            drafts: RefCell::default(),
+            rate: Cell::new(synth_core_v2::DeviceSampleRate::DVD_QUALITY),
+            available: RefCell::default(),
+            settled: Cell::new(false),
         });
+        let summary = ReadSignal::combine(
+            (
+                &state.status,
+                &state.live,
+                &state.warning,
+                &state.rejection,
+                &state.previous,
+            ),
+            |(status, live, warning, rejection, previous)| {
+                [
+                    status.as_str(),
+                    live.as_str(),
+                    warning.as_str(),
+                    rejection.as_str(),
+                    previous.as_str(),
+                ]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ")
+            },
+        )?;
         let receiver = state.clone();
-        let reports = ui.mailbox(Capacity::new(4)?, move |_, report| receiver.receive(report))?;
+        // Per press: preparation, one cutoff wake, silence, signal, release and end.
+        // Wait for the UI's release receipt before retriggering. A previous tail
+        // may still have queued its last cutoff wake and terminal report.
+        let reports = ui.mailbox(Capacity::new(8)?, move |_, report| receiver.receive(report))?;
         let reset = state.clone();
-        let resets = ui.mailbox(Capacity::new(1)?, move |_, ()| reset.finish_cancel(false))?;
+        let resets = ui.mailbox(Capacity::new(1)?, move |_, ()| {
+            reset.finish_cancel(false)?;
+            reset.show_rejections()
+        })?;
         let sender = reports.sender();
         let (requests, incoming) = mpsc::sync_channel(1);
         std::thread::Builder::new()
@@ -149,16 +356,136 @@ impl Controller {
         Ok(Rc::new(Self {
             snapshot: RefCell::new(snapshot),
             state,
+            summary,
             requests,
             _reports: reports,
             resets,
         }))
     }
+    pub(super) fn dial_preview(self: &Rc<Self>) -> crate::song::DialPreview {
+        let controller = Rc::downgrade(self);
+        Rc::new(move |node, token, value| {
+            if let Some(owner) = controller.upgrade() {
+                owner.preview_cutoff(node, token, value);
+            }
+        })
+    }
+
+    // Parameter delivery can run during teardown. Only touch local state and
+    // the cold queue here. Mailbox handlers write UI signals after delivery.
+    fn preview_cutoff(
+        &self,
+        node: NodeId,
+        token: &pert_ui::parameter::EditToken,
+        value: crate::song::CutoffGesture,
+    ) {
+        use crate::song::CutoffGesture;
+        use synth_project_v2::graph::NodeDefinition;
+        let state = &self.state;
+        let Some(press) = state.current.borrow().clone() else {
+            return;
+        };
+        let available = state.available.borrow();
+        if available
+            .as_ref()
+            .is_some_and(|nodes| !nodes.contains(&node))
+        {
+            return;
+        }
+        let snapshot = self.snapshot.borrow();
+        let mut drafts = state.drafts.borrow_mut();
+        let rejection = match value {
+            CutoffGesture::Invalid => Some("Invalid frequency"),
+            CutoffGesture::Preview(frequency)
+                if available.is_some()
+                    && frequency.as_hertz().as_f32() >= state.rate.get().as_f32() / 2.0 =>
+            {
+                Some("At or above Nyquist")
+            }
+            _ => None,
+        };
+        if let Some(reason) = rejection {
+            state
+                .rejected
+                .borrow_mut()
+                .insert(node, (token.clone(), reason));
+            self.wake_ui();
+            return;
+        }
+        if state
+            .rejected
+            .borrow()
+            .get(&node)
+            .is_some_and(|(owner, _)| owner == token)
+        {
+            state.rejected.borrow_mut().remove(&node);
+            self.wake_ui();
+        }
+        let (phase, frequency) = if let CutoffGesture::Preview(frequency) = value {
+            (cutoff::Phase::Preview, frequency)
+        } else {
+            // A successful write or an external update already superseded the draft.
+            if drafts.get(&node).map(|d| &d.token) != Some(token) {
+                return;
+            }
+            drafts.remove(&node);
+            let Some(NodeDefinition::Filter(filter)) = snapshot
+                .document()
+                .data()
+                .instruments
+                .iter()
+                .find(|i| i.id == press.instrument)
+                .and_then(|i| i.patch.graph.nodes.iter().find(|n| n.id == node))
+                .map(|n| &n.definition)
+            else {
+                return;
+            };
+            (cutoff::Phase::Restored, filter.cutoff)
+        };
+        let edit = cutoff::Edit {
+            revision: snapshot.revision(),
+            node,
+            frequency,
+            phase,
+        };
+        if phase == cutoff::Phase::Preview {
+            drafts.insert(
+                node,
+                Draft {
+                    token: token.clone(),
+                    edit,
+                },
+            );
+        }
+        if available.is_none() {
+            return;
+        }
+        match press.controls.publish(edit) {
+            Ok(publication) => state.waiting.set(Some(publication.id)),
+            Err(error) => {
+                self.cancel_with_reason(format!("Cutoff preview failed: {error}"));
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn simulate_preview_rate(&self, rate: synth_core_v2::DeviceSampleRate) {
+        self.state.rate.set(rate);
+    }
+
+    #[cfg(test)]
+    pub(super) fn awaiting_cutoff(&self) -> bool {
+        self.state.waiting.get().is_some()
+    }
+
+    pub(super) fn audio(&self) -> Signal<bool> {
+        self.state.audio.clone()
+    }
     pub(super) fn hold(&self) -> Signal<bool> {
         self.state.hold.clone()
     }
-    pub(super) fn status(&self) -> Signal<String> {
-        self.state.status.clone()
+    pub(super) fn status(&self) -> ReadSignal<String> {
+        self.summary.clone()
     }
     pub(super) fn held(&self) -> Option<(InstrumentId, MidiNote)> {
         self.state.physical.get().or_else(|| {
@@ -180,26 +507,49 @@ impl Controller {
             return Ok(false);
         }
         let state = &self.state;
-        if state
-            .current
-            .borrow()
-            .as_ref()
-            .is_some_and(|p| !p.settled.load(Ordering::Acquire))
-        {
+        if state.current.borrow().is_some() && !state.settled.get() {
             state
                 .status
                 .set("Waiting for the previous release".into())?;
             return Ok(false);
         }
+        // Preserve the terminal report (including the backend reason) if a
+        // device failed after release and its report is still in the mailbox.
+        if state
+            .current
+            .borrow()
+            .as_ref()
+            .and_then(|old| old.output.as_ref())
+            .is_some_and(|gate| gate.failed())
+        {
+            state.status.set(
+                device::shutdown_warning()
+                    .unwrap_or("Audio output failed · Waiting for device shutdown")
+                    .to_owned(),
+            )?;
+            return Ok(false);
+        }
         let snapshot = self.snapshot.borrow().clone();
+        let output = state.audio.get()?.then(|| {
+            state
+                .current
+                .borrow()
+                .as_ref()
+                .and_then(|old| old.output.clone())
+                .unwrap_or_default()
+        });
         let press = Arc::new(Press {
+            missing_at_press: output
+                .as_ref()
+                .map_or(FrameCount::ZERO, |gate| gate.missing()),
+            output,
             instrument,
             note,
             revision: snapshot.revision(),
+            controls: cutoff::Lane::default(),
             latch: state.hold.get()?,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),
-            settled: AtomicBool::new(false),
         });
         let message = match self.requests.try_send(Request {
             press: press.clone(),
@@ -207,7 +557,22 @@ impl Controller {
         }) {
             Ok(()) => {
                 state.physical.set(Some((instrument, note)));
-                state.current.replace(Some(press));
+                let previous = state.current.replace(Some(press));
+                state.previous.set(
+                    previous
+                        .filter(|old| old.missed() != FrameCount::ZERO)
+                        .map(|old| old.diagnostic("Previous note".into()))
+                        .unwrap_or_default(),
+                )?;
+                state.rejected.borrow_mut().clear();
+                state.rejection.set(String::new())?;
+                state.drafts.borrow_mut().clear();
+                state.available.take();
+                state.settled.set(false);
+                // The new snapshot already includes any edit to the old tail.
+                state.waiting.set(None);
+                state.live.set(String::new())?;
+                state.warning.set(String::new())?;
                 format!(
                     "Preparing {} · Instrument {}",
                     super::keyboard::note_name(note),
@@ -261,49 +626,98 @@ impl Controller {
         Ok(())
     }
     pub(super) fn cancel_input(&self) {
+        self.cancel_with_reason("Preview stopped".into());
+    }
+    fn cancel_with_reason(&self, message: String) {
         if let Some(press) = self.invalidate() {
-            self.state.cancelled.replace(Some(press));
-            // Signal writes are forbidden in some teardown phases. The mailbox
-            // outlives the widget. Full coalesces resets, closed means no UI.
-            match self.resets.sender().send(()) {
-                Ok(()) | Err(pert_ui::SendError::Full(()) | pert_ui::SendError::Closed(())) => {}
-            }
+            self.state.cancelled.replace(Some((press, message)));
+            self.wake_ui();
         }
     }
-    pub(super) fn stop(&self) -> Result<(), RuntimeError> {
+    fn wake_ui(&self) {
+        // Signal writes are forbidden in some teardown phases. The mailbox
+        // outlives the widget. Full coalesces resets, closed means no UI.
+        match self.resets.sender().send(()) {
+            Ok(()) | Err(pert_ui::SendError::Full(()) | pert_ui::SendError::Closed(())) => {}
+        }
+    }
+    pub(super) fn output_changed(&self) -> Result<(), RuntimeError> {
         self.state.finish_cancel(false)?;
-        let active = self.invalidate().is_some();
-        self.state.hold.set(false)?;
-        if active {
-            self.state.status.set("Preview stopped".into())?;
+        if let Some(press) = self.invalidate() {
+            // Hold may already be armed for the next key during this tail.
+            self.state
+                .cancelled
+                .replace(Some((press, "Preview stopped".into())));
+            self.state.finish_cancel(false)?;
         }
         Ok(())
+    }
+
+    pub(super) fn stop(&self) -> Result<(), RuntimeError> {
+        self.output_changed()?;
+        self.state.hold.set(false)
     }
     // Safe even in phases where the runtime forbids signal writes.
     fn invalidate(&self) -> Option<Arc<Press>> {
         self.state.physical.set(None);
         let press = self.state.current.take()?;
         press.stop.store(true, Ordering::Release);
+        if let Some(output) = &press.output {
+            output.cancel();
+        }
         Some(press)
     }
     pub(super) fn changed(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
-        *self.snapshot.borrow_mut() = snapshot.clone();
+        let before = self.snapshot.replace(snapshot.clone());
         self.state.finish_cancel(false)?;
-        let Some(press) = self.invalidate() else {
+        let current = self.state.current.borrow().clone();
+        let Some(press) = current else {
+            self.state.end_controls()?;
             return self.state.status.set(String::new());
         };
+        let mut reason = "Project changed".to_owned();
+        if let Some(edit) = cutoff::classify(&before, snapshot, press.instrument) {
+            if self
+                .state
+                .rejected
+                .borrow_mut()
+                .remove(&edit.node)
+                .is_some()
+            {
+                self.state.show_rejections()?;
+            }
+            self.state.drafts.borrow_mut().remove(&edit.node);
+            match self.state.available.borrow().as_ref() {
+                Some(nodes) if nodes.contains(&edit.node) => match press.controls.publish(edit) {
+                    Ok(publication) => {
+                        self.state.waiting.set(Some(publication.id));
+                        return self.state.live.set("Applying cutoff".into());
+                    }
+                    Err(error) => reason = error.to_string(),
+                },
+                Some(_) => {
+                    reason = format!(
+                        "Live cutoff unavailable for filter {} · Press again to rebuild",
+                        edit.node.as_u64()
+                    )
+                }
+                None => reason = "Patch changed during preparation · Press again to rebuild".into(),
+            }
+        }
+        let _retired = self.invalidate();
+        self.state.end_controls()?;
         if press.released() {
             return self
                 .state
                 .status
-                .set("Preview tail stopped · Project changed".into());
+                .set(press.diagnostic(format!("Preview tail stopped · {reason}")));
         }
         if press.latch {
             self.state.hold.set(false)?;
         }
         self.state
             .status
-            .set("Preview stopped · Project changed".into())
+            .set(press.diagnostic(format!("Preview stopped · {reason}")))
     }
 }
 impl Drop for Controller {
@@ -315,6 +729,110 @@ impl Drop for Controller {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retriggers_check_output_identity_and_count_only_new_underruns()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+        let instrument = InstrumentId::try_from(23)?;
+        let note = MidiNote::new(69)?;
+        let gate = Arc::new(output::Gate::default());
+        let make = |output: Option<Arc<output::Gate>>| Press {
+            missing_at_press: output
+                .as_ref()
+                .map_or(FrameCount::ZERO, |gate| gate.missing()),
+            output,
+            instrument,
+            note,
+            revision: song.core.snapshot().revision(),
+            controls: cutoff::Lane::default(),
+            latch: false,
+            release: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+        };
+        let first = make(Some(gate.clone()));
+        gate.start(output::Generation::FIRST);
+        gate.fill(&mut [0.; 16], || None);
+        let next = make(Some(gate.clone()));
+        assert!(first.same_output(&next));
+        assert!(!first.same_output(&make(None)));
+        assert!(!first.same_output(&make(Some(Arc::default()))));
+        assert!(make(None).same_output(&make(None)));
+        assert!(first.diagnostic(String::new()).contains("8 missing"));
+        assert_eq!(next.diagnostic("Ok".into()), "Ok");
+        gate.fill(&mut [0.; 4], || None);
+        assert!(next.diagnostic(String::new()).contains("2 missing"));
+
+        let ui = Runtime::new();
+        let controller = Controller::new(&ui, song.core.snapshot())?;
+        let active = Arc::new(next);
+        active.release.store(true, Ordering::Release);
+        controller.state.current.replace(Some(active.clone()));
+        controller.state.settled.set(true);
+        gate.fault();
+        assert!(!controller.press(instrument, note)?);
+        controller.state.receive(Report {
+            press: active,
+            event: Event::Failed("device removed".into()),
+        })?;
+        let status = controller.status().get()?;
+        assert!(status.contains("device removed") && status.contains("2 missing"));
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_cutoff_values_require_a_fresh_receipt() -> Result<(), Box<dyn std::error::Error>> {
+        let ui = Runtime::new();
+        let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+        let controller = Controller::new(&ui, song.core.snapshot())?;
+        let state = &controller.state;
+        let revision = song.core.snapshot().revision();
+        let press = Arc::new(Press {
+            missing_at_press: FrameCount::ZERO,
+            output: None,
+            instrument: InstrumentId::try_from(23)?,
+            note: MidiNote::new(69)?,
+            revision,
+            controls: cutoff::Lane::default(),
+            latch: false,
+            release: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+        });
+        state.current.replace(Some(press.clone()));
+        for phase in [cutoff::Phase::Preview, cutoff::Phase::Restored] {
+            let edit = cutoff::Edit {
+                phase,
+                revision,
+                node: synth_project_v2::identity::NodeId::try_from(43)?,
+                frequency: synth_project_v2::values::Frequency::try_from(
+                    synth_core_v2::Hertz::new(700.)?,
+                )?,
+            };
+            let first = press.controls.publish(edit)?;
+            assert!(press.controls.acknowledge(first)?);
+            press.controls.publish(cutoff::Edit {
+                phase: cutoff::Phase::Preview,
+                frequency: synth_project_v2::values::Frequency::try_from(
+                    synth_core_v2::Hertz::new(900.)?,
+                )?,
+                ..edit
+            })?;
+            let last = press.controls.publish(edit)?;
+            state.waiting.set(Some(last.id));
+            let applied = || {
+                state.receive(Report {
+                    press: press.clone(),
+                    event: Event::Applied,
+                })
+            };
+            applied()?;
+            assert_eq!(state.waiting.get(), Some(last.id));
+            assert!(press.controls.acknowledge(last)?);
+            applied()?;
+            assert_eq!(state.waiting.get(), None);
+        }
+        Ok(())
+    }
+
     #[test]
     fn stale_failure_cannot_clear_a_new_latch() -> Result<(), Box<dyn std::error::Error>> {
         let mut ui = Runtime::new();
@@ -348,7 +866,20 @@ mod tests {
         assert!(controller.press(instrument, note)?);
         controller.pointer_up()?;
         let preparing = state.status.get()?;
+        let revision = song.core.snapshot().revision();
+        let edit = cutoff::Edit {
+            phase: cutoff::Phase::Committed,
+            revision,
+            node: synth_project_v2::identity::NodeId::try_from(43)?,
+            frequency: synth_project_v2::values::Frequency::try_from(synth_core_v2::Hertz::new(
+                700.,
+            )?)?,
+        };
+        let publication = old.controls.publish(edit)?;
+        state.waiting.set(Some(publication.id));
+        assert!(old.controls.acknowledge(publication)?);
         for event in [
+            Event::Applied,
             Event::Released(true),
             Event::Finished,
             Event::TailLimit,
@@ -361,6 +892,7 @@ mod tests {
         }
         assert!(state.hold.get()?);
         assert_eq!(state.status.get()?, preparing);
+        assert_eq!(state.waiting.get(), Some(publication.id));
         assert_eq!(controller.held(), Some((instrument, note)));
         let active = state.current.borrow().clone().ok_or("new request")?;
         controller.stop()?;

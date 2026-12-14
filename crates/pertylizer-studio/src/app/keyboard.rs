@@ -105,7 +105,7 @@ impl Component for Keys {
         Vec::new()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        cx.read_paint(&self.audition.status().read_only())?;
+        cx.read_paint(&self.audition.status())?;
         cx.read_paint(&self.audition.hold().read_only())?;
         Ok(())
     }

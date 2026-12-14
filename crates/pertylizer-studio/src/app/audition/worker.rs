@@ -1,5 +1,5 @@
-//! One cold render owner per document. No device callbacks or PCM publication yet.
-use super::{Event, Press, Report, Request};
+//! One cold render owner per document. Device callbacks consume only queued stereo frames.
+use super::{Event, Press, Report, Request, cutoff, device::Device, output::Generation};
 use pert_ui::{SendError, UiSender};
 use std::{
     sync::{
@@ -9,8 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 use synth_core_v2::DeviceSampleRate;
-use synth_native_render::owned_patch::jobs::audition::Audition;
-use synth_project_v2::authoring::jobs::JobError;
+use synth_native_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+use synth_project_v2::authoring::{jobs::JobError, revision::ProjectRevision};
 
 fn send(ui: &UiSender<Report>, mut report: Report) -> bool {
     loop {
@@ -28,58 +28,88 @@ fn send(ui: &UiSender<Report>, mut report: Report) -> bool {
     }
 }
 
+struct Tail {
+    owner: Arc<Press>,
+    has_preview: bool,
+    revision: ProjectRevision,
+    device: Option<Device>,
+    plan: Audition,
+}
+
+impl Tail {
+    fn can_reuse(&self, press: &Press) -> bool {
+        !self.has_preview
+            && !self.owner.stopped()
+            && self.owner.same_output(press)
+            && self.owner.instrument == press.instrument
+            && self.revision == press.revision
+    }
+}
+
 pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
+    let mut generation = Some(Generation::FIRST);
     let mut next = None;
-    let mut tail: Option<(Arc<Press>, Audition)> = None;
+    let mut tail: Option<Tail> = None;
     while let Some(request) = next.take().or_else(|| incoming.recv().ok()) {
         let press = request.press;
         if press.stopped() {
-            if let Some((_, plan)) = tail.take() {
+            if let Some(Tail { plan, device, .. }) = tail.take() {
+                drop(device);
                 retire(plan);
             }
             continue;
         }
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let previous = tail.take();
-            let prepared = match previous {
-                Some((old, mut plan))
-                    if !old.stopped()
-                        && old.instrument == press.instrument
-                        && old.revision == press.revision =>
-                {
+            let (prepared, device) = match previous {
+                Some(old) if old.can_reuse(&press) => {
+                    let Tail {
+                        mut plan, device, ..
+                    } = old;
                     plan.press_key(press.note)?;
-                    plan
+                    (plan, device)
                 }
                 incompatible => {
-                    if let Some((_, plan)) = incompatible {
+                    if let Some(Tail { plan, device, .. }) = incompatible {
+                        drop(device);
                         plan.interrupt()?;
                     }
+                    let device = if let Some(gate) = &press.output {
+                        let id = generation.ok_or(JobError::Limit("output generations"))?;
+                        generation = id.next();
+                        Some(Device::open(gate.clone(), id)?)
+                    } else {
+                        None
+                    };
+                    let rate = device
+                        .as_ref()
+                        .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
                     let mut plan = Audition::prepare(
                         &request.snapshot,
                         press.instrument,
                         press.note,
-                        DeviceSampleRate::DVD_QUALITY,
-                        None,
+                        rate,
+                        CutoffControls::Available,
                     )?;
                     if press.stopped() {
                         return Ok(None);
                     }
                     plan.press()?;
-                    plan
+                    (plan, device)
                 }
             };
-            render(&press, prepared, &incoming, &ui)
+            render(&press, prepared, device, &incoming, &ui)
         }));
         match result {
-            Ok(Ok(Some((command, plan)))) => {
+            Ok(Ok(Some((command, tail_plan)))) => {
                 next = Some(command);
-                tail = Some((press, plan));
+                tail = Some(tail_plan);
             }
             Ok(Ok(None)) => {}
             failure => {
                 let reason = match failure {
                     Ok(Err(err)) => err.to_string(),
-                    _ => "Preview worker failed. The voice was discarded.".to_owned(),
+                    _ => super::device::WORKER_FAILED.to_owned(),
                 };
                 if !send(
                     &ui,
@@ -103,13 +133,14 @@ fn retire(plan: Audition) {
     }
 }
 
-// One 5 ms stereo block at 48 kHz. A late worker never renders an unbounded catch-up burst.
+// Hardware consumption paces output. The device-free path uses a timed wait.
 fn render(
     press: &Arc<Press>,
     mut plan: Audition,
+    mut device: Option<Device>,
     incoming: &Receiver<Request>,
     ui: &UiSender<Report>,
-) -> Result<Option<(Request, Audition)>, JobError> {
+) -> Result<Option<(Request, Tail)>, JobError> {
     let report = |event| {
         send(
             ui,
@@ -119,16 +150,39 @@ fn render(
             },
         )
     };
-    let mut buffer = [0.; 480];
+    let rate = device
+        .as_ref()
+        .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
+    if !report(Event::Prepared(
+        rate,
+        plan.cutoff_nodes().collect(),
+        plan.cutoff_warning().map(str::to_owned),
+    )) {
+        drop(device);
+        retire(plan);
+        return Ok(None);
+    }
+    let mut batch = Vec::new();
+    let mut revision = press.revision;
+    const FRAMES: usize = super::device::BLOCK;
+    const _: () = assert!(FRAMES > synth_engine_v2::time::QUANTUM_FRAMES as usize);
+    let mut buffer = [0.; FRAMES * 2];
+    let mut reported_release = false;
+    let mut signal_seen = false;
     let mut started = false;
     let mut released = false;
     let mut quiet = Duration::ZERO;
     let mut tail_duration = Duration::ZERO;
     let mut initial_silence = Duration::ZERO;
-    let period = Duration::from_millis(5);
+    let mut temporary = std::collections::BTreeSet::new();
+    let period = Duration::from_secs_f64(
+        f64::from(u32::try_from(FRAMES).map_err(|_| JobError::State)?) / rate.as_f64(),
+    );
+    let mut reported_silence = false;
     let mut deadline = Instant::now();
     loop {
         if press.stopped() || ui.is_closed() {
+            drop(device);
             retire(plan);
             return Ok(None);
         }
@@ -136,39 +190,70 @@ fn render(
             plan.release()?;
             released = true;
         }
+        press.controls.submit(&mut plan, &mut batch)?;
         plan.render(&mut buffer)?;
         if press.stopped() {
+            drop(device);
             retire(plan);
             return Ok(None);
         }
+        if let Some(sink) = &mut device {
+            sink.publish(&buffer)?;
+        }
+        if let Some(latest) = cutoff::applied(&plan, &batch)? {
+            for (publication, _) in &batch {
+                let change = publication.edit;
+                if change.phase == cutoff::Phase::Preview {
+                    temporary.insert(change.node);
+                } else {
+                    temporary.remove(&change.node);
+                }
+            }
+            revision = latest.edit.revision;
+            if press.controls.acknowledge(latest)? && !report(Event::Applied) {
+                drop(device);
+                retire(plan);
+                return Ok(None);
+            }
+        }
         let signal = buffer.iter().any(|sample| *sample != 0.);
-        if !started && signal {
+        signal_seen |= signal;
+        if !started && signal_seen && device.as_ref().is_none_or(Device::playing) {
             started = true;
-            if !report(Event::Rendering(plan.voices())) {
+            if !report(Event::Rendering(
+                plan.voices(),
+                device.as_ref().map(|sink| sink.rate),
+            )) {
+                drop(device);
                 retire(plan);
                 return Ok(None);
             }
         }
         if !started && !released {
             initial_silence += period;
-            if initial_silence == Duration::from_secs(1) && !report(Event::Silent) {
-                retire(plan);
-                return Ok(None);
+            if !reported_silence && initial_silence >= Duration::from_secs(1) {
+                if !report(Event::Silent) {
+                    drop(device);
+                    retire(plan);
+                    return Ok(None);
+                }
+                reported_silence = true;
             }
         }
         let settled = released && plan.released();
-        if settled
-            && !press
-                .settled
-                .swap(true, std::sync::atomic::Ordering::AcqRel)
-            && !report(Event::Released(started))
-        {
-            return Ok(None);
+        if settled && !reported_release {
+            if !report(Event::Released(signal_seen)) {
+                return Ok(None);
+            }
+            reported_release = true;
         }
         if settled {
             tail_duration += period;
             if tail_duration >= Duration::from_secs(30) {
                 // A disconnected UI no longer needs the terminal diagnostic.
+                if let Some(sink) = device {
+                    sink.finish()?;
+                }
                 let _delivered = report(Event::TailLimit);
                 return Ok(None);
             }
@@ -179,20 +264,200 @@ fn render(
             };
             if quiet >= Duration::from_secs(1) {
                 // A disconnected UI has no remaining gesture to clear.
+                if let Some(sink) = device {
+                    sink.finish()?;
+                }
                 let _delivered = report(Event::Finished);
                 return Ok(None);
             }
         }
         deadline = (deadline + period).max(Instant::now());
-        let wait = deadline.saturating_duration_since(Instant::now());
+        let wait = if device.is_some() {
+            Duration::ZERO
+        } else {
+            deadline.saturating_duration_since(Instant::now())
+        };
         if settled {
             match incoming.recv_timeout(wait) {
-                Ok(command) => return Ok(Some((command, plan))),
+                Ok(command) => {
+                    return Ok(Some((
+                        command,
+                        Tail {
+                            owner: press.clone(),
+                            // Never let an uncommitted value leak into a new press.
+                            has_preview: !temporary.is_empty(),
+                            revision,
+                            device,
+                            plan,
+                        },
+                    )));
+                }
                 Err(RecvTimeoutError::Disconnected) => return Ok(None),
                 Err(RecvTimeoutError::Timeout) => {}
             }
-        } else {
+        } else if device.is_none() {
             std::thread::sleep(wait);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::audition::{DEVICE_TEST, output::Gate};
+    use pert_ui::{Capacity, Runtime, testing::Driver};
+    use std::{
+        cell::Cell,
+        rc::Rc,
+        sync::{atomic::AtomicBool, mpsc},
+    };
+
+    #[test]
+    fn released_tail_with_a_temporary_cutoff_is_not_reused()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let ui = Runtime::new();
+        let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+        let cable = song.case.take().ok_or("cable")?.cable;
+        song.connect(cable).map_err(crate::document::app_error)?;
+        let snapshot = song.core.snapshot();
+        let instrument = synth_project_v2::identity::InstrumentId::try_from(23)?;
+        let key = |note, revision| {
+            Arc::new(Press {
+                missing_at_press: synth_engine_v2::time::FrameCount::ZERO,
+                output: None,
+                instrument,
+                note,
+                revision,
+                controls: cutoff::Lane::default(),
+                latch: false,
+                release: AtomicBool::new(true),
+                stop: AtomicBool::new(false),
+            })
+        };
+        let node = synth_project_v2::identity::NodeId::try_from(43)?;
+        song.write_field_json(snapshot.revision().expected(), node, "/cutoff", "900")
+            .map_err(crate::document::app_error)?;
+        for end in [
+            None,
+            Some(cutoff::Phase::Restored),
+            Some(cutoff::Phase::Committed),
+        ] {
+            let reports = ui.mailbox(Capacity::new(8)?, |_, _: Report| Ok(()))?;
+            let press = key(synth_core_v2::MidiNote::A4, snapshot.revision());
+            let mut plan = Audition::prepare(
+                &snapshot,
+                instrument,
+                press.note,
+                DeviceSampleRate::DVD_QUALITY,
+                CutoffControls::Available,
+            )?;
+            plan.press()?;
+            plan.render(&mut [0.; 480])?;
+            let committed = end == Some(cutoff::Phase::Committed);
+            let next_snapshot = if committed {
+                song.core.snapshot()
+            } else {
+                snapshot.clone()
+            };
+            let next = Request {
+                press: key(synth_core_v2::MidiNote::new(72)?, next_snapshot.revision()),
+                snapshot: next_snapshot,
+            };
+            let (sender, incoming) = mpsc::channel();
+            let controls = &press.controls;
+            let original = snapshot.revision();
+            let (next, tail) = std::thread::scope(|scope| {
+                scope.spawn(move || {
+                    // Wait for each rendered block so coalescing cannot hide the preview.
+                    for phase in std::iter::once(cutoff::Phase::Preview).chain(end) {
+                        let hz = match phase {
+                            cutoff::Phase::Preview => 700.,
+                            cutoff::Phase::Restored => 1200.,
+                            cutoff::Phase::Committed => 900.,
+                        };
+                        let publication = controls
+                            .publish(cutoff::Edit {
+                                node,
+                                phase,
+                                frequency: synth_project_v2::values::Frequency::try_from(
+                                    synth_core_v2::Hertz::new(hz).unwrap(),
+                                )
+                                .unwrap(),
+                                revision: if phase == cutoff::Phase::Committed {
+                                    next.press.revision
+                                } else {
+                                    original
+                                },
+                            })
+                            .unwrap();
+                        let deadline = Instant::now() + Duration::from_secs(3);
+                        while controls
+                            .take_receipt()
+                            .unwrap()
+                            .is_none_or(|r| r.id != publication.id)
+                        {
+                            assert!(Instant::now() < deadline);
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
+                    }
+                    assert!(sender.send(next).is_ok());
+                });
+                render(&press, plan, None, &incoming, &reports.sender())
+            })?
+            .ok_or("missing tail")?;
+            assert_eq!(tail.can_reuse(&next.press), end.is_some());
+            tail.plan.interrupt()?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::error::Error>> {
+        let _guard = DEVICE_TEST.lock().unwrap();
+        let mut ui = Runtime::new();
+        let signal = Rc::new(Cell::new(None));
+        let received = signal.clone();
+        let reports = ui.mailbox(Capacity::new(8)?, move |_, report: Report| {
+            if let Event::Released(seen) = report.event {
+                received.set(Some(seen));
+            }
+            Ok(())
+        })?;
+        let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+        let cable = song.case.take().ok_or("cable")?.cable;
+        song.connect(cable).map_err(crate::document::app_error)?;
+        let snapshot = song.core.snapshot();
+        let gate = Arc::new(Gate::default());
+        let press = Arc::new(Press {
+            missing_at_press: gate.missing(),
+            output: Some(gate.clone()),
+            instrument: synth_project_v2::identity::InstrumentId::try_from(23)?,
+            note: synth_core_v2::MidiNote::new(69)?,
+            revision: snapshot.revision(),
+            controls: cutoff::Lane::default(),
+            latch: false,
+            release: AtomicBool::new(true),
+            stop: AtomicBool::new(false),
+        });
+        let mut plan = Audition::prepare(
+            &snapshot,
+            press.instrument,
+            press.note,
+            DeviceSampleRate::DVD_QUALITY,
+            CutoffControls::Available,
+        )?;
+        plan.press()?;
+        // A disconnected request channel ends the loop on the first settled block.
+        let mut device = Device::preloading(gate)?;
+        let mut pcm = [0.; super::super::device::BLOCK * 2];
+        plan.render(&mut pcm)?;
+        device.publish(&pcm)?;
+        assert!(!device.playing());
+        let (sender, incoming) = mpsc::channel();
+        drop(sender);
+        render(&press, plan, Some(device), &incoming, &reports.sender())?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(signal.get(), Some(true));
+        Ok(())
     }
 }

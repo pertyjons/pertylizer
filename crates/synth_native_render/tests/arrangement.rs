@@ -42,7 +42,7 @@ fn production_compiler_prepares_the_bundled_song_at_two_rates_and_reports_empty_
 #[test]
 fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
     use synth_core_v2::MidiNote;
-    use synth_native_render::owned_patch::jobs::audition::Audition;
+    use synth_native_render::owned_patch::jobs::audition::{Audition, CutoffControls};
     use synth_project_v2::document::StealingStrategy;
     let source =
         include_bytes!("../../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip");
@@ -65,7 +65,7 @@ fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
         id,
         MidiNote::new(69).unwrap(),
         DeviceSampleRate::DVD_QUALITY,
-        None,
+        CutoffControls::Disabled,
     )
     .unwrap();
     assert_eq!(audition.voices().get(), 8);

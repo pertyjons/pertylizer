@@ -79,6 +79,6 @@ Use a small viewport as well as a desktop layout.
   The existing native WAV export and recovery services keep their owners.
   Analysis needs its own captured source, settings and reference results.
 
-The keyboard renders device-free PCM on a document worker. Each gesture owns
+The keyboard renders PCM on a document worker with optional ALSA output. Each gesture owns
 independent release and cancellation flags. The footer identifies the preview
 target while keyboard selection can follow another instrument.

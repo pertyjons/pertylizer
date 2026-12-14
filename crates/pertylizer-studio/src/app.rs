@@ -70,9 +70,11 @@ fn mount_with_commands(
     let history_warning = ui.signal(String::new());
     owner.borrow_mut().history_warning = Some(history_warning.clone());
     let nav = workspace::Navigation::new(ui, &owner)?;
+    let audition = audition::Controller::new(ui, owner.borrow().core.snapshot())?;
+    owner.borrow_mut().dial_preview = Some(audition.dial_preview());
     let patch = patch::build(ui, &owner, &nav)?;
     let session = Rc::new(Session {
-        audition: audition::Controller::new(ui, owner.borrow().core.snapshot())?,
+        audition,
         owner: owner.clone(),
         projection: patch.projection,
         instruments: patch.instruments,
@@ -95,7 +97,7 @@ fn mount_with_commands(
         &snapshot,
         synth_core_v2::DeviceSampleRate::DVD_QUALITY,
     ) {
-        Ok(()) => "Keyboard preview · No audio · Arrangement ready for WAV export".to_owned(),
+        Ok(()) => "Arrangement ready for WAV export".to_owned(),
         Err(reason) => format!("Editing only · {reason}"),
     };
     if let Some(report) = &song.import_report {

@@ -253,7 +253,17 @@ impl Followers {
     }
 }
 
+/// Temporary dial values go to the preview owner, never to document history.
+pub(crate) enum CutoffGesture {
+    Preview(synth_project_v2::values::Frequency),
+    Invalid,
+    End,
+}
+
+pub(crate) type DialPreview = Rc<dyn Fn(NodeId, &pert_ui::parameter::EditToken, CutoffGesture)>;
+
 pub(crate) struct Song {
+    pub(crate) dial_preview: Option<DialPreview>,
     pub(crate) history_warning: Option<pert_ui::Signal<String>>,
     // A view rollback must never become an available redo. The id remains
     // unique across prefix trimming and branch replacement.
@@ -340,6 +350,7 @@ impl Song {
             core,
             bindings: Default::default(),
             history_warning: None,
+            dial_preview: None,
             rejected: None,
             followers: Default::default(),
         })
@@ -364,6 +375,7 @@ impl Song {
         Ok(Self {
             bindings: Default::default(),
             history_warning: None,
+            dial_preview: None,
             rejected: None,
             followers: Default::default(),
             import_report: None,
@@ -505,6 +517,7 @@ impl Song {
         Ok(Self {
             bindings: Default::default(),
             history_warning: None,
+            dial_preview: None,
             rejected: None,
             followers: Default::default(),
             import_report: None,
@@ -915,6 +928,7 @@ mod tests {
         let mut song = Song {
             bindings: Default::default(),
             history_warning: None,
+            dial_preview: None,
             rejected: None,
             followers: Default::default(),
             import_report: None,

@@ -36,13 +36,25 @@ Window positions and project selections do not carry across.
 
 ## Preview an instrument
 
-Run `cargo run --locked -- --connection-lab` and press A4 on the keyboard.
+Start at low volume. Run `cargo run --locked -- --connection-lab` and press
+A4 on the keyboard. **Audio** enables the default Linux ALSA stereo output.
+Turn it off for device-free rendering. Switching modes stops the current note.
 The footer explains the missing connection. Connect oscillator 42 out to
 filter 43 in, then press A4 again. **Rendering** confirms a nonzero signal.
-The keyboard computes stereo samples without sending them to a device.
+The footer shows the selected sample rate when playing. Studio requests
+float32 stereo at 48, 44.1 or 96 kHz. If the device is unavailable or stops,
+check the footer and press again after correcting the problem. Studio does
+not retry automatically. Audio defaults to off on other platforms.
 Release anywhere or enable **Hold** before pressing and turn it off to release.
-**Panic** stops preview immediately. Hiding or detaching the keyboard, editing
-the project or replacing it also cancels the gesture.
+With A4 held, drag **Cutoff** on filter 43. Listen while moving the dial.
+The footer shows the frequency confirmed by the renderer. Press **Escape**
+during the drag to restore the current project value, or release to commit
+the entire gesture as one undo step. Undo and redo follow the held voice too. Cutoff must
+stay below half the output sample rate (24 kHz at 48 kHz). A valid project edit
+outside that preview range is retained and preview stops with a diagnostic.
+**Panic** stops preview immediately. Hiding or detaching the keyboard, replacing
+the project or committing a change other than a supported cutoff edit also
+cancels the gesture. Press again to prepare the updated patch.
 
 From the repository root, render a single MIDI key from a native archive
 without an audio device. For example, for instrument ID 23 and A4 run

@@ -371,6 +371,9 @@ fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_ad
 
 #[path = "../../synth_native_render/src/owned_patch.rs"]
 mod owned_patch;
+// Exercise the same public preview and export surface as the native renderer.
+#[cfg(feature = "mixed-source-rehearsal")]
+pub use owned_patch::jobs::{admit_wav, arrangement_end, audition, inspect_arrangement};
 #[path = "support/owned_patch_cases.rs"]
 mod owned_patch_cases;
 

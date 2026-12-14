@@ -10,14 +10,18 @@ struct Lab {
 }
 impl Lab {
     fn open(connected: bool) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
-        let commands = commands::Commands::new(&mut ui)?;
         let mut song = Song::connection_lab().map_err(app_error)?;
         if connected {
             let cable = song.case.take().ok_or("cable")?.cable;
             song.connect(cable).map_err(app_error)?;
         }
+        Self::mount(song)
+    }
+
+    fn mount(song: Song) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+        let commands = commands::Commands::new(&mut ui)?;
         let root = mount_with_commands(
             &mut ui,
             Rc::new(std::cell::RefCell::new(song)),
@@ -96,6 +100,37 @@ impl Lab {
         assert!(!self.session.audition.hold().get()?);
         Ok(())
     }
+}
+
+#[test]
+fn audio_toggle_preserves_idle_hold_and_stops_an_active_gesture() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.click("keyboard-hold")?;
+    for expected in [true, false] {
+        lab.click("audio-status")?;
+        assert_eq!(lab.session.audition.audio().get()?, expected);
+        assert!(lab.session.audition.hold().get()?);
+    }
+    lab.press()?;
+    lab.up()?;
+    lab.wait("Rendering")?;
+    lab.click("audio-status")?;
+    lab.stopped()?;
+    lab.wait("stopped")
+}
+
+#[test]
+fn audio_toggle_stops_the_tail_without_disarming_the_next_hold() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    lab.click("keyboard-hold")?;
+    lab.wait("Released")?;
+    lab.click("keyboard-hold")?;
+    lab.click("audio-status")?;
+    lab.wait("stopped")?;
+    assert!(lab.session.audition.hold().get()?);
+    lab.click("audition-panic")?;
+    lab.stopped()
 }
 
 #[test]
@@ -269,5 +304,426 @@ fn new_press_consumes_cancel_before_the_mailbox_wakes() -> TestResult {
     assert!(!controller.hold().get()?);
     controller.pointer_up()?;
     lab.wait("Released")?;
+    lab.stopped()
+}
+
+impl Lab {
+    fn cutoff(&self, value: &str) -> TestResult {
+        let mut song = self.session.owner.borrow_mut();
+        let revision = song.core.snapshot().revision();
+        song.write_field_json(
+            revision.expected(),
+            synth_project_v2::identity::NodeId::try_from(43)?,
+            "/cutoff",
+            value,
+        )
+        .map_err(app_error)?;
+        Ok(())
+    }
+}
+
+#[test]
+fn held_cutoff_follows_mcp_undo_and_redo() -> TestResult {
+    use synth_project_v2::authoring::operations::HistoryDirection;
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    let held = lab.session.audition.held();
+    crate::mcp::write_for_test(
+        lab.session.owner.clone(),
+        synth_project_v2::identity::NodeId::try_from(43)?,
+        "/cutoff",
+        "821.0",
+    )
+    .map_err(app_error)?;
+    lab.wait("Cutoff 821 Hz applied")?;
+    for (direction, expected) in [
+        (HistoryDirection::Undo, "1200"),
+        (HistoryDirection::Redo, "821"),
+    ] {
+        {
+            let mut song = lab.session.owner.borrow_mut();
+            let revision = song.core.snapshot().revision();
+            song.core
+                .change_history(revision.expected(), direction)
+                .map_err(app_error)?;
+        }
+        lab.wait(&format!("Cutoff {expected} Hz applied"))?;
+        assert_eq!(lab.session.audition.held(), held);
+        assert!(lab.session.audition.hold().get()?);
+    }
+    lab.click("keyboard-hold")?;
+    lab.wait("Released")
+}
+
+impl Lab {
+    fn drag_cutoff(&mut self, offset: f32) -> Result<Point, Box<dyn std::error::Error>> {
+        let card = self
+            .ui
+            .find_descendant(&self.root, "node-43")?
+            .ok_or("filter")?;
+        let knob = within(&self.ui, &card, "cutoff", "knob")?.ok_or("knob")?;
+        let r = self.ui.bounds(&knob)?.ok_or("bounds")?;
+        let start = Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?;
+        let end = Point::new(start.x(), start.y() + offset)?;
+        pointer(
+            &mut self.ui,
+            start,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut self.ui, end, PointerKind::Move)?;
+        self.wait("Hz preview")?;
+        Ok(end)
+    }
+
+    fn revision(&self) -> synth_project_v2::authoring::revision::ProjectRevision {
+        self.session.owner.borrow().core.snapshot().revision()
+    }
+}
+
+#[test]
+fn cutoff_drag_reports_an_inaudible_value_and_recovers() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    let before = lab.revision();
+    let end = lab.drag_cutoff(-16.)?;
+    // The dial tops out at 20 kHz. Simulate a 32 kHz output at the UI boundary.
+    lab.session
+        .audition
+        .simulate_preview_rate(synth_core_v2::DeviceSampleRate::new(32_000)?);
+    pointer(
+        &mut lab.ui,
+        Point::new(end.x(), end.y() - 800.)?,
+        PointerKind::Move,
+    )?;
+    lab.wait("At or above Nyquist")?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    assert!(!lab.session.audition.status().get()?.contains("Nyquist"));
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    lab.wait("Cutoff 1200 Hz restored")?;
+    assert_eq!(lab.revision(), before);
+    Ok(())
+}
+
+#[test]
+fn cutoff_drag_preview_escapes_without_a_document_change() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    let before = lab.revision();
+    let held = lab.session.audition.held();
+    let end = lab.drag_cutoff(-16.)?;
+    assert_eq!(lab.revision(), before);
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    lab.wait("Cutoff 1200 Hz restored")?;
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(lab.revision(), before);
+    assert_eq!(lab.session.audition.held(), held);
+    Ok(())
+}
+
+#[test]
+fn cutoff_drag_preview_cannot_overwrite_a_newer_commit() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    let end = lab.drag_cutoff(-16.)?;
+    lab.cutoff("735")?;
+    lab.wait("Cutoff 735 Hz applied")?;
+    let committed = lab.revision();
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    // Delivery is asynchronous. A stale restore must neither have arrived
+    // nor be waiting in the worker when we check the displayed value.
+    assert!(!lab.session.audition.awaiting_cutoff());
+    assert_eq!(lab.revision(), committed);
+    assert!(
+        lab.session
+            .audition
+            .status()
+            .get()?
+            .contains("Cutoff 735 Hz applied")
+    );
+    Ok(())
+}
+
+#[test]
+fn cutoff_drag_preview_survives_neither_focus_loss_nor_panic() -> TestResult {
+    for panic in [false, true] {
+        let mut lab = Lab::open(true)?;
+        lab.latch()?;
+        let initial = lab.revision();
+        lab.drag_cutoff(-18.)?;
+        if panic {
+            lab.session.audition.stop()?;
+            lab.ui.cancel_input()?;
+            lab.wait("stopped")?;
+            lab.stopped()?;
+        } else {
+            lab.ui.cancel_input()?;
+            lab.wait("Cutoff 1200 Hz restored")?;
+        }
+        assert_eq!(lab.revision(), initial);
+    }
+    Ok(())
+}
+
+#[test]
+fn cutoff_drag_preview_continues_across_an_unrelated_filter_edit() -> TestResult {
+    // Change another filter without resynchronizing the dragged parameter.
+    let project = crate::audition_tests::two_filters().map_err(app_error)?;
+    let mut lab = Lab::mount(Song::of(serde_json::from_value(project)?).map_err(app_error)?)?;
+    lab.latch()?;
+    let end = lab.drag_cutoff(20.)?;
+    let before = lab.revision();
+    lab.session
+        .owner
+        .borrow_mut()
+        .write_field_json(
+            before.expected(),
+            synth_project_v2::identity::NodeId::try_from(55)?,
+            "/cutoff",
+            "850",
+        )
+        .map_err(app_error)?;
+    lab.wait("Cutoff 850 Hz applied")?;
+    let latest = lab.revision();
+    let end = Point::new(end.x(), end.y() + 5.)?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    lab.wait("Hz preview")?;
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    lab.wait("Hz applied · Filter 43")?;
+    assert_eq!(
+        lab.revision().ordinal().as_u64(),
+        latest.ordinal().as_u64() + 1
+    );
+    assert!(lab.session.audition.held().is_some());
+    Ok(())
+}
+
+#[test]
+fn cutoff_drag_preview_rejection_restores_the_original_filter() -> TestResult {
+    let project = crate::audition_tests::two_filters().map_err(app_error)?;
+    let mut lab = Lab::mount(Song::of(serde_json::from_value(project)?).map_err(app_error)?)?;
+    lab.latch()?;
+    let end = lab.drag_cutoff(20.)?;
+    let before = lab.revision();
+    // Race a write against a proposal already submitted to the UI mailbox.
+    lab.ui.pointer_input(PointerEvent::new(
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    assert_eq!(lab.revision(), before);
+    lab.session
+        .owner
+        .borrow_mut()
+        .write_field_json(
+            before.expected(),
+            synth_project_v2::identity::NodeId::try_from(55)?,
+            "/cutoff",
+            "850",
+        )
+        .map_err(app_error)?;
+    let latest = lab.revision();
+    lab.wait("Cutoff 8000 Hz restored")?;
+    assert_eq!(lab.revision(), latest);
+    assert!(lab.session.audition.held().is_some());
+    Ok(())
+}
+
+#[test]
+fn cutoff_drag_preview_commits_one_undo_step() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    let before = lab.revision();
+    let first = lab.drag_cutoff(-12.)?;
+    let initial = lab.session.audition.status().get()?;
+    let end = Point::new(first.x(), first.y() - 20.)?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while lab.session.audition.status().get()? == initial {
+        assert!(Instant::now() < deadline);
+        Driver::new(&mut lab.ui).settle()?;
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    lab.wait("Hz preview")?;
+    assert_eq!(lab.revision(), before);
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    lab.wait("Hz applied")?;
+    let after = lab.revision();
+    assert_eq!(after.ordinal().as_u64(), before.ordinal().as_u64() + 1);
+    lab.session
+        .owner
+        .borrow_mut()
+        .core
+        .change_history(
+            after.expected(),
+            synth_project_v2::authoring::operations::HistoryDirection::Undo,
+        )
+        .map_err(app_error)?;
+    lab.wait("Cutoff 1200 Hz applied")?;
+    Ok(())
+}
+
+#[test]
+fn cutoff_drag_and_release_flood_keep_the_latest_value() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    let end = lab.drag_cutoff(-16.)?;
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    lab.wait("Hz applied")?;
+    assert!(lab.session.audition.held().is_some());
+    for hz in 500..560 {
+        lab.cutoff(&hz.to_string())?;
+    }
+    lab.click("keyboard-hold")?;
+    for hz in 560..590 {
+        lab.cutoff(&hz.to_string())?;
+    }
+    lab.wait("Released")?;
+    lab.wait("Cutoff 589 Hz applied")?;
+    lab.stopped()
+}
+
+#[test]
+fn panic_cancels_pending_cutoff_and_new_preview_rejects_nyquist() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.latch()?;
+    lab.cutoff("913.0")?;
+    lab.session.audition.stop()?;
+    lab.wait("Cutoff preview cancelled")?;
+    lab.latch()?;
+    lab.cutoff("24000.0")?;
+    lab.wait("Nyquist")?;
+    assert!(
+        lab.session
+            .audition
+            .status()
+            .get()?
+            .contains("Rendering: Cutoff")
+    );
+    lab.stopped()
+}
+
+#[test]
+fn unavailable_edit_stops_cleanly_and_next_press_rebuilds() -> TestResult {
+    let candidate =
+        serde_json::from_value(crate::audition_tests::spare_filters().map_err(app_error)?)?;
+    let mut lab = Lab::mount(Song::of(candidate).map_err(app_error)?)?;
+    lab.latch()?;
+    lab.wait("filter IDs 55, 56")?;
+    lab.cutoff("888")?;
+    lab.wait("Cutoff 888 Hz applied")?;
+    assert!(
+        lab.session
+            .audition
+            .status()
+            .get()?
+            .contains("filter IDs 55, 56")
+    );
+    {
+        let mut song = lab.session.owner.borrow_mut();
+        let revision = song.core.snapshot().revision();
+        song.write_field_json(
+            revision.expected(),
+            synth_project_v2::identity::NodeId::try_from(55)?,
+            "/cutoff",
+            "1001",
+        )
+        .map_err(app_error)?;
+    }
+    lab.wait("Press again to rebuild")?;
+    lab.stopped()?;
+    lab.latch()?;
+    lab.cutoff("784")?;
+    lab.wait("Cutoff 784 Hz applied")
+}
+
+#[test]
+fn retrigger_includes_the_edited_tail_without_a_cancellation_warning() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.press()?;
+    lab.wait("Rendering")?;
+    let (id, note) = lab.session.audition.held().ok_or("note")?;
+    lab.up()?;
+    lab.wait("Released")?;
+    lab.cutoff("732")?;
+    assert!(lab.session.audition.press(id, note)?);
+    lab.wait("Rendering")?;
+    assert!(!lab.session.audition.status().get()?.contains("cancelled"));
+    lab.session.audition.pointer_up()?;
+    lab.wait("Released")
+}
+
+#[test]
+#[ignore = "plays A4 on the selected output. Route to an isolated sink first"]
+fn routed_keyboard_output() -> TestResult {
+    let _guard = crate::app::audition::DEVICE_TEST.lock().unwrap();
+    let candidate =
+        serde_json::from_value(crate::audition_tests::spare_filters().map_err(app_error)?)?;
+    let mut lab = Lab::mount(Song::of(candidate).map_err(app_error)?)?;
+    lab.click("audio-status")?;
+    assert!(lab.session.audition.audio().get()?);
+    let start = Instant::now();
+    lab.latch()?;
+    eprintln!("First rendered block after {:?}", start.elapsed());
+    std::thread::sleep(Duration::from_millis(650));
+    let revision = lab.revision();
+    let end = lab.drag_cutoff(65.)?;
+    eprintln!("During drag: {}", lab.session.audition.status().get()?);
+    std::thread::sleep(Duration::from_millis(650));
+    assert_eq!(lab.revision(), revision);
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    lab.wait("Cutoff 8000 Hz restored")?;
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(lab.revision(), revision);
+    std::thread::sleep(Duration::from_millis(550));
+    lab.cutoff("800")?;
+    lab.wait("Cutoff 800 Hz applied")?;
+    std::thread::sleep(Duration::from_millis(650));
+    lab.click("keyboard-hold")?;
+    lab.wait("Released")?;
+    std::thread::sleep(Duration::from_millis(400));
+    lab.latch()?;
+    std::thread::sleep(Duration::from_millis(250));
+    lab.click("audition-panic")?;
+    lab.stopped()?;
+    std::thread::sleep(Duration::from_millis(250));
+    lab.latch()?;
+    std::thread::sleep(Duration::from_millis(250));
+    lab.click("audio-status")?;
+    lab.stopped()?;
+    assert!(!lab.session.audition.audio().get()?);
+    std::thread::sleep(Duration::from_millis(250));
+    Ok(())
+}
+
+#[test]
+fn existing_out_of_band_cutoff_is_rejected_before_preview() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    lab.cutoff("24000")?;
+    lab.press()?;
+    lab.up()?;
+    lab.wait("cutoff is outside its executable range")?;
     lab.stopped()
 }

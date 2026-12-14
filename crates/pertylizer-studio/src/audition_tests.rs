@@ -4,7 +4,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use synth_core_v2::{DeviceSampleRate, Hertz, MidiNote};
-use synth_native_render::owned_patch::jobs::audition::Audition;
+use synth_native_render::owned_patch::jobs::audition::{Audition, CutoffControls};
 use synth_project_v2::{
     authoring::revision::ProjectSnapshot,
     identity::{InstrumentId, NodeId},
@@ -17,7 +17,7 @@ fn prepare(snapshot: &ProjectSnapshot) -> Result<Audition, Error> {
         InstrumentId::try_from(23)?,
         MidiNote::new(69)?,
         DeviceSampleRate::DVD_QUALITY,
-        Some(NodeId::try_from(43)?),
+        CutoffControls::Required(NodeId::try_from(43)?),
     )?)
 }
 
@@ -98,7 +98,10 @@ fn unplaced_patch_changes_cutoff_and_rings_out() -> Result<(), Error> {
         let mut version = None;
         for (second, chunk) in pcm.chunks_mut(96_000).enumerate() {
             if second == 1 && edit {
-                version = Some(preview.set_cutoff(Frequency::try_from(Hertz::new(800.)?)?)?);
+                version = Some(preview.set_cutoff(
+                    NodeId::try_from(43)?,
+                    Frequency::try_from(Hertz::new(800.)?)?,
+                )?);
             }
             if second == 2 {
                 preview.release()?;
@@ -108,7 +111,7 @@ fn unplaced_patch_changes_cutoff_and_rings_out() -> Result<(), Error> {
             }
         }
         assert!(preview.released());
-        assert_eq!(preview.applied_cutoff(), version);
+        assert_eq!(preview.applied_cutoff(NodeId::try_from(43)?), version);
         Ok(pcm)
     };
     let edited = render(true, 256)?;
@@ -302,7 +305,7 @@ fn refuses_a_wrong_cutoff_target_and_out_of_band_pitch() -> Result<(), Error> {
             InstrumentId::try_from(23)?,
             MidiNote::new(key)?,
             DeviceSampleRate::DVD_QUALITY,
-            Some(NodeId::try_from(filter)?),
+            CutoffControls::Required(NodeId::try_from(filter)?),
         )?)
     };
     assert!(
@@ -331,7 +334,10 @@ fn refuses_a_wrong_cutoff_target_and_out_of_band_pitch() -> Result<(), Error> {
     let mut preview = prepare_key(69, 43)?;
     assert!(
         preview
-            .set_cutoff(Frequency::try_from(Hertz::new(24_000.)?)?)
+            .set_cutoff(
+                NodeId::try_from(43)?,
+                Frequency::try_from(Hertz::new(24_000.)?)?
+            )
             .is_err()
     );
     Ok(())
@@ -352,5 +358,146 @@ fn oversized_render_leaves_pending_edges_for_retirement() -> Result<(), Error> {
             drop(preview);
         }
     }
+    Ok(())
+}
+
+pub(crate) fn two_filters() -> Result<Value, Error> {
+    extend_filter_chain(1)
+}
+
+fn extend_filter_chain(additional: usize) -> Result<Value, Error> {
+    let mut project = saw_project()?;
+    let graph = &mut project["instruments"][0]["patch"]["graph"];
+    let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
+    let mut second = nodes
+        .iter()
+        .find(|node| node["id"] == "43")
+        .ok_or("filter")?
+        .clone();
+    let mut previous = "43".to_owned();
+    let mut high = 54;
+    for _ in 0..additional {
+        let id = (high + 1).to_string();
+        high += 2;
+        second["id"] = json!(id);
+        graph["nodes"]
+            .as_array_mut()
+            .ok_or("nodes")?
+            .push(second.clone());
+        graph["edges"].as_array_mut().ok_or("edges")?.push(
+            json!({"id": high.to_string(), "from":{"node":previous,"port":"out"},"to":{"node":id,"port":"in"}}));
+        previous = id;
+    }
+    let output = graph["edges"]
+        .as_array_mut()
+        .ok_or("edges")?
+        .iter_mut()
+        .find(|edge| edge["id"] == "49")
+        .ok_or("filter output")?;
+    output["from"]["node"] = json!(previous);
+    project["allocation"]["high_water"] = json!(high.to_string());
+    Ok(project)
+}
+
+#[test]
+fn separate_filters_confirm_their_own_latest_versions() -> Result<(), Error> {
+    let project = two_filters()?;
+    let mut plan = Audition::prepare(
+        &snapshot(project)?,
+        InstrumentId::try_from(23)?,
+        MidiNote::new(69)?,
+        DeviceSampleRate::DVD_QUALITY,
+        CutoffControls::Available,
+    )?;
+    assert_eq!(plan.cutoff_warning(), None);
+    let a = NodeId::try_from(43)?;
+    let b = NodeId::try_from(55)?;
+    plan.press()?;
+    let first = plan.set_cutoff(a, Frequency::try_from(Hertz::new(700.)?)?)?;
+    let other = plan.set_cutoff(b, Frequency::try_from(Hertz::new(900.)?)?)?;
+    let latest = plan.set_cutoff(a, Frequency::try_from(Hertz::new(1200.)?)?)?;
+    assert!(first < other && other < latest);
+    assert_eq!(plan.applied_cutoff(a), None);
+    plan.render(&mut [0.; 480])?;
+    assert_eq!(plan.applied_cutoff(a), Some(latest));
+    assert_eq!(plan.applied_cutoff(b), Some(other));
+    plan.release()?;
+    plan.render(&mut [0.; 480])?;
+    assert!(plan.released());
+    Ok(())
+}
+
+pub(crate) fn spare_filters() -> Result<Value, Error> {
+    let mut project = saw_project()?;
+    let nodes = project["instruments"][0]["patch"]["graph"]["nodes"]
+        .as_array_mut()
+        .ok_or("nodes")?;
+    let mut spare = nodes
+        .iter()
+        .find(|node| node["id"] == "43")
+        .ok_or("filter")?
+        .clone();
+    for id in ["56", "55"] {
+        spare["id"] = json!(id);
+        nodes.push(spare.clone());
+    }
+    project["allocation"]["high_water"] = json!("56");
+    Ok(project)
+}
+
+#[test]
+fn unavailable_filters_are_reported_without_disabling_notes() -> Result<(), Error> {
+    let project = snapshot(spare_filters()?)?;
+    let refused = Audition::prepare(
+        &project,
+        InstrumentId::try_from(23)?,
+        MidiNote::A4,
+        DeviceSampleRate::DVD_QUALITY,
+        CutoffControls::Required(NodeId::try_from(55)?),
+    )
+    .err()
+    .ok_or("accepted disconnected cutoff")?;
+    assert!(
+        refused
+            .to_string()
+            .contains("Filter cutoff unavailable in this patch")
+    );
+    let mut plan = Audition::prepare(
+        &project,
+        InstrumentId::try_from(23)?,
+        MidiNote::new(69)?,
+        DeviceSampleRate::DVD_QUALITY,
+        CutoffControls::Available,
+    )?;
+    let warning = plan.cutoff_warning().ok_or("no warning")?;
+    assert!(warning.ends_with("55, 56"), "{warning}");
+    plan.press()?;
+    let mut buffer = [0.; 480];
+    plan.render(&mut buffer)?;
+    assert!(buffer.iter().any(|sample| *sample != 0.));
+    plan.release()?;
+    plan.render(&mut buffer)?;
+    assert!(plan.released());
+    Ok(())
+}
+
+#[test]
+fn excessive_address_count_is_refused_before_optional_controls() -> Result<(), Error> {
+    let mut project = extend_filter_chain(39)?;
+    project["instruments"][0]["performance"]["max_voices"] = json!(2);
+    let s = snapshot(project)?;
+    let reason = Audition::prepare(
+        &s,
+        InstrumentId::try_from(23)?,
+        MidiNote::A4,
+        DeviceSampleRate::DVD_QUALITY,
+        CutoffControls::Available,
+    )
+    .err()
+    .ok_or("expected admission failure")?;
+    assert!(
+        reason.to_string().contains("session_event_share"),
+        "{reason}"
+    );
     Ok(())
 }

@@ -1,8 +1,9 @@
 //! Device-free, single-key preview of one captured instrument. Cold host only.
 use super::{offline_export, preparation};
 use crate::owned_patch::{
-    GraphRoute, MixPolicy, NodeDefinition, VoiceOwnership, compile_route, sources,
+    GraphProduct, GraphRoute, MixPolicy, NodeDefinition, VoiceOwnership, compile_route, sources,
 };
+use std::collections::BTreeMap;
 use synth_core_v2::{DeviceSampleRate, MidiNote, Semitones};
 use synth_engine_v2::{
     host::{
@@ -11,7 +12,7 @@ use synth_engine_v2::{
         live::{AuditionId, AuditionOutcome, LiveInputStream, UpdateVersion},
     },
     ir::parameters,
-    plan::ParameterSlot,
+    plan::{ControlRate, ParameterSlot},
     quantities::{
         ChannelLayout, CutoffFrequency, EventCount, ParameterValue, PreparedBytes, VoiceCount,
     },
@@ -19,13 +20,28 @@ use synth_engine_v2::{
     render::AudioBlockMut,
 };
 use synth_project_v2::{
-    authoring::{jobs::JobError, revision::ProjectSnapshot},
+    authoring::{
+        jobs::{JobError, JobStage},
+        revision::ProjectSnapshot,
+    },
+    document::InstrumentInstance,
     identity::{InstrumentId, NodeId},
     sampling::KeyRange,
     values::Frequency,
 };
 
 const HOST_BYTES: PreparedBytes = PreparedBytes::measured(128 << 20);
+
+/// Which filter controls to resolve before the first input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CutoffControls {
+    /// Render without a live parameter lane.
+    Disabled,
+    /// Play even if some or all filter controls are unavailable.
+    Available,
+    /// Fail preparation unless this exact filter is controllable.
+    Required(NodeId),
+}
 
 /// Owns the sole live producer. The caller supplies interleaved stereo buffers.
 /// Discard the preview on any rendering or admission failure.
@@ -39,12 +55,20 @@ pub struct Audition {
     tuning: synth_engine_v2::tuning::PreparedTuning,
     rate: DeviceSampleRate,
     voices: VoiceCount,
-    cutoff: Option<ParameterSlot>,
+    cutoffs: BTreeMap<NodeId, ParameterSlot>,
+    unavailable: Option<String>,
     version: Option<UpdateVersion>,
     last: Option<AuditionId>,
     onset: Option<AuditionId>,
     release: Option<AuditionId>,
     held: bool,
+}
+
+fn rendering(reason: impl std::fmt::Display) -> JobError {
+    JobError::Execution {
+        stage: JobStage::Rendering,
+        message: reason.to_string(),
+    }
 }
 
 fn mapped_key(key: MidiNote, range: KeyRange, transpose: Semitones) -> Result<MidiNote, JobError> {
@@ -66,15 +90,94 @@ fn check_pitch(
     Ok(())
 }
 
+fn live_cutoff(
+    slot: ParameterSlot,
+    rate: ControlRate,
+    mut note_targets: impl Iterator<Item = ParameterSlot>,
+    mut note_magnitudes: impl Iterator<Item = ParameterSlot>,
+) -> bool {
+    rate == ControlRate::Quantum
+        && !note_targets.any(|target| target == slot)
+        && !note_magnitudes.any(|target| target == slot)
+}
+
+fn resolve_cutoffs(
+    instance: &InstrumentInstance,
+    graph: &GraphProduct,
+    controls: CutoffControls,
+) -> Result<(BTreeMap<NodeId, ParameterSlot>, Option<String>), JobError> {
+    let mut cutoffs = BTreeMap::new();
+    let mut missing = Vec::new();
+    if controls != CutoffControls::Disabled {
+        for node in &instance.patch.graph.nodes {
+            if !matches!(node.definition, NodeDefinition::Filter(_))
+                || matches!(controls, CutoffControls::Required(id) if id != node.id)
+            {
+                continue;
+            }
+            let slot = graph
+                .authored
+                .get(&node.id)
+                .and_then(|id| graph.plan.resolve_parameter(*id, parameters::FILTER_CUTOFF))
+                .filter(|slot| {
+                    let plan = &graph.plan;
+                    plan.parameter_targets()
+                        .get(slot.index())
+                        .is_some_and(|target| {
+                            live_cutoff(
+                                *slot,
+                                target.rate,
+                                plan.note_targets().iter().map(|t| t.parameter),
+                                plan.note_magnitudes().iter().map(|t| t.parameter),
+                            )
+                        })
+                });
+            if let Some(slot) = slot {
+                cutoffs.insert(node.id, slot);
+            } else if controls == CutoffControls::Available {
+                missing.push(node.id);
+            } else {
+                return Err(preparation("Filter cutoff unavailable in this patch"));
+            }
+        }
+        if matches!(controls, CutoffControls::Required(_)) && cutoffs.is_empty() {
+            return Err(preparation("Cutoff target must be an instrument filter"));
+        }
+    }
+    let unavailable = (!missing.is_empty()).then(|| {
+        missing.sort_unstable();
+        format!(
+            "Live cutoff unavailable for filter IDs {}",
+            missing
+                .iter()
+                .map(|id| id.as_u64().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    });
+    Ok((cutoffs, unavailable))
+}
+
 impl Audition {
     /// Does not inspect track assignments or require patterns or placements.
-    /// The optional filter is resolved against this plan before the first note.
+    /// Each requested filter is resolved against this plan before the first note.
     pub fn prepare(
         snapshot: &ProjectSnapshot,
         instrument: InstrumentId,
         key: MidiNote,
         rate: DeviceSampleRate,
-        filter: Option<NodeId>,
+        controls: CutoffControls,
+    ) -> Result<Self, JobError> {
+        Self::prepare_with_control_budget(snapshot, instrument, key, rate, controls, HOST_BYTES)
+    }
+
+    fn prepare_with_control_budget(
+        snapshot: &ProjectSnapshot,
+        instrument: InstrumentId,
+        key: MidiNote,
+        rate: DeviceSampleRate,
+        controls: CutoffControls,
+        control_budget: PreparedBytes,
     ) -> Result<Self, JobError> {
         let instance = snapshot
             .document()
@@ -126,6 +229,7 @@ impl Audition {
         .map_err(preparation)?
         .begin()
         .map_err(preparation)?;
+        let (mut cutoffs, mut unavailable) = resolve_cutoffs(instance, &graph, controls)?;
         let mut stream = LiveInputStream::prepare(
             graph.plan,
             host,
@@ -135,25 +239,17 @@ impl Audition {
             HOST_BYTES,
         )
         .map_err(preparation)?;
-        let cutoff =
-            if let Some(id) = filter {
-                if !instance.patch.graph.nodes.iter().any(|node| {
-                    node.id == id && matches!(node.definition, NodeDefinition::Filter(_))
-                }) {
-                    return Err(preparation("Cutoff target must be an instrument filter"));
+        if !cutoffs.is_empty() {
+            let slots = cutoffs.values().copied().collect::<Vec<_>>();
+            // This atomic admission also checks the strict session share and total host bytes.
+            if let Err(error) = stream.prepare_parameters(&slots, control_budget) {
+                if controls != CutoffControls::Available {
+                    return Err(preparation(error));
                 }
-                let slot = graph
-                    .authored
-                    .get(&id)
-                    .and_then(|node| stream.resolve_parameter(*node, parameters::FILTER_CUTOFF))
-                    .ok_or_else(|| preparation("Filter cutoff unavailable in this patch"))?;
-                stream
-                    .prepare_parameters(&[slot], HOST_BYTES)
-                    .map_err(preparation)?;
-                Some(slot)
-            } else {
-                None
-            };
+                cutoffs.clear();
+                unavailable = Some(format!("All live cutoffs unavailable: {error}"));
+            }
+        }
         Ok(Self {
             stream,
             source,
@@ -163,7 +259,8 @@ impl Audition {
             tuning,
             rate,
             voices,
-            cutoff,
+            cutoffs,
+            unavailable,
             version: None,
             last: None,
             onset: None,
@@ -182,14 +279,14 @@ impl Audition {
             .map_or(0, AuditionId::serial)
             .checked_add(1)
             .ok_or(JobError::Limit("preview event identity"))?;
-        let id = AuditionId::new(self.source, serial).map_err(preparation)?;
+        let id = AuditionId::new(self.source, serial).map_err(rendering)?;
         self.stream
             .queue(
                 id,
                 self.stream.clock(),
-                Midi1Input::from_bytes(bytes).map_err(preparation)?,
+                Midi1Input::from_bytes(bytes).map_err(rendering)?,
             )
-            .map_err(preparation)?;
+            .map_err(rendering)?;
         self.last = Some(id);
         Ok(id)
     }
@@ -197,7 +294,7 @@ impl Audition {
     /// Reuse a released instrument without cutting tails or retargeting a held key.
     pub fn press_key(&mut self, key: MidiNote) -> Result<(), JobError> {
         if !self.released() {
-            return Err(preparation("Previous preview key is still active"));
+            return Err(rendering("Previous preview key is still active"));
         }
         let mapped = mapped_key(key, self.range, self.transpose)?;
         check_pitch(&self.tuning, mapped, self.rate)?;
@@ -207,7 +304,7 @@ impl Audition {
 
     pub fn press(&mut self) -> Result<(), JobError> {
         if self.held || self.onset.is_some() || self.release.is_some() {
-            return Err(preparation("Previous preview key is still active"));
+            return Err(rendering("Previous preview key is still active"));
         }
         self.onset = Some(self.queue([0x90, self.key.as_u8(), 127])?);
         self.held = true;
@@ -216,39 +313,57 @@ impl Audition {
 
     pub fn release(&mut self) -> Result<(), JobError> {
         if !self.held {
-            return Err(preparation("No preview key held"));
+            return Err(rendering("No preview key held"));
         }
         self.release = Some(self.queue([0x80, self.key.as_u8(), 0])?);
         self.held = false;
         Ok(())
     }
 
+    /// Authored IDs only. Resolved slots stay private to their compiled plan.
+    pub fn cutoff_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.cutoffs.keys().copied()
+    }
+
+    pub fn cutoff_warning(&self) -> Option<&str> {
+        self.unavailable.as_deref()
+    }
+
     /// Publish at the next control quantum without recompiling the patch.
-    pub fn set_cutoff(&mut self, frequency: Frequency) -> Result<UpdateVersion, JobError> {
+    pub fn set_cutoff(
+        &mut self,
+        node: NodeId,
+        frequency: Frequency,
+    ) -> Result<UpdateVersion, JobError> {
         let slot = self
-            .cutoff
-            .ok_or_else(|| preparation("No preview filter selected"))?;
+            .cutoffs
+            .get(&node)
+            .copied()
+            .ok_or_else(|| JobError::Execution {
+                stage: JobStage::Rendering,
+                message: format!("Live cutoff unavailable for filter {}", node.as_u64()),
+            })?;
         let hz = frequency.as_hertz().as_f32();
         if hz >= self.rate.as_f32() / 2.0 {
-            return Err(preparation("Cutoff reaches or exceeds Nyquist"));
+            return Err(rendering("Cutoff reaches or exceeds Nyquist"));
         }
-        let cutoff = CutoffFrequency::new(hz).map_err(preparation)?;
+        let cutoff = CutoffFrequency::new(hz).map_err(rendering)?;
         let next = self
             .version
             .map_or(0, UpdateVersion::as_u64)
             .checked_add(1)
             .ok_or(JobError::Limit("preview cutoff version"))?;
-        let version = UpdateVersion::new(next).map_err(preparation)?;
+        let version = UpdateVersion::new(next).map_err(rendering)?;
         let _superseded = self
             .stream
             .update_parameter(slot, version, ParameterValue::from_cutoff(cutoff))
-            .map_err(preparation)?;
+            .map_err(rendering)?;
         self.version = Some(version);
         Ok(version)
     }
 
-    pub fn applied_cutoff(&self) -> Option<UpdateVersion> {
-        self.stream.applied_parameter(self.cutoff?)
+    pub fn applied_cutoff(&self, node: NodeId) -> Option<UpdateVersion> {
+        self.stream.applied_parameter(*self.cutoffs.get(&node)?)
     }
 
     /// Terminal cancellation by the sole render owner, after stopping its render loop.
@@ -341,8 +456,8 @@ impl Audition {
     pub fn render(&mut self, samples: &mut [f32]) -> Result<(), JobError> {
         let frames = samples.len() / 2;
         let output =
-            AudioBlockMut::new(samples, frames, ChannelLayout::Stereo).map_err(preparation)?;
-        let rendered = self.stream.render(output).map_err(preparation);
+            AudioBlockMut::new(samples, frames, ChannelLayout::Stereo).map_err(rendering)?;
+        let rendered = self.stream.render(output).map_err(rendering);
         let mut failure = None;
         for pending in [&mut self.onset, &mut self.release] {
             if let Some(id) = *pending
@@ -358,7 +473,7 @@ impl Audition {
                     AuditionOutcome::Cancelled => "cancelled".to_owned(),
                 };
                 failure.get_or_insert_with(|| {
-                    preparation(format!(
+                    rendering(format!(
                         "MIDI key {}, event {}: {reason}",
                         self.key.as_u8(),
                         id.serial()
@@ -371,7 +486,7 @@ impl Audition {
             return Err(error);
         }
         if samples.iter().any(|value| !value.is_finite()) {
-            return Err(preparation("Non-finite preview audio"));
+            return Err(rendering("Non-finite preview audio"));
         }
         Ok(())
     }
@@ -386,5 +501,70 @@ impl Drop for Audition {
         {
             eprintln!("Preview cancellation failed: {error}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use synth_project_v2::archive::{self, ArchiveLimits, DecodedArchive};
+
+    #[test]
+    fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cutoff() {
+        let source = include_bytes!(
+            "../../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip"
+        );
+        let DecodedArchive::Native {
+            document, assets, ..
+        } = archive::decode(&mut std::io::Cursor::new(source), ArchiveLimits::DEFAULT).unwrap()
+        else {
+            panic!("native project")
+        };
+        let mut candidate = document.into_candidate();
+        candidate.instruments[0].performance.stealing_strategy =
+            synth_project_v2::document::StealingStrategy::None;
+        let snapshot = crate::owned_patch_cases::capture(candidate, assets);
+        let instrument = snapshot.document().data().instruments[0].id;
+        let key = MidiNote::new(69).unwrap();
+        let rate = DeviceSampleRate::DVD_QUALITY;
+        let filter = NodeId::try_from(21).unwrap();
+        let required = CutoffControls::Required(filter);
+        let plan = Audition::prepare(&snapshot, instrument, key, rate, required).unwrap();
+        let slot = plan.cutoffs[&filter];
+        let accepts = |rate, note: Option<ParameterSlot>, magnitude: Option<ParameterSlot>| {
+            live_cutoff(slot, rate, note.into_iter(), magnitude.into_iter())
+        };
+        assert!(accepts(ControlRate::Quantum, None, None));
+        assert!(!accepts(ControlRate::Sample, None, None));
+        assert!(!accepts(ControlRate::Quantum, Some(slot), None));
+        assert!(!accepts(ControlRate::Quantum, None, Some(slot)));
+        plan.interrupt().unwrap();
+
+        // Exhaust the parameter memory grant without changing note admission.
+        let prepare = |controls| {
+            Audition::prepare_with_control_budget(
+                &snapshot,
+                instrument,
+                key,
+                rate,
+                controls,
+                PreparedBytes::measured(0),
+            )
+        };
+        assert!(prepare(required).is_err());
+        let mut plan = prepare(CutoffControls::Available).unwrap();
+        assert_eq!(plan.cutoff_nodes().count(), 0);
+        assert!(
+            plan.cutoff_warning()
+                .unwrap()
+                .starts_with("All live cutoffs unavailable:")
+        );
+        plan.press().unwrap();
+        let mut pcm = [0.; 512];
+        plan.render(&mut pcm).unwrap();
+        assert!(pcm.iter().any(|sample| *sample != 0.));
+        plan.release().unwrap();
+        plan.render(&mut pcm).unwrap();
+        assert!(plan.released());
     }
 }

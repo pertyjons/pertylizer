@@ -181,7 +181,38 @@ impl<T: Scalar> Bound<T> {
     }
 }
 
-type Proposal<T> = (RemoteCommit<T>, ExpectedRevision);
+type Proposal<T> = (RemoteCommit<T>, Option<ExpectedRevision>);
+
+struct Gesture<T> {
+    token: EditToken,
+    base: T,
+    checked: Option<ExpectedRevision>,
+    superseded: bool,
+}
+
+impl<T: Scalar> Gesture<T> {
+    // Revalidate this field once per revision. An unrelated project edit
+    // must not freeze the dial or cause the final submission to be rejected.
+    fn expected(&mut self, target: &Target) -> Option<ExpectedRevision> {
+        if self.superseded {
+            return None;
+        }
+        let current = target.revision();
+        if self.checked != Some(current) {
+            let value = target
+                .owner
+                .borrow()
+                .read_field(target.node, &target.path)
+                .and_then(|field| T::decode(&field["native_value"]));
+            if !value.is_ok_and(|value| value == self.base) {
+                self.superseded = true;
+                return None;
+            }
+            self.checked = Some(current);
+        }
+        self.checked
+    }
+}
 
 /// `suffix` tells apart two controls that edit one field.
 pub(super) fn bind<T: Scalar>(
@@ -191,6 +222,23 @@ pub(super) fn bind<T: Scalar>(
     spec: ParameterSpec<T>,
     initial: T,
     live: &mut Live,
+) -> Result<Bound<T>, Error> {
+    bind_with_preview(ui, target, suffix, spec, initial, live, None)
+}
+
+struct Preview<T> {
+    sink: song::DialPreview,
+    convert: fn(&T) -> song::CutoffGesture,
+}
+
+fn bind_with_preview<T: Scalar>(
+    ui: &mut Runtime,
+    target: &Target,
+    suffix: &str,
+    spec: ParameterSpec<T>,
+    initial: T,
+    live: &mut Live,
+    preview: Option<Preview<T>>,
 ) -> Result<Bound<T>, Error> {
     let key = target.path.trim_start_matches('/').replace('/', ".") + suffix;
     let id = {
@@ -211,11 +259,16 @@ pub(super) fn bind<T: Scalar>(
     let mailbox: Mailbox<Proposal<T>> = ui.mailbox(
         Capacity::new(1)?,
         move |_: &mut Runtime, (request, expected): Proposal<T>| {
-            let accepted = request
-                .value()
-                .token()
-                .and_then(|token| at.write(expected, &token))
-                .is_ok();
+            let accepted = if let Some(expected) = expected {
+                request
+                    .value()
+                    .token()
+                    .and_then(|token| at.write(expected, &token))
+                    .is_ok()
+            } else {
+                at.status.set("Field changed during the gesture".into())?;
+                false
+            };
             let disposition = responder.respond(
                 &request,
                 if accepted {
@@ -233,11 +286,50 @@ pub(super) fn bind<T: Scalar>(
             Ok(())
         },
     )?;
+    // Preview delivery can also end on Escape, capture loss or host replacement.
+    let gesture = Rc::new(RefCell::new(None::<Gesture<T>>));
+    if let Some(preview) = preview {
+        let active = gesture.clone();
+        let finish = preview.sink.clone();
+        let node = target.node;
+        let monitor = host.local_host().on_outcome(move |event| {
+            if active
+                .borrow()
+                .as_ref()
+                .is_some_and(|edit| edit.token == event.token)
+            {
+                active.take();
+                finish(node, &event.token, song::CutoffGesture::End);
+            }
+            Ok(())
+        })?;
+        live.keep(monitor);
+        let active = gesture.clone();
+        let at = target.clone();
+        host.local_host().on_preview(move |event| {
+            let mut active = active.borrow_mut();
+            let edit = active.get_or_insert_with(|| Gesture {
+                token: event.token.clone(),
+                base: event.begin_value.clone(),
+                checked: None,
+                superseded: false,
+            });
+            if edit.token == event.token && edit.expected(&at).is_some() {
+                (preview.sink)(node, &event.token, (preview.convert)(&event.value));
+            }
+            Ok(())
+        })?;
+    }
     let sender = mailbox.sender();
     let at = target.clone();
     host.on_submit(move |request| {
+        let expected = gesture
+            .borrow_mut()
+            .as_mut()
+            .filter(|edit| &edit.token == request.token())
+            .map_or_else(|| Some(at.revision()), |edit| edit.expected(&at));
         sender
-            .send((request.clone(), at.revision()))
+            .send((request.clone(), expected))
             .map_err(|e| SinkError::new(SinkErrorKind::Other, format!("{e:?}")))
     })?;
     let bound = Bound {
@@ -316,7 +408,25 @@ pub(super) fn control(
     let dial = |ui: &mut Runtime, suffix: &str, travel: &Travel, live: &mut Live| {
         let initial = f32::decode(&field.value)?;
         let spec = dial_spec(label, travel, initial, f32::decode(&field.reset)?)?;
-        bind(ui, target, suffix, spec, initial, live)
+        let preview = if suffix.is_empty() && target.path == "/cutoff" {
+            target
+                .owner
+                .borrow()
+                .dial_preview
+                .clone()
+                .map(|sink| Preview {
+                    sink,
+                    convert: |value| {
+                        synth_core_v2::Hertz::new(*value)
+                            .ok()
+                            .and_then(|hz| synth_project_v2::values::Frequency::try_from(hz).ok())
+                            .map_or(song::CutoffGesture::Invalid, song::CutoffGesture::Preview)
+                    },
+                })
+        } else {
+            None
+        };
+        bind_with_preview(ui, target, suffix, spec, initial, live, preview)
     };
     Ok(match &field.kind {
         Kind::Dial(travel) => Control::Dial(dial(ui, "", travel, live)?),

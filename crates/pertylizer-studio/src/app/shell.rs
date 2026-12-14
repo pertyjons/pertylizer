@@ -27,7 +27,7 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     let tempo = ui.signal(bpm);
     let meter = ui.signal(meter);
     let position = ui.signal("001:01".to_owned());
-    let audio_status = ui.signal("Disconnected".to_owned());
+    let audio = session.audition.clone();
     let panic = session.audition.clone();
     let transport = Toolbar::new(
         ui,
@@ -66,9 +66,8 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
             ),
             ToolGroup::new(
                 "audio",
-                [InlineReadout::new(audio_status.read_only())
-                    .label("Audio")
-                    .width_hint("Disconnected")
+                [pert_ui::Toggle::new(audio.audio(), "Audio")
+                    .on_change(move |_, _| audio.output_changed())
                     .key("audio-status")],
             ),
         ],

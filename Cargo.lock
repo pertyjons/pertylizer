@@ -3957,8 +3957,10 @@ dependencies = [
 name = "pertylizer-studio"
 version = "0.1.0"
 dependencies = [
+ "cpal",
  "pert-ui",
  "pert-ui-extras",
+ "ringbuf",
  "rmcp",
  "schemars",
  "serde",

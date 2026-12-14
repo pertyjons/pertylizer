@@ -6,11 +6,17 @@ D1.1 renders a selected instrument to PCM without a device or arrangement.
 See [the CLI](README.md#preview-an-instrument) and [D1 checks](audition-plan.md).
 D1.2 connects the keyboard to a document-owned background renderer. Verify
 Hold, Panic, release and cancellation in [Connection Lab](README.md#preview-an-instrument).
-The footer reports signal and refusal. Device playback is still pending.
+The footer reports signal and refusal.
 
-Next, implement D1.3. Apply eligible cutoff edits to the held voice, including
-undo and MCP edits. Other project changes stop preview. Then connect a real
-output device in D1.4 and verify the audible change and release.
+D1.3 applies eligible filter cutoff edits to the held voice and its release
+tail, including undo, redo and MCP edits. Other project changes stop preview.
+D1.4 adds Linux ALSA playback with the workspace cpal and ringbuf dependencies.
+Check the [device tests](audition-plan.md#d14--connect-a-device-after-the-headless-checks)
+and listen to a held saw patch with a cutoff sweep and envelope release before
+accepting the demonstration. Other backends still need a shutdown review.
+
+D1.5 previews Cutoff while dragging. Listen before releasing the dial,
+cancel with Escape, then check one-step undo after a completed drag.
 
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
 after this demonstration. The open items below are a backlog.

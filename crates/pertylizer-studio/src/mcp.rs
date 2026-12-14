@@ -324,6 +324,24 @@ impl OpenDocument {
 }
 
 #[cfg(test)]
+pub(crate) fn write_for_test(
+    owner: Rc<RefCell<Song>>,
+    node: NodeId,
+    path: &str,
+    value: &str,
+) -> Result<Value, Error> {
+    let revision = owner.borrow().core.snapshot().revision();
+    Operation::Write(Write {
+        document: revision.instance().to_string(),
+        expected_revision: revision.to_string(),
+        node: node.as_u64().to_string(),
+        path: path.into(),
+        native_json: value.into(),
+    })
+    .run(&OpenDocument::new(owner))
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use pert_ui::{KeyCode, SemanticValue, Viewport, testing::Driver};

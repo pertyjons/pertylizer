@@ -2,7 +2,7 @@
 
 D1.1 implements device-free audition in [the native renderer](../synth_native_render/src/audition.rs).
 The [Studio command](README.md#preview-an-instrument) supplies an explicit instrument ID.
-D1.2 adds keyboard control. Live cutoff edits and device output remain planned. The
+D1.2 adds keyboard control and D1.3 applies live filter cutoff edits. D1.4 adds Linux ALSA output. The
 [workspace checks](workspace-spec.md) and [workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)
 define the user-visible goal. Keep transport, pattern playback, physical MIDI
 and recording out of the first demonstration.
@@ -55,11 +55,11 @@ supported patch family. They do not measure backend latency or hardware.
 
 Run `cargo test --locked -p pertylizer-studio -- audition_ui` for the
 device-free keyboard checks. The [worker](src/app/audition/worker.rs)
-discards rendered PCM. It retires a released plan after one second of
+discards rendered PCM when Audio is off. It retires a released plan after one second of
 continuous digital silence or reports a tail cut at 30 seconds. A new
 gesture on the same instrument and revision can reuse a ringing plan.
-Until D1.3 every committed project change stops preview. Panic interrupts
-the render owner directly. Device shutdown and callbacks belong to D1.4.
+Only the cutoff edits described below keep preview active. Panic interrupts
+the render owner directly. See D1.4 for device shutdown and callback ownership.
 
 A document-level controller owns one active gesture outside the keyboard
 widget. A new prepared plan gets a fresh generation and a fresh input source.
@@ -93,6 +93,17 @@ D1.2 has no ordered transport end or device callbacks.
 
 ## D1.3 — Change cutoff without restarting a voice
 
+The [cutoff lane](src/app/audition/cutoff.rs) runs between the UI and the
+render worker. It keeps one pending value per authored filter and
+one notification for the latest confirmed revision per gesture. The worker
+checks all submitted versions after each 240-frame render. A stopped press
+cannot acknowledge its replacement. Core rejects a plan whose addressable
+parameters plus transport exceed the session share. For an admitted plan,
+insufficient memory for the optional control lane disables live edits and
+reports the limitation while notes remain playable.
+Run `cargo test --locked -p pertylizer-studio -- audition` for the dial,
+MCP operation, undo, redo, release, revision gap and stale receipt tests.
+
 Classify consecutive committed snapshots at [Document::update](src/document.rs),
 including undo and MCP. Only an otherwise identical snapshot with a registered
 cutoff change takes the live path. Resolve authored node and FILTER_CUTOFF
@@ -112,8 +123,45 @@ For an orderly transport end use a future quantum boundary and
 ReleaseCause::Stop or Panic. After rendering stops and callbacks have
 joined, interrupt unresolved operations and account for cancellations.
 
-Adding workspace cpal and ringbuf to Studio requires explicit dependency
-approval. Reuse no V1 application code. Negotiate stereo f32 and a supported
+The user approved the workspace cpal and ringbuf dependencies for Studio.
+The [device owner](src/app/audition/device.rs) supports Linux ALSA, including
+PipeWire through ALSA. CPAL 0.18.2 joins its worker in the ALSA stream
+destructor. Callback tokens must also be gone before the next open. Recheck
+the join on backend or dependency changes. A shared reservation serializes
+project handover. The render owner opens on demand and drops the device after
+the tail. During initial negotiation it tries distinct fixed and default
+periods at supported rates until a configuration works. Each rejected stream
+must close safely before trying the next. Compatible retriggers retain the
+stream. A queued retrigger shares
+the first device error even when it arrives during shutdown. The next fresh
+press can retry once the error is reported. Changing Audio cancels an active
+gesture and leaves an idle Hold armed. Release reports whether the renderer
+produced a signal, even before the device has finished preloading. Hardware
+buffers already submitted can play out.
+
+The callback reads one tagged stereo frame per output frame. Preview gain
+is 0.125 and samples are limited to the device range. The worker preloads
+three periods or 720 frames, whichever is larger, then checks queue occupancy
+at 1 ms intervals. It refuses periods above 2048 frames and faults after
+500 ms without consumption at the high water mark. This timeout bounds the
+queue wait. ALSA shutdown joins the backend thread on the worker, so a stuck
+driver can delay completion and keep the device reserved. CPAL error values may own
+strings. The callback defers their destruction through a separate 256-entry
+queue. On exceptional overflow it retains excess errors and quarantines the
+stream backing, disabling further opens for this process.
+
+Run `cargo test --locked -p pertylizer-studio -- silent_device_smoke --ignored --nocapture`
+for silent repeated playback, simulated device fault and worker unwind checks.
+The intentional caught panic exercises the worker exit guard. Route to an
+isolated test sink before running `routed_keyboard_output` with the same flags.
+It plays A4, drags the cutoff down, cancels back to 8 kHz, commits 800 Hz, releases,
+retriggers, stops with Panic and then switches Audio off. Check the monitored
+signal for sustained 440 Hz, a weaker fifth harmonic and silence after each stop.
+These checks do not establish physical speaker latency or hot-unplug behavior.
+
+### Device acceptance criteria
+
+Reuse no V1 application code. Negotiate stereo f32 and a supported
 sample rate before preparing the matching host profile. Refuse unsupported
 devices visibly. Rebuild on profile changes.
 
@@ -128,11 +176,32 @@ Count starvation only while streaming. Idle, rebuilding and muted states
 output silence. Already submitted hardware buffers cannot be recalled.
 
 Both callbacks must avoid allocation, deallocation, blocking, logging,
-system calls and panics. The error callback only flags fault and mute.
-A worker exit guard does the same on unexpected exit. Cold shutdown mutes,
+system calls and panics. The error callback queues the error, flags failure
+and mutes output. A worker exit guard flags failure and mutes output on
+unexpected exit. Cold shutdown mutes,
 stops publication, drops the device stream and proves backend completion and
 callback exit before reclaiming shared owners or starting another generation.
 If completion is uncertain, retain ownership and refuse restart. Verify the
 backend fence, variable callback sizes, starvation, queued old audio, worker
 failure, device removal, full queues, rapid project replacement and repeated
-start/stop before enabling output. No automatic retry.
+start/stop before enabling output. Never restart a failed playback automatically.
+
+## D1.5 — Hear cutoff during a drag
+
+The parameter host delivers accepted previews and terminal events to Studio.
+A preview changes the current voice or its tail without writing to the project.
+The render worker coalesces values per filter and confirms the last publication
+after rendering. Each publication has a sequence number within the key press,
+so an old receipt cannot confirm a later return to the same value.
+Each preview rechecks the field when the project revision changes.
+Unrelated changes can coexist with the drag until submission. The proposal
+checks the revision it was submitted against before writing.
+Release submits once. Escape, capture loss or rejection restores the current
+document value unless a newer edit already superseded the gesture. A plan with
+outstanding temporary values cannot be reused for a different key press.
+
+Run the Studio tests filtered by `cutoff_drag` and `repeated_cutoff_values`.
+A preview that writes to the project, a stale restore after another write,
+an early confirmation of a repeated value, or more than one undo step
+for a committed drag fails the check. In the isolated output test above, listen
+for the sweep before release and the return to the original tone on Escape.

@@ -536,10 +536,8 @@ fn run_audio(
     })
 }
 
-#[cfg(not(test))]
 #[path = "offline_export.rs"]
 mod offline_export;
-#[cfg(not(test))]
 pub use offline_export::{admit_wav, arrangement_end, inspect_arrangement};
 
 #[cfg(test)]
@@ -1403,6 +1401,5 @@ mod tests {
     }
 }
 
-#[cfg(not(test))]
 #[path = "audition.rs"]
 pub mod audition;
