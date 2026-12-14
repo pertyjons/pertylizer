@@ -106,12 +106,24 @@ fn actual_compiler_inputs_canonicalize_default_instances_and_ignore_unused_alias
         assert_eq!(resolved.len(), 1);
         assert_eq!(resolved[0].target, &constant("osc", 1, "out", 0.75).target);
     }
-    // Keep the parser's existing oversized-instance saturation; this component
-    // does not reinterpret the source token or make an identity out of it.
-    let inputs = compiled("src x = osc-4294967296.param\nout = x");
+    // Valid u32::MAX resolves cleanly, while oversized (> u32::MAX) is rejected.
+    let inputs = compiled("src x = osc-4294967295.param\nout = x");
     assert_eq!(
         table.resolve_compiled_modules(&inputs).unwrap()[0].target,
         &constant("osc", u32::MAX, "param", 0.125).target
+    );
+    let (oversized_prog, oversized_diags) = compile(
+        "src x = osc-4294967296.param\nout = x",
+        &CompileOptions {
+            control_ports: true,
+            ..CompileOptions::default()
+        },
+    );
+    assert!(oversized_prog.is_none());
+    assert!(
+        oversized_diags
+            .iter()
+            .any(|d| d.message.contains("module instance number is out of range"))
     );
     let inputs = compiled("src x = osc-0.state\nout = x");
     assert_eq!(

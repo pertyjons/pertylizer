@@ -28,11 +28,13 @@ pub mod span;
 mod storage;
 pub mod symbols;
 pub mod unit;
+pub mod verify;
 
 pub use bytecode::{
-    Builtin, CompiledScript, MAX_ARRAY_STORAGE, MAX_ARRAYS, MAX_INSTRUCTIONS, MAX_LOCALS,
-    MAX_NESTING_DEPTH, MAX_SOURCE_LEN, MAX_SOURCES, MAX_STATE, Op, SCRIPT_MAX_PARAMS,
-    finite_or_zero, safe_clamp, safe_div,
+    Builtin, CompiledScript, DelayLineSpec, MAX_ARRAY_STORAGE, MAX_ARRAYS, MAX_DELAY_STORAGE,
+    MAX_DELAYS, MAX_INSTRUCTIONS, MAX_LOCALS, MAX_NESTING_DEPTH, MAX_REGISTERS, MAX_SOURCE_LEN,
+    MAX_SOURCES, MAX_STACK, MAX_STATE, Op, RegLayout, RegOp, SCRIPT_MAX_PARAMS,
+    ScriptAdmissionMeta, finite_or_zero, safe_clamp, safe_div,
 };
 pub use compile::{
     CompileOptions, CompiledProgram, CompilerStorageEntries, PortableCompileStorageQuote,
@@ -41,15 +43,17 @@ pub use compile::{
 };
 pub use diag::{Diagnostic, Severity};
 pub use eval::{
-    AudioBindings, AudioBlockInputs, AudioBlockOutputs, EvalContext, NoteFrequencyRange,
-    NoteOutputs, RegisterFile, ScriptRegister,
+    AudioBindings, AudioBlockInputs, AudioBlockOutputs, AudioBlockState, EvalContext,
+    EvalWorkspace, NoteFrequencyRange, NoteOutputs, RegisterFile, ScriptRegister,
 };
 pub use fmt::format;
 pub use parser::{parse, parse_note_portable};
 pub use parser_storage::PortableParserStorageQuote;
 pub use portable_storage::{PortableLexStorageQuote, PortableScriptStorageError};
 pub use span::{LineCol, Span};
+pub use storage::AudioBlockError;
 pub use unit::{AudioInputChannel, NoteField, ParameterUnit, ScriptParamDecl};
+pub use verify::{RegVerifyError, StackUsage, StackVerifyError, verify_reg_code, verify_stack};
 
 /// The YAMS language reference (Markdown), embedded into the binary at compile
 /// time from `assets/yams.md`.

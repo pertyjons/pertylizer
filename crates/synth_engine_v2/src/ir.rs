@@ -2731,8 +2731,17 @@ impl GraphIr {
         // renderer_allocates_it` holds the two equal.
         let history = self.nodes.iter().fold(0_u64, |total, node| {
             let processing = self.scope_rate(node.scope());
+            let script_delay = match node.kind() {
+                IrNodeKind::Script { program }
+                | IrNodeKind::AudioScript { program }
+                | IrNodeKind::NoteScript { program } => self
+                    .script_program(program)
+                    .map_or(0, crate::script::ScriptProgram::delay_history_bytes),
+                _ => 0,
+            };
             let per_instance =
-                crate::node::history_bytes(node.kind(), processing.effective(rate).unwrap_or(rate));
+                crate::node::history_bytes(node.kind(), processing.effective(rate).unwrap_or(rate))
+                    .saturating_add(script_delay);
             let instances = if node.scope().is_voice() { voices } else { 1 };
             total.saturating_add(per_instance.saturating_mul(instances))
         });

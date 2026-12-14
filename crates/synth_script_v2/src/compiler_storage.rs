@@ -1,6 +1,8 @@
 //! Fallible native compiler owners; Host uses the same emission with growing storage.
 use super::{ArrayEntry, BindingEntry, SourceInput, StateEntry};
-use crate::bytecode::{MAX_ARRAY_STORAGE, MAX_INSTRUCTIONS, MAX_SOURCE_LEN, MAX_SOURCES, Op};
+use crate::bytecode::{
+    MAX_ARRAY_STORAGE, MAX_INSTRUCTIONS, MAX_SOURCE_LEN, MAX_SOURCES, Op, RegOp,
+};
 use crate::unit::ScriptParamDecl;
 use crate::{
     Diagnostic, PortableParserStorageQuote, PortableScriptStorageError, Severity, Span,
@@ -17,6 +19,7 @@ use std::{
 #[derive(Clone, Copy)]
 pub(super) enum Table {
     Code,
+    RegCode,
     Constants,
     Inputs,
     Bindings,
@@ -54,7 +57,7 @@ impl CompilerMessageBytes {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct PortableCompileStorageQuote {
-    capacities: [CompilerStorageEntries; 9],
+    capacities: [CompilerStorageEntries; 10],
     source_bytes: ScriptSourceBytes,
     messages: CompilerMessageBytes,
     message_max: CompilerMessageBytes,
@@ -66,7 +69,7 @@ impl PortableCompileStorageQuote {
     pub fn for_source(source: &str) -> Result<Self, PortableScriptStorageError> {
         let preflight = bytes::<Diagnostic>(1)?.add(bytes::<u8>(128)?)?;
         if source.len() > MAX_SOURCE_LEN {
-            let mut capacities = [CompilerStorageEntries(0); 9];
+            let mut capacities = [CompilerStorageEntries(0); 10];
             capacities[Table::Diagnostics.index()] = CompilerStorageEntries(1);
             return Ok(Self {
                 capacities,
@@ -109,6 +112,7 @@ impl PortableCompileStorageQuote {
             count,
             count,
             count,
+            count,
             0,
             source.matches("arr").count(),
             source.matches("state").count(),
@@ -118,19 +122,24 @@ impl PortableCompileStorageQuote {
         ]
         .map(CompilerStorageEntries);
         let arrays = bytes::<Op>(count)?
+            .add(bytes::<RegOp>(count)?)?
             .add(bytes::<f32>(count)?)?
             .add(bytes::<SourceInput>(count)?)?
             .add(bytes::<Diagnostic>(diags)?)?;
         let compiler = arrays
             .add(arrays)?
             .add(bytes::<BindingEntry>(0)?)?
-            .add(bytes::<ArrayEntry>(capacities[4].get())?)?
-            .add(bytes::<StateEntry>(capacities[5].get())?)?
+            .add(bytes::<ArrayEntry>(
+                capacities[Table::Arrays.index()].get(),
+            )?)?
+            .add(bytes::<StateEntry>(
+                capacities[Table::States.index()].get(),
+            )?)?
             .add(bytes::<ScriptParamDecl>(0)?)?
-            .add(bytes::<String>(capacities[7].get())?)?
+            .add(bytes::<String>(capacities[Table::Locals.index()].get())?)?
             .add(bytes::<u8>(source.len())?)?
             .add(bytes::<u8>(messages)?)?;
-        let program = bytes::<Op>(MAX_INSTRUCTIONS)?
+        let program = bytes::<RegOp>(MAX_INSTRUCTIONS)?
             .add(bytes::<f32>(MAX_INSTRUCTIONS + MAX_ARRAY_STORAGE)?)?
             .add(bytes::<SourceInput>(MAX_SOURCES)?)?;
         let diagnostics = bytes::<Diagnostic>(diags)?.add(bytes::<u8>(messages)?)?;

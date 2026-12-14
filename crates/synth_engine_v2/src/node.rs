@@ -2733,7 +2733,12 @@ static SCRIPT: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_script,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::script::ScriptSlot, crate::script::ScriptSeed, f32)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::script::ScriptSlot,
+        crate::script::ScriptSeed,
+        f32,
+        usize,
+    )>() as u64,
     state_bytes: size_of::<(
         synth_script_v2::RegisterFile,
         crate::script::ScriptSeed,
@@ -2756,7 +2761,12 @@ static AUDIO_SCRIPT: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_audioscript,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::script::ScriptSlot, crate::script::ScriptSeed, f32)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::script::ScriptSlot,
+        crate::script::ScriptSeed,
+        f32,
+        usize,
+    )>() as u64,
     state_bytes: size_of::<(
         synth_script_v2::RegisterFile,
         crate::script::ScriptSeed,
@@ -2779,7 +2789,12 @@ static NOTE_SCRIPT: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_notescript,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::script::ScriptSlot, crate::script::ScriptSeed, f32)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::script::ScriptSlot,
+        crate::script::ScriptSeed,
+        f32,
+        usize,
+    )>() as u64,
     state_bytes: size_of::<(
         synth_script_v2::RegisterFile,
         crate::script::ScriptSeed,
@@ -2853,6 +2868,7 @@ fn prepare_script_program(
         program: crate::script::ScriptSlot::new(reference.index()),
         seed: program.seed(),
         rate: program.domain().evaluation_rate(script_rate),
+        delay_frames: program.delay_history_frames(),
     })
 }
 

@@ -489,10 +489,16 @@ impl PreparedScriptSource {
             note_event: domain == ScriptDomain::Note,
             audio_rate: matches!(domain, ScriptDomain::Audio(_)),
         };
-        let (compiled, mut diagnostics) = if domain == ScriptDomain::Note {
-            synth_script_v2::compile::compile_note_with_params(source, options.control_rate)
-        } else {
-            synth_script_v2::compile::compile(source, &options)
+        let (compiled, ast, mut diagnostics) = match domain {
+            ScriptDomain::Note => synth_script_v2::compile::compile_note_with_params_and_ast(
+                source,
+                options.control_rate,
+            ),
+            ScriptDomain::Audio(_) => synth_script_v2::compile::compile_rate_bound_audio_with_ast(
+                source,
+                options.control_rate,
+            ),
+            ScriptDomain::Control => synth_script_v2::compile::compile_with_ast(source, &options),
         };
         let Some(compiled) = compiled else {
             return Err(diagnostics);
@@ -506,14 +512,13 @@ impl PreparedScriptSource {
             .script
             .code()
             .iter()
-            .any(|op| matches!(op, synth_script_v2::Op::StoreOut(slot) if *slot >= output_slots))
+            .any(|op| matches!(op, synth_script_v2::RegOp::StoreOut { slot, .. } if *slot >= output_slots))
         {
             diagnostics.push(Diagnostic::error(
                 Span::new(0, 0),
                 "script output exceeds its explicitly declared channel layout",
             ));
         }
-        let (ast, _) = synth_script_v2::parser::parse(source);
         Ok(Self {
             source: source.to_owned(),
             rate,
@@ -712,12 +717,28 @@ impl PreparedScriptSource {
             return Err(diagnostics);
         }
         let work = program_work(identity.node, &compiled.script, &ast);
-        let layout = ast
+        let mut layout: Vec<String> = ast
             .states
             .iter()
-            .map(|state| state.name.name.clone())
+            .enumerate()
+            .map(|(idx, state)| {
+                let init = compiled
+                    .script
+                    .state_inits()
+                    .get(idx)
+                    .copied()
+                    .unwrap_or(0.0);
+                format!("{}:{:#010x}", state.name.name, init.to_bits())
+            })
+            .chain(
+                ast.delays
+                    .iter()
+                    .zip(compiled.script.delays())
+                    .map(|(decl, spec)| format!("delay:{}:{}", decl.name.name, spec.len)),
+            )
             .chain(compiled.script.code().iter().filter_map(state_layout_entry))
             .collect();
+        let _ = &mut layout;
         let program = ScriptProgram {
             domain,
             mono_output: ast
@@ -796,11 +817,33 @@ impl ScriptProgram {
             .unwrap_or(parameter.default)
     }
 
+    pub(crate) fn delay_history_frames(&self) -> usize {
+        let samples = self.code.total_delay_samples();
+        if samples == 0 {
+            return 0;
+        }
+        let channels = match self.domain {
+            ScriptDomain::Audio(layout) => layout.channels().max(1),
+            _ => 1,
+        };
+        samples.div_ceil(channels)
+    }
+
+    pub(crate) fn delay_history_bytes(&self) -> u64 {
+        let channels = match self.domain {
+            ScriptDomain::Audio(layout) => layout.channels().max(1),
+            _ => 1,
+        };
+        (self.delay_history_frames() as u64)
+            .saturating_mul(channels as u64)
+            .saturating_mul(size_of::<f32>() as u64)
+    }
+
     pub(crate) fn prepared_bytes(&self) -> u64 {
         (size_of::<PreparedScript>() as u64)
             .saturating_add(
                 (self.code.code().len() as u64)
-                    .saturating_mul(size_of::<synth_script_v2::Op>() as u64),
+                    .saturating_mul(size_of::<synth_script_v2::RegOp>() as u64),
             )
             .saturating_add(
                 (self.code.constants().len() as u64).saturating_mul(size_of::<f32>() as u64),
@@ -917,22 +960,29 @@ fn source_span(
     synth_script_v2::span::Span::new(0, 0)
 }
 
-fn state_layout_entry(op: &synth_script_v2::Op) -> Option<String> {
-    use synth_script_v2::Op;
-    match op {
-        Op::Lag(_)
-        | Op::Slew(_)
-        | Op::Sah(_)
-        | Op::Accum(_)
-        | Op::AccumReset(_)
-        | Op::Delta(_)
-        | Op::Phasor(_)
-        | Op::PhasorSync(_)
-        | Op::Edge(_)
-        | Op::Counter(_)
-        | Op::RandSmooth(_)
-        | Op::LoadState(_)
-        | Op::StoreState(_) => Some(format!("{op:?}")),
+fn state_layout_entry(op: &synth_script_v2::RegOp) -> Option<String> {
+    use synth_script_v2::RegOp;
+    match *op {
+        RegOp::Lag { cell, .. } => Some(format!("Lag({cell})")),
+        RegOp::Slew { cell, .. } => Some(format!("Slew({cell})")),
+        RegOp::Sah { cell, .. } => Some(format!("Sah({cell})")),
+        RegOp::Accum { cell, .. } => Some(format!("Accum({cell})")),
+        RegOp::AccumReset { cell, .. } => Some(format!("AccumReset({cell})")),
+        RegOp::Delta { cell, .. } => Some(format!("Delta({cell})")),
+        RegOp::Phasor { cell, .. } => Some(format!("Phasor({cell})")),
+        RegOp::PhasorSync { cell, .. } => Some(format!("PhasorSync({cell})")),
+        RegOp::Edge { cell, .. } => Some(format!("Edge({cell})")),
+        RegOp::Counter { cell, .. } => Some(format!("Counter({cell})")),
+        RegOp::RandSmooth { cell, .. } => Some(format!("RandSmooth({cell})")),
+        RegOp::Z1 { cell, .. } => Some(format!("Z1({cell})")),
+        RegOp::DcBlock { cell, .. } | RegOp::DcBlockFixed { cell, .. } => {
+            Some(format!("DcBlock({cell})"))
+        }
+        RegOp::Pulse { cell, .. } => Some(format!("Pulse({cell})")),
+        RegOp::DelayRead { delay, .. } => Some(format!("DelayRead({delay})")),
+        RegOp::DelayWrite { delay, .. } => Some(format!("DelayWrite({delay})")),
+        RegOp::LoadState { cell, .. } => Some(format!("LoadState({cell})")),
+        RegOp::StoreState { cell, .. } => Some(format!("StoreState({cell})")),
         _ => None,
     }
 }
@@ -943,66 +993,15 @@ fn program_work(
     ast: &synth_script_v2::ast::Program,
 ) -> crate::ir::IrProgram {
     use crate::quantities::{InstructionCount, SlotCount};
-    use synth_script_v2::Op;
-    let mut depth = 0usize;
-    let mut maximum = 0usize;
-    for op in code.code() {
-        let (pops, pushes) = match op {
-            Op::PushConst(_) | Op::PushSource(_) | Op::LoadLocal(_) | Op::LoadState(_) => (0, 1),
-            Op::StoreLocal(_) | Op::StoreState(_) | Op::StoreOut(_) => (1, 0),
-            Op::Call(function) => (function.arity(), 1),
-            Op::Select | Op::Slew(_) => (3, 1),
-            Op::Add
-            | Op::Sub
-            | Op::Mul
-            | Op::Div
-            | Op::Rem
-            | Op::Pow
-            | Op::Eq
-            | Op::Ne
-            | Op::Lt
-            | Op::Gt
-            | Op::Le
-            | Op::Ge
-            | Op::And
-            | Op::Or
-            | Op::Lag(_)
-            | Op::Sah(_)
-            | Op::AccumReset(_)
-            | Op::PhasorSync(_)
-            | Op::Rand => (2, 1),
-            Op::IndexConst { .. }
-            | Op::Neg
-            | Op::Not
-            | Op::Accum(_)
-            | Op::Delta(_)
-            | Op::Phasor(_)
-            | Op::Edge(_)
-            | Op::Counter(_)
-            | Op::RandSmooth(_)
-            | Op::TableLin { .. }
-            | Op::ScaleSnap { .. } => (1, 1),
-        };
-        depth = depth.saturating_sub(pops).saturating_add(pushes);
-        maximum = maximum.max(depth);
-    }
+    let meta = code.admission();
     let count = |value: usize| SlotCount::measured(u32::try_from(value).unwrap_or(u32::MAX));
-    let locals = code
-        .code()
-        .iter()
-        .filter_map(|op| match op {
-            Op::LoadLocal(i) | Op::StoreLocal(i) => Some(usize::from(*i) + 1),
-            _ => None,
-        })
-        .max()
-        .unwrap_or(0);
     crate::ir::IrProgram::new(
         crate::ir::ProgramId::new(node.as_raw()),
-        InstructionCount::measured(u32::try_from(code.code().len()).unwrap_or(u32::MAX)),
+        InstructionCount::measured(u32::from(meta.logical_instructions)),
         SlotCount::measured(u32::from(code.source_count())),
         SlotCount::measured(u32::from(code.state_count())),
-        count(locals),
-        count(maximum),
+        count(usize::from(meta.logical_locals)),
+        count(usize::from(meta.max_stack_depth)),
         count(ast.arrays.len()),
         count(ast.arrays.iter().map(|a| a.elements.len()).sum()),
         SlotCount::NONE,
@@ -1333,7 +1332,7 @@ impl ScriptProgram {
         s.add(
             s.add(
                 s.bytes::<PreparedInput>(self.inputs.len())?,
-                s.bytes::<synth_script_v2::Op>(self.code.code().len())?,
+                s.bytes::<synth_script_v2::RegOp>(self.code.code().len())?,
             )?,
             s.bytes::<f32>(self.code.constants().len())?,
         )
@@ -1442,11 +1441,9 @@ impl ScriptProgram {
             seed: self.seed().for_voice(ScriptVoiceId::ZERO),
             initial_sources,
             mono_output: self.mono_output,
-            code: synth_script_v2::CompiledScript::new(
+            code: self.code.clone_with_backings(
                 storage.copy(self.code.code(), "Script bytecode")?,
                 storage.copy(self.code.constants(), "Script constants")?,
-                self.code.source_count(),
-                self.code.state_count(),
             ),
             inputs,
         })

@@ -292,9 +292,9 @@ declared in the header — see [Arrays](#arrays--const-lookup-tables).
 
 | Function             | Meaning                                                                                                                                                                                                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `smooth(x, t)`       | one-pole (exponential) smoothing toward `x`, time constant `t`; a readable alias of `lag(x, t)`, especially for AudioScript `param` knobs                                                                                                                                                                    |
-| `lag(x, t)`          | one-pole (exponential) smoothing toward `x`, time constant `t` — decelerates near the target (e.g. mod-wheel glide)                                                                                                                                                                                          |
-| `slew(x, up, down)`  | **linear** slew limiter / portamento — constant rate, `up`/`down` in **units per second** (separate rise/fall)                                                                                                                                                                                               |
+| `smooth(x, t)`       | one-pole (exponential) smoothing toward `x`, time constant `t` (in host execution, `t <= 0` follows immediately for both constant and dynamic `t`; persisted `PortableNoteProgram` preserves its historical dynamic-`t` behavior); a readable alias of `lag(x, t)`, especially for AudioScript `param` knobs |
+| `lag(x, t)`          | one-pole (exponential) smoothing toward `x`, time constant `t` — decelerates near the target (`t <= 0` follows immediately in host execution) |
+| `slew(x, up, down)`  | **linear** slew limiter / portamento — constant rate, `up`/`down` in **units per second** (separate rise/fall; in host execution, negative rates clamp independently to `0`, freezing that direction; persisted `PortableNoteProgram` preserves its historical semantics) |
 | `sah(x, trig)`       | sample-and-hold: latch `x` on a rising edge of `trig`                                                                                                                                                                                                                                                        |
 | `accum(x)`           | integrator (running sum)                                                                                                                                                                                                                                                                                     |
 | `accum(x, reset)`    | integrator that zeroes on a rising edge of `reset`                                                                                                                                                                                                                                                           |
@@ -430,8 +430,8 @@ The rules you'll notice:
   are kept in author order at the end of the body.
 - One space around binary operators (`a + b`); unary tight (`-x`, `!c`);
   ternary `c ? a : b`; calls `f(a, b)` with no space before `(`.
-- Numbers canonicalize: `.5` → `0.5`, `1.50` → `1.5`, `1.0` → `1`, `1E3` →
-  `1e3`, `50MS` → `50ms`.
+- Numbers canonicalize via decimal `f64` display: `1.50` → `1.5`, `1.0` → `1`,
+  `1E3` → `1000`, `50.0ms` → `50ms` (duration suffixes are lowercase `ms` / `s`).
 - The formatter **never changes meaning** — it won't fold `2 * 3`; constant
   folding is the compiler's job.
 
@@ -687,14 +687,20 @@ nearest and clamps to `0..=127`, `out.vel` to `0.0..=1.0`, `out.dur` to `≥ 0`,
 `out.gate` to the gate-fraction range). There is **no `out_prob`** — probability
 is not a writable field; roll a seeded drop into `out.vel = -1` instead.
 
-**Limits.** A note-event script sees only the note event, so engine-graph
-modulation sources — macros, `module.member` references, and context vars like
-`tempo`/`beat` — are **compile errors** (feed such signals through `in1..in4`
-instead). `rand()` is seeded per note (it varies across notes and ticks); other
-time-based ops (`lag`, `slew`, `accum`, …) do not integrate here (there is no
-inter-event time), so prefer stateless expressions. `out.gate` scales the note's
-duration, so it has no effect on an until-cut note (one with `note_dur == -1`);
-write `out.dur` for those.
+**Limits.** A note-event script sees only the note event, so explicit
+engine-graph modulation sources — macros, `module.member` references, and
+context vars like `tempo`/`beat` — are **compile errors** (feed such signals
+through `in1..in4` instead). `rand()` is seeded per note (it varies across notes
+and ticks); other time-based ops (`lag`, `slew`, `accum`, …) do not integrate
+across events (each event starts with fresh state and `dt = 0`), so prefer
+stateless expressions. Note consumers differ on implicit context bindings
+introduced by `pulse(div)` (implicit `beat`) and dynamic `lag` (implicit `cr`):
+native V2 project Note preparation supplies `cr = 750` and `beat = tick / 960`
+(so `pulse(div)` acts as a per-event beat-bucket predicate), V2 authored-runtime
+Note binds `cr` internally and requires an explicit external `beat` binding, and
+V1's `NoteScriptTransform` zeroes unsupported inputs. `out.gate` scales the
+note's duration, so it has no effect on an until-cut note (one with
+`note_dur == -1`); write `out.dur` for those.
 
 ```
 # Transpose up an octave; leave everything else untouched.

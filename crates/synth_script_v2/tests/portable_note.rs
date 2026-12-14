@@ -322,3 +322,111 @@ fn portable_program_refuses_flush_to_zero_before_compilation_or_evaluation() {
         0x0040_0000
     );
 }
+
+#[test]
+fn portable_dynamic_lag_and_slew_match_host_semantics() {
+    let (dyn_prog, d1) = compile_note_portable("out.vel = lag(note_vel, in1)").unwrap();
+    assert!(d1.is_empty(), "{d1:?}");
+    let dyn_prog = dyn_prog.unwrap();
+    let (const_pos, d2) = compile_note_portable("out.vel = lag(note_vel, 50ms)").unwrap();
+    assert!(d2.is_empty(), "{d2:?}");
+    let const_pos = const_pos.unwrap();
+    let (const_zero, d3) = compile_note_portable("out.vel = lag(note_vel, 0)").unwrap();
+    assert!(d3.is_empty(), "{d3:?}");
+    let const_zero = const_zero.unwrap();
+
+    // Positive time: exact bit parity with constant-time portable lag at cr=750.
+    let mut r_dyn = RegisterFile::new(0, 7);
+    let mut r_const = RegisterFile::new(0, 7);
+    let v_dyn = dyn_prog
+        .eval_note(&[0.8, 0.05, 750.0], &mut r_dyn)
+        .unwrap()
+        .vel
+        .unwrap();
+    let v_const = const_pos
+        .eval_note(&[0.8], &mut r_const)
+        .unwrap()
+        .vel
+        .unwrap();
+    assert_eq!(v_dyn.to_bits(), v_const.to_bits());
+
+    // Zero / negative time: both Portable and Host lower dynamic `lag` to
+    // `Op::LagAlpha`, so `t <= 0` follows immediately (`alpha = 1.0`).
+    for t in [0.0_f32, -0.0_f32, -1.0_f32] {
+        let mut r_d = RegisterFile::new(0, 7);
+        let mut r_c = RegisterFile::new(0, 7);
+        let vd = dyn_prog
+            .eval_note(&[0.8, t, 750.0], &mut r_d)
+            .unwrap()
+            .vel
+            .unwrap();
+        let vc = const_zero.eval_note(&[0.8], &mut r_c).unwrap().vel.unwrap();
+        assert_eq!(vd.to_bits(), vc.to_bits(), "portable mismatch for t={t}");
+    }
+
+    // Negative slew rates clamp independently to 0.0 in portable mode too.
+    let (slew_prog, sd) = compile_note_portable("out.vel = slew(note_vel, -5, -5)").unwrap();
+    assert!(sd.is_empty(), "{sd:?}");
+    let slew_prog = slew_prog.unwrap();
+    let mut r_slew = RegisterFile::new(0, 7);
+    let vs = slew_prog
+        .eval_note(&[0.8], &mut r_slew)
+        .unwrap()
+        .vel
+        .unwrap();
+    assert_eq!(vs.to_bits(), 0.0_f32.to_bits());
+}
+
+#[test]
+fn portable_fold_matches_runtime_for_new_v2_builtins() {
+    let big = 2.0_f32.powi(60); // 2^60 ≡ 1 (mod 3), 2^60 ≡ 4 (mod 6)
+    let cases: &[(&str, Builtin, &[f32])] = &[
+        ("mod", Builtin::Mod, &[-0.3, 1.0]),
+        ("mod", Builtin::Mod, &[big, 3.0]),
+        ("wrap", Builtin::Wrap, &[1.25, -1.0, 1.0]),
+        ("wrap", Builtin::Wrap, &[big, 0.0, 3.0]),
+        ("wrap", Builtin::Wrap, &[big, 1.0, 4.0]),
+        ("wrap", Builtin::Wrap, &[-1.0, -2.0, big]),
+        ("fold", Builtin::Fold, &[1.2, -1.0, 1.0]),
+        ("fold", Builtin::Fold, &[big, 0.0, 3.0]),
+        ("fold", Builtin::Fold, &[big, 1.0, 4.0]),
+        ("fold", Builtin::Fold, &[-1.0, -2.0, big]),
+        ("ftom", Builtin::Ftom, &[440.0]),
+        ("dbtoa", Builtin::Dbtoa, &[-6.0]),
+        ("atodb", Builtin::Atodb, &[0.5]),
+    ];
+    assert_eq!(Builtin::Mod.eval_portable(&[big, 3.0]), 1.0);
+    assert_eq!(Builtin::Wrap.eval_portable(&[big, 0.0, 3.0]), 1.0);
+    assert_eq!(Builtin::Wrap.eval_portable(&[big, 1.0, 4.0]), 1.0);
+    assert_eq!(Builtin::Wrap.eval_portable(&[-1.0, -2.0, big]), -1.0);
+    assert_eq!(Builtin::Fold.eval_portable(&[big, 0.0, 3.0]), 2.0);
+    assert_eq!(Builtin::Fold.eval_portable(&[big, 1.0, 4.0]), 4.0);
+    assert_eq!(Builtin::Fold.eval_portable(&[-1.0, -2.0, big]), -1.0);
+    assert_eq!(
+        evaluate(
+            "arr t = [10, 20, 30]\nout.pitch = table_wrap(t, note_pitch)",
+            &[big]
+        ),
+        20.0_f32.to_bits()
+    );
+    let fields = ["note_pitch", "note_vel", "note_dur"];
+    for &(name, builtin, values) in cases {
+        let args = values
+            .iter()
+            .map(|v| format!("{v:?}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let dynamic = fields[..values.len()].join(",");
+        let expected = builtin.eval_portable(values).to_bits();
+        assert_eq!(
+            evaluate(&format!("out.pitch = {name}({args})"), &[]),
+            expected,
+            "fold {name}"
+        );
+        assert_eq!(
+            evaluate(&format!("out.pitch = {name}({dynamic})"), values),
+            expected,
+            "runtime {name}"
+        );
+    }
+}

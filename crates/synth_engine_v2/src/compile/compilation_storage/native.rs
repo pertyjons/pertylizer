@@ -401,7 +401,7 @@ fn script_bounds(scripts: usize) -> Result<PreparedBytes, PreparationStorageErro
     let per_script = STORAGE.add(
         STORAGE.add(
             STORAGE.bytes::<crate::script::PreparedInput>(per_script_inputs)?,
-            STORAGE.bytes::<synth_script_v2::Op>(synth_script_v2::MAX_INSTRUCTIONS)?,
+            STORAGE.bytes::<synth_script_v2::RegOp>(synth_script_v2::MAX_INSTRUCTIONS)?,
         )?,
         STORAGE.bytes::<f32>(per_script_constants)?,
     )?;

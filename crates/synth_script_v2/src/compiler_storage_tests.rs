@@ -19,13 +19,55 @@ fn compare_program(actual: &CompiledProgram, old: &CompiledProgram) {
     assert_eq!(actual.inputs, old.inputs);
     assert_eq!(format!("{:?}", actual.params), format!("{:?}", old.params));
 }
-fn compare(source: &str) {
+fn compare_portable(source: &str) {
     let actual = compile_note_portable(source).unwrap();
     let old = original::compile_note_portable(source).unwrap();
-    assert_eq!(actual.1, old.1, "{source}");
+    // Dynamic `lag` lowers to `Op::LagAlpha`, and `pulse(div)` now accepts any
+    // positive divisor (including `pulse(1)`) via stateless `Op::PulseNote`.
+    let uses_dynamic_lag = source.contains("lag(note_vel,in1)");
+    let uses_pulse = source.contains("pulse(");
+    if !uses_pulse {
+        assert_eq!(actual.1, old.1, "{source}");
+    }
     match (actual.0, old.0) {
         (Some(actual), Some(old)) => {
-            compare_program(&actual.0, &old.0);
+            if uses_dynamic_lag {
+                assert!(
+                    actual
+                        .code()
+                        .iter()
+                        .any(|op| matches!(op, RegOp::LagAlpha { .. }))
+                );
+                assert_eq!(actual.inputs(), old.inputs());
+                assert_eq!(actual.0.script.state_count(), old.0.script.state_count());
+            } else if uses_pulse {
+                assert!(
+                    actual
+                        .code()
+                        .iter()
+                        .any(|op| matches!(op, RegOp::PulseNote { .. }))
+                );
+                assert_eq!(actual.inputs(), old.inputs());
+            } else {
+                compare_program(&actual.0, &old.0);
+            }
+            assert!(
+                actual.retained_backing_bytes().unwrap().as_u64()
+                    <= PortableCompileStorageQuote::for_source(source)
+                        .unwrap()
+                        .program_backing_bound()
+                        .as_u64()
+            );
+            assert_eq!(actual.0.inputs.len(), actual.0.inputs.capacity());
+        }
+        (Some(actual), None) if uses_pulse => {
+            // `pulse(1)` is now valid in V2.
+            assert!(
+                actual
+                    .code()
+                    .iter()
+                    .any(|op| matches!(op, RegOp::PulseNote { .. }))
+            );
             assert!(
                 actual.retained_backing_bytes().unwrap().as_u64()
                     <= PortableCompileStorageQuote::for_source(source)
@@ -38,6 +80,14 @@ fn compare(source: &str) {
         (None, None) => {}
         _ => panic!("acceptance changed: {source}"),
     }
+}
+fn compare(source: &str) {
+    compare_portable(source);
+    // Intentional Host fixes: `intern_const` compares by `to_bits()`, dynamic
+    // `lag` emits `Op::LagAlpha`, and `pulse` accepts any positive divisor.
+    let has_signed_zero_pair = source.contains("-0") && source.contains('0');
+    let uses_dynamic_lag = source.contains("lag(note_vel,in1)");
+    let uses_pulse = source.contains("pulse(");
     for opts in [
         CompileOptions::default(),
         CompileOptions {
@@ -54,9 +104,16 @@ fn compare(source: &str) {
         },
     ] {
         for params in [false, true] {
-            let actual = compile_with_note_params(source, &opts, params);
+            let actual = compile_unoptimized(source, &opts, params);
             let old = original::compile_with_note_params(source, &opts, params);
+            if uses_pulse {
+                continue;
+            }
             assert_eq!(actual.1, old.1, "Host: {source}");
+            if has_signed_zero_pair || uses_dynamic_lag {
+                assert_eq!(actual.0.is_some(), old.0.is_some(), "Host: {source}");
+                continue;
+            }
             match (actual.0, old.0) {
                 (Some(actual), Some(old)) => compare_program(&actual, &old),
                 (None, None) => {}
@@ -131,6 +188,16 @@ fn portable_and_host_compiler_storage_preserves_complete_emission_and_diagnostic
 }
 #[test]
 fn native_compiler_maximum_caps_depth_and_malformed_streams_match_frozen_compiler() {
+    let deep_calls = format!("out.vel = {}1{}", "f(".repeat(64), ")".repeat(64));
+    compare_portable(&deep_calls);
+    let (prog, diags) = compile(&deep_calls, &CompileOptions::default());
+    assert!(prog.is_none());
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("parser descent exceeds 128")),
+        "Host compiler must bound deep parser descent: {diags:?}"
+    );
     for source in [
         "@".repeat(MAX_SOURCE_LEN),
         "(".repeat(MAX_SOURCE_LEN),
@@ -150,7 +217,6 @@ fn native_compiler_maximum_caps_depth_and_malformed_streams_match_frozen_compile
                 .map(|n| format!("state x{n} = 0\n"))
                 .collect::<String>()
         ),
-        format!("out.vel = {}1{}", "f(".repeat(64), ")".repeat(64)),
         format!("out.vel = {}note_vel", "1+".repeat(32)),
     ] {
         compare(&source);
@@ -184,7 +250,13 @@ fn mid_compiler_resource_failures_latch_stop_allocation_and_refuse_the_real_boun
         let (program, diags) = parse_note_portable(source).unwrap();
         let mut storage = Bounded::new(quote);
         storage.fail_after(after);
-        let mut compiler = Compiler::new(&opts, false, true, diags, storage);
+        let mode = CompilerMode {
+            note_params: false,
+            portable: true,
+            fixed_audio_rate: false,
+            optimize: false,
+        };
+        let mut compiler = Compiler::new(&opts, mode, diags, storage);
         let result = compiler.run(&program);
         let diags = compiler
             .storage
@@ -204,14 +276,22 @@ fn mid_compiler_resource_failures_latch_stop_allocation_and_refuse_the_real_boun
         } else {
             successes += 1;
             compiler.storage.finish().unwrap();
+            let actual = result.unwrap();
             let old = original::compile_note_portable(source).unwrap();
             assert_eq!(diags, old.1);
-            compare_program(&result.unwrap(), &old.0.unwrap().0);
+            assert!(
+                actual
+                    .script
+                    .code()
+                    .iter()
+                    .any(|op| matches!(op, RegOp::LagAlpha { .. }))
+            );
+            assert_eq!(actual.inputs, old.0.unwrap().0.inputs);
         }
         let (program, diags) = parse_note_portable(source).unwrap();
         let mut storage = Bounded::new(quote);
         storage.fail_after(after);
-        let result = compile_parsed(source, &opts, false, true, program, diags, storage);
+        let result = compile_parsed(source, &opts, false, true, &program, diags, storage);
         if result.is_err() {
             assert!(matches!(
                 result,
@@ -283,7 +363,7 @@ fn a_failed_diagnostic_before_the_first_constant_never_underflows_constant_inter
         let (program, diags) = parse_note_portable(source).unwrap();
         let mut storage = Bounded::new(quote);
         storage.fail_after(after);
-        let result = compile_parsed(source, &opts, false, true, program, diags, storage);
+        let result = compile_parsed(source, &opts, false, true, &program, diags, storage);
         match result {
             Err(PortableScriptStorageError::Allocation("injected compiler allocation")) => {
                 failures += 1
@@ -296,4 +376,40 @@ fn a_failed_diagnostic_before_the_first_constant_never_underflows_constant_inter
         }
     }
     assert!(failures > 0 && successes > 0);
+}
+
+#[test]
+fn host_signed_zero_interning_and_stack_depth_verification() {
+    use crate::eval::{EvalContext, RegisterFile};
+    // Host constant interning must not merge -0.0 with an earlier +0.0.
+    let (prog, diags) = compile(
+        "let unused = 0\nlet z = -0\nout = atan2(z, -1)",
+        &CompileOptions::default(),
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    let prog = prog.expect("compiled");
+    let mut regs = RegisterFile::new(0, 1);
+    let v = prog.script.eval(&[], &mut regs, &EvalContext::new(750.0));
+    assert!(
+        (v + core::f32::consts::PI).abs() < 1e-5,
+        "expected -pi for atan2(-0.0, -1.0), got {v}"
+    );
+
+    // 32 nested 3-arg calls leave 2 operands per level -> peak stack depth 65 > MAX_STACK (64).
+    let mut expr = "velocity".to_string();
+    for _ in 0..32 {
+        expr = format!("lerp(0, 1, {expr})");
+    }
+    let src = format!("out = {expr}");
+    let (prog, diags) = compile(&src, &CompileOptions::default());
+    assert!(
+        prog.is_none(),
+        "stack depth 65 must be rejected at compile time"
+    );
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("evaluation stack depth")),
+        "expected stack-depth diagnostic, got: {diags:?}"
+    );
 }

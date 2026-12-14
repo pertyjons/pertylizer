@@ -23,6 +23,7 @@ pub(crate) enum Root {
     Arrays,
     States,
     Params,
+    Delays,
     Body,
     Outputs,
 }
@@ -33,8 +34,9 @@ impl Root {
             Self::Arrays => 1,
             Self::States => 2,
             Self::Params => 3,
-            Self::Body => 4,
-            Self::Outputs => 5,
+            Self::Delays => 4,
+            Self::Body => 5,
+            Self::Outputs => 6,
         }
     }
 }
@@ -44,7 +46,7 @@ pub(crate) const MAX_PARSER_MESSAGE_BYTES: usize =
 #[must_use]
 pub struct PortableParserStorageQuote {
     lexer: PortableLexStorageQuote,
-    roots: [ParserStorageEntries; 6],
+    roots: [ParserStorageEntries; 7],
     children: ParserStorageEntries,
     lists: ParserStorageEntries,
     diagnostics: ParserStorageEntries,
@@ -72,7 +74,8 @@ impl PortableParserStorageQuote {
             source.matches("arr").count(),
             source.matches("state").count(),
             source.matches("param").count(),
-            source.bytes().filter(|b| *b == b'=').count(),
+            source.matches("delay").count(),
+            source.bytes().filter(|b| *b == b'=').count() + source.matches("delay_write").count(),
             source.matches("out").count(),
         ]
         .map(ParserStorageEntries);
@@ -80,8 +83,9 @@ impl PortableParserStorageQuote {
             .add(bytes::<ArrayDecl>(roots[1].get())?)?
             .add(bytes::<StateDecl>(roots[2].get())?)?
             .add(bytes::<ParamDecl>(roots[3].get())?)?
-            .add(bytes::<BodyStmt>(roots[4].get())?)?
-            .add(bytes::<Output>(roots[5].get())?)?
+            .add(bytes::<DelayDecl>(roots[4].get())?)?
+            .add(bytes::<BodyStmt>(roots[5].get())?)?
+            .add(bytes::<Output>(roots[6].get())?)?
             .add(bytes::<Expr>(children)?)?
             .add(bytes::<Expr>(mul(8)?)?)?
             .add(bytes::<u8>(source.len())?)?

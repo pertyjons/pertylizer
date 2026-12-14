@@ -174,6 +174,7 @@ impl Compiler {
             match stmt {
                 BodyStmt::Local(l) => self.compile_local(l),
                 BodyStmt::Assign(a) => self.compile_assign(a),
+                BodyStmt::DelayWrite(_) => {}
             }
         }
         self.compile_outputs(&program.outputs);
@@ -194,12 +195,13 @@ impl Compiler {
             return None;
         }
         Some(CompiledProgram {
-            script: CompiledScript::new(
+            script: CompiledScript::try_new(
                 std::mem::take(&mut self.code),
                 std::mem::take(&mut self.constants),
                 self.inputs.len() as u16,
                 self.next_state,
-            ),
+            )
+            .expect("frozen compiler emits verified stack IR"),
             inputs: std::mem::take(&mut self.inputs),
             params: std::mem::take(&mut self.params),
         })
@@ -943,6 +945,9 @@ impl Compiler {
                 self.code.push(Op::Eq);
                 self.code.push(Op::Edge(base));
             }
+            Stateful::Z1 | Stateful::DcBlock => {
+                self.emit_const(0.0);
+            }
         }
     }
 
@@ -1162,7 +1167,7 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::Mul => Op::Mul,
         BinaryOp::Div => Op::Div,
         BinaryOp::Rem => Op::Rem,
-        BinaryOp::Pow => Op::Pow,
+        BinaryOp::Pow => Op::Call(Builtin::Pow),
         BinaryOp::Eq => Op::Eq,
         BinaryOp::Ne => Op::Ne,
         BinaryOp::Lt => Op::Lt,

@@ -410,3 +410,145 @@ fn audio_signal_cycles_and_scope_errors_retain_the_source_span() {
         matches!(common::refuse(&scope, common::profile(FRAMES as u64, ChannelLayout::Mono)), CompileError::ScriptBinding { span, reason: ScriptBindingFault::Scope { .. }, .. } if span.start > 0)
     );
 }
+
+#[test]
+fn nonzero_state_initializers_apply_at_start_and_affect_state_layout() {
+    let p1 = audio(
+        SCRIPT,
+        "state y = 1.5\nlet prev = y\ny = y + 0.25\nout = prev",
+        ChannelLayout::Mono,
+        &[],
+    );
+    let p2 = audio(
+        SCRIPT,
+        "state y = 2.0\nlet prev = y\ny = y + 0.25\nout = prev",
+        ChannelLayout::Mono,
+        &[],
+    );
+    assert_ne!(
+        p1.state_layout(),
+        p2.state_layout(),
+        "changing a declared state initializer must invalidate state layout compatibility"
+    );
+    let ir = graph(p1, ExecutionScope::Global).build().expect("IR");
+    let out = render(&ir, ChannelLayout::Mono);
+    assert_eq!(out[0], 1.5);
+    assert_eq!(out[1], 1.75);
+    assert_eq!(out[2], 2.0);
+    assert_eq!(out[10], 4.0);
+}
+
+#[test]
+fn delay_lines_render_causally_and_account_exact_memory_in_mono_and_stereo() {
+    use synth_script_v2::AudioInputChannel;
+    let mono_binding = [ScriptBinding {
+        input: synth_script_v2::compile::SourceInput::AudioIn(AudioInputChannel::Left),
+        source: ScriptSource::AudioSignal {
+            node: INPUT,
+            port: PortId::FIRST,
+            layout: ChannelLayout::Mono,
+            channel: ScriptChannel::Left,
+        },
+    }];
+    let no_delay_ir = graph(
+        audio(SCRIPT, "out = in", ChannelLayout::Mono, &mono_binding),
+        ExecutionScope::Global,
+    )
+    .script(
+        audio(INPUT, "out = accum(1)", ChannelLayout::Mono, &[]),
+        ExecutionScope::Global,
+    )
+    .build()
+    .expect("no-delay IR");
+    let delay_ir = graph(
+        audio(
+            SCRIPT,
+            "delay d[64]\nlet tap = delay_read(d, 2)\ndelay_write(d, in)\nout = tap",
+            ChannelLayout::Mono,
+            &mono_binding,
+        ),
+        ExecutionScope::Global,
+    )
+    .script(
+        audio(INPUT, "out = accum(1)", ChannelLayout::Mono, &[]),
+        ExecutionScope::Global,
+    )
+    .build()
+    .expect("delay IR");
+    assert_eq!(
+        delay_ir.mutable_bytes(0, common::rate(48000.0)).0.get(),
+        no_delay_ir.mutable_bytes(0, common::rate(48000.0)).0.get() + 64 * 4,
+        "delay history bytes must be accounted byte-for-byte in GraphIr mutable memory budget"
+    );
+    let out = render(&delay_ir, ChannelLayout::Mono);
+    assert_eq!(out[0], 0.0);
+    assert_eq!(out[1], 0.0);
+    assert_eq!(out[2], 1.0);
+    assert_eq!(out[3], 2.0);
+    assert_eq!(out[4], 3.0);
+
+    // Stereo script with 64-sample delay line (packed as 32 stereo frames).
+    let stereo_binding = [ScriptBinding {
+        input: synth_script_v2::compile::SourceInput::AudioIn(AudioInputChannel::Left),
+        source: ScriptSource::AudioSignal {
+            node: INPUT,
+            port: PortId::FIRST,
+            layout: ChannelLayout::Stereo,
+            channel: ScriptChannel::Left,
+        },
+    }];
+    let stereo_ir = graph(
+        audio(
+            SCRIPT,
+            "delay d[64]\nlet tap = delay_read(d, 2)\ndelay_write(d, in_l)\nout.left = tap\nout.right = tap * 0.5",
+            ChannelLayout::Stereo,
+            &stereo_binding,
+        ),
+        ExecutionScope::Global,
+    )
+    .script(
+        audio(INPUT, "out.left = accum(1)\nout.right = 0", ChannelLayout::Stereo, &[]),
+        ExecutionScope::Global,
+    )
+    .build()
+    .expect("stereo delay IR");
+    let stereo_out = render(&stereo_ir, ChannelLayout::Stereo);
+    assert_eq!(stereo_out[0], 0.0);
+    assert_eq!(stereo_out[1], 0.0);
+    assert_eq!(stereo_out[4], 1.0);
+    assert_eq!(stereo_out[5], 0.5);
+    assert_eq!(stereo_out[6], 2.0);
+    assert_eq!(stereo_out[7], 1.0);
+}
+
+#[test]
+fn new_v2_audio_builtins_render_end_to_end() {
+    // dc_block attenuates a constant DC input over time.
+    let dc_ir = graph(
+        audio(SCRIPT, "out = dc_block(1)", ChannelLayout::Mono, &[]),
+        ExecutionScope::Global,
+    )
+    .build()
+    .expect("dc IR");
+    let dc_out = render(&dc_ir, ChannelLayout::Mono);
+    assert!((dc_out[0] - 1.0).abs() < 1e-5);
+    assert!(dc_out[511] < dc_out[0] && dc_out[511] > 0.0);
+
+    // z1 unit delay + fold + dbtoa + ftom + table_wrap.
+    let dsp_ir = graph(
+        audio(
+            SCRIPT,
+            "arr w = [0, 1, 0, -1]\nlet s = z1(accum(1))\nout = table_wrap(w, s * 0.5) + fold(dbtoa(0) - 1, -1, 1) + (ftom(440) - 69)",
+            ChannelLayout::Mono,
+            &[],
+        ),
+        ExecutionScope::Global,
+    )
+    .build()
+    .expect("dsp IR");
+    let dsp_out = render(&dsp_ir, ChannelLayout::Mono);
+    assert!((dsp_out[0] - 0.0).abs() < 1e-4); // s=0 -> w[0]=0
+    assert!((dsp_out[1] - 0.5).abs() < 1e-4); // s=1 -> pos=0.5 -> 0.5
+    assert!((dsp_out[2] - 1.0).abs() < 1e-4); // s=2 -> pos=1.0 -> 1.0
+    assert!((dsp_out[8] - 0.0).abs() < 1e-4); // s=8 -> pos=4.0 wraps to 0.0
+}

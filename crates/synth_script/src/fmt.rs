@@ -38,7 +38,7 @@ pub fn format(src: &str) -> Result<String, Vec<Diagnostic>> {
     }
     let comments = scan_comments(src);
     let lines = LineMap::new(src);
-    Ok(render(&program, &comments, &lines))
+    Ok(render(&program, src, &comments, &lines))
 }
 
 // ---- comments + line mapping ----------------------------------------------
@@ -49,8 +49,8 @@ struct Comment {
     text: String,
 }
 
-/// Scan `#` comments. With no string/char literals in YAMS, every `#` begins a
-/// comment that runs to end of line. Text is canonicalized to `# <content>`.
+/// Scan `#` comments outside double-quoted string literals. Text is
+/// canonicalized to `# <content>`.
 fn scan_comments(src: &str) -> Vec<Comment> {
     let bytes = src.as_bytes();
     let mut comments = Vec::new();
@@ -63,6 +63,17 @@ fn scan_comments(src: &str) -> Vec<Comment> {
                 line += 1;
                 i += 1;
                 line_start = i;
+            }
+            b'"' => {
+                // Skip string literal content so `#` inside a param label/tooltip
+                // is never mistaken for a comment. Strings are single-line (v1).
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                if i < bytes.len() && bytes[i] == b'"' {
+                    i += 1;
+                }
             }
             b'#' => {
                 let own_line = src[line_start..i].trim().is_empty();
@@ -113,6 +124,7 @@ impl LineMap {
 
 enum Stmt {
     Binding {
+        start: u32,
         sline: usize,
         eline: usize,
         text: String,
@@ -124,12 +136,13 @@ enum Stmt {
     },
 }
 
-fn render(program: &Program, comments: &[Comment], lines: &LineMap) -> String {
+fn render(program: &Program, src: &str, comments: &[Comment], lines: &LineMap) -> String {
     // Build the canonical statement list with original source line ranges (for
     // comment attachment) and rendered text.
     let mut stmts: Vec<Stmt> = Vec::new();
     for b in &program.bindings {
         stmts.push(Stmt::Binding {
+            start: b.span.start,
             sline: lines.line_of(b.span.start),
             eline: lines.line_of(b.span.end),
             text: format!("src {} = {}", b.alias.name, render_address(&b.address)),
@@ -138,6 +151,7 @@ fn render(program: &Program, comments: &[Comment], lines: &LineMap) -> String {
     for a in &program.arrays {
         let elems: Vec<String> = a.elements.iter().map(render_expr).collect();
         stmts.push(Stmt::Binding {
+            start: a.span.start,
             sline: lines.line_of(a.span.start),
             eline: lines.line_of(a.span.end),
             text: format!("arr {} = [{}]", a.name.name, elems.join(", ")),
@@ -145,35 +159,61 @@ fn render(program: &Program, comments: &[Comment], lines: &LineMap) -> String {
     }
     for s in &program.states {
         stmts.push(Stmt::Binding {
+            start: s.span.start,
             sline: lines.line_of(s.span.start),
             eline: lines.line_of(s.span.end),
             text: format!("state {} = {}", s.name.name, render_expr(&s.init)),
         });
     }
     for p in &program.params {
-        let mut text = format!("param {} = {}", p.name.name, render_expr(&p.default));
+        // If `[min, max]` follows a default expression ending in a bare
+        // identifier (e.g. `param phase = (pi) [0, tau]`), keep parentheses so
+        // the parser does not treat `[` as array indexing on that identifier.
+        let default_str = if p.range.is_some() && ends_with_var(&p.default) {
+            format!("({})", render_expr(&p.default))
+        } else {
+            render_expr(&p.default)
+        };
+        let mut text = format!("param {} = {default_str}", p.name.name);
         if let Some((min, max)) = &p.range {
             text.push_str(&format!(" [{}, {}]", render_expr(min), render_expr(max)));
         }
+        // YAMS string literals have no escape sequences; emit raw content
+        // inside quotes rather than Rust `Debug` escaping (which doubles `\`).
         if let Some(label) = &p.label {
-            text.push_str(&format!(" {label:?}"));
+            text.push_str(&format!(" \"{label}\""));
         }
         if let Some(tooltip) = &p.tooltip {
-            text.push_str(&format!(" {tooltip:?}"));
+            text.push_str(&format!(" \"{tooltip}\""));
+        }
+        if let Some(tok) = p.unit.canonical_token() {
+            text.push_str(&format!(" unit {tok}"));
+        } else if let Some(raw) = raw_unit_token(src, p.span) {
+            text.push_str(&format!(" unit {raw}"));
+        }
+        // `parse_param_decl` extends `p.span.end` to the terminating separator
+        // (`\n`/`;`), which may sit on the next line; trim trailing separators
+        // so a trailing comment on the `param` line matches `eline`.
+        let mut param_end = (p.span.end as usize).min(src.len());
+        let param_start = p.span.start as usize;
+        while param_end > param_start
+            && matches!(src.as_bytes()[param_end - 1], b'\n' | b'\r' | b';')
+        {
+            param_end -= 1;
         }
         stmts.push(Stmt::Binding {
+            start: p.span.start,
             sline: lines.line_of(p.span.start),
-            eline: lines.line_of(p.span.end),
+            eline: lines.line_of(param_end as u32),
             text,
         });
     }
-    // `src` and `arr` are separate AST lists but share the header block; emit them
-    // in source order so the comment-attachment loop below (which walks the
-    // line-sorted comments with a single forward cursor) keeps seeing
-    // monotonically non-decreasing `sline` values. Without this an `arr` declared
-    // above a `src` would reorder them and misattach their comments.
+    // Header declarations are separate AST lists; sort by original byte offset
+    // so interleaved `src`/`arr`/`state`/`param` (even on one line) keep exact
+    // author order and monotonically non-decreasing `sline` for comment attachment.
     stmts.sort_by_key(|s| match s {
-        Stmt::Binding { sline, .. } | Stmt::Body { sline, .. } => *sline,
+        Stmt::Binding { start, .. } => *start,
+        Stmt::Body { .. } => u32::MAX,
     });
     let body_start = stmts.len();
     for stmt in &program.body {
@@ -218,7 +258,10 @@ fn render(program: &Program, comments: &[Comment], lines: &LineMap) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut next = 0usize; // index into comments (sorted by line)
     for (i, stmt) in stmts.iter().enumerate() {
-        let (Stmt::Binding { sline, eline, text } | Stmt::Body { sline, eline, text }) = stmt;
+        let (Stmt::Binding {
+            sline, eline, text, ..
+        }
+        | Stmt::Body { sline, eline, text }) = stmt;
         let (sline, eline) = (*sline, *eline);
         // Exactly one blank line between the `src` header and the body.
         if i == body_start && body_start > 0 {
@@ -268,6 +311,73 @@ fn render_address(addr: &ModuleRef) -> String {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Assoc {
+    Left,
+    Right,
+    None,
+}
+
+fn binary_assoc(op: BinaryOp) -> Assoc {
+    match op {
+        BinaryOp::Pow => Assoc::Right,
+        BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Gt | BinaryOp::Le | BinaryOp::Ge => {
+            Assoc::None
+        }
+        BinaryOp::Add
+        | BinaryOp::Sub
+        | BinaryOp::Mul
+        | BinaryOp::Div
+        | BinaryOp::Rem
+        | BinaryOp::And
+        | BinaryOp::Or => Assoc::Left,
+    }
+}
+
+/// Recover an unrecognized (forward-compatible) `unit <token>` spelling from
+/// the parameter declaration's source slice when `ParameterUnit` mapped it to
+/// `None`.
+fn raw_unit_token(src: &str, span: crate::span::Span) -> Option<String> {
+    let start = span.start as usize;
+    let end = (span.end as usize).min(src.len());
+    let slice = src.get(start..end)?;
+    let (tokens, _) = crate::lexer::lex(slice);
+    let non_sep: Vec<&crate::lexer::TokenKind> = tokens
+        .iter()
+        .map(|t| &t.kind)
+        .filter(|k| {
+            !matches!(
+                k,
+                crate::lexer::TokenKind::Sep | crate::lexer::TokenKind::Eof
+            )
+        })
+        .collect();
+    if non_sep.len() >= 2
+        && matches!(
+            non_sep[non_sep.len() - 2],
+            crate::lexer::TokenKind::Ident(k) if k == "unit"
+        )
+        && let crate::lexer::TokenKind::Ident(tok) = non_sep[non_sep.len() - 1]
+    {
+        return Some(tok.clone());
+    }
+    None
+}
+
+/// Whether rendering `e` ends in an unparenthesized bare identifier token,
+/// which would be misparsed as array indexing if followed immediately by `[`.
+fn ends_with_var(e: &Expr) -> bool {
+    match e {
+        Expr::Var { .. } => true,
+        Expr::Unary { rhs, .. } => !needs_parens(rhs, 8, false, Assoc::Right) && ends_with_var(rhs),
+        Expr::Binary { op, rhs, .. } => {
+            !needs_parens(rhs, prec(e), false, binary_assoc(*op)) && ends_with_var(rhs)
+        }
+        Expr::Ternary { els, .. } => ends_with_var(els),
+        Expr::Number { .. } | Expr::Call { .. } | Expr::Index { .. } | Expr::Error { .. } => false,
+    }
+}
+
 fn render_expr(e: &Expr) -> String {
     match e {
         Expr::Number { value, unit, .. } => render_number(*value, *unit),
@@ -282,23 +392,27 @@ fn render_expr(e: &Expr) -> String {
                 UnaryOp::Neg => "-",
                 UnaryOp::Not => "!",
             };
-            // Unary binds at level 8; parenthesize a looser-binding operand.
-            format!("{sym}{}", child(rhs, 8, false, true))
+            // Unary is right-associative at level 8 (`--x` parses as `-(-x)`),
+            // so avoid redundant parens around nested unary operands that would
+            // double parser descent depth on long unary chains.
+            format!("{sym}{}", child(rhs, 8, false, Assoc::Right))
         }
         Expr::Binary { op, lhs, rhs, .. } => {
             let p = prec(e);
-            let left_assoc = !matches!(op, BinaryOp::Pow);
-            let ls = child(lhs, p, true, left_assoc);
-            let rs = child(rhs, p, false, left_assoc);
+            let assoc = binary_assoc(*op);
+            let ls = child(lhs, p, true, assoc);
+            let rs = child(rhs, p, false, assoc);
             format!("{ls} {} {rs}", binary_symbol(*op))
         }
         Expr::Ternary {
             cond, then, els, ..
         } => {
-            // Ternary is the loosest level; a same-or-looser cond needs parens.
+            // Ternary is right-associative at level 1: a ternary in `cond`
+            // must be parenthesized (`Assoc::Right` parenthesizes an equal-prec
+            // left child), while `then` and `els` parse full `expr`/`ternary`.
             format!(
                 "{} ? {} : {}",
-                child(cond, 1, true, true),
+                child(cond, 1, true, Assoc::Right),
                 render_expr(then),
                 render_expr(els)
             )
@@ -307,14 +421,26 @@ fn render_expr(e: &Expr) -> String {
     }
 }
 
+fn needs_parens(e: &Expr, parent_prec: u8, is_left: bool, assoc: Assoc) -> bool {
+    let cp = prec(e);
+    cp < parent_prec
+        || (cp == parent_prec
+            && match assoc {
+                Assoc::Left => !is_left,
+                Assoc::Right => is_left,
+                Assoc::None => true,
+            })
+}
+
 /// Render `e` as a child at the given parent precedence, adding parentheses
 /// only when precedence/associativity require them.
-fn child(e: &Expr, parent_prec: u8, is_left: bool, parent_left_assoc: bool) -> String {
-    let cp = prec(e);
-    let needs = cp < parent_prec
-        || (cp == parent_prec && if parent_left_assoc { !is_left } else { is_left });
+fn child(e: &Expr, parent_prec: u8, is_left: bool, assoc: Assoc) -> String {
     let s = render_expr(e);
-    if needs { format!("({s})") } else { s }
+    if needs_parens(e, parent_prec, is_left, assoc) {
+        format!("({s})")
+    } else {
+        s
+    }
 }
 
 fn prec(e: &Expr) -> u8 {
@@ -612,5 +738,119 @@ mod tests {
         // Formatting the canonical output again is a no-op.
         assert_eq!(fmt(&ranged), ranged);
         assert_eq!(fmt(&out), out);
+    }
+
+    #[test]
+    fn nested_ternary_preserves_meaning_and_round_trips() {
+        use crate::compile::{CompileOptions, compile};
+        use synth_core::script::{EvalContext, RegisterFile};
+
+        let cases = [
+            "out = (1 ? 0 : 1) ? 2 : 3",
+            "out = 1 ? 0 : (1 ? 2 : 3)",
+            "out = 1 ? (0 ? 2 : 3) : 4",
+            "out = ((0 ? 1 : 2) ? 0 : 1) ? 5 : 6",
+        ];
+        for src in cases {
+            let formatted = fmt(src);
+            assert_eq!(fmt(&formatted), formatted, "not idempotent: {formatted}");
+            let (p1, d1) = compile(src, &CompileOptions::default());
+            let (p2, d2) = compile(&formatted, &CompileOptions::default());
+            assert!(d1.is_empty(), "{d1:?}");
+            assert!(d2.is_empty(), "{d2:?}");
+            let mut r1 = RegisterFile::new(0, 1);
+            let mut r2 = RegisterFile::new(0, 1);
+            let ctx = EvalContext::new(750.0);
+            let v1 = p1.unwrap().script.eval(&[], &mut r1, &ctx);
+            let v2 = p2.unwrap().script.eval(&[], &mut r2, &ctx);
+            assert_eq!(
+                v1.to_bits(),
+                v2.to_bits(),
+                "meaning changed: `{src}` -> `{formatted}` ({v1} vs {v2})"
+            );
+        }
+        assert_eq!(
+            fmt("out = (1 ? 0 : 1) ? 2 : 3"),
+            "out = (1 ? 0 : 1) ? 2 : 3\n"
+        );
+    }
+
+    #[test]
+    fn non_associative_comparisons_keep_required_parens() {
+        for src in [
+            "out = (1 < 2) < 3",
+            "out = (1 < 2) >= 0",
+            "out = 1 < (2 < 3)",
+            "out = (1 == 2) == 0",
+            "out = (1 == 2) != 1",
+            "out = 1 == (2 != 3)",
+        ] {
+            let formatted = fmt(src);
+            let (_, diags) = parse(&formatted);
+            assert!(
+                !diags.iter().any(Diagnostic::is_error),
+                "formatted `{formatted}` failed to reparse: {diags:?}"
+            );
+            assert_eq!(fmt(&formatted), formatted, "not idempotent: {formatted}");
+        }
+    }
+
+    #[test]
+    fn param_preserves_unit_strings_backslashes_hashes_and_ident_defaults() {
+        let hz = fmt("param cutoff = 1000 [20, 20000] \"Cutoff\" unit hz\nout1 = cutoff");
+        assert_eq!(
+            hz,
+            "param cutoff = 1000 [20, 20000] \"Cutoff\" unit hz\n\nout1 = cutoff\n"
+        );
+        assert_eq!(fmt(&hz), hz);
+
+        let custom = fmt("param flux = 0.5 [0, 1] \"Flux\" unit fluxions\nout1 = flux");
+        assert_eq!(
+            custom,
+            "param flux = 0.5 [0, 1] \"Flux\" unit fluxions\n\nout1 = flux\n"
+        );
+        assert_eq!(fmt(&custom), custom);
+
+        let hash = fmt("param osc = 1 [0, 2] \"Osc #1\"  # real comment\nout1 = osc");
+        assert_eq!(
+            hash,
+            "param osc = 1 [0, 2] \"Osc #1\"  # real comment\n\nout1 = osc\n"
+        );
+        assert_eq!(fmt(&hash), hash);
+
+        let slash = fmt("param mode = 0 [0, 1] \"A\\B\" \"L\\R\"\nout1 = mode");
+        assert_eq!(
+            slash,
+            "param mode = 0 [0, 1] \"A\\B\" \"L\\R\"\n\nout1 = mode\n"
+        );
+        assert_eq!(fmt(&slash), slash);
+
+        for src in [
+            "param phase = (pi) [0, tau]\nout1 = phase",
+            "param phase = (-pi) [-tau, tau]\nout1 = phase",
+            "param phase = (1 + pi) [0, tau]\nout1 = phase",
+        ] {
+            let formatted = fmt(src);
+            let (prog, diags) = parse(&formatted);
+            assert!(
+                !diags.iter().any(Diagnostic::is_error),
+                "reparse failed for `{formatted}`: {diags:?}"
+            );
+            assert!(prog.params[0].range.is_some(), "range lost: `{formatted}`");
+            assert_eq!(fmt(&formatted), formatted);
+        }
+    }
+
+    #[test]
+    fn deep_unary_chain_round_trips_within_host_descent_limit() {
+        let src = format!("out = {}1", "-".repeat(50));
+        let formatted = fmt(&src);
+        assert_eq!(formatted, format!("out = {}1\n", "-".repeat(50)));
+        let (_, diags) = parse(&formatted);
+        assert!(
+            !diags.iter().any(Diagnostic::is_error),
+            "formatted unary chain failed reparse: {diags:?}"
+        );
+        assert_eq!(fmt(&formatted), formatted);
     }
 }

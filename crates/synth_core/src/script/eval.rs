@@ -415,6 +415,29 @@ impl CompiledScript {
 
                 Op::Call(b) => apply_builtin::<PORTABLE>(b, stack),
 
+                Op::LagAlpha => {
+                    let rate = stack.pop();
+                    let t = stack.pop();
+                    let alpha = if t.is_nan() || rate.is_nan() {
+                        0.0
+                    } else if t <= 0.0 || rate <= 0.0 {
+                        1.0
+                    } else {
+                        let exponent = -1.0 / (t * rate);
+                        let decay = if PORTABLE {
+                            libm::expf(exponent)
+                        } else {
+                            exponent.exp()
+                        };
+                        let raw = 1.0 - decay;
+                        if PORTABLE {
+                            portable_min(portable_max(raw, 0.0), 1.0)
+                        } else {
+                            raw.clamp(0.0, 1.0)
+                        }
+                    };
+                    stack.push(alpha);
+                }
                 Op::Lag(i) => {
                     let alpha = stack.pop();
                     let x = stack.pop();
@@ -423,9 +446,25 @@ impl CompiledScript {
                     stack.push(regs.state_get(i));
                 }
                 Op::Slew(i) => {
-                    let down = stack.pop();
-                    let up = stack.pop();
+                    let raw_down = stack.pop();
+                    let raw_up = stack.pop();
                     let x = stack.pop();
+                    let (up, down) = if PORTABLE {
+                        (raw_up, raw_down)
+                    } else {
+                        (
+                            if raw_up.is_nan() || raw_up <= 0.0 {
+                                0.0
+                            } else {
+                                raw_up
+                            },
+                            if raw_down.is_nan() || raw_down <= 0.0 {
+                                0.0
+                            } else {
+                                raw_down
+                            },
+                        )
+                    };
                     let y = regs.state_get(i);
                     let ny = if x > y {
                         if PORTABLE {

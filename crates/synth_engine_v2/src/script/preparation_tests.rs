@@ -26,11 +26,13 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
             ProjectSeed::new(11),
         );
         let mut program = match domain {
-            ScriptDomain::Control => {
-                identity.compile_control("out = 0.25", profile().capabilities().sample_rate(), &[])
-            }
+            ScriptDomain::Control => identity.compile_control(
+                "out = sr * 0.25",
+                profile().capabilities().sample_rate(),
+                &[],
+            ),
             ScriptDomain::Audio(layout) => identity.compile_audio(
-                "out = 0.25",
+                "out = sr * 0.25",
                 profile().capabilities().sample_rate(),
                 layout,
                 &[],
@@ -141,15 +143,10 @@ fn stateful_script_copies_counts_and_prices_lengths_beside_surplus_source_capaci
     let mut constants = Vec::with_capacity(program.code.constants().len() + 23);
     constants.extend_from_slice(program.code.constants());
     let expected = [
-        std::alloc::Layout::array::<synth_script_v2::Op>(code.capacity()).unwrap(),
+        std::alloc::Layout::array::<synth_script_v2::RegOp>(code.capacity()).unwrap(),
         std::alloc::Layout::array::<f32>(constants.capacity()).unwrap(),
     ];
-    program.code = synth_script_v2::CompiledScript::new(
-        code,
-        constants,
-        program.code.source_count(),
-        program.code.state_count(),
-    );
+    program.code = program.code.clone_with_backings(code, constants);
     assert_eq!(program.code.storage_layouts(), Some(expected));
     let original = program.prepare_original(&ir, &plan).unwrap();
     let mut actual = None;

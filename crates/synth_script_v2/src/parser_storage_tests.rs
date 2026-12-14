@@ -47,6 +47,7 @@ fn retained(program: &Program, diags: &Vec<Diagnostic>) -> usize {
         + program.arrays.capacity() * size_of::<ArrayDecl>()
         + program.states.capacity() * size_of::<StateDecl>()
         + program.params.capacity() * size_of::<ParamDecl>()
+        + program.delays.capacity() * size_of::<DelayDecl>()
         + program.body.capacity() * size_of::<BodyStmt>()
         + program.outputs.capacity() * size_of::<Output>()
         + diags.capacity() * size_of::<Diagnostic>();
@@ -71,10 +72,14 @@ fn retained(program: &Program, diags: &Vec<Diagnostic>) -> usize {
             bytes += expression_bytes(min) + expression_bytes(max);
         }
     }
+    for d in &program.delays {
+        bytes += d.name.name.capacity() + expression_bytes(&d.len);
+    }
     for b in &program.body {
         bytes += match b {
             BodyStmt::Local(v) => v.name.name.capacity() + expression_bytes(&v.expr),
             BodyStmt::Assign(v) => v.name.name.capacity() + expression_bytes(&v.expr),
+            BodyStmt::DelayWrite(v) => v.name.name.capacity() + expression_bytes(&v.expr),
         };
     }
     for o in &program.outputs {
@@ -82,14 +87,13 @@ fn retained(program: &Program, diags: &Vec<Diagnostic>) -> usize {
     }
     bytes + diags.iter().map(|d| d.message.capacity()).sum::<usize>()
 }
-fn compare(source: &str) {
+fn compare_portable(source: &str) {
     let result = parse_note_portable(source).unwrap();
     assert_eq!(
         result,
         original::parse_bounded_note(source).unwrap(),
         "{source}"
     );
-    assert_eq!(parse(source), original::parse(source), "Host: {source}");
     assert_eq!(result.1.capacity(), result.1.len());
     assert!(
         u64::try_from(retained(&result.0, &result.1)).unwrap()
@@ -98,6 +102,10 @@ fn compare(source: &str) {
                 .parser_backing_bound()
                 .as_u64()
     );
+}
+fn compare(source: &str) {
+    compare_portable(source);
+    assert_eq!(parse(source), original::parse(source), "Host: {source}");
 }
 #[test]
 fn declaration_expression_list_recovery_and_source_text_families_keep_exact_ast() {
@@ -172,13 +180,56 @@ fn native_maximum_deep_and_malformed_inputs_match_frozen_depth_and_diagnostic_cu
         format!("out.pitch = {}1", "-".repeat(32)),
         format!("out.pitch = {}1", "1+".repeat(32)),
     ];
-    for n in [1, 16, 31, 32, 33, 63, 64, 65, 256] {
+    for n in [1, 16, 31, 32, 33, 63] {
         cases.push(format!("out.pitch = {}1{}", "(".repeat(n), ")".repeat(n)));
         cases.push(format!("out.pitch = {}1{}", "f(".repeat(n), ")".repeat(n)));
     }
     for source in cases {
         assert!(source.len() <= max);
         compare(&source);
+    }
+    // Deep nesting beyond the new Host recursion guard (`descent >= 128` / tree > 64):
+    // portable parity stays exact against `original::parse_bounded_note`, while
+    // Host `parse` intentionally aborts with a bounded recursion diagnostic
+    // instead of descending unboundedly.
+    let mut deep_cases = Vec::new();
+    for n in [64, 65, 256] {
+        deep_cases.push(format!("out.pitch = {}1{}", "(".repeat(n), ")".repeat(n)));
+        deep_cases.push(format!("out.pitch = {}1{}", "f(".repeat(n), ")".repeat(n)));
+    }
+    for source in deep_cases {
+        assert!(source.len() <= max);
+        compare_portable(&source);
+        let (_, host_diags) = parse(&source);
+        assert!(
+            host_diags
+                .iter()
+                .any(|d| d.message.contains("parser descent exceeds 128")),
+            "Host parser must bound deep recursion for `{source}`: {host_diags:?}"
+        );
+    }
+    // Long left-associated binary chain in Host mode also triggers the tree-depth bound.
+    let long_chain = format!("out = {}1", "1+".repeat(80));
+    let (_, chain_diags) = parse(&long_chain);
+    assert!(
+        chain_diags
+            .iter()
+            .any(|d| d.message.contains("expression tree exceeds 64 levels")),
+        "Host parser must bound deep binary chains: {chain_diags:?}"
+    );
+    // Checked u32 module instance parsing: u32::MAX accepted, >= 2^32 rejected.
+    compare("src x = lfo-4294967295.out\nout = x");
+    for bad in [
+        "src x = lfo-4294967296.out\nout = x",
+        "src x = lfo-999999999999999999999999999999.out\nout = x",
+    ] {
+        let (_, inst_diags) = parse(bad);
+        assert!(
+            inst_diags
+                .iter()
+                .any(|d| d.message.contains("module instance number is out of range")),
+            "Oversized module instance must error for `{bad}`: {inst_diags:?}"
+        );
     }
 }
 #[test]

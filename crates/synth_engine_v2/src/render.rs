@@ -1056,7 +1056,11 @@ impl PreparedRenderer {
                     state.initialize_noise_instance(prepared, instance);
                 }
                 if let (
-                    crate::node::kernels::PreparedNode::Script { seed: initial, .. },
+                    crate::node::kernels::PreparedNode::Script {
+                        program,
+                        seed: initial,
+                        ..
+                    },
                     NodeState::Script {
                         registers,
                         seed,
@@ -1076,7 +1080,11 @@ impl PreparedRenderer {
                         u32::try_from(ordinal).unwrap_or(u32::MAX),
                     );
                     *seed = initial.for_voice(*voice);
-                    registers.reset(0, seed.as_u64());
+                    if let Some(script) = plan.prepared_scripts().get(program.index()) {
+                        registers.reset_for(&script.code, 0, seed.as_u64());
+                    } else {
+                        registers.reset(0, seed.as_u64());
+                    }
                 }
             }
         }

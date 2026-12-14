@@ -17,8 +17,12 @@ pub const MAX_SOURCES: usize = 32;
 pub const MAX_STATE: usize = 16;
 /// Maximum number of transient local (scratch) slots.
 pub const MAX_LOCALS: usize = 16;
-/// Maximum value-stack depth.
+/// Maximum value-stack depth (verified on temporary stack IR before register lowering).
 pub const MAX_STACK: usize = 64;
+/// Fixed register-file width for the production 3-address Register VM.
+/// Every `u8` register index (`0..=255`) is statically in bounds with zero
+/// runtime bounds checks, and every valid `<= 256`-op program fits mathematically.
+pub const MAX_REGISTERS: usize = 256;
 /// Maximum expression nesting depth (bounds the compiler's lowering recursion).
 pub const MAX_NESTING_DEPTH: usize = 32;
 /// Maximum source-text length in bytes.
@@ -33,6 +37,19 @@ pub const MAX_ARRAY_STORAGE: usize = 256;
 /// error naming this cap. Invisible in the GUI/save/MCP surface — the descriptor
 /// lists only the declared knobs, never 32 empty ones.
 pub const SCRIPT_MAX_PARAMS: usize = 32;
+/// Maximum number of `delay` line declarations in one AudioScript.
+pub const MAX_DELAYS: usize = 4;
+/// Maximum total sample capacity across all `delay` lines in one AudioScript
+/// (effective-rate samples per voice/instance; 16,384 × 4 B = 64 KiB max).
+pub const MAX_DELAY_STORAGE: usize = 16_384;
+
+/// Offset and length (in `f32` samples) of one declared delay line inside the
+/// per-instance history slab supplied at evaluation time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DelayLineSpec {
+    pub offset: u32,
+    pub len: u32,
+}
 
 /// A built-in stateless function. Arity is fixed per function; the evaluator
 /// pops that many operands (last argument on top) and pushes one result.
@@ -70,6 +87,18 @@ pub enum Builtin {
     Unipolar,
     /// `x * 2 - 1` — map a unipolar `[0, 1]` signal to bipolar `[-1, 1]`.
     Bipolar,
+    /// Euclidean modulo in `[0, b)` for `b > 0`, else `0`.
+    Mod,
+    /// Half-open periodic wrap into `[lo, hi)` (returns `lo` if `lo >= hi`).
+    Wrap,
+    /// Triangle wavefold over `[lo, hi]` (returns `lo` if `lo >= hi`).
+    Fold,
+    /// Frequency (Hz) to raw MIDI note (`69 + 12 * log2(hz / 440)`), `0` for `hz <= 0`.
+    Ftom,
+    /// Decibels to linear amplitude (`10^(db / 20)`), clamped finite.
+    Dbtoa,
+    /// Linear amplitude to decibels (`20 * log10(max(g, 1e-6))`, floor `-120 dB`).
+    Atodb,
 }
 
 impl Builtin {
@@ -82,6 +111,7 @@ impl Builtin {
     pub fn eval_portable(self, args: &[f32]) -> f32 {
         let a = args.first().copied().unwrap_or(0.0);
         let b = args.get(1).copied().unwrap_or(0.0);
+        let c = args.get(2).copied().unwrap_or(0.0);
         match self {
             Self::Min => portable_min(a, b),
             Self::Max => portable_max(a, b),
@@ -111,6 +141,31 @@ impl Builtin {
             Self::Gauss => libm::expf(-a * a),
             Self::Semis => libm::exp2f(a / 12.0),
             Self::Mtof => 440.0 * libm::exp2f((a - 69.0) / 12.0),
+            Self::Mod => euclidean_mod_portable(a, b),
+            Self::Wrap => wrap_portable(a, b, c),
+            Self::Fold => fold_portable(a, b, c),
+            Self::Ftom => {
+                if !a.is_finite() || a <= 0.0 {
+                    0.0
+                } else {
+                    69.0 + 12.0 * libm::log2f(a / 440.0)
+                }
+            }
+            Self::Dbtoa => {
+                if !a.is_finite() {
+                    0.0
+                } else {
+                    let clamped = portable_min(a, 760.0);
+                    finite_or_zero(libm::powf(10.0, clamped / 20.0))
+                }
+            }
+            Self::Atodb => {
+                if !a.is_finite() || a <= 1e-6 {
+                    -120.0
+                } else {
+                    20.0 * libm::log10f(a)
+                }
+            }
             Self::Abs
             | Self::Sign
             | Self::Clamp
@@ -147,10 +202,13 @@ impl Builtin {
             | Self::Gauss
             | Self::Semis
             | Self::Mtof
+            | Self::Ftom
+            | Self::Dbtoa
+            | Self::Atodb
             | Self::Unipolar
             | Self::Bipolar => 1,
-            Self::Min | Self::Max | Self::Quantize | Self::Pow | Self::Atan2 => 2,
-            Self::Clamp | Self::Lerp | Self::Smoothstep => 3,
+            Self::Min | Self::Max | Self::Quantize | Self::Pow | Self::Atan2 | Self::Mod => 2,
+            Self::Clamp | Self::Lerp | Self::Smoothstep | Self::Wrap | Self::Fold => 3,
         }
     }
 
@@ -220,6 +278,30 @@ impl Builtin {
             Self::Mtof => 440.0 * ((a - 69.0) / 12.0).exp2(),
             Self::Unipolar => a * 0.5 + 0.5,
             Self::Bipolar => a * 2.0 - 1.0,
+            Self::Mod => euclidean_mod_host(a, b),
+            Self::Wrap => wrap_host(a, b, c),
+            Self::Fold => fold_host(a, b, c),
+            Self::Ftom => {
+                if !a.is_finite() || a <= 0.0 {
+                    0.0
+                } else {
+                    69.0 + 12.0 * (a / 440.0).log2()
+                }
+            }
+            Self::Dbtoa => {
+                if !a.is_finite() {
+                    0.0
+                } else {
+                    finite_or_zero(10.0_f32.powf(a.min(760.0) / 20.0))
+                }
+            }
+            Self::Atodb => {
+                if !a.is_finite() || a <= 1e-6 {
+                    -120.0
+                } else {
+                    20.0 * a.log10()
+                }
+            }
         }
     }
 }
@@ -286,6 +368,150 @@ pub fn safe_clamp(v: f32, lo: f32, hi: f32) -> f32 {
     }
 }
 
+/// Exact IEEE-754 `f64` remainder normalized into `[0, m)` without
+/// quotient-product cancellation on large finite operands (e.g. `2^60`).
+#[inline]
+fn f64_euclidean_rem(a: f64, m: f64, portable: bool) -> f64 {
+    let r = if portable { libm::fmod(a, m) } else { a % m };
+    let mut res = if r < 0.0 { r + m } else { r };
+    if !res.is_finite() || res >= m || res == 0.0 {
+        res = 0.0;
+    }
+    res
+}
+
+/// Widened Euclidean remainder in `[0, b)` for finite `a` and `b > 0`, else `0`.
+#[inline]
+pub(crate) fn euclidean_mod_host(a: f32, b: f32) -> f32 {
+    if !a.is_finite() || !b.is_finite() || b <= 0.0 {
+        return 0.0;
+    }
+    let r = f64_euclidean_rem(f64::from(a), f64::from(b), false) as f32;
+    if !r.is_finite() || r < 0.0 || r >= b {
+        0.0
+    } else {
+        r
+    }
+}
+
+#[inline]
+pub(crate) fn euclidean_mod_portable(a: f32, b: f32) -> f32 {
+    if !a.is_finite() || !b.is_finite() || b <= 0.0 {
+        return 0.0;
+    }
+    let r = f64_euclidean_rem(f64::from(a), f64::from(b), true) as f32;
+    if !r.is_finite() || r < 0.0 || r >= b {
+        0.0
+    } else {
+        r
+    }
+}
+
+/// `f64` Euclidean remainder of `(x - lo)` modulo `m > 0`.
+///
+/// Reduces `x` and `lo` with signed `fmod` before subtracting so `|x| >> |lo|`
+/// does not lose `lo`, and avoids adding a huge modulus `m` to small negative
+/// operands before their difference is taken.
+#[inline]
+fn f64_offset_euclidean_rem(x: f64, lo: f64, m: f64, portable: bool) -> f64 {
+    let rx = if portable { libm::fmod(x, m) } else { x % m };
+    let rl = if portable { libm::fmod(lo, m) } else { lo % m };
+    let mut r = rx - rl;
+    if r < 0.0 {
+        r += m;
+        if r < 0.0 {
+            r += m;
+        }
+    } else if r >= m {
+        r -= m;
+    }
+    if !r.is_finite() || r >= m || r == 0.0 {
+        0.0
+    } else {
+        r
+    }
+}
+
+#[inline]
+fn wrap_host(x: f32, lo: f32, hi: f32) -> f32 {
+    if !x.is_finite() || !lo.is_finite() || !hi.is_finite() || lo >= hi {
+        return finite_or_zero(lo);
+    }
+    if x >= lo && x < hi {
+        return if x == 0.0 { 0.0 } else { x };
+    }
+    let lf = f64::from(lo);
+    let w = f64::from(hi) - lf;
+    let r = f64_offset_euclidean_rem(f64::from(x), lf, w, false);
+    let out = (lf + r) as f32;
+    if !out.is_finite() || out < lo || out >= hi {
+        lo
+    } else {
+        out
+    }
+}
+
+#[inline]
+fn wrap_portable(x: f32, lo: f32, hi: f32) -> f32 {
+    if !x.is_finite() || !lo.is_finite() || !hi.is_finite() || lo >= hi {
+        return finite_or_zero(lo);
+    }
+    if x >= lo && x < hi {
+        return if x == 0.0 { 0.0 } else { x };
+    }
+    let lf = f64::from(lo);
+    let w = f64::from(hi) - lf;
+    let r = f64_offset_euclidean_rem(f64::from(x), lf, w, true);
+    let out = (lf + r) as f32;
+    if !out.is_finite() || out < lo || out >= hi {
+        lo
+    } else {
+        out
+    }
+}
+
+#[inline]
+fn fold_host(x: f32, lo: f32, hi: f32) -> f32 {
+    if !x.is_finite() || !lo.is_finite() || !hi.is_finite() || lo >= hi {
+        return finite_or_zero(lo);
+    }
+    if x >= lo && x <= hi {
+        return if x == 0.0 { 0.0 } else { x };
+    }
+    let lf = f64::from(lo);
+    let hf = f64::from(hi);
+    let w = hf - lf;
+    let period = 2.0 * w;
+    let phase = f64_offset_euclidean_rem(f64::from(x), lf, period, false);
+    let folded = if phase <= w {
+        lf + phase
+    } else {
+        hf - (phase - w)
+    };
+    safe_clamp(folded as f32, lo, hi)
+}
+
+#[inline]
+fn fold_portable(x: f32, lo: f32, hi: f32) -> f32 {
+    if !x.is_finite() || !lo.is_finite() || !hi.is_finite() || lo >= hi {
+        return finite_or_zero(lo);
+    }
+    if x >= lo && x <= hi {
+        return if x == 0.0 { 0.0 } else { x };
+    }
+    let lf = f64::from(lo);
+    let hf = f64::from(hi);
+    let w = hf - lf;
+    let period = 2.0 * w;
+    let phase = f64_offset_euclidean_rem(f64::from(x), lf, period, true);
+    let folded = if phase <= w {
+        lf + phase
+    } else {
+        hf - (phase - w)
+    };
+    safe_clamp(folded as f32, lo, hi)
+}
+
 /// One bytecode instruction. Operand-stack conventions are noted per variant;
 /// "pop b, pop a" means `b` was on top (pushed last).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -316,7 +542,6 @@ pub enum Op {
     Div,
     /// Safe remainder: `a % 0 → 0`.
     Rem,
-    Pow,
 
     // Unary — pop a, push.
     Neg,
@@ -340,6 +565,11 @@ pub enum Op {
     Call(Builtin),
 
     // ---- stateful (the u16 is the base state-cell index) -----------------
+    /// Compute one-pole smoothing alpha from dynamic time and rate.
+    /// Pop rate, pop time; push `1.0` for `t <= 0` or `rate <= 0` (follow
+    /// immediately, matching constant-time `lag`), `0.0` for NaN, else
+    /// `clamp(1 - exp(-1 / (t * rate)), 0, 1)`. Stateless.
+    LagAlpha,
     /// One-pole smoothing. Pop alpha, pop x. Coefficient `alpha` is supplied on
     /// the stack (precomputed constant, or computed from a dynamic time).
     Lag(u16),
@@ -378,6 +608,12 @@ pub enum Op {
         base: u16,
         len: u16,
     },
+    /// Periodic linear-interpolated table lookup. Pop `pos`; wraps `pos`
+    /// modulo `len` and interpolates `last → first` (wavetable lookup).
+    TableWrap {
+        base: u16,
+        len: u16,
+    },
     /// Snap a value (in semitones) to the nearest member of a scale table baked
     /// at `pool[base..base+len]`, octave-aware (each member is tested at ±12 so a
     /// pitch class near the octave boundary snaps across it). Pop the value.
@@ -385,6 +621,31 @@ pub enum Op {
         base: u16,
         len: u16,
     },
+    /// Single-step unit delay (`z1(x)` / `prev(x)`): pop `x`, push previous
+    /// cell value (initially `0.0`), store sanitized `x`. Uses 1 state cell.
+    Z1(u16),
+    /// First-order high-pass DC blocker (audio-rate): pop `x`, compute
+    /// `y = x - x_prev + R * y_prev` with `R = exp(-2π * 10 * dt)`. Uses 2 cells.
+    DcBlock(u16),
+    /// Rate-bound specialization of [`Self::DcBlock`] with precomputed `R` in
+    /// `constants[coeff_idx]`. Uses 2 state cells.
+    DcBlockFixed {
+        state: u16,
+        coeff_idx: u16,
+    },
+    /// Stateful beat-bucket trigger (`pulse(div)`): pop `div`, pop `beat`.
+    /// Fires `1.0` on first valid eval and whenever `floor(beat / div)` changes;
+    /// `div <= 0` outputs `0.0` and invalidates the stored bucket.
+    Pulse(u16),
+    /// Stateless Note predicate for `pulse(div)`: pop `div`, pop `beat`.
+    /// Outputs `1.0` iff `div > 0 && mod(beat, div) < min(1, div / 2)`.
+    PulseNote,
+    /// Causal linear-interpolated read from declared delay line `idx`: pop
+    /// `tap_samples` (clamped to `[1, len]`), push interpolated pre-write sample.
+    DelayRead(u8),
+    /// Stage one sanitized sample to write into declared delay line `idx` at
+    /// end-of-sample commit (after all `DelayRead`s observe pre-write history).
+    DelayWrite(u8),
 
     // ---- audio-rate state + output (Phase 4 — audio-rate `eval_block`) -------
     /// Push the value of a user-declared persistent state cell (`state s`). Read a
@@ -409,31 +670,392 @@ pub enum Op {
     StoreOut(u8),
 }
 
-/// An immutable, compiled YAMS program. Shared across voices behind an `Arc`;
-/// per-voice mutable state lives in a separate [`super::RegisterFile`].
+/// One 3-address Register-VM instruction (8 bytes).
+///
+/// Register-file layout per evaluation (`[f32; MAX_REGISTERS]`):
+/// - `0..source_count`: voice/sample inputs filled before evaluation.
+/// - `source_count..source_count + scalar_const_count`: pre-loaded scalar constants.
+/// - `source_count + scalar_const_count..reg_count`: SSA temporaries.
+///
+/// All register indices are `u8` (`0..=255`), statically in bounds of
+/// `[f32; MAX_REGISTERS]`, and verified for definite assignment before execution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegOp {
+    /// Fallback load from constant pool (for large constant tables beyond the
+    /// preloaded scalar window).
+    LoadConst {
+        dst: u8,
+        idx: u16,
+    },
+    /// Load literal `0.0` into `dst` (explicit zero-init for uninitialized locals).
+    LoadZero {
+        dst: u8,
+    },
+    /// Binary arithmetic / comparison / logic (`dst = a op b`).
+    Add {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Sub {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Mul {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Div {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Rem {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Eq {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Ne {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Lt {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Gt {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Le {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Ge {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    And {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    Or {
+        dst: u8,
+        a: u8,
+        b: u8,
+    },
+    /// Unary ops (`dst = op a`).
+    Neg {
+        dst: u8,
+        a: u8,
+    },
+    Not {
+        dst: u8,
+        a: u8,
+    },
+    /// Ternary select (`dst = if cond != 0 { then } else { els }`).
+    Select {
+        dst: u8,
+        cond: u8,
+        then: u8,
+        els: u8,
+    },
+    /// Stateless builtins by arity.
+    Call1 {
+        dst: u8,
+        func: Builtin,
+        a: u8,
+    },
+    Call2 {
+        dst: u8,
+        func: Builtin,
+        a: u8,
+        b: u8,
+    },
+    Call3 {
+        dst: u8,
+        func: Builtin,
+        a: u8,
+        b: u8,
+        c: u8,
+    },
+    /// Stateful & rate-driven ops.
+    LagAlpha {
+        dst: u8,
+        t: u8,
+        rate: u8,
+    },
+    Lag {
+        dst: u8,
+        cell: u8,
+        x: u8,
+        alpha: u8,
+    },
+    Slew {
+        dst: u8,
+        cell: u8,
+        x: u8,
+        up: u8,
+        down: u8,
+    },
+    Sah {
+        dst: u8,
+        cell: u8,
+        x: u8,
+        trig: u8,
+    },
+    Accum {
+        dst: u8,
+        cell: u8,
+        x: u8,
+    },
+    AccumReset {
+        dst: u8,
+        cell: u8,
+        x: u8,
+        reset: u8,
+    },
+    Delta {
+        dst: u8,
+        cell: u8,
+        x: u8,
+    },
+    Phasor {
+        dst: u8,
+        cell: u8,
+        rate: u8,
+    },
+    PhasorSync {
+        dst: u8,
+        cell: u8,
+        rate: u8,
+        sync: u8,
+    },
+    Edge {
+        dst: u8,
+        cell: u8,
+        x: u8,
+    },
+    Counter {
+        dst: u8,
+        cell: u8,
+        trig: u8,
+    },
+    Rand {
+        dst: u8,
+        lo: u8,
+        hi: u8,
+    },
+    RandSmooth {
+        dst: u8,
+        cell: u8,
+        rate: u8,
+    },
+    Z1 {
+        dst: u8,
+        cell: u8,
+        x: u8,
+    },
+    DcBlock {
+        dst: u8,
+        cell: u8,
+        x: u8,
+    },
+    DcBlockFixed {
+        dst: u8,
+        cell: u8,
+        x: u8,
+        coeff: u8,
+    },
+    Pulse {
+        dst: u8,
+        cell: u8,
+        beat: u8,
+        div: u8,
+    },
+    PulseNote {
+        dst: u8,
+        beat: u8,
+        div: u8,
+    },
+    /// Const lookup tables in `constants[base..base+len]`.
+    IndexConst {
+        dst: u8,
+        idx: u8,
+        base: u16,
+        len: u16,
+    },
+    TableLin {
+        dst: u8,
+        pos: u8,
+        base: u16,
+        len: u16,
+    },
+    TableWrap {
+        dst: u8,
+        pos: u8,
+        base: u16,
+        len: u16,
+    },
+    ScaleSnap {
+        dst: u8,
+        x: u8,
+        base: u16,
+        len: u16,
+    },
+    /// Author-addressable state, delay lines, and outputs.
+    LoadState {
+        dst: u8,
+        cell: u8,
+    },
+    StoreState {
+        cell: u8,
+        src: u8,
+    },
+    DelayRead {
+        dst: u8,
+        delay: u8,
+        tap: u8,
+    },
+    DelayWrite {
+        delay: u8,
+        src: u8,
+    },
+    StoreOut {
+        slot: u8,
+        src: u8,
+    },
+}
+
+/// Verified pre-lowering admission metadata stored inline on [`CompiledScript`].
+///
+/// Decouples admission caps and advisory work budgets from register-VM
+/// instruction compression so fewer `RegOp`s never undercount program work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ScriptAdmissionMeta {
+    pub logical_instructions: u16,
+    pub max_stack_depth: u8,
+    pub logical_locals: u8,
+    pub vm_work_units: u64,
+}
+
+/// An immutable, compiled YAMS program executing on the 3-address Register VM.
+/// Shared across voices behind an `Arc`; per-voice mutable state lives in a
+/// separate [`super::RegisterFile`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledScript {
-    pub(crate) code: Vec<Op>,
+    pub(crate) code: Vec<RegOp>,
     pub(crate) constants: Vec<f32>,
     pub(crate) source_count: u16,
     pub(crate) state_count: u16,
+    pub(crate) scalar_const_base: u16,
+    pub(crate) scalar_const_count: u8,
+    pub(crate) mono_reg: u8,
+    pub(crate) has_mono_reg: bool,
+    pub(crate) reg_count: u16,
+    pub(crate) const_fingerprint: u64,
+    pub(crate) admission: ScriptAdmissionMeta,
+    pub(crate) state_inits: [f32; MAX_STATE],
+    pub(crate) delays: [DelayLineSpec; MAX_DELAYS],
+    pub(crate) delay_count: u8,
+}
+
+/// Fixed inline register-file layout for a compiled [`RegOp`] program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RegLayout {
+    pub source_count: u16,
+    pub state_count: u16,
+    pub delay_count: u8,
+    pub scalar_const_base: u16,
+    pub scalar_const_count: u8,
+    pub mono_reg: Option<u8>,
+    pub reg_count: u16,
 }
 
 impl CompiledScript {
-    /// Build a compiled script from already-validated parts (the compiler's
-    /// compiler enforces the caps before calling this).
+    /// Build a compiled script directly from verified register-VM parts
+    /// (used by the compiler and fallible `PreparedScript` copying).
     #[must_use]
-    pub fn new(code: Vec<Op>, constants: Vec<f32>, source_count: u16, state_count: u16) -> Self {
+    pub fn from_reg_parts(code: Vec<RegOp>, constants: Vec<f32>, layout: RegLayout) -> Self {
+        let const_fingerprint = compute_const_fingerprint(&constants, layout);
         Self {
             code,
             constants,
-            source_count,
-            state_count,
+            source_count: layout.source_count,
+            state_count: layout.state_count,
+            scalar_const_base: layout.scalar_const_base,
+            scalar_const_count: layout.scalar_const_count,
+            mono_reg: layout.mono_reg.unwrap_or(0),
+            has_mono_reg: layout.mono_reg.is_some(),
+            reg_count: layout.reg_count,
+            const_fingerprint,
+            admission: ScriptAdmissionMeta::default(),
+            state_inits: [0.0; MAX_STATE],
+            delays: [DelayLineSpec { offset: 0, len: 0 }; MAX_DELAYS],
+            delay_count: 0,
         }
     }
 
+    /// Copy metadata from `template` onto freshly copied `code` and `constants`
+    /// backings (used by fallible `PreparedScript` construction without extra
+    /// allocations).
     #[must_use]
-    pub fn code(&self) -> &[Op] {
+    pub fn clone_with_backings(&self, code: Vec<RegOp>, constants: Vec<f32>) -> Self {
+        Self {
+            code,
+            constants,
+            source_count: self.source_count,
+            state_count: self.state_count,
+            scalar_const_base: self.scalar_const_base,
+            scalar_const_count: self.scalar_const_count,
+            mono_reg: self.mono_reg,
+            has_mono_reg: self.has_mono_reg,
+            reg_count: self.reg_count,
+            const_fingerprint: self.const_fingerprint,
+            admission: self.admission,
+            state_inits: self.state_inits,
+            delays: self.delays,
+            delay_count: self.delay_count,
+        }
+    }
+
+    /// Attach verified pre-lowering admission metadata.
+    #[must_use]
+    pub fn with_admission(mut self, admission: ScriptAdmissionMeta) -> Self {
+        self.admission = admission;
+        self
+    }
+
+    /// Attach compile-time initial values for declared `state` cells.
+    #[must_use]
+    pub fn with_state_inits(mut self, state_inits: [f32; MAX_STATE]) -> Self {
+        self.state_inits = state_inits;
+        self
+    }
+
+    /// Attach declared delay-line descriptors (`count <= MAX_DELAYS`).
+    #[must_use]
+    pub fn with_delays(mut self, delays: [DelayLineSpec; MAX_DELAYS], count: u8) -> Self {
+        self.delays = delays;
+        self.delay_count = count;
+        self
+    }
+
+    #[must_use]
+    pub fn code(&self) -> &[RegOp] {
         &self.code
     }
 
@@ -453,4 +1075,63 @@ impl CompiledScript {
     pub fn state_count(&self) -> u16 {
         self.state_count
     }
+
+    /// Pre-lowering admission metadata (logical op count, stack depth, locals, work units).
+    #[must_use]
+    pub const fn admission(&self) -> ScriptAdmissionMeta {
+        self.admission
+    }
+
+    /// Number of register slots used by this program (`<= MAX_REGISTERS`).
+    #[must_use]
+    pub const fn reg_count(&self) -> u16 {
+        self.reg_count
+    }
+
+    /// Initial values applied to per-voice state cells on creation and reset.
+    #[must_use]
+    pub fn state_inits(&self) -> &[f32; MAX_STATE] {
+        &self.state_inits
+    }
+
+    /// Declared audio delay lines for this script.
+    #[must_use]
+    pub fn delays(&self) -> &[DelayLineSpec] {
+        let n = usize::from(self.delay_count).min(MAX_DELAYS);
+        &self.delays[..n]
+    }
+
+    /// Number of declared audio delay lines.
+    #[must_use]
+    pub fn delay_count(&self) -> usize {
+        usize::from(self.delay_count).min(MAX_DELAYS)
+    }
+
+    /// Total `f32` history samples required across all declared delay lines.
+    #[must_use]
+    pub fn total_delay_samples(&self) -> usize {
+        let mut total = 0usize;
+        let n = self.delay_count();
+        for i in 0..n {
+            total = total.saturating_add(self.delays[i].len as usize);
+        }
+        total
+    }
+}
+
+/// Non-zero 64-bit fingerprint of a script's pre-loaded constant window and
+/// source offset, used by [`crate::eval::EvalWorkspace`] to skip redundant
+/// constant copies across samples while staying immune to cross-script reuse.
+fn compute_const_fingerprint(constants: &[f32], layout: RegLayout) -> u64 {
+    let mut h = u64::from(layout.source_count)
+        | (u64::from(layout.scalar_const_base) << 16)
+        | (u64::from(layout.scalar_const_count) << 32);
+    h = crate::hash::splitmix64(h ^ 0x9E37_79B9_7F4A_7C15);
+    let base = usize::from(layout.scalar_const_base);
+    let count = usize::from(layout.scalar_const_count);
+    for i in 0..count {
+        let bits = constants.get(base + i).copied().unwrap_or(0.0).to_bits();
+        h = crate::hash::splitmix64(h ^ u64::from(bits));
+    }
+    h | 1
 }

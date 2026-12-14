@@ -1342,6 +1342,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "libm::atan2f",
         "libm::tanhf",
         "libm::exp2f",
+        "libm::floor",
+        "libm::fmod",
+        "libm::log2f",
+        "libm::log10f",
     ];
 
     let mut unresolved: Vec<String> = Vec::new();

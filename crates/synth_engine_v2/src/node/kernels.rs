@@ -520,6 +520,7 @@ pub enum PreparedNode {
         program: crate::script::ScriptSlot,
         seed: crate::script::ScriptSeed,
         rate: f32,
+        delay_frames: usize,
     },
     /// A declared controller source.
     Controller {
@@ -2444,6 +2445,7 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         | PreparedNode::Delay { line, .. } => *line,
         PreparedNode::Decimator(rate) => rate.history(),
         PreparedNode::Latency { frames } => *frames,
+        PreparedNode::Script { delay_frames, .. } => *delay_frames,
         PreparedNode::FeedbackDelay => crate::time::QUANTUM_FRAMES as usize,
         _ => 0,
     }

@@ -20,7 +20,7 @@ pub use bound::{
 pub use bytecode::{
     Builtin, CompiledScript, MAX_ARRAY_STORAGE, MAX_ARRAYS, MAX_INSTRUCTIONS, MAX_LOCALS,
     MAX_NESTING_DEPTH, MAX_SOURCE_LEN, MAX_SOURCES, MAX_STACK, MAX_STATE, Op, SCRIPT_MAX_PARAMS,
-    finite_or_zero, safe_clamp, safe_div,
+    StackUsage, StackVerifyError, finite_or_zero, safe_clamp, safe_div, verify_stack,
 };
 pub use eval::{
     AudioBindings, AudioBlockInputs, AudioBlockOutputs, EvalContext, NoteFrequencyRange,

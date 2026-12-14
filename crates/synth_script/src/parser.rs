@@ -67,12 +67,19 @@ struct Parser<S: ParserStorage> {
 }
 
 impl<S: ParserStorage> Parser<S> {
-    // Only the new native note profile has these additional acceptance limits.
-    // Bound every recursive expression cycle and every constructed subtree,
-    // including operands discarded during recovery, before it can grow deeper.
+    // Bound recursive expression descent and constructed subtree depth in both
+    // portable (descent 64, tree 32) and Host (descent 128, tree 64) modes so
+    // adversarial inputs cannot overflow the call stack while valid 32-deep
+    // Host expressions remain accepted by the parser.
     fn enter_expression(&mut self) -> bool {
-        if self.bounded && self.descent >= 64 {
-            self.abort_bounded("native note parser descent exceeds 64");
+        let limit = if self.bounded { 64 } else { MAX_HOST_DESCENT };
+        if self.descent >= limit {
+            let msg = if self.bounded {
+                "native note parser descent exceeds 64"
+            } else {
+                "parser descent exceeds 128"
+            };
+            self.abort_bounded(msg);
             return false;
         }
         self.descent += 1;
@@ -85,11 +92,18 @@ impl<S: ParserStorage> Parser<S> {
     }
 
     fn bound_expression(&mut self, expr: Expr) -> Expr {
-        if !self.bounded {
-            return expr;
-        }
-        if expression_exceeds_depth(&expr, 1) {
-            self.abort_bounded("native note expression tree exceeds 32 levels");
+        let limit = if self.bounded {
+            synth_core::script::MAX_NESTING_DEPTH
+        } else {
+            MAX_HOST_TREE_DEPTH
+        };
+        if expression_exceeds_depth(&expr, 1, limit) {
+            let msg = if self.bounded {
+                "native note expression tree exceeds 32 levels"
+            } else {
+                "expression tree exceeds 64 levels"
+            };
+            self.abort_bounded(msg);
             return Expr::Error { span: expr.span() };
         }
         expr
@@ -441,6 +455,9 @@ impl<S: ParserStorage> Parser<S> {
                     is_int: true,
                     ..
                 } => {
+                    // Preserve existing saturating `f64 as u32` semantics for
+                    // oversized module instance tokens to stay aligned with
+                    // persisted script-binding compatibility (`phase-10a-work.md`).
                     instance = Some(*value as u32);
                     self.advance();
                 }
@@ -877,28 +894,32 @@ impl<S: ParserStorage> Parser<S> {
     }
 }
 
-fn expression_exceeds_depth(expr: &Expr, depth: usize) -> bool {
-    if depth > synth_core::script::MAX_NESTING_DEPTH {
+const MAX_HOST_DESCENT: usize = 128;
+const MAX_HOST_TREE_DEPTH: usize = 64;
+
+fn expression_exceeds_depth(expr: &Expr, depth: usize, limit: usize) -> bool {
+    if depth > limit {
         return true;
     }
     match expr {
         Expr::Unary { rhs, .. } | Expr::Index { index: rhs, .. } => {
-            expression_exceeds_depth(rhs, depth + 1)
+            expression_exceeds_depth(rhs, depth + 1, limit)
         }
         Expr::Binary { lhs, rhs, .. } => {
-            expression_exceeds_depth(rhs, depth + 1) || expression_exceeds_depth(lhs, depth + 1)
+            expression_exceeds_depth(rhs, depth + 1, limit)
+                || expression_exceeds_depth(lhs, depth + 1, limit)
         }
         Expr::Ternary {
             cond, then, els, ..
         } => {
-            expression_exceeds_depth(els, depth + 1)
-                || expression_exceeds_depth(then, depth + 1)
-                || expression_exceeds_depth(cond, depth + 1)
+            expression_exceeds_depth(els, depth + 1, limit)
+                || expression_exceeds_depth(then, depth + 1, limit)
+                || expression_exceeds_depth(cond, depth + 1, limit)
         }
         Expr::Call { args, .. } => args
             .iter()
             .rev()
-            .any(|arg| expression_exceeds_depth(arg, depth + 1)),
+            .any(|arg| expression_exceeds_depth(arg, depth + 1, limit)),
         Expr::Number { .. } | Expr::Var { .. } | Expr::Error { .. } => false,
     }
 }

@@ -1,14 +1,16 @@
-//! The real-time YAMS evaluator: a stack-machine `for` loop over the bytecode.
+//! The real-time YAMS evaluator: a 3-address Register-VM `for` loop over
+//! straight-line [`RegOp`] bytecode.
 //!
-//! RT contract: no heap allocation, no locks, no panics, no logging. The value
-//! stack and local slots are fixed-size arrays on the call frame; per-voice
-//! persistent state lives in [`RegisterFile`]. NaN/Inf is sanitized at every
-//! state-cell write and at the final output (decision: NaN poisoning is fatal
-//! to state, so it must not survive into a persistent cell).
+//! RT contract: no heap allocation, no locks, no panics, no logging. The
+//! register file (`[f32; MAX_REGISTERS]`) lives in [`EvalWorkspace`] and is
+//! indexed by `u8` (statically in bounds); per-voice persistent state lives in
+//! [`RegisterFile`]. NaN/Inf is sanitized at every state-cell write and at the
+//! final output (decision: NaN poisoning is fatal to state, so it must not
+//! survive into a persistent cell).
 
 use crate::bytecode::{
-    Builtin, CompiledScript, MAX_LOCALS, MAX_STACK, MAX_STATE, Op, finite_or_zero, portable_max,
-    portable_min, safe_div,
+    Builtin, CompiledScript, DelayLineSpec, MAX_DELAYS, MAX_REGISTERS, MAX_STATE, RegOp,
+    finite_or_zero, portable_max, portable_min, safe_div,
 };
 use crate::hash::{splitmix64, splitmix64_unit};
 use synth_core_v2::Hertz;
@@ -117,7 +119,7 @@ impl NoteFrequencyRange {
 
     #[must_use]
     #[allow(clippy::cast_precision_loss)]
-    fn at(self, sample: usize, sample_count: usize) -> f32 {
+    pub(crate) fn at(self, sample: usize, sample_count: usize) -> f32 {
         if sample_count == 0 {
             return self.end.as_f32();
         }
@@ -150,6 +152,13 @@ pub struct AudioBlockInputs<'a> {
 pub struct AudioBlockOutputs<'a> {
     pub left: &'a mut [f32],
     pub right: &'a mut [f32],
+}
+
+/// Persistent per-voice state plus delay-line history slab passed to
+/// [`CompiledScript::eval_block_with_history`].
+pub struct AudioBlockState<'a> {
+    pub regs: &'a mut RegisterFile,
+    pub history: &'a mut [f32],
 }
 
 /// Number of addressable output slots captured during one evaluation. The
@@ -192,6 +201,10 @@ pub struct NoteOutputs {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RegisterFile {
     state: [f32; MAX_STATE],
+    pulse_buckets: [i64; MAX_STATE],
+    pulse_valid: u16,
+    delay_cursor: [u32; MAX_DELAYS],
+    delay_valid: [u32; MAX_DELAYS],
     prng_seed: u64,
     prng_counter: u64,
 }
@@ -202,6 +215,10 @@ impl RegisterFile {
     pub fn new(voice_index: u32, global_seed: u64) -> Self {
         let mut rf = Self {
             state: [0.0; MAX_STATE],
+            pulse_buckets: [0; MAX_STATE],
+            pulse_valid: 0,
+            delay_cursor: [0; MAX_DELAYS],
+            delay_valid: [0; MAX_DELAYS],
             prng_seed: 0,
             prng_counter: 0,
         };
@@ -209,11 +226,37 @@ impl RegisterFile {
         rf
     }
 
-    /// Reset on note-on / voice-steal: zero the state cells, and **re-seed**
-    /// (not zero) the PRNG so simultaneous voices stay decorrelated while
-    /// retriggers remain deterministic (decision #4).
+    /// Create a register file initialized with `script`'s declared state
+    /// initializers and O(1)-cleared delay cursors.
+    #[must_use]
+    pub fn new_for(script: &CompiledScript, voice_index: u32, global_seed: u64) -> Self {
+        let mut rf = Self::new(voice_index, global_seed);
+        rf.state = *script.state_inits();
+        rf
+    }
+
+    /// Reset on note-on / voice-steal: zero the state cells, invalidate pulse
+    /// buckets and delay history (O(1) logical clear), and **re-seed** (not
+    /// zero) the PRNG so simultaneous voices stay decorrelated while retriggers
+    /// remain deterministic (decision #4).
     pub fn reset(&mut self, voice_index: u32, global_seed: u64) {
         self.state = [0.0; MAX_STATE];
+        self.pulse_buckets = [0; MAX_STATE];
+        self.pulse_valid = 0;
+        self.delay_cursor = [0; MAX_DELAYS];
+        self.delay_valid = [0; MAX_DELAYS];
+        self.prng_seed = splitmix64(global_seed ^ u64::from(voice_index));
+        self.prng_counter = 0;
+    }
+
+    /// Program-aware reset: restores `script`'s declared state initializers,
+    /// invalidates pulse buckets and delay history in O(1), and reseeds PRNG.
+    pub fn reset_for(&mut self, script: &CompiledScript, voice_index: u32, global_seed: u64) {
+        self.state = *script.state_inits();
+        self.pulse_buckets = [0; MAX_STATE];
+        self.pulse_valid = 0;
+        self.delay_cursor = [0; MAX_DELAYS];
+        self.delay_valid = [0; MAX_DELAYS];
         self.prng_seed = splitmix64(global_seed ^ u64::from(voice_index));
         self.prng_counter = 0;
     }
@@ -224,9 +267,16 @@ impl RegisterFile {
 
     /// Store into a state cell, sanitizing NaN/Inf to 0 so a poisoned value can
     /// never persist (decision: two-layer NaN sanitize, this is layer 2).
-    fn state_set(&mut self, i: u16, v: f32) {
+    /// Returns the sanitized stored value (or `0.0` if out of range) so callers
+    /// do not need a redundant `state_get` immediately after writing.
+    #[inline]
+    fn state_set(&mut self, i: u16, v: f32) -> f32 {
         if let Some(cell) = self.state.get_mut(i as usize) {
-            *cell = finite_or_zero(v);
+            let clean = finite_or_zero(v);
+            *cell = clean;
+            clean
+        } else {
+            0.0
         }
     }
 
@@ -238,17 +288,77 @@ impl RegisterFile {
     }
 }
 
+/// Reusable, allocation-free register scratch frame for repeated VM
+/// evaluations across an audio quantum (e.g. Core V2's per-sample audio kernel).
+///
+/// Construct once before a block loop, call [`Self::prepare_for`] for the active
+/// [`CompiledScript`] to pre-load its scalar constants into the register file,
+/// and pass `&mut EvalWorkspace` to [`CompiledScript::eval_audio_sample`] or
+/// [`CompiledScript::eval_audio_sample_with_history`]. Call [`Self::prepare_for`]
+/// again whenever reusing the workspace for a different script.
+pub struct EvalWorkspace {
+    regs: [f32; MAX_REGISTERS],
+    delay_writes: [f32; MAX_DELAYS],
+    prepared_tag: u64,
+}
+
+impl EvalWorkspace {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            regs: [0.0; MAX_REGISTERS],
+            delay_writes: [0.0; MAX_DELAYS],
+            prepared_tag: 0,
+        }
+    }
+
+    /// Pre-load `script`'s scalar constant window into the workspace's register
+    /// file once before a per-sample audio loop. No-op when this workspace is
+    /// already prepared for `script`'s constant window. Real-time safe.
+    #[inline]
+    pub fn prepare_for(&mut self, script: &CompiledScript) {
+        if self.prepared_tag == script.const_fingerprint {
+            return;
+        }
+        let src_count = usize::from(script.source_count).min(MAX_REGISTERS);
+        let base = usize::from(script.scalar_const_base);
+        let count = usize::from(script.scalar_const_count);
+        for i in 0..count {
+            let dst = src_count + i;
+            if dst < MAX_REGISTERS {
+                self.regs[dst] = script.constants.get(base + i).copied().unwrap_or(0.0);
+            }
+        }
+        self.prepared_tag = script.const_fingerprint;
+    }
+}
+
+impl Default for EvalWorkspace {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CompiledScript {
+    #[inline]
+    fn mono_output(&self, ws: &EvalWorkspace) -> f32 {
+        if self.has_mono_reg {
+            finite_or_zero(ws.regs[usize::from(self.mono_reg)])
+        } else {
+            0.0
+        }
+    }
+
     /// Evaluate the script for one control block. `sources` holds the voice's
     /// resolved source values (indexed by source register); `regs` is this
     /// voice's persistent state. Returns the sanitized output offset.
     #[must_use]
     pub fn eval(&self, sources: &[f32], regs: &mut RegisterFile, ctx: &EvalContext) -> f32 {
-        let mut stack = Stack::new();
-        let mut locals = [0.0f32; MAX_LOCALS];
+        let mut ws = EvalWorkspace::new();
+        ws.prepare_for(self);
         let mut out = OutCapture::default();
-        self.run::<false>(sources, regs, ctx.dt(), &mut stack, &mut locals, &mut out);
-        finite_or_zero(stack.top())
+        self.run::<false>(sources, regs, ctx.dt(), &[], &mut ws, &mut out);
+        self.mono_output(&ws)
     }
 
     /// Evaluate a `note_event`-dialect script once for one note event. `sources`
@@ -260,13 +370,13 @@ impl CompiledScript {
     /// for an unwritten (pass-through) field. Real-time safe.
     #[must_use]
     pub fn eval_note(&self, sources: &[f32], regs: &mut RegisterFile) -> NoteOutputs {
-        let mut stack = Stack::new();
-        let mut locals = [0.0f32; MAX_LOCALS];
+        let mut ws = EvalWorkspace::new();
+        ws.prepare_for(self);
         let mut out = OutCapture::default();
         // A note_event script runs once per event with no per-block/per-sample
         // time integration, so `dt` is 0 (time-based stateful ops simply hold).
         // The transport position is available to the script via the `tick` field.
-        self.run::<false>(sources, regs, 0.0, &mut stack, &mut locals, &mut out);
+        self.run::<false>(sources, regs, 0.0, &[], &mut ws, &mut out);
         NoteOutputs {
             pitch: out.slots[0],
             vel: out.slots[1],
@@ -286,10 +396,10 @@ impl CompiledScript {
     /// bytecode themselves; a Host-compiled script does not satisfy that contract.
     #[must_use]
     pub fn eval_note_portable(&self, sources: &[f32], regs: &mut RegisterFile) -> NoteOutputs {
-        let mut stack = Stack::new();
-        let mut locals = [0.0f32; MAX_LOCALS];
+        let mut ws = EvalWorkspace::new();
+        ws.prepare_for(self);
         let mut out = OutCapture::default();
-        self.run::<true>(sources, regs, 0.0, &mut stack, &mut locals, &mut out);
+        self.run::<true>(sources, regs, 0.0, &[], &mut ws, &mut out);
         NoteOutputs {
             pitch: out.slots[0],
             vel: out.slots[1],
@@ -300,14 +410,14 @@ impl CompiledScript {
 
     /// Evaluate a **control-ports**-dialect script (the `Script` module) for one
     /// control block, capturing up to four outputs `out1..out4`
-    /// (`Op::StoreOut(0..3)`). The control-rate twin of [`eval_note`](Self::eval_note):
+    /// (`RegOp::StoreOut`). The control-rate twin of [`eval_note`](Self::eval_note):
     /// `sources` holds the voice-resolved block constants plus the `in1..in4` port
     /// values indexed by source register, `regs` is this voice's persistent state.
     ///
     /// Slot `i` is `Some(v)` when the program wrote `out{i+1}`; an unwritten higher
     /// slot stays `None` (the module emits `0` / a silent port). Slot 0 additionally
-    /// falls back to the value-stack top, so a bare `out = expr` (which leaves its
-    /// value on the stack rather than storing) still yields `out1`. Real-time safe.
+    /// falls back to the mono output register, so a bare `out = expr` still yields
+    /// `out1`. Real-time safe.
     #[must_use]
     pub fn eval_multi(
         &self,
@@ -315,225 +425,392 @@ impl CompiledScript {
         regs: &mut RegisterFile,
         ctx: &EvalContext,
     ) -> [Option<f32>; OUT_SLOTS] {
-        let mut stack = Stack::new();
-        let mut locals = [0.0f32; MAX_LOCALS];
+        let mut ws = EvalWorkspace::new();
+        self.eval_multi_with(sources, regs, ctx.dt(), &mut ws)
+    }
+
+    /// Evaluate a multi-output script using a caller-owned [`EvalWorkspace`]
+    /// and precomputed `dt` (`1.0 / rate`), avoiding per-evaluation workspace
+    /// zero-initialization and reciprocal division. Real-time safe.
+    #[must_use]
+    #[inline]
+    pub fn eval_multi_with(
+        &self,
+        sources: &[f32],
+        regs: &mut RegisterFile,
+        dt: f32,
+        ws: &mut EvalWorkspace,
+    ) -> [Option<f32>; OUT_SLOTS] {
+        ws.prepare_for(self);
         let mut out = OutCapture::default();
-        self.run::<false>(sources, regs, ctx.dt(), &mut stack, &mut locals, &mut out);
+        self.run::<false>(sources, regs, dt, &[], ws, &mut out);
         let mut slots = out.slots;
         if slots[0].is_none() {
-            slots[0] = Some(finite_or_zero(stack.top()));
+            slots[0] = Some(self.mono_output(ws));
         }
         slots
     }
 
-    /// Run the straight-line program once over `sources`, leaving the result on
-    /// the value stack (a bare `out = expr`) and/or in `out` (the `out.left` /
-    /// `out.right` multi-out grammar). The single shared op-dispatch loop behind
-    /// both [`eval`](Self::eval) (per block) and [`eval_block`](Self::eval_block)
-    /// (per sample) — kept in one place so the two rates can never diverge.
-    /// `dt` is the seconds-per-step the time-based ops integrate over.
+    /// Evaluate one audio-rate sample into `(left, right)` using a warm
+    /// [`EvalWorkspace`] and precomputed `dt`. When `mono_output` is true, an
+    /// unwritten right channel duplicates left; otherwise it stays `0.0`.
+    /// Real-time safe.
+    #[must_use]
+    #[inline]
+    pub fn eval_audio_sample(
+        &self,
+        sources: &[f32],
+        regs: &mut RegisterFile,
+        dt: f32,
+        mono_output: bool,
+        ws: &mut EvalWorkspace,
+    ) -> (f32, f32) {
+        self.eval_audio_sample_with_history(sources, regs, dt, mono_output, &mut [], ws)
+    }
+
+    /// Evaluate one audio-rate sample into `(left, right)` with a per-instance
+    /// delay-line history slab. All `delay_read` ops observe pre-write causal
+    /// history `[1, N]`; staged `delay_write` values commit and advance cursors
+    /// after evaluation. Real-time safe.
+    #[must_use]
+    #[inline]
+    pub fn eval_audio_sample_with_history(
+        &self,
+        sources: &[f32],
+        regs: &mut RegisterFile,
+        dt: f32,
+        mono_output: bool,
+        history: &mut [f32],
+        ws: &mut EvalWorkspace,
+    ) -> (f32, f32) {
+        ws.prepare_for(self);
+        let mut out = OutCapture::default();
+        self.run::<false>(sources, regs, dt, history, ws, &mut out);
+        let delay_count = self.delay_count();
+        for idx in 0..delay_count {
+            let spec = self.delays[idx];
+            if spec.len > 0 {
+                let cursor = regs.delay_cursor[idx];
+                let pos = spec.offset.saturating_add(cursor) as usize;
+                if let Some(cell) = history.get_mut(pos) {
+                    *cell = finite_or_zero(ws.delay_writes[idx]);
+                }
+                regs.delay_cursor[idx] = if cursor + 1 < spec.len { cursor + 1 } else { 0 };
+                if regs.delay_valid[idx] < spec.len {
+                    regs.delay_valid[idx] += 1;
+                }
+            }
+        }
+        let left = match out.slots[0] {
+            Some(v) => v,
+            None => self.mono_output(ws),
+        };
+        let right = match out.slots[1] {
+            Some(v) => v,
+            None if mono_output => left,
+            None => 0.0,
+        };
+        (left, right)
+    }
+
+    /// Run the straight-line register-VM program once over `sources`, writing
+    /// the mono result into `self.mono_reg` (if present) and/or multi-out slots
+    /// into `out`.
     fn run<const PORTABLE: bool>(
         &self,
         sources: &[f32],
         regs: &mut RegisterFile,
         dt: f32,
-        stack: &mut Stack,
-        locals: &mut [f32; MAX_LOCALS],
+        history: &[f32],
+        ws: &mut EvalWorkspace,
         out: &mut OutCapture,
     ) {
+        let rf = &mut ws.regs;
+        let src_count = usize::from(self.source_count).min(MAX_REGISTERS);
+        for i in 0..src_count {
+            rf[i] = sources.get(i).copied().unwrap_or(0.0);
+        }
+        let delay_writes = &mut ws.delay_writes;
         for op in &self.code {
             match *op {
-                Op::PushConst(i) => {
-                    stack.push(self.constants.get(i as usize).copied().unwrap_or(0.0))
+                RegOp::LoadConst { dst, idx } => {
+                    rf[usize::from(dst)] = self.constants.get(idx as usize).copied().unwrap_or(0.0);
                 }
-                Op::IndexConst { base, len } => {
-                    let raw = stack.pop().floor();
-                    // Clamp into 0..len-1 without f32::clamp (which panics on a
-                    // NaN bound) — NaN/negative → 0, too-large → len-1.
-                    let max = len.saturating_sub(1);
-                    let idx = if raw >= f32::from(max) {
-                        max
-                    } else if raw >= 0.0 {
-                        raw as u16
-                    } else {
-                        0
-                    };
-                    let at = base.saturating_add(idx) as usize;
-                    stack.push(self.constants.get(at).copied().unwrap_or(0.0));
-                }
-                Op::PushSource(i) => stack.push(sources.get(i as usize).copied().unwrap_or(0.0)),
-                Op::LoadLocal(i) => stack.push(locals.get(i as usize).copied().unwrap_or(0.0)),
-                Op::StoreLocal(i) => {
-                    let v = stack.pop();
-                    if let Some(slot) = locals.get_mut(i as usize) {
-                        *slot = v;
-                    }
+                RegOp::LoadZero { dst } => {
+                    rf[usize::from(dst)] = 0.0;
                 }
 
-                Op::Add => binop(stack, |a, b| a + b),
-                Op::Sub => binop(stack, |a, b| a - b),
-                Op::Mul => binop(stack, |a, b| a * b),
-                Op::Div => binop(stack, safe_div),
-                Op::Rem => binop(stack, |a, b| {
-                    if b == 0.0 {
+                RegOp::Add { dst, a, b } => {
+                    rf[usize::from(dst)] = rf[usize::from(a)] + rf[usize::from(b)];
+                }
+                RegOp::Sub { dst, a, b } => {
+                    rf[usize::from(dst)] = rf[usize::from(a)] - rf[usize::from(b)];
+                }
+                RegOp::Mul { dst, a, b } => {
+                    rf[usize::from(dst)] = rf[usize::from(a)] * rf[usize::from(b)];
+                }
+                RegOp::Div { dst, a, b } => {
+                    rf[usize::from(dst)] = safe_div(rf[usize::from(a)], rf[usize::from(b)]);
+                }
+                RegOp::Rem { dst, a, b } => {
+                    let av = rf[usize::from(a)];
+                    let bv = rf[usize::from(b)];
+                    rf[usize::from(dst)] = if bv == 0.0 {
                         0.0
                     } else if PORTABLE {
-                        libm::fmodf(a, b)
+                        libm::fmodf(av, bv)
                     } else {
-                        a % b
-                    }
-                }),
-                Op::Pow => binop(stack, |a, b| {
-                    if PORTABLE {
-                        libm::powf(a, b)
+                        av % bv
+                    };
+                }
+
+                RegOp::Neg { dst, a } => {
+                    rf[usize::from(dst)] = -rf[usize::from(a)];
+                }
+                RegOp::Not { dst, a } => {
+                    rf[usize::from(dst)] = b2f(rf[usize::from(a)] == 0.0);
+                }
+
+                RegOp::Eq { dst, a, b } => {
+                    rf[usize::from(dst)] = b2f(rf[usize::from(a)] == rf[usize::from(b)]);
+                }
+                RegOp::Ne { dst, a, b } => {
+                    rf[usize::from(dst)] = b2f(rf[usize::from(a)] != rf[usize::from(b)]);
+                }
+                RegOp::Lt { dst, a, b } => {
+                    rf[usize::from(dst)] = b2f(rf[usize::from(a)] < rf[usize::from(b)]);
+                }
+                RegOp::Gt { dst, a, b } => {
+                    rf[usize::from(dst)] = b2f(rf[usize::from(a)] > rf[usize::from(b)]);
+                }
+                RegOp::Le { dst, a, b } => {
+                    rf[usize::from(dst)] = b2f(rf[usize::from(a)] <= rf[usize::from(b)]);
+                }
+                RegOp::Ge { dst, a, b } => {
+                    rf[usize::from(dst)] = b2f(rf[usize::from(a)] >= rf[usize::from(b)]);
+                }
+                RegOp::And { dst, a, b } => {
+                    rf[usize::from(dst)] =
+                        b2f(rf[usize::from(a)] != 0.0 && rf[usize::from(b)] != 0.0);
+                }
+                RegOp::Or { dst, a, b } => {
+                    rf[usize::from(dst)] =
+                        b2f(rf[usize::from(a)] != 0.0 || rf[usize::from(b)] != 0.0);
+                }
+
+                RegOp::Select {
+                    dst,
+                    cond,
+                    then,
+                    els,
+                } => {
+                    rf[usize::from(dst)] = if rf[usize::from(cond)] != 0.0 {
+                        rf[usize::from(then)]
                     } else {
-                        a.powf(b)
-                    }
-                }),
-
-                Op::Neg => {
-                    let a = stack.pop();
-                    stack.push(-a);
-                }
-                Op::Not => {
-                    let a = stack.pop();
-                    stack.push(b2f(a == 0.0));
+                        rf[usize::from(els)]
+                    };
                 }
 
-                Op::Eq => binop(stack, |a, b| b2f(a == b)),
-                Op::Ne => binop(stack, |a, b| b2f(a != b)),
-                Op::Lt => binop(stack, |a, b| b2f(a < b)),
-                Op::Gt => binop(stack, |a, b| b2f(a > b)),
-                Op::Le => binop(stack, |a, b| b2f(a <= b)),
-                Op::Ge => binop(stack, |a, b| b2f(a >= b)),
-                Op::And => binop(stack, |a, b| b2f(a != 0.0 && b != 0.0)),
-                Op::Or => binop(stack, |a, b| b2f(a != 0.0 || b != 0.0)),
-
-                Op::Select => {
-                    let els = stack.pop();
-                    let then = stack.pop();
-                    let cond = stack.pop();
-                    stack.push(if cond != 0.0 { then } else { els });
+                RegOp::Call1 { dst, func, a } => {
+                    let args = [rf[usize::from(a)]];
+                    rf[usize::from(dst)] = if PORTABLE {
+                        func.eval_portable(&args)
+                    } else {
+                        func.eval(&args)
+                    };
+                }
+                RegOp::Call2 { dst, func, a, b } => {
+                    let args = [rf[usize::from(a)], rf[usize::from(b)]];
+                    rf[usize::from(dst)] = if PORTABLE {
+                        func.eval_portable(&args)
+                    } else {
+                        func.eval(&args)
+                    };
+                }
+                RegOp::Call3 { dst, func, a, b, c } => {
+                    let args = [rf[usize::from(a)], rf[usize::from(b)], rf[usize::from(c)]];
+                    rf[usize::from(dst)] = if PORTABLE {
+                        func.eval_portable(&args)
+                    } else {
+                        func.eval(&args)
+                    };
                 }
 
-                Op::Call(b) => apply_builtin::<PORTABLE>(b, stack),
-
-                Op::Lag(i) => {
-                    let alpha = stack.pop();
-                    let x = stack.pop();
-                    let y = regs.state_get(i);
-                    regs.state_set(i, y + alpha * (x - y));
-                    stack.push(regs.state_get(i));
-                }
-                Op::Slew(i) => {
-                    let down = stack.pop();
-                    let up = stack.pop();
-                    let x = stack.pop();
-                    let y = regs.state_get(i);
-                    let ny = if x > y {
-                        if PORTABLE {
-                            portable_min(y + up * dt, x)
+                RegOp::LagAlpha { dst, t, rate } => {
+                    let tv = rf[usize::from(t)];
+                    let rv = rf[usize::from(rate)];
+                    rf[usize::from(dst)] = if tv.is_nan() || rv.is_nan() {
+                        0.0
+                    } else if tv <= 0.0 || rv <= 0.0 {
+                        1.0
+                    } else {
+                        let exponent = -1.0 / (tv * rv);
+                        let decay = if PORTABLE {
+                            libm::expf(exponent)
                         } else {
-                            (y + up * dt).min(x)
+                            exponent.exp()
+                        };
+                        let raw = 1.0 - decay;
+                        if PORTABLE {
+                            portable_min(portable_max(raw, 0.0), 1.0)
+                        } else {
+                            raw.clamp(0.0, 1.0)
                         }
-                    } else if x < y {
+                    };
+                }
+                RegOp::Lag {
+                    dst,
+                    cell,
+                    x,
+                    alpha,
+                } => {
+                    let i = u16::from(cell);
+                    let y = regs.state_get(i);
+                    let xv = rf[usize::from(x)];
+                    let av = rf[usize::from(alpha)];
+                    rf[usize::from(dst)] = regs.state_set(i, y + av * (xv - y));
+                }
+                RegOp::Slew {
+                    dst,
+                    cell,
+                    x,
+                    up,
+                    down,
+                } => {
+                    let i = u16::from(cell);
+                    let raw_up = rf[usize::from(up)];
+                    let raw_down = rf[usize::from(down)];
+                    let xv = rf[usize::from(x)];
+                    let up_r = if raw_up.is_nan() || raw_up <= 0.0 {
+                        0.0
+                    } else {
+                        raw_up
+                    };
+                    let down_r = if raw_down.is_nan() || raw_down <= 0.0 {
+                        0.0
+                    } else {
+                        raw_down
+                    };
+                    let y = regs.state_get(i);
+                    let ny = if xv > y {
                         if PORTABLE {
-                            portable_max(y - down * dt, x)
+                            portable_min(y + up_r * dt, xv)
                         } else {
-                            (y - down * dt).max(x)
+                            (y + up_r * dt).min(xv)
+                        }
+                    } else if xv < y {
+                        if PORTABLE {
+                            portable_max(y - down_r * dt, xv)
+                        } else {
+                            (y - down_r * dt).max(xv)
                         }
                     } else {
                         y
                     };
-                    regs.state_set(i, ny);
-                    stack.push(regs.state_get(i));
+                    rf[usize::from(dst)] = regs.state_set(i, ny);
                 }
-                Op::Sah(i) => {
-                    let trig = stack.pop();
-                    let x = stack.pop();
+                RegOp::Sah { dst, cell, x, trig } => {
+                    let i = u16::from(cell);
+                    let xv = rf[usize::from(x)];
+                    let tv = rf[usize::from(trig)];
                     let prev = i.saturating_add(1);
                     let prev_trig = regs.state_get(prev);
-                    if trig > 0.0 && prev_trig <= 0.0 {
-                        regs.state_set(i, x);
-                    }
-                    regs.state_set(prev, trig);
-                    stack.push(regs.state_get(i));
+                    let held = if tv > 0.0 && prev_trig <= 0.0 {
+                        regs.state_set(i, xv)
+                    } else {
+                        regs.state_get(i)
+                    };
+                    let _ = regs.state_set(prev, tv);
+                    rf[usize::from(dst)] = held;
                 }
-                Op::Accum(i) => {
-                    let x = stack.pop();
-                    regs.state_set(i, regs.state_get(i) + x);
-                    stack.push(regs.state_get(i));
+                RegOp::Accum { dst, cell, x } => {
+                    let i = u16::from(cell);
+                    let xv = rf[usize::from(x)];
+                    rf[usize::from(dst)] = regs.state_set(i, regs.state_get(i) + xv);
                 }
-                Op::AccumReset(i) => {
-                    let reset = stack.pop();
-                    let x = stack.pop();
+                RegOp::AccumReset {
+                    dst,
+                    cell,
+                    x,
+                    reset,
+                } => {
+                    let i = u16::from(cell);
+                    let xv = rf[usize::from(x)];
+                    let rv = rf[usize::from(reset)];
                     let prev = i.saturating_add(1);
                     let prev_reset = regs.state_get(prev);
-                    let sum = if reset > 0.0 && prev_reset <= 0.0 {
-                        0.0 // rising edge → clear the integrator (skip x this block)
+                    let sum = if rv > 0.0 && prev_reset <= 0.0 {
+                        0.0
                     } else {
-                        regs.state_get(i) + x
+                        regs.state_get(i) + xv
                     };
-                    regs.state_set(i, sum);
-                    regs.state_set(prev, reset);
-                    stack.push(regs.state_get(i));
+                    let clean = regs.state_set(i, sum);
+                    let _ = regs.state_set(prev, rv);
+                    rf[usize::from(dst)] = clean;
                 }
-                Op::Delta(i) => {
-                    let x = stack.pop();
+                RegOp::Delta { dst, cell, x } => {
+                    let i = u16::from(cell);
+                    let xv = rf[usize::from(x)];
                     let prev = regs.state_get(i);
-                    regs.state_set(i, x);
-                    stack.push(x - prev);
+                    let _ = regs.state_set(i, xv);
+                    rf[usize::from(dst)] = xv - prev;
                 }
-                Op::Phasor(i) => {
-                    let rate = stack.pop();
-                    let ph = regs.state_get(i) + rate * dt;
-                    regs.state_set(i, ph - ph.floor());
-                    stack.push(regs.state_get(i));
+                RegOp::Phasor { dst, cell, rate } => {
+                    let i = u16::from(cell);
+                    let ph = regs.state_get(i) + rf[usize::from(rate)] * dt;
+                    rf[usize::from(dst)] = regs.state_set(i, ph - ph.floor());
                 }
-                Op::PhasorSync(i) => {
-                    let sync = stack.pop();
-                    let rate = stack.pop();
+                RegOp::PhasorSync {
+                    dst,
+                    cell,
+                    rate,
+                    sync,
+                } => {
+                    let i = u16::from(cell);
+                    let rv = rf[usize::from(rate)];
+                    let sv = rf[usize::from(sync)];
                     let prev = i.saturating_add(1);
                     let prev_sync = regs.state_get(prev);
-                    let ph = if sync > 0.0 && prev_sync <= 0.0 {
-                        0.0 // rising edge → reset phase
+                    let ph = if sv > 0.0 && prev_sync <= 0.0 {
+                        0.0
                     } else {
-                        let p = regs.state_get(i) + rate * dt;
+                        let p = regs.state_get(i) + rv * dt;
                         p - p.floor()
                     };
-                    regs.state_set(i, ph);
-                    regs.state_set(prev, sync);
-                    stack.push(regs.state_get(i));
+                    let clean = regs.state_set(i, ph);
+                    let _ = regs.state_set(prev, sv);
+                    rf[usize::from(dst)] = clean;
                 }
-                Op::Edge(i) => {
-                    let x = stack.pop();
+                RegOp::Edge { dst, cell, x } => {
+                    let i = u16::from(cell);
+                    let xv = rf[usize::from(x)];
                     let prev = regs.state_get(i);
-                    regs.state_set(i, x);
-                    stack.push(b2f(x > 0.0 && prev <= 0.0));
+                    let _ = regs.state_set(i, xv);
+                    rf[usize::from(dst)] = b2f(xv > 0.0 && prev <= 0.0);
                 }
-                Op::Counter(i) => {
-                    let trig = stack.pop();
+                RegOp::Counter { dst, cell, trig } => {
+                    let i = u16::from(cell);
+                    let tv = rf[usize::from(trig)];
                     let prev = i.saturating_add(1);
                     let prev_trig = regs.state_get(prev);
-                    if trig > 0.0 && prev_trig <= 0.0 {
-                        regs.state_set(i, regs.state_get(i) + 1.0);
-                    }
-                    regs.state_set(prev, trig);
-                    stack.push(regs.state_get(i));
+                    let count = if tv > 0.0 && prev_trig <= 0.0 {
+                        regs.state_set(i, regs.state_get(i) + 1.0)
+                    } else {
+                        regs.state_get(i)
+                    };
+                    let _ = regs.state_set(prev, tv);
+                    rf[usize::from(dst)] = count;
                 }
-                Op::Rand => {
-                    let hi = stack.pop();
-                    let lo = stack.pop();
+                RegOp::Rand { dst, lo, hi } => {
+                    let lov = rf[usize::from(lo)];
+                    let hiv = rf[usize::from(hi)];
                     let u = regs.next_unit();
-                    stack.push(lo + (hi - lo) * u);
+                    rf[usize::from(dst)] = lov + (hiv - lov) * u;
                 }
-                Op::RandSmooth(i) => {
-                    // Clamp to a non-negative Hz rate: a negative rate would
-                    // drive the phase below 0 (the wrap only catches `>= 1.0`),
-                    // letting the smoothstep output escape [0, 1) unbounded. A
-                    // non-positive rate simply freezes the current segment.
-                    let raw_rate = stack.pop();
-                    let rate = if PORTABLE {
+                RegOp::RandSmooth { dst, cell, rate } => {
+                    let i = u16::from(cell);
+                    let raw_rate = rf[usize::from(rate)];
+                    let rv = if PORTABLE {
                         portable_max(raw_rate, 0.0)
                     } else {
                         raw_rate.max(0.0)
@@ -543,40 +820,60 @@ impl CompiledScript {
                     let mut ph = regs.state_get(i);
                     let mut start = regs.state_get(c1);
                     let mut end = regs.state_get(c2);
-                    // Cold start: reset() zeroes all cells, so seed the first
-                    // segment instead of gliding 0 → 0 for the whole first cycle.
                     if ph == 0.0 && start == 0.0 && end == 0.0 {
                         start = regs.next_unit();
                         end = regs.next_unit();
                     }
-                    ph += rate * dt;
+                    ph += rv * dt;
                     if ph >= 1.0 {
                         ph -= ph.floor();
                         start = end;
-                        end = regs.next_unit(); // new per-voice target
+                        end = regs.next_unit();
                     }
                     regs.state_set(i, ph);
                     regs.state_set(c1, start);
                     regs.state_set(c2, end);
-                    let t = ph * ph * (3.0 - 2.0 * ph); // smoothstep
-                    stack.push(start + t * (end - start));
+                    let t = ph * ph * (3.0 - 2.0 * ph);
+                    rf[usize::from(dst)] = start + t * (end - start);
                 }
 
-                Op::TableLin { base, len } => {
-                    let pos = stack.pop();
+                RegOp::IndexConst {
+                    dst,
+                    idx,
+                    base,
+                    len,
+                } => {
+                    let raw = rf[usize::from(idx)].floor();
+                    let max = len.saturating_sub(1);
+                    let off = if raw >= f32::from(max) {
+                        max
+                    } else if raw >= 0.0 {
+                        raw as u16
+                    } else {
+                        0
+                    };
+                    let at = base.saturating_add(off) as usize;
+                    rf[usize::from(dst)] = self.constants.get(at).copied().unwrap_or(0.0);
+                }
+                RegOp::TableLin {
+                    dst,
+                    pos,
+                    base,
+                    len,
+                } => {
+                    let pv = rf[usize::from(pos)];
                     let last = len.saturating_sub(1);
-                    // Clamp pos into 0..=last; floor → lower index, fract → blend.
                     let upper = f32::from(last);
-                    let p = if pos.is_nan() || pos < 0.0 {
+                    let p = if pv.is_nan() || pv < 0.0 {
                         0.0
-                    } else if pos > upper {
+                    } else if pv > upper {
                         upper
                     } else {
-                        pos
+                        pv
                     };
                     let frac = p - p.floor();
-                    let i0 = p.floor() as u16; // in 0..=last (p is clamped)
-                    let i1 = (i0 + 1).min(last); // next neighbour, clamped
+                    let i0 = p.floor() as u16;
+                    let i1 = (i0 + 1).min(last);
                     let a = self
                         .constants
                         .get(base.saturating_add(i0) as usize)
@@ -587,42 +884,255 @@ impl CompiledScript {
                         .get(base.saturating_add(i1) as usize)
                         .copied()
                         .unwrap_or(0.0);
-                    stack.push(a + (b - a) * frac);
+                    rf[usize::from(dst)] = a + (b - a) * frac;
                 }
-                Op::ScaleSnap { base, len } => {
-                    let p = stack.pop();
-                    // Split into octave + pitch class, then snap the pitch class
-                    // to the nearest table member testing S, S-12, S+12 so a class
-                    // just under the octave can snap up to the next root.
+                RegOp::TableWrap {
+                    dst,
+                    pos,
+                    base,
+                    len,
+                } => {
+                    let pv = rf[usize::from(pos)];
+                    if len <= 1 || !pv.is_finite() {
+                        rf[usize::from(dst)] =
+                            self.constants.get(base as usize).copied().unwrap_or(0.0);
+                    } else {
+                        let len_f = f64::from(len);
+                        let pf = f64::from(pv);
+                        let rem = if PORTABLE {
+                            libm::fmod(pf, len_f)
+                        } else {
+                            pf % len_f
+                        };
+                        let mut wrapped = if rem < 0.0 { rem + len_f } else { rem };
+                        if !wrapped.is_finite() || wrapped >= len_f || wrapped == 0.0 {
+                            wrapped = 0.0;
+                        }
+                        let floor_w = if PORTABLE {
+                            libm::floor(wrapped)
+                        } else {
+                            wrapped.floor()
+                        };
+                        let mut i0 = if floor_w >= 0.0 && floor_w < len_f {
+                            floor_w as usize
+                        } else {
+                            0
+                        };
+                        let len_usize = usize::from(len);
+                        if i0 >= len_usize {
+                            i0 = 0;
+                        }
+                        let i1 = if i0 + 1 < len_usize { i0 + 1 } else { 0 };
+                        let frac = (wrapped - floor_w) as f32;
+                        let a = self
+                            .constants
+                            .get(usize::from(base) + i0)
+                            .copied()
+                            .unwrap_or(0.0);
+                        let b = self
+                            .constants
+                            .get(usize::from(base) + i1)
+                            .copied()
+                            .unwrap_or(0.0);
+                        rf[usize::from(dst)] = a + (b - a) * frac;
+                    }
+                }
+                RegOp::Z1 { dst, cell, x } => {
+                    let i = u16::from(cell);
+                    let xv = rf[usize::from(x)];
+                    let prev = regs.state_get(i);
+                    let _ = regs.state_set(i, xv);
+                    rf[usize::from(dst)] = prev;
+                }
+                RegOp::DcBlock { dst, cell, x } => {
+                    let i = u16::from(cell);
+                    let xv = finite_or_zero(rf[usize::from(x)]);
+                    let r = if dt > 0.0 {
+                        let arg = -core::f32::consts::TAU * 10.0 * dt;
+                        let raw = if PORTABLE { libm::expf(arg) } else { arg.exp() };
+                        if PORTABLE {
+                            portable_min(portable_max(raw, 0.0), 0.9999)
+                        } else {
+                            raw.clamp(0.0, 0.9999)
+                        }
+                    } else {
+                        0.0
+                    };
+                    let x_prev = regs.state_get(i);
+                    let y_prev = regs.state_get(i.saturating_add(1));
+                    let y = regs.state_set(i.saturating_add(1), xv - x_prev + r * y_prev);
+                    let _ = regs.state_set(i, xv);
+                    rf[usize::from(dst)] = y;
+                }
+                RegOp::DcBlockFixed {
+                    dst,
+                    cell,
+                    x,
+                    coeff,
+                } => {
+                    let i = u16::from(cell);
+                    let xv = finite_or_zero(rf[usize::from(x)]);
+                    let r = rf[usize::from(coeff)];
+                    let x_prev = regs.state_get(i);
+                    let y_prev = regs.state_get(i.saturating_add(1));
+                    let y = regs.state_set(i.saturating_add(1), xv - x_prev + r * y_prev);
+                    let _ = regs.state_set(i, xv);
+                    rf[usize::from(dst)] = y;
+                }
+                RegOp::Pulse {
+                    dst,
+                    cell,
+                    beat,
+                    div,
+                } => {
+                    let bv = rf[usize::from(beat)];
+                    let dv = rf[usize::from(div)];
+                    let idx = usize::from(cell);
+                    let bit = if idx < MAX_STATE { 1u16 << idx } else { 0 };
+                    if !bv.is_finite() || !dv.is_finite() || dv <= 0.0 || bit == 0 {
+                        regs.pulse_valid &= !bit;
+                        rf[usize::from(dst)] = 0.0;
+                    } else {
+                        let q = f64::from(bv) / f64::from(dv);
+                        let bf = if PORTABLE { libm::floor(q) } else { q.floor() };
+                        if !bf.is_finite() {
+                            regs.pulse_valid &= !bit;
+                            rf[usize::from(dst)] = 0.0;
+                        } else {
+                            let bucket = bf as i64;
+                            let was_valid = (regs.pulse_valid & bit) != 0;
+                            let prev = regs.pulse_buckets.get(idx).copied().unwrap_or(0);
+                            regs.pulse_valid |= bit;
+                            if let Some(slot) = regs.pulse_buckets.get_mut(idx) {
+                                *slot = bucket;
+                            }
+                            rf[usize::from(dst)] = if !was_valid || bucket != prev {
+                                1.0
+                            } else {
+                                0.0
+                            };
+                        }
+                    }
+                }
+                RegOp::PulseNote { dst, beat, div } => {
+                    let bv = rf[usize::from(beat)];
+                    let dv = rf[usize::from(div)];
+                    if !bv.is_finite() || !dv.is_finite() || dv <= 0.0 {
+                        rf[usize::from(dst)] = 0.0;
+                    } else {
+                        let rem = if PORTABLE {
+                            Builtin::Mod.eval_portable(&[bv, dv])
+                        } else {
+                            Builtin::Mod.eval(&[bv, dv])
+                        };
+                        let half = dv * 0.5;
+                        let window = if half < 1.0 { half } else { 1.0 };
+                        rf[usize::from(dst)] = b2f(rem < window);
+                    }
+                }
+                RegOp::DelayRead { dst, delay, tap } => {
+                    let tv = rf[usize::from(tap)];
+                    let slot = usize::from(delay);
+                    let spec = self
+                        .delays
+                        .get(slot)
+                        .copied()
+                        .unwrap_or(DelayLineSpec { offset: 0, len: 0 });
+                    if spec.len == 0 {
+                        rf[usize::from(dst)] = 0.0;
+                    } else {
+                        let len_f = spec.len as f32;
+                        let clamped = if !tv.is_finite() || tv < 1.0 {
+                            1.0
+                        } else if tv > len_f {
+                            len_f
+                        } else {
+                            tv
+                        };
+                        let k0 = clamped.floor() as u32;
+                        let frac = clamped - (k0 as f32);
+                        let k1 = if k0 < spec.len { k0 + 1 } else { spec.len };
+                        let cursor = regs.delay_cursor.get(slot).copied().unwrap_or(0);
+                        let valid = regs.delay_valid.get(slot).copied().unwrap_or(0);
+                        let a = if k0 > valid {
+                            0.0
+                        } else {
+                            let pos = (cursor + spec.len - k0) % spec.len;
+                            history
+                                .get(spec.offset.saturating_add(pos) as usize)
+                                .copied()
+                                .unwrap_or(0.0)
+                        };
+                        let b = if k1 > valid {
+                            0.0
+                        } else {
+                            let pos = (cursor + spec.len - k1) % spec.len;
+                            history
+                                .get(spec.offset.saturating_add(pos) as usize)
+                                .copied()
+                                .unwrap_or(0.0)
+                        };
+                        rf[usize::from(dst)] = a + (b - a) * frac;
+                    }
+                }
+                RegOp::DelayWrite { delay, src } => {
+                    if let Some(slot) = delay_writes.get_mut(usize::from(delay)) {
+                        *slot = finite_or_zero(rf[usize::from(src)]);
+                    }
+                }
+                RegOp::ScaleSnap { dst, x, base, len } => {
+                    let p = rf[usize::from(x)];
                     let octave = (p / 12.0).floor();
                     let pc = p - 12.0 * octave;
                     let mut best = 0.0;
                     let mut best_dist = f32::INFINITY;
-                    for k in 0..len {
-                        let s = self
-                            .constants
-                            .get(base.saturating_add(k) as usize)
-                            .copied()
-                            .unwrap_or(0.0);
-                        for cand in [s - 12.0, s, s + 12.0] {
-                            let d = (pc - cand).abs();
-                            if d < best_dist {
-                                best_dist = d;
-                                best = cand;
+                    let start = base as usize;
+                    let end = start.saturating_add(len as usize);
+                    if let Some(table) = self.constants.get(start..end) {
+                        for &s in table {
+                            let (c0, c1) = if pc < s { (s - 12.0, s) } else { (s, s + 12.0) };
+                            let d0 = (pc - c0).abs();
+                            if d0 < best_dist {
+                                best_dist = d0;
+                                best = c0;
+                            }
+                            let d1 = (pc - c1).abs();
+                            if d1 < best_dist {
+                                best_dist = d1;
+                                best = c1;
+                            }
+                        }
+                    } else {
+                        for k in 0..len {
+                            let s = self
+                                .constants
+                                .get(base.saturating_add(k) as usize)
+                                .copied()
+                                .unwrap_or(0.0);
+                            let (c0, c1) = if pc < s { (s - 12.0, s) } else { (s, s + 12.0) };
+                            let d0 = (pc - c0).abs();
+                            if d0 < best_dist {
+                                best_dist = d0;
+                                best = c0;
+                            }
+                            let d1 = (pc - c1).abs();
+                            if d1 < best_dist {
+                                best_dist = d1;
+                                best = c1;
                             }
                         }
                     }
-                    stack.push(12.0 * octave + best);
+                    rf[usize::from(dst)] = 12.0 * octave + best;
                 }
 
-                // ---- Phase 4: author-addressable state + multi-out ----------
-                Op::LoadState(i) => stack.push(regs.state_get(i)),
-                Op::StoreState(i) => {
-                    let v = stack.pop();
-                    regs.state_set(i, v); // layer-2 sanitize: NaN/Inf → 0
+                RegOp::LoadState { dst, cell } => {
+                    rf[usize::from(dst)] = regs.state_get(u16::from(cell));
                 }
-                Op::StoreOut(slot) => {
-                    let v = finite_or_zero(stack.pop());
+                RegOp::StoreState { cell, src } => {
+                    regs.state_set(u16::from(cell), rf[usize::from(src)]);
+                }
+                RegOp::StoreOut { slot, src } => {
+                    let v = finite_or_zero(rf[usize::from(src)]);
                     if let Some(cell) = out.slots.get_mut(slot as usize) {
                         *cell = Some(v);
                     }
@@ -631,150 +1141,10 @@ impl CompiledScript {
         }
     }
 
-    /// Evaluate the script once per sample across one audio block — the
-    /// audio-rate counterpart to [`eval`](Self::eval).
-    ///
-    /// The value stack and `locals` are allocated once and kept warm across the
-    /// whole block (only `sp` is reset per sample via `Stack::clear`, never the
-    /// 64-float buffer), so per-sample overhead is just the op loop. `sources` is
-    /// pre-filled by the caller with the **per-block-constant** values (macros,
-    /// context vars, slow params); the registers named in `bindings` are the only
-    /// ones overwritten each sample — the audio inputs, `note_hz`, and the
-    /// `first_sample` one-shot. `ctx` carries the audio sample rate (see
-    /// [`EvalContext::audio`]).
-    ///
-    /// Output: each sample's left/right is the `out.left` / `out.right` value
-    /// (`Op::StoreOut`) when the program writes them, else the bare
-    /// `out = expr` value (the value-stack top) duplicated to both channels.
-    /// `inputs.first_block` is `true` only for the note's very first block, so
-    /// `first_sample` fires exactly once at global sample 0. Real-time safe.
-    pub fn eval_block(
-        &self,
-        sources: &mut [f32],
-        bindings: &AudioBindings,
-        inputs: &AudioBlockInputs<'_>,
-        outputs: &mut AudioBlockOutputs<'_>,
-        regs: &mut RegisterFile,
-        ctx: &EvalContext,
-    ) {
-        let dt = ctx.dt();
-        let n = outputs.left.len().min(outputs.right.len());
-        let mut stack = Stack::new();
-        let mut locals = [0.0f32; MAX_LOCALS];
-
-        for i in 0..n {
-            // Per-sample source injection: audio inputs, `note_hz`, and
-            // `first_sample` tick; every other source stays block-constant.
-            if let Some(r) = bindings.in_left {
-                set_source(
-                    sources,
-                    r.as_u16(),
-                    inputs.in_left.get(i).copied().unwrap_or(0.0),
-                );
-            }
-            if let Some(r) = bindings.in_right {
-                set_source(
-                    sources,
-                    r.as_u16(),
-                    inputs.in_right.get(i).copied().unwrap_or(0.0),
-                );
-            }
-            if let Some(r) = bindings.note_hz {
-                set_source(sources, r.as_u16(), inputs.note_hz.at(i, n));
-            }
-            if let Some(r) = bindings.first_sample {
-                set_source(sources, r.as_u16(), f32::from(inputs.first_block && i == 0));
-            }
-
-            stack.clear(); // reset sp only — keep the warm buffer
-            let mut out = OutCapture::default();
-            self.run::<false>(sources, regs, dt, &mut stack, &mut locals, &mut out);
-
-            // Mono fallback: a bare `out = expr` leaves its value on the stack;
-            // an unwritten channel (no `out.left`/`out.right`) duplicates it.
-            let mono = finite_or_zero(stack.top());
-            outputs.left[i] = out.slots[0].unwrap_or(mono);
-            outputs.right[i] = out.slots[1].unwrap_or(mono);
-        }
+    #[must_use]
+    pub(crate) fn dt_from_ctx(ctx: &EvalContext) -> f32 {
+        ctx.dt()
     }
-}
-
-/// Overwrite one source register if it is in range (per-sample audio injection).
-#[inline]
-fn set_source(sources: &mut [f32], reg: u16, value: f32) {
-    if let Some(slot) = sources.get_mut(reg as usize) {
-        *slot = value;
-    }
-}
-
-// ---- value stack ----------------------------------------------------------
-
-struct Stack {
-    buf: [f32; MAX_STACK],
-    sp: usize,
-}
-
-impl Stack {
-    fn new() -> Self {
-        Self {
-            buf: [0.0; MAX_STACK],
-            sp: 0,
-        }
-    }
-
-    /// Reset the stack to empty by zeroing the stack pointer only. The warm-frame
-    /// audio loop calls this per sample instead of `Stack::new()`, which would
-    /// `memset` the whole 64-float buffer every sample — stale slots above `sp`
-    /// are never read, so leaving them is safe.
-    fn clear(&mut self) {
-        self.sp = 0;
-    }
-
-    fn push(&mut self, v: f32) {
-        if self.sp < MAX_STACK {
-            self.buf[self.sp] = v;
-            self.sp += 1;
-        }
-    }
-
-    fn pop(&mut self) -> f32 {
-        if self.sp > 0 {
-            self.sp -= 1;
-            self.buf[self.sp]
-        } else {
-            0.0
-        }
-    }
-
-    fn top(&self) -> f32 {
-        if self.sp > 0 {
-            self.buf[self.sp - 1]
-        } else {
-            0.0
-        }
-    }
-}
-
-/// Pop b, pop a, push `f(a, b)`.
-fn binop(stack: &mut Stack, f: impl Fn(f32, f32) -> f32) {
-    let b = stack.pop();
-    let a = stack.pop();
-    stack.push(f(a, b));
-}
-
-/// Pop the builtin's operands (last on top) and push `Builtin::eval`. The
-/// scalar math lives in `bytecode.rs` so it is shared with the const folder.
-fn apply_builtin<const PORTABLE: bool>(b: Builtin, s: &mut Stack) {
-    let n = b.arity();
-    let mut args = [0.0f32; 3];
-    for slot in args.iter_mut().take(n).rev() {
-        *slot = s.pop();
-    }
-    s.push(if PORTABLE {
-        b.eval_portable(&args[..n])
-    } else {
-        b.eval(&args[..n])
-    });
 }
 
 fn b2f(cond: bool) -> f32 {
@@ -789,11 +1159,32 @@ mod tests {
     const CR: f32 = 750.0; // 48 kHz / 64-sample blocks
     const SEED: u64 = 0x5EED;
 
+    fn make_script(
+        code: Vec<Op>,
+        constants: Vec<f32>,
+        source_count: u16,
+        state_count: u16,
+    ) -> CompiledScript {
+        CompiledScript::try_new(code, constants, source_count, state_count).unwrap()
+    }
+
     fn run(code: &[Op], constants: &[f32], sources: &[f32]) -> f32 {
-        let script =
-            CompiledScript::new(code.to_vec(), constants.to_vec(), sources.len() as u16, 4);
+        let script = make_script(code.to_vec(), constants.to_vec(), sources.len() as u16, 4);
         let mut regs = RegisterFile::new(0, SEED);
         script.eval(sources, &mut regs, &EvalContext::new(CR))
+    }
+
+    #[test]
+    fn try_new_propagates_verification_errors() {
+        assert!(CompiledScript::try_new(vec![Op::Add], vec![], 0, 0).is_err());
+        assert!(CompiledScript::try_new(vec![Op::PushConst(0)], vec![], 0, 0).is_err());
+        // State index >= MAX_STATE must NOT truncate via u16 -> u8 to cell 0.
+        assert!(CompiledScript::try_new(vec![Op::LoadState(256)], vec![], 0, 1).is_err());
+        // Delay ops without declared delay descriptors must fail verification.
+        assert!(
+            CompiledScript::try_new(vec![Op::PushConst(0), Op::DelayRead(0)], vec![1.0], 0, 0)
+                .is_err()
+        );
     }
 
     fn approx(a: f32, b: f32) -> bool {
@@ -851,8 +1242,7 @@ mod tests {
     fn nan_does_not_poison_state() {
         // Feed a NaN constant into accum; the state cell and result must stay
         // finite (layer-2 sanitize).
-        let script =
-            CompiledScript::new(vec![Op::PushConst(0), Op::Accum(0)], vec![f32::NAN], 0, 1);
+        let script = make_script(vec![Op::PushConst(0), Op::Accum(0)], vec![f32::NAN], 0, 1);
         let mut regs = RegisterFile::new(0, SEED);
         let out = script.eval(&[], &mut regs, &EvalContext::new(CR));
         assert_eq!(out, 0.0);
@@ -863,7 +1253,7 @@ mod tests {
     fn lag_smooths_toward_target() {
         // alpha 0.5, x 1.0, state starts 0 → 0.5, then 0.75.
         let code = [Op::PushConst(0), Op::PushConst(1), Op::Lag(0)];
-        let script = CompiledScript::new(code.to_vec(), vec![1.0, 0.5], 0, 1);
+        let script = make_script(code.to_vec(), vec![1.0, 0.5], 0, 1);
         let mut regs = RegisterFile::new(0, SEED);
         let ctx = EvalContext::new(CR);
         assert!(approx(script.eval(&[], &mut regs, &ctx), 0.5));
@@ -874,7 +1264,7 @@ mod tests {
     fn phasor_advances_by_rate_times_dt() {
         // rate = CR * 0.25 → +0.25 per block.
         let code = [Op::PushConst(0), Op::Phasor(0)];
-        let script = CompiledScript::new(code.to_vec(), vec![CR * 0.25], 0, 1);
+        let script = make_script(code.to_vec(), vec![CR * 0.25], 0, 1);
         let mut regs = RegisterFile::new(0, SEED);
         let ctx = EvalContext::new(CR);
         assert!(approx(script.eval(&[], &mut regs, &ctx), 0.25));
@@ -885,7 +1275,7 @@ mod tests {
     fn sah_holds_until_rising_edge() {
         // Hold source[0]; trig = source[1]. Sample only on a rising edge.
         let code = [Op::PushSource(0), Op::PushSource(1), Op::Sah(0)];
-        let script = CompiledScript::new(code.to_vec(), vec![], 2, 2);
+        let script = make_script(code.to_vec(), vec![], 2, 2);
         let mut regs = RegisterFile::new(0, SEED);
         let ctx = EvalContext::new(CR);
         // trig low → held stays at its initial 0.
@@ -902,7 +1292,7 @@ mod tests {
         let consts = vec![10.0, 20.0, 30.0];
         let code = [Op::PushSource(0), Op::IndexConst { base: 0, len: 3 }];
         let run_idx = |i: f32| {
-            let script = CompiledScript::new(code.to_vec(), consts.clone(), 1, 0);
+            let script = make_script(code.to_vec(), consts.clone(), 1, 0);
             let mut regs = RegisterFile::new(0, SEED);
             script.eval(&[i], &mut regs, &EvalContext::new(CR))
         };
@@ -922,7 +1312,7 @@ mod tests {
             Op::PushConst(0), /* push 0.0 as index */
             Op::IndexConst { base: 2, len: 2 },
         ];
-        let script = CompiledScript::new(code.to_vec(), consts, 0, 0);
+        let script = make_script(code.to_vec(), consts, 0, 0);
         let mut regs = RegisterFile::new(0, SEED);
         assert!(approx(
             script.eval(&[], &mut regs, &EvalContext::new(CR)),
@@ -934,7 +1324,7 @@ mod tests {
     fn phasor_sync_resets_phase_on_rising_edge() {
         // rate = CR * 0.25 (+0.25/block); sync from source[0]. Cells 0,1.
         let code = [Op::PushConst(0), Op::PushSource(0), Op::PhasorSync(0)];
-        let script = CompiledScript::new(code.to_vec(), vec![CR * 0.25], 1, 2);
+        let script = make_script(code.to_vec(), vec![CR * 0.25], 1, 2);
         let mut regs = RegisterFile::new(0, SEED);
         let ctx = EvalContext::new(CR);
         assert!(approx(script.eval(&[0.0], &mut regs, &ctx), 0.25));
@@ -949,7 +1339,7 @@ mod tests {
     fn accum_reset_clears_on_rising_edge() {
         // x = 1.0 const; reset from source[0]. Cells 0,1.
         let code = [Op::PushConst(0), Op::PushSource(0), Op::AccumReset(0)];
-        let script = CompiledScript::new(code.to_vec(), vec![1.0], 1, 2);
+        let script = make_script(code.to_vec(), vec![1.0], 1, 2);
         let mut regs = RegisterFile::new(0, SEED);
         let ctx = EvalContext::new(CR);
         assert!(approx(script.eval(&[0.0], &mut regs, &ctx), 1.0));
@@ -964,7 +1354,7 @@ mod tests {
     fn rand_smooth_is_seeded_continuous_and_decorrelated() {
         // rate = CR * 0.25 → quarter-cycle per block. Cells 0,1,2.
         let code = [Op::PushConst(0), Op::RandSmooth(0)];
-        let script = CompiledScript::new(code.to_vec(), vec![CR * 0.25], 0, 3);
+        let script = make_script(code.to_vec(), vec![CR * 0.25], 0, 3);
         let ctx = EvalContext::new(CR);
 
         let mut v0 = RegisterFile::new(0, SEED);
@@ -992,7 +1382,7 @@ mod tests {
         // A negative rate must NOT drive the phase below 0 and let the output
         // escape [0,1); it freezes instead.
         let code = [Op::PushConst(0), Op::RandSmooth(0)];
-        let script = CompiledScript::new(code.to_vec(), vec![-100.0], 0, 3);
+        let script = make_script(code.to_vec(), vec![-100.0], 0, 3);
         let mut regs = RegisterFile::new(0, SEED);
         let ctx = EvalContext::new(CR);
         for _ in 0..32 {
@@ -1010,7 +1400,7 @@ mod tests {
         let consts = vec![0.0, 10.0, 20.0];
         let code = [Op::PushSource(0), Op::TableLin { base: 0, len: 3 }];
         let at = |pos: f32| {
-            let script = CompiledScript::new(code.to_vec(), consts.clone(), 1, 0);
+            let script = make_script(code.to_vec(), consts.clone(), 1, 0);
             let mut regs = RegisterFile::new(0, SEED);
             script.eval(&[pos], &mut regs, &EvalContext::new(CR))
         };
@@ -1029,7 +1419,7 @@ mod tests {
         let consts = vec![0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0];
         let code = [Op::PushSource(0), Op::ScaleSnap { base: 0, len: 7 }];
         let snap = |p: f32| {
-            let script = CompiledScript::new(code.to_vec(), consts.clone(), 1, 0);
+            let script = make_script(code.to_vec(), consts.clone(), 1, 0);
             let mut regs = RegisterFile::new(0, SEED);
             script.eval(&[p], &mut regs, &EvalContext::new(CR))
         };
@@ -1048,7 +1438,7 @@ mod tests {
     #[test]
     fn prng_is_per_voice_decorrelated_and_deterministic() {
         let code = [Op::PushConst(0), Op::PushConst(1), Op::Rand];
-        let script = CompiledScript::new(code.to_vec(), vec![0.0, 1.0], 0, 0);
+        let script = make_script(code.to_vec(), vec![0.0, 1.0], 0, 0);
         let ctx = EvalContext::new(CR);
 
         let mut v0 = RegisterFile::new(0, SEED);
@@ -1082,8 +1472,7 @@ mod tests {
         input: &[f32],
         first_block: bool,
     ) -> (Vec<f32>, Vec<f32>) {
-        let script =
-            CompiledScript::new(code.to_vec(), constants.to_vec(), source_count, state_count);
+        let script = make_script(code.to_vec(), constants.to_vec(), source_count, state_count);
         let mut regs = RegisterFile::new(0, SEED);
         let n = input.len();
         let mut l = vec![0.0; n];
@@ -1098,14 +1487,16 @@ mod tests {
             left: &mut l,
             right: &mut r,
         };
-        script.eval_block(
-            sources,
-            bindings,
-            &inputs,
-            &mut outputs,
-            &mut regs,
-            &EvalContext::audio(SR),
-        );
+        script
+            .eval_block(
+                sources,
+                bindings,
+                &inputs,
+                &mut outputs,
+                &mut regs,
+                &EvalContext::audio(SR),
+            )
+            .unwrap();
         (l, r)
     }
 
@@ -1264,7 +1655,7 @@ mod tests {
 
     #[test]
     fn eval_block_interpolates_note_hz_per_sample() {
-        let script = CompiledScript::new(vec![Op::PushSource(0)], vec![], 1, 0);
+        let script = make_script(vec![Op::PushSource(0)], vec![], 1, 0);
         let bindings = AudioBindings {
             note_hz: Some(ScriptRegister::new(0)),
             ..Default::default()
@@ -1287,14 +1678,16 @@ mod tests {
             right: &mut right,
         };
 
-        script.eval_block(
-            &mut sources,
-            &bindings,
-            &inputs,
-            &mut outputs,
-            &mut regs,
-            &EvalContext::audio(SR),
-        );
+        script
+            .eval_block(
+                &mut sources,
+                &bindings,
+                &inputs,
+                &mut outputs,
+                &mut regs,
+                &EvalContext::audio(SR),
+            )
+            .unwrap();
 
         assert_eq!(left, vec![125.0, 150.0, 175.0, 200.0]);
         assert_eq!(right, left);
@@ -1311,7 +1704,7 @@ mod tests {
             Op::Add,
             Op::StoreOut(0),
         ];
-        let script = CompiledScript::new(code.to_vec(), vec![12.0], 1, 0);
+        let script = make_script(code.to_vec(), vec![12.0], 1, 0);
         let mut regs = RegisterFile::new(0, SEED);
         let outs = script.eval_note(&[60.0], &mut regs);
         assert_eq!(outs.pitch, Some(72.0));
@@ -1333,7 +1726,7 @@ mod tests {
             Op::PushConst(3),
             Op::StoreOut(3), // gate
         ];
-        let script = CompiledScript::new(code.to_vec(), vec![64.0, 0.5, 120.0, 0.9], 0, 0);
+        let script = make_script(code.to_vec(), vec![64.0, 0.5, 120.0, 0.9], 0, 0);
         let mut regs = RegisterFile::new(0, SEED);
         let outs = script.eval_note(&[], &mut regs);
         assert_eq!(outs.pitch, Some(64.0));
@@ -1346,7 +1739,7 @@ mod tests {
     fn eval_note_sanitizes_nan_to_zero_on_store() {
         // A NaN written to a field is stored as 0 (never leaks NaN to the consumer).
         let code = [Op::PushConst(0), Op::StoreOut(1)];
-        let script = CompiledScript::new(code.to_vec(), vec![f32::NAN], 0, 0);
+        let script = make_script(code.to_vec(), vec![f32::NAN], 0, 0);
         let mut regs = RegisterFile::new(0, SEED);
         let outs = script.eval_note(&[], &mut regs);
         assert_eq!(outs.vel, Some(0.0));
@@ -1393,7 +1786,7 @@ mod tests {
             Op::PushConst(1),
             Op::StoreOut(2),
         ];
-        let script = CompiledScript::new(code.to_vec(), vec![0.5, -0.25], 0, 0);
+        let script = make_script(code.to_vec(), vec![0.5, -0.25], 0, 0);
         let mut regs = RegisterFile::new(0, SEED);
         let outs = script.eval_multi(&[], &mut regs, &EvalContext::new(CR));
         assert_eq!(outs[0], Some(0.5));
@@ -1406,7 +1799,7 @@ mod tests {
     fn eval_multi_bare_out_falls_back_to_stack_top() {
         // A bare `out = expr` leaves its value on the stack (no store); slot 0
         // must fall back to it so `out` still means `out1`.
-        let bare = CompiledScript::new(vec![Op::PushConst(0)], vec![0.7], 0, 0);
+        let bare = make_script(vec![Op::PushConst(0)], vec![0.7], 0, 0);
         let mut regs = RegisterFile::new(0, SEED);
         let outs = bare.eval_multi(&[], &mut regs, &EvalContext::new(CR));
         assert_eq!(outs[0], Some(0.7));

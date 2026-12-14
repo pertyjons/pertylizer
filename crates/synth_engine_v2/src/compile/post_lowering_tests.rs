@@ -135,7 +135,7 @@ pub(crate) fn fixture(scripts: usize, authored: bool, internal: bool, reverse: b
             crate::script::ScriptStateId::new(9),
             crate::script::ProjectSeed::new(11),
         )
-        .compile_control("out = 0.25", SampleRate::new(48_000.0).unwrap(), &[])
+        .compile_control("out = accum(0.25)", SampleRate::new(48_000.0).unwrap(), &[])
         .unwrap();
         builder = builder.script(program, global);
     }

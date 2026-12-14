@@ -341,6 +341,11 @@ pub enum Op {
     Call(Builtin),
 
     // ---- stateful (the u16 is the base state-cell index) -----------------
+    /// Compute one-pole smoothing alpha from dynamic time and rate.
+    /// Pop rate, pop time; push `1.0` for `t <= 0` or `rate <= 0` (follow
+    /// immediately, matching constant-time `lag`), `0.0` for NaN, else
+    /// `clamp(1 - exp(-1 / (t * rate)), 0, 1)`. Stateless.
+    LagAlpha,
     /// One-pole smoothing. Pop alpha, pop x. Coefficient `alpha` is supplied on
     /// the stack (precomputed constant, or computed from a dynamic time).
     Lag(u16),
@@ -408,6 +413,107 @@ pub enum Op {
     /// to both audio channels; the `eval_multi` fallback maps it to slot 0). An
     /// unwritten slot stays `None` (pass-through / silent port).
     StoreOut(u8),
+}
+
+impl Op {
+    /// Operand-stack effect `(pops, pushes)` of this instruction.
+    #[must_use]
+    pub fn stack_effect(self) -> (usize, usize) {
+        match self {
+            Self::PushConst(_) | Self::PushSource(_) | Self::LoadLocal(_) | Self::LoadState(_) => {
+                (0, 1)
+            }
+            Self::StoreLocal(_) | Self::StoreState(_) | Self::StoreOut(_) => (1, 0),
+            Self::Call(function) => (function.arity(), 1),
+            Self::Select | Self::Slew(_) => (3, 1),
+            Self::Add
+            | Self::Sub
+            | Self::Mul
+            | Self::Div
+            | Self::Rem
+            | Self::Pow
+            | Self::Eq
+            | Self::Ne
+            | Self::Lt
+            | Self::Gt
+            | Self::Le
+            | Self::Ge
+            | Self::And
+            | Self::Or
+            | Self::LagAlpha
+            | Self::Lag(_)
+            | Self::Sah(_)
+            | Self::AccumReset(_)
+            | Self::PhasorSync(_)
+            | Self::Rand => (2, 1),
+            Self::IndexConst { .. }
+            | Self::Neg
+            | Self::Not
+            | Self::Accum(_)
+            | Self::Delta(_)
+            | Self::Phasor(_)
+            | Self::Edge(_)
+            | Self::Counter(_)
+            | Self::RandSmooth(_)
+            | Self::TableLin { .. }
+            | Self::ScaleSnap { .. } => (1, 1),
+        }
+    }
+}
+
+/// Verified stack usage summary for one bytecode sequence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct StackUsage {
+    pub max_depth: usize,
+    pub final_depth: usize,
+}
+
+/// Bytecode evaluation-stack verification error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum StackVerifyError {
+    #[error("bytecode underflows evaluation stack at instruction {pc}")]
+    Underflow { pc: usize },
+    #[error("script exceeds evaluation stack depth ({depth} > {limit})")]
+    Overflow { depth: usize, limit: usize },
+    #[error("bytecode ends with evaluation stack depth {actual} (expected {expected})")]
+    FinalDepth { actual: usize, expected: usize },
+}
+
+/// Verify evaluation-stack safety (no underflow, peak depth `<= MAX_STACK`, and
+/// optional exact terminal stack depth) over `code`.
+pub fn verify_stack(
+    code: &[Op],
+    expected_final: Option<usize>,
+) -> Result<StackUsage, StackVerifyError> {
+    let mut depth = 0usize;
+    let mut max_depth = 0usize;
+    for (pc, op) in code.iter().enumerate() {
+        let (pops, pushes) = op.stack_effect();
+        if depth < pops {
+            return Err(StackVerifyError::Underflow { pc });
+        }
+        depth = depth - pops + pushes;
+        if depth > MAX_STACK {
+            return Err(StackVerifyError::Overflow {
+                depth,
+                limit: MAX_STACK,
+            });
+        }
+        max_depth = max_depth.max(depth);
+    }
+    if let Some(expected) = expected_final
+        && depth != expected
+    {
+        return Err(StackVerifyError::FinalDepth {
+            actual: depth,
+            expected,
+        });
+    }
+    Ok(StackUsage {
+        max_depth,
+        final_depth: depth,
+    })
 }
 
 /// An immutable, compiled YAMS program. Shared across voices behind an `Arc`;

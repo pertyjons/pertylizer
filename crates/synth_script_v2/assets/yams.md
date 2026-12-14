@@ -47,8 +47,10 @@ out = vib * lerp(0.05, 0.4, mod_wheel)   # body: compute the offset
 The basic Mod Matrix form has two parts:
 
 1. **Header** — zero or more `src` bindings (each aliasing a module address to
-   an identifier), `arr` const tables, and `state` declarations, in any order.
-2. **Body** — zero or more `let` locals, then **exactly one** `out = …`.
+   an identifier), `arr` const tables, `state` declarations, and (in
+   AudioScript) `delay` line declarations, in any order.
+2. **Body** — zero or more `let` locals, `state` assignments, and `delay_write`
+   statements, then **exactly one** `out = …` (or dialect-specific outputs).
 
 Script and AudioScript programs may also declare `param` knobs in the header.
 Their output contracts differ from the single-output form and are documented in
@@ -137,6 +139,10 @@ Rules that keep arrays cheap and RT-safe:
 - **`table_lin(arr, pos)`** is the interpolated cousin of `arr[i]`: it lerps
   between neighbours (`pos` in `0..len-1`, clamped), so a smooth-LFO shape table
   reads without the zipper noise of stepped indexing.
+- **`table_wrap(arr, pos)`** is the periodic-wrapping cousin of `table_lin`: it
+  wraps `pos` modulo `len(arr)` (including negative positions) and linearly
+  interpolates across the seam between `arr[len - 1]` and `arr[0]` — ideal for
+  wavetable oscillators (`table_wrap(wave, phasor(note_hz) * len(wave))`).
 - **`scale_snap(x, arr)`** snaps a value in semitones to the nearest member of a
   scale table, octave-aware (a pitch class near the octave boundary snaps across
   it). With `arr maj = [0, 2, 4, 5, 7, 9, 11]`, `out = semis(scale_snap(x * 24,
@@ -273,16 +279,22 @@ they carry per-voice state.
 
 | Domain    | Functions                                                                                                                                                                                                               |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Range     | `abs(x)` · `sign(x)` · `min(a,b)` · `max(a,b)` · `clamp(x,lo,hi)`                                                                                                                                                       |
+| Range     | `abs(x)` · `sign(x)` · `min(a,b)` · `max(a,b)` · `clamp(x,lo,hi)` · `mod(a,b)` *(Euclidean remainder in `[0, \|b\|)`)* · `wrap(x,lo,hi)` *(periodic wrap into `[lo, hi)`)* · `fold(x,lo,hi)` *(triangle wavefolder)* |
 | Rounding  | `floor(x)` · `ceil(x)` · `round(x)` · `trunc(x)` · `quantize(x,step)`                                                                                                                                                   |
 | Power/exp | `pow(x,e)` · `sqrt(x)` · `exp(x)` · `log(x)`                                                                                                                                                                            |
 | Trig      | `sin(x)` · `cos(x)` · `tan(x)` · `atan(x)` · `atan2(y,x)`                                                                                                                                                               |
 | Shaping   | `tanh(x)` → hyperbolic tangent, the canonical soft-clip / saturation curve (e.g. `tanh(in * drive)` in an audio-rate script)                                                                                            |
 | Interp    | `lerp(a,b,t)` · `mix(a,b,t)` *(alias of `lerp`)* · `smoothstep(a,b,x)`                                                                                                                                                  |
 | Curves    | `sigmoid(x)` · `gauss(x)`                                                                                                                                                                                               |
-| Musical   | `semis(x)` → `2^(x/12)` ratio · `mtof(m)` → Hz from a **raw MIDI note** (`mtof(69)` = 440 Hz; for the normalized `note` macro use `mtof(note * 127)`) · `scale_snap(x, arr)` → snap semitones to a scale (octave-aware) |
+| Musical   | `semis(x)` → `2^(x/12)` ratio · `mtof(m)` → Hz from a **raw MIDI note** (`mtof(69)` = 440 Hz; for the normalized `note` macro use `mtof(note * 127)`) · `ftom(hz)` → MIDI note from Hz (`ftom(440)` = 69) · `dbtoa(db)` → `10^(db/20)` linear gain · `atodb(g)` → `20*log10(g)` dB (floored at `-120` dB for `g <= 1e-6`) · `scale_snap(x, arr)` → snap semitones to a scale (octave-aware) |
 | Polarity  | `unipolar(x)` → `x*0.5+0.5` (±1 → 0..1) · `bipolar(x)` → `x*2-1` (0..1 → ±1)                                                                                                                                            |
-| Arrays    | `name[i]` index a const table (floor + clamp) · `len(name)` → element count (folds at compile time) · `table_lin(arr, pos)` → linear-interpolated lookup                                                                |
+| Arrays    | `name[i]` index a const table (floor + clamp) · `len(name)` → element count (folds at compile time) · `table_lin(arr, pos)` → clamped linear lookup · `table_wrap(arr, pos)` → periodic wrapping linear lookup         |
+
+> **Contextual call-position resolution (V2 extensions):** Newly added V2
+> functions (`mod`, `wrap`, `fold`, `table_wrap`, `ftom`, `dbtoa`, `atodb`,
+> `z1`, `prev`, `dc_block`) resolve in **call position** (`name(...)`) without
+> globally reserving those spellings as variable names. Existing idioms like
+> `state z1 = 0` or `let prev = s` remain valid alongside `z1(x)` / `prev(x)`.
 
 `sqrt`/`log` of non-positive inputs and `x/0` are clamped (NaN-free), so dead
 branches can't poison state. Array indexing and `len` operate on `arr` tables
@@ -292,21 +304,25 @@ declared in the header — see [Arrays](#arrays--const-lookup-tables).
 
 | Function             | Meaning                                                                                                                                                                                                                                                                                                      |
 |----------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `smooth(x, t)`       | one-pole (exponential) smoothing toward `x`, time constant `t`; a readable alias of `lag(x, t)`, especially for AudioScript `param` knobs                                                                                                                                                                    |
-| `lag(x, t)`          | one-pole (exponential) smoothing toward `x`, time constant `t` — decelerates near the target (e.g. mod-wheel glide)                                                                                                                                                                                          |
-| `slew(x, up, down)`  | **linear** slew limiter / portamento — constant rate, `up`/`down` in **units per second** (separate rise/fall)                                                                                                                                                                                               |
+| `smooth(x, t)`       | one-pole (exponential) smoothing toward `x`, time constant `t` (`t <= 0` follows immediately for both constant and dynamic `t`, unified across Host and Portable Note in V2); a readable alias of `lag(x, t)`, especially for AudioScript `param` knobs |
+| `lag(x, t)`          | one-pole (exponential) smoothing toward `x`, time constant `t` — decelerates near the target (`t <= 0` follows immediately) |
+| `slew(x, up, down)`  | **linear** slew limiter / portamento — constant rate, `up`/`down` in **units per second** (separate rise/fall; negative or NaN rates clamp independently to `0`, freezing that direction) |
 | `sah(x, trig)`       | sample-and-hold: latch `x` on a rising edge of `trig`                                                                                                                                                                                                                                                        |
 | `accum(x)`           | integrator (running sum)                                                                                                                                                                                                                                                                                     |
 | `accum(x, reset)`    | integrator that zeroes on a rising edge of `reset`                                                                                                                                                                                                                                                           |
-| `delta(x)`           | change since previous block                                                                                                                                                                                                                                                                                  |
+| `delta(x)`           | change since previous step                                                                                                                                                                                                                                                                                   |
+| `z1(x)` / `prev(x)`  | single-step unit delay: returns the previous step's `x` (initially `0`) and stores sanitized `x`. Uses 1 state cell. Control and Audio dialects only (rejected in `note_event`) |
+| `dc_block(x)`        | first-order 10 Hz high-pass DC blocker (`y[n] = x[n] - x[n-1] + R * y[n-1]`, `R = exp(-2π·10/sr)`). Uses 2 state cells (precomputed `R` in rate-bound Core V2 audio). **AudioScript only** |
 | `phasor(rate)`       | own ramp `0 → 1` at `rate` Hz (free-running)                                                                                                                                                                                                                                                                 |
 | `phasor(rate, sync)` | ramp that resets to 0 on a rising edge of `sync` (phase-align to note-on / a clock)                                                                                                                                                                                                                          |
 | `edge(x)`            | rising-edge detector                                                                                                                                                                                                                                                                                         |
 | `counter(trig)`      | event count                                                                                                                                                                                                                                                                                                  |
-| `pulse(div)`         | trigger at the start of every `div`-th beat (beats 0, div, 2·div, …). `div` must be an integer ≥ 2: a *constant* is checked at compile time, but a *dynamic* `div` is accepted unchecked and **must stay an integer ≥ 2 at runtime** — a value < 2 (e.g. 1) makes `% div` stick at 0 and the trigger freezes |
+| `pulse(div)`         | beat-bucket trigger for any `div > 0` (including `1`, `0.5`, `0.25`, and dynamic `div`). In Control/Audio (1 state cell), fires `1` on the first valid step (beat 0) and whenever `floor(beat / div)` changes (including backward seeks); `div <= 0` outputs `0` and invalidates the bucket. In `note_event` (stateless, 0 cells), evaluates `div > 0 && mod(beat, div) < min(1, div / 2)` |
 | `rand([lo, hi])`     | seeded PRNG (latch per note via `gate_on`)                                                                                                                                                                                                                                                                   |
 | `rand_smooth(rate)`  | smooth random LFO: band-limited wander in `[0, 1)`, new target every `1/rate` s. Unipolar — wrap in `bipolar(…)` for ±1 (e.g. pitch drift)                                                                                                                                                                   |
-| `white()`            | per-block seeded noise                                                                                                                                                                                                                                                                                       |
+| `white()`            | per-block/per-sample seeded noise                                                                                                                                                                                                                                                                            |
+| `delay_read(d, tap)` | causal linear-interpolated read from declared delay line `d` at `tap` samples in `[1, N]` (pre-write history; unwritten taps return `0`). **AudioScript only** |
+| `delay_write(d, x)`  | statement staging sanitized `x` into declared delay line `d` at end-of-sample commit (exactly one `delay_write` per declared line). **AudioScript only** |
 
 **Per-voice state.** Each voice gets its own register file. State resets on
 note-on so a reused/stolen voice never leaks the previous note. **Exception:**
@@ -347,9 +363,37 @@ out = y              # read it
   the *prior* value — exactly the `y[n-1]` an IIR needs.
 - **Body order is significant.** `let`/`state`-assignment statements run top to
   bottom, so straight-line order gives correct recurrence semantics.
-- Cells draw from the same **16-cell budget** as `lag`/`phasor`/… and reset to 0
-  on note-on. The initializer must be `0` today; seed a non-zero value from
-  `first_sample` in an audio-rate script (below).
+- Cells draw from the same **16-cell budget** as `lag`/`phasor`/… and reset to
+  their declared finite compile-time constant initializer on note-on/reset (e.g.
+  `state y = 0`, `state gain = 1`, `state phase = pi / 2`). Non-constant or
+  non-finite initializers are compile errors.
+
+### Bounded delay lines (`delay`, AudioScript only)
+
+AudioScript supports fixed-length per-instance sample delay lines for comb
+filters, Karplus-Strong, chorus, and feedback networks:
+
+```yams
+delay d[256]
+
+let tap = delay_read(d, 128.5)
+let y = in + tap * 0.5
+delay_write(d, y)
+out = y
+```
+
+- **Header declaration:** `delay name[N]` with a positive integer constant `N`.
+  Caps: at most **4** delay lines and **16,384** total samples per script
+  (per-instance history memory is explicitly accounted in Core V2's `GraphIr`
+  memory budget).
+- **Causal pre-write reads:** `delay_read(d, tap)` clamps `tap` to `[1, N]` and
+  linearly interpolates pre-write history (`tap = 1` is the previous sample).
+  Samples prior to the last note-on/reset read `0` via an O(1) valid-sample
+  counter (no callback-thread buffer clear burst).
+- **End-of-sample commit:** Every declared delay line must have **exactly one**
+  `delay_write(d, expr)` statement in the body. Writes are staged and committed
+  after all reads complete, so read/write statement ordering cannot create a
+  zero-sample feedback loop.
 
 ### Declared parameter knobs (`param`)
 
@@ -425,13 +469,14 @@ The rules you'll notice:
 
 - 4-space indent, LF endings, one trailing newline, no trailing whitespace.
 - One statement per line; `;` terminators removed.
-- Header declarations (`src`, `arr`, `state`, and `param`) remain in author
-  order, followed by exactly one blank line and then the body. Output assignments
-  are kept in author order at the end of the body.
+- Header declarations (`src`, `arr`, `state`, `param`, and `delay`) remain in
+  author order, followed by exactly one blank line and then the body (`let`,
+  state assignments, and `delay_write`). Output assignments are kept in author
+  order at the end of the body.
 - One space around binary operators (`a + b`); unary tight (`-x`, `!c`);
   ternary `c ? a : b`; calls `f(a, b)` with no space before `(`.
-- Numbers canonicalize: `.5` → `0.5`, `1.50` → `1.5`, `1.0` → `1`, `1E3` →
-  `1e3`, `50MS` → `50ms`.
+- Numbers canonicalize via decimal `f64` display: `1.50` → `1.5`, `1.0` → `1`,
+  `1E3` → `1000`, `50.0ms` → `50ms` (duration suffixes are lowercase `ms` / `s`).
 - The formatter **never changes meaning** — it won't fold `2 * 3`; constant
   folding is the compiler's job.
 
@@ -576,14 +621,15 @@ creating the `NoteScriptTransform`; `get_note_graph` reads it back.
 
 ## Limits and diagnostics
 
-Scripts compile to a flat bytecode VM with hard caps (a script exceeding any cap
-is a *compile error* — never silently truncated; the routing is kept inert until
-it compiles):
+Scripts compile to a flat 3-address Register-VM bytecode with hard caps (a
+script exceeding any cap is a *compile error* — never silently truncated; the
+routing is kept inert until it compiles):
 
-- 256 instructions, 64 registers (≤32 sources, ≤16 state, ≤16 scratch)
-- 32 source bindings, 32 nesting depth, 4 KiB source text
+- 256 logical instructions, 256-register file (≤32 sources, ≤16 state cells, ≤16 locals, ≤64 eval stack depth)
+- 32 source bindings, 32 nesting depth, 4 KiB source text, checked `u32` module instance numbers
 - 16 arrays, 256 array elements total (across all `arr` declarations)
 - 32 declared `param` knobs (Script and AudioScript modules only)
+- 4 delay lines, 16,384 total delay samples (AudioScript only)
 
 Diagnostics carry text spans and **all** errors are reported in one pass (better
 for the editor and for tooling). Distinctions:
@@ -687,14 +733,20 @@ nearest and clamps to `0..=127`, `out.vel` to `0.0..=1.0`, `out.dur` to `≥ 0`,
 `out.gate` to the gate-fraction range). There is **no `out_prob`** — probability
 is not a writable field; roll a seeded drop into `out.vel = -1` instead.
 
-**Limits.** A note-event script sees only the note event, so engine-graph
-modulation sources — macros, `module.member` references, and context vars like
-`tempo`/`beat` — are **compile errors** (feed such signals through `in1..in4`
-instead). `rand()` is seeded per note (it varies across notes and ticks); other
-time-based ops (`lag`, `slew`, `accum`, …) do not integrate here (there is no
-inter-event time), so prefer stateless expressions. `out.gate` scales the note's
-duration, so it has no effect on an until-cut note (one with `note_dur == -1`);
-write `out.dur` for those.
+**Limits.** A note-event script sees only the note event, so explicit
+engine-graph modulation sources — macros, `module.member` references, and
+context vars like `tempo`/`beat` — are **compile errors** (feed such signals
+through `in1..in4` instead). `rand()` is seeded per note (it varies across notes
+and ticks); other time-based ops (`lag`, `slew`, `accum`, …) do not integrate
+across events (each event starts with fresh state and `dt = 0`), so prefer
+stateless expressions. Note consumers differ on implicit context bindings
+introduced by `pulse(div)` (implicit `beat`) and dynamic `lag` (implicit `cr`):
+native V2 project Note preparation supplies `cr = 750` and `beat = tick / 960`
+(so `pulse(div)` acts as a per-event beat-bucket predicate), V2 authored-runtime
+Note binds `cr` internally and requires an explicit external `beat` binding, and
+V1's `NoteScriptTransform` zeroes unsupported inputs. `out.gate` scales the
+note's duration, so it has no effect on an until-cut note (one with
+`note_dur == -1`); write `out.dur` for those.
 
 ```
 # Transpose up an octave; leave everything else untouched.
@@ -712,7 +764,8 @@ out.gate = 0.5
 
 ## Reference
 
-- Toolchain crate (lexer/parser/compiler/`yamsfmt`): `crates/synth_script`
-- Real-time bytecode + evaluator: `crates/synth_core/src/script`
+- Core V2 compiler, 3-address Register VM, and `yamsfmt`: `crates/synth_script_v2`
+- Core V2 engine integration: `crates/synth_engine_v2/src/script/`
+- Legacy V1 toolchain / evaluator: `crates/synth_script`, `crates/synth_core/src/script`
 - Runnable demo: `cargo run -p synth_script --example demo`
 - Bundled example project: `assets/examples/projects/YAMS Script Demo.ptz`

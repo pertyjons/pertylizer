@@ -3,7 +3,7 @@
 use synth_script_v2::{
     Diagnostic, PortableNoteEvaluationError, PortableNoteProgram, SourceInput, symbols::Context,
 };
-use synth_script_v2::{MAX_SOURCES, NoteField, Op, RegisterFile};
+use synth_script_v2::{MAX_SOURCES, NoteField};
 use thiserror::Error;
 
 use crate::{
@@ -101,18 +101,12 @@ impl<'a> PreparedScript<'a> {
         }
         // Fixed per-invocation work includes environment probes and source fills.
         // ScaleSnap visits three adjacent octaves over its complete table.
-        let mut work = 16usize
+        let vm_work =
+            usize::try_from(program.vm_work_units()).map_err(|_| NoteScriptError::Arithmetic)?;
+        let work = 16usize
             .checked_add(program.inputs().len())
+            .and_then(|w| w.checked_add(vm_work))
             .ok_or(NoteScriptError::Arithmetic)?;
-        for op in program.code() {
-            let cost = match op {
-                Op::ScaleSnap { len, .. } => 1usize
-                    .checked_add(3 * usize::from(*len))
-                    .ok_or(NoteScriptError::Arithmetic)?,
-                _ => 1,
-            };
-            work = work.checked_add(cost).ok_or(NoteScriptError::Arithmetic)?;
-        }
         Ok(Self {
             graph,
             program,
@@ -168,7 +162,7 @@ impl<'a> PreparedScript<'a> {
                 _ => return Err(NoteScriptError::Binding),
             };
         }
-        let mut registers = RegisterFile::new(0, seed.get());
+        let mut registers = self.program.new_registers(0, seed.get());
         let output = self
             .program
             .eval_note(&sources[..self.program.inputs().len()], &mut registers)?;

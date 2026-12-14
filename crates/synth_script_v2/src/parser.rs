@@ -9,8 +9,8 @@
 //! - Operator precedence matches the grammar's ten-level ladder.
 
 use crate::ast::{
-    ArrayDecl, Assign, BinaryOp, Binding, BodyStmt, Expr, Ident, Local, ModuleRef, OutChannel,
-    Output, ParamDecl, Program, StateDecl, UnaryOp,
+    ArrayDecl, Assign, BinaryOp, Binding, BodyStmt, DelayDecl, DelayWrite, Expr, Ident, Local,
+    ModuleRef, OutChannel, Output, ParamDecl, Program, StateDecl, UnaryOp,
 };
 use crate::diag::Diagnostic;
 use crate::lexer::{Token, TokenKind, lex, lex_bounded_note};
@@ -67,12 +67,19 @@ struct Parser<S: ParserStorage> {
 }
 
 impl<S: ParserStorage> Parser<S> {
-    // Only the new native note profile has these additional acceptance limits.
-    // Bound every recursive expression cycle and every constructed subtree,
-    // including operands discarded during recovery, before it can grow deeper.
+    // Bound recursive expression descent and constructed subtree depth in both
+    // portable (descent 64, tree 32) and Host (descent 128, tree 64) modes so
+    // adversarial inputs cannot overflow the call stack while valid 32-deep
+    // Host expressions remain accepted by the parser.
     fn enter_expression(&mut self) -> bool {
-        if self.bounded && self.descent >= 64 {
-            self.abort_bounded("native note parser descent exceeds 64");
+        let limit = if self.bounded { 64 } else { MAX_HOST_DESCENT };
+        if self.descent >= limit {
+            let msg = if self.bounded {
+                "native note parser descent exceeds 64"
+            } else {
+                "parser descent exceeds 128"
+            };
+            self.abort_bounded(msg);
             return false;
         }
         self.descent += 1;
@@ -85,11 +92,18 @@ impl<S: ParserStorage> Parser<S> {
     }
 
     fn bound_expression(&mut self, expr: Expr) -> Expr {
-        if !self.bounded {
-            return expr;
-        }
-        if expression_exceeds_depth(&expr, 1) {
-            self.abort_bounded("native note expression tree exceeds 32 levels");
+        let limit = if self.bounded {
+            crate::bytecode::MAX_NESTING_DEPTH
+        } else {
+            MAX_HOST_TREE_DEPTH
+        };
+        if expression_exceeds_depth(&expr, 1, limit) {
+            let msg = if self.bounded {
+                "native note expression tree exceeds 32 levels"
+            } else {
+                "expression tree exceeds 64 levels"
+            };
+            self.abort_bounded(msg);
             return Expr::Error { span: expr.span() };
         }
         expr
@@ -102,6 +116,15 @@ impl<S: ParserStorage> Parser<S> {
             return &TokenKind::Eof;
         }
         &self.tokens[self.pos].kind
+    }
+
+    fn peek_kind(&self, offset: usize) -> &TokenKind {
+        if self.storage.failed() {
+            return &TokenKind::Eof;
+        }
+        self.tokens
+            .get(self.pos.saturating_add(offset))
+            .map_or(&TokenKind::Eof, |t| &t.kind)
     }
 
     fn cur_span(&self) -> Span {
@@ -220,7 +243,7 @@ impl<S: ParserStorage> Parser<S> {
 
     fn program(&mut self) -> Program {
         self.skip_seps();
-        let (bindings, arrays, states, params) = self.parse_header();
+        let (bindings, arrays, states, params, delays) = self.parse_header();
         let (body, outputs) = self.parse_body();
         self.skip_seps();
         if !self.is_eof() {
@@ -234,20 +257,30 @@ impl<S: ParserStorage> Parser<S> {
             arrays,
             states,
             params,
+            delays,
             body,
             outputs,
         }
     }
 
     /// Parse the header section: `src` bindings, `arr` const-table declarations,
-    /// `state` cell declarations, and `param` knob declarations, in any order,
-    /// until the body (`let` / assignment / `out`) begins.
+    /// `state` cell declarations, `param` knob declarations, and `delay` line
+    /// declarations, in any order, until the body (`let` / assignment / `out`) begins.
     #[allow(clippy::type_complexity)]
-    fn parse_header(&mut self) -> (Vec<Binding>, Vec<ArrayDecl>, Vec<StateDecl>, Vec<ParamDecl>) {
+    fn parse_header(
+        &mut self,
+    ) -> (
+        Vec<Binding>,
+        Vec<ArrayDecl>,
+        Vec<StateDecl>,
+        Vec<ParamDecl>,
+        Vec<DelayDecl>,
+    ) {
         let mut bindings = self.storage.root(Root::Bindings);
         let mut arrays = self.storage.root(Root::Arrays);
         let mut states = self.storage.root(Root::States);
         let mut params = self.storage.root(Root::Params);
+        let mut delays = self.storage.root(Root::Delays);
         loop {
             match self.cur_kind() {
                 TokenKind::Src => match self.parse_binding() {
@@ -266,10 +299,41 @@ impl<S: ParserStorage> Parser<S> {
                     Some(p) => self.storage.push_root(&mut params, p),
                     None => self.recover_to_sep(),
                 },
+                TokenKind::Ident(name)
+                    if name == "delay" && matches!(self.peek_kind(1), TokenKind::Ident(_)) =>
+                {
+                    match self.parse_delay_decl() {
+                        Some(d) => self.storage.push_root(&mut delays, d),
+                        None => self.recover_to_sep(),
+                    }
+                }
                 _ => break,
             }
         }
-        (bindings, arrays, states, params)
+        (bindings, arrays, states, params, delays)
+    }
+
+    /// `delay <name>[<len>]` — declare a bounded audio-rate delay line.
+    fn parse_delay_decl(&mut self) -> Option<DelayDecl> {
+        let start = self.cur_span();
+        self.advance(); // `delay`
+        let Some(name) = self.eat_ident() else {
+            self.error_here("expected a name after 'delay'");
+            return None;
+        };
+        if !self.eat(&TokenKind::LBracket) {
+            self.error_here("expected '[' after delay line name");
+            return None;
+        }
+        let len = self.expr();
+        let end = self.cur_span();
+        if !self.eat(&TokenKind::RBracket) {
+            self.error_here("expected ']' after delay length");
+            return None;
+        }
+        let span = start.to(end);
+        self.expect_terminator();
+        Some(DelayDecl { name, len, span })
     }
 
     /// `param <name> = <default> [ '[' <min> ',' <max> ']' ] [ <str> [ <str> ] ]`
@@ -441,8 +505,21 @@ impl<S: ParserStorage> Parser<S> {
                     is_int: true,
                     ..
                 } => {
-                    instance = Some(*value as u32);
-                    self.advance();
+                    // Checked `u32` conversion: every `u32` (0..=4_294_967_295)
+                    // is exact in `f64`, and `4_294_967_296.0` is also exact, so
+                    // any integer >= 2^32 parses >= 4_294_967_296.0 (or +inf).
+                    let raw = *value;
+                    if raw.is_finite()
+                        && raw >= 0.0
+                        && raw <= f64::from(u32::MAX)
+                        && raw.fract() == 0.0
+                    {
+                        instance = Some(raw as u32);
+                        self.advance();
+                    } else {
+                        self.error_here("module instance number is out of range");
+                        return None;
+                    }
                 }
                 _ => {
                     self.error_here("expected an integer instance number after '-'");
@@ -483,6 +560,15 @@ impl<S: ParserStorage> Parser<S> {
                     Some(l) => self.storage.push_root(&mut body, BodyStmt::Local(l)),
                     None => self.recover_to_sep(),
                 },
+                // `delay_write(<name>, <expr>)` statement.
+                TokenKind::Ident(name)
+                    if name == "delay_write" && matches!(self.peek_kind(1), TokenKind::LParen) =>
+                {
+                    match self.parse_delay_write() {
+                        Some(w) => self.storage.push_root(&mut body, BodyStmt::DelayWrite(w)),
+                        None => self.recover_to_sep(),
+                    }
+                }
                 // A bare identifier is either a `state` assignment (`s = expr`) or
                 // a numbered CV output; the latter ends the body block.
                 TokenKind::Ident(_) if self.peek_numbered_output().is_none() => {
@@ -558,6 +644,33 @@ impl<S: ParserStorage> Parser<S> {
             expr,
             span,
         })
+    }
+
+    /// `delay_write(<name>, <expr>)` — write one sample into a declared delay line.
+    fn parse_delay_write(&mut self) -> Option<DelayWrite> {
+        let start = self.cur_span();
+        self.advance(); // `delay_write`
+        if !self.eat(&TokenKind::LParen) {
+            self.error_here("expected '(' after 'delay_write'");
+            return None;
+        }
+        let Some(name) = self.eat_ident() else {
+            self.error_here("expected a delay line name as the first argument to 'delay_write'");
+            return None;
+        };
+        if !self.eat(&TokenKind::Comma) {
+            self.error_here("expected ',' after delay line name in 'delay_write'");
+            return None;
+        }
+        let expr = self.expr();
+        let end = self.cur_span();
+        if !self.eat(&TokenKind::RParen) {
+            self.error_here("expected ')' to close 'delay_write'");
+            return None;
+        }
+        let span = start.to(end);
+        self.expect_terminator();
+        Some(DelayWrite { name, expr, span })
     }
 
     /// `<name> = <expr>` — a state-cell assignment statement.
@@ -877,28 +990,32 @@ impl<S: ParserStorage> Parser<S> {
     }
 }
 
-fn expression_exceeds_depth(expr: &Expr, depth: usize) -> bool {
-    if depth > crate::bytecode::MAX_NESTING_DEPTH {
+const MAX_HOST_DESCENT: usize = 128;
+const MAX_HOST_TREE_DEPTH: usize = 64;
+
+fn expression_exceeds_depth(expr: &Expr, depth: usize, limit: usize) -> bool {
+    if depth > limit {
         return true;
     }
     match expr {
         Expr::Unary { rhs, .. } | Expr::Index { index: rhs, .. } => {
-            expression_exceeds_depth(rhs, depth + 1)
+            expression_exceeds_depth(rhs, depth + 1, limit)
         }
         Expr::Binary { lhs, rhs, .. } => {
-            expression_exceeds_depth(rhs, depth + 1) || expression_exceeds_depth(lhs, depth + 1)
+            expression_exceeds_depth(rhs, depth + 1, limit)
+                || expression_exceeds_depth(lhs, depth + 1, limit)
         }
         Expr::Ternary {
             cond, then, els, ..
         } => {
-            expression_exceeds_depth(els, depth + 1)
-                || expression_exceeds_depth(then, depth + 1)
-                || expression_exceeds_depth(cond, depth + 1)
+            expression_exceeds_depth(els, depth + 1, limit)
+                || expression_exceeds_depth(then, depth + 1, limit)
+                || expression_exceeds_depth(cond, depth + 1, limit)
         }
         Expr::Call { args, .. } => args
             .iter()
             .rev()
-            .any(|arg| expression_exceeds_depth(arg, depth + 1)),
+            .any(|arg| expression_exceeds_depth(arg, depth + 1, limit)),
         Expr::Number { .. } | Expr::Var { .. } | Expr::Error { .. } => false,
     }
 }

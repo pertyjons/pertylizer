@@ -600,6 +600,27 @@ impl ParameterUnit {
         }
     }
 
+    /// Canonical lowercase `unit <token>` spelling for `yamsfmt`, or `None` for
+    /// [`Self::None`].
+    #[must_use]
+    pub const fn canonical_token(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Hertz => Some("hz"),
+            Self::Decibels => Some("db"),
+            Self::Percent => Some("percent"),
+            Self::Milliseconds => Some("ms"),
+            Self::Seconds => Some("s"),
+            Self::Semitones => Some("st"),
+            Self::Cents => Some("cents"),
+            Self::Octaves => Some("oct"),
+            Self::Beats => Some("beats"),
+            Self::BeatsPerMinute => Some("bpm"),
+            Self::Samples => Some("samples"),
+            Self::Ratio => Some("ratio"),
+        }
+    }
+
     /// Get the unit suffix string.
     pub fn suffix(&self) -> &'static str {
         match self {

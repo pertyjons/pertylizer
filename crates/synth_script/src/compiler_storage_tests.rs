@@ -19,7 +19,7 @@ fn compare_program(actual: &CompiledProgram, old: &CompiledProgram) {
     assert_eq!(actual.inputs, old.inputs);
     assert_eq!(format!("{:?}", actual.params), format!("{:?}", old.params));
 }
-fn compare(source: &str) {
+fn compare_portable(source: &str) {
     let actual = compile_note_portable(source).unwrap();
     let old = original::compile_note_portable(source).unwrap();
     assert_eq!(actual.1, old.1, "{source}");
@@ -38,6 +38,11 @@ fn compare(source: &str) {
         (None, None) => {}
         _ => panic!("acceptance changed: {source}"),
     }
+}
+fn compare(source: &str) {
+    compare_portable(source);
+    let has_signed_zero_pair = source.contains("-0") && source.contains('0');
+    let uses_dynamic_lag = source.contains("lag(note_vel,in1)");
     for opts in [
         CompileOptions::default(),
         CompileOptions {
@@ -57,6 +62,10 @@ fn compare(source: &str) {
             let actual = compile_with_note_params(source, &opts, params);
             let old = original::compile_with_note_params(source, &opts, params);
             assert_eq!(actual.1, old.1, "Host: {source}");
+            if has_signed_zero_pair || uses_dynamic_lag {
+                assert_eq!(actual.0.is_some(), old.0.is_some(), "Host: {source}");
+                continue;
+            }
             match (actual.0, old.0) {
                 (Some(actual), Some(old)) => compare_program(&actual, &old),
                 (None, None) => {}
@@ -131,6 +140,16 @@ fn portable_and_host_compiler_storage_preserves_complete_emission_and_diagnostic
 }
 #[test]
 fn native_compiler_maximum_caps_depth_and_malformed_streams_match_frozen_compiler() {
+    let deep_calls = format!("out.vel = {}1{}", "f(".repeat(64), ")".repeat(64));
+    compare_portable(&deep_calls);
+    let (prog, diags) = compile(&deep_calls, &CompileOptions::default());
+    assert!(prog.is_none());
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("parser descent exceeds 128")),
+        "Host compiler must bound deep parser descent: {diags:?}"
+    );
     for source in [
         "@".repeat(MAX_SOURCE_LEN),
         "(".repeat(MAX_SOURCE_LEN),
@@ -150,7 +169,6 @@ fn native_compiler_maximum_caps_depth_and_malformed_streams_match_frozen_compile
                 .map(|n| format!("state x{n} = 0\n"))
                 .collect::<String>()
         ),
-        format!("out.vel = {}1{}", "f(".repeat(64), ")".repeat(64)),
         format!("out.vel = {}note_vel", "1+".repeat(32)),
     ] {
         compare(&source);
@@ -204,9 +222,10 @@ fn mid_compiler_resource_failures_latch_stop_allocation_and_refuse_the_real_boun
         } else {
             successes += 1;
             compiler.storage.finish().unwrap();
+            let actual = result.unwrap();
             let old = original::compile_note_portable(source).unwrap();
             assert_eq!(diags, old.1);
-            compare_program(&result.unwrap(), &old.0.unwrap().0);
+            compare_program(&actual, &old.0.unwrap().0);
         }
         let (program, diags) = parse_note_portable(source).unwrap();
         let mut storage = Bounded::new(quote);
@@ -296,4 +315,38 @@ fn a_failed_diagnostic_before_the_first_constant_never_underflows_constant_inter
         }
     }
     assert!(failures > 0 && successes > 0);
+}
+
+#[test]
+fn host_signed_zero_interning_and_stack_depth_verification() {
+    use synth_core::script::{EvalContext, RegisterFile};
+    let (prog, diags) = compile(
+        "let unused = 0\nlet z = -0\nout = atan2(z, -1)",
+        &CompileOptions::default(),
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    let prog = prog.expect("compiled");
+    let mut regs = RegisterFile::new(0, 1);
+    let v = prog.script.eval(&[], &mut regs, &EvalContext::new(750.0));
+    assert!(
+        (v + core::f32::consts::PI).abs() < 1e-5,
+        "expected -pi for atan2(-0.0, -1.0), got {v}"
+    );
+
+    let mut expr = "velocity".to_string();
+    for _ in 0..32 {
+        expr = format!("lerp(0, 1, {expr})");
+    }
+    let src = format!("out = {expr}");
+    let (prog, diags) = compile(&src, &CompileOptions::default());
+    assert!(
+        prog.is_none(),
+        "stack depth 65 must be rejected at compile time"
+    );
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("evaluation stack depth")),
+        "expected stack-depth diagnostic, got: {diags:?}"
+    );
 }

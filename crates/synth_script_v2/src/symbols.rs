@@ -67,6 +67,8 @@ pub enum Stateful {
     White,
     RandSmooth,
     Pulse,
+    Z1,
+    DcBlock,
 }
 
 impl Stateful {
@@ -77,7 +79,7 @@ impl Stateful {
     #[must_use]
     pub fn state_cells(self, n_args: usize) -> u16 {
         match self {
-            Self::Sah | Self::Counter => 2,
+            Self::Sah | Self::Counter | Self::DcBlock => 2,
             // Synced overload (rate/x + sync/reset) needs phase/sum + prev-trig.
             Self::Accum | Self::Phasor => {
                 if n_args >= 2 {
@@ -86,8 +88,7 @@ impl Stateful {
                     1
                 }
             }
-            // `pulse` desugars to an `edge(...)` over the transport, one cell.
-            Self::Lag | Self::Slew | Self::Delta | Self::Edge | Self::Pulse => 1,
+            Self::Lag | Self::Slew | Self::Delta | Self::Edge | Self::Pulse | Self::Z1 => 1,
             // Interpolated value noise: phase + segment start + segment target.
             Self::RandSmooth => 3,
             Self::Rand | Self::White => 0,
@@ -305,6 +306,12 @@ pub fn resolve_fn(name: &str) -> Option<FnSpec> {
         "gauss" => stateless(B::Gauss),
         "semis" => stateless(B::Semis),
         "mtof" => stateless(B::Mtof),
+        "ftom" => stateless(B::Ftom),
+        "dbtoa" => stateless(B::Dbtoa),
+        "atodb" => stateless(B::Atodb),
+        "mod" => stateless(B::Mod),
+        "wrap" => stateless(B::Wrap),
+        "fold" => stateless(B::Fold),
         "unipolar" => stateless(B::Unipolar),
         "bipolar" => stateless(B::Bipolar),
         "lag" | "smooth" => stateful(Stateful::Lag, 2, 2),
@@ -319,12 +326,41 @@ pub fn resolve_fn(name: &str) -> Option<FnSpec> {
         "rand_smooth" => stateful(Stateful::RandSmooth, 1, 1),
         "pulse" => stateful(Stateful::Pulse, 1, 1),
         "white" => stateful(Stateful::White, 0, 0),
+        "z1" | "prev" => stateful(Stateful::Z1, 1, 1),
+        "dc_block" => stateful(Stateful::DcBlock, 1, 1),
         _ => return None,
     })
 }
 
-/// Whether `name` is a built-in (function, macro, context var, or constant) or a
-/// keyword — i.e. cannot be bound by `src`/`let` (decision #5).
+/// Whether `name` is a V2 call-position-only built-in function.
+///
+/// Resolving newly added V2 functions only in call position (`name(...)`) lets
+/// DSP authors keep idiomatic variable names like `state z1 = 0`, `let prev = s`,
+/// or `let fold = ...` while still calling `z1(x)`, `prev(x)`, `fold(x, lo, hi)`,
+/// etc.
+#[must_use]
+pub fn is_call_only_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "mod"
+            | "wrap"
+            | "fold"
+            | "ftom"
+            | "dbtoa"
+            | "atodb"
+            | "z1"
+            | "prev"
+            | "dc_block"
+            | "table_wrap"
+            | "delay_read"
+            | "delay_write"
+    )
+}
+
+/// Whether `name` is a built-in (v1 function, macro, context var, or constant)
+/// or a keyword — i.e. cannot be bound by `src`/`let`/`state`/`arr`/`param`
+/// (decision #5). New V2 functions listed in [`is_call_only_builtin`] resolve
+/// contextually in call position and do not block variable names like `z1` or `prev`.
 #[must_use]
 pub fn is_reserved(name: &str) -> bool {
     // `table_lin`/`scale_snap` take an array argument and are lowered to dedicated
@@ -345,7 +381,7 @@ pub fn is_reserved(name: &str) -> bool {
             | "in_l"
             | "in_r"
             | "first_sample"
-    ) || resolve_fn(name).is_some()
+    ) || (resolve_fn(name).is_some() && !is_call_only_builtin(name))
         || macro_from_name(name).is_some()
         || context_from_name(name).is_some()
         || constant_value(name).is_some()

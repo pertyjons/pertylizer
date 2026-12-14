@@ -91,6 +91,7 @@ fn ast_retained(program: &synth_script_v2::ast::Program, diags: &Vec<Diagnostic>
         + program.arrays.capacity() * size_of::<ArrayDecl>()
         + program.states.capacity() * size_of::<StateDecl>()
         + program.params.capacity() * size_of::<ParamDecl>()
+        + program.delays.capacity() * size_of::<DelayDecl>()
         + program.body.capacity() * size_of::<BodyStmt>()
         + program.outputs.capacity() * size_of::<Output>()
         + diags.capacity() * size_of::<Diagnostic>();
@@ -115,10 +116,14 @@ fn ast_retained(program: &synth_script_v2::ast::Program, diags: &Vec<Diagnostic>
             bytes += ast_expr_bytes(min) + ast_expr_bytes(max);
         }
     }
+    for d in &program.delays {
+        bytes += d.name.name.capacity() + ast_expr_bytes(&d.len);
+    }
     for b in &program.body {
         bytes += match b {
             BodyStmt::Local(v) => v.name.name.capacity() + ast_expr_bytes(&v.expr),
             BodyStmt::Assign(v) => v.name.name.capacity() + ast_expr_bytes(&v.expr),
+            BodyStmt::DelayWrite(v) => v.name.name.capacity() + ast_expr_bytes(&v.expr),
         };
     }
     for o in &program.outputs {

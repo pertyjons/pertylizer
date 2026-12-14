@@ -22,6 +22,7 @@ pub struct Program {
     pub arrays: Vec<ArrayDecl>,
     pub states: Vec<StateDecl>,
     pub params: Vec<ParamDecl>,
+    pub delays: Vec<DelayDecl>,
     pub body: Vec<BodyStmt>,
     pub outputs: Vec<Output>,
 }
@@ -110,12 +111,32 @@ pub struct Assign {
     pub span: Span,
 }
 
-/// One ordered body statement: a `let` local or a `state` assignment. Order is
-/// preserved by the compiler so straight-line program semantics give correct IIR.
+/// `delay <name>[<len>]` — declares a bounded audio-rate delay line of `<len>`
+/// effective-rate samples (AudioScript only). Read with `delay_read(name, tap)`
+/// and written once per sample with `delay_write(name, expr)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DelayDecl {
+    pub name: Ident,
+    pub len: Expr,
+    pub span: Span,
+}
+
+/// `delay_write(<name>, <expr>)` — writes one sample into a declared delay line.
+/// All reads observe pre-write history; writes commit after the sample evaluates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DelayWrite {
+    pub name: Ident,
+    pub expr: Expr,
+    pub span: Span,
+}
+
+/// One ordered body statement: a `let` local, a `state` assignment, or a
+/// `delay_write` statement. Order is preserved by the compiler.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BodyStmt {
     Local(Local),
     Assign(Assign),
+    DelayWrite(DelayWrite),
 }
 
 /// Which output a statement writes. A bare `out` is `Mono` (duplicated to both

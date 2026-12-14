@@ -723,3 +723,74 @@ fn instrument_voice_scripts_refuse_peer_reads_but_allow_same_scope_and_outer_sou
         }
     }
 }
+
+#[test]
+fn control_out1_matches_bare_out_across_partitions_and_refuses_out2() {
+    let bare = program("out = accum(0.125)");
+    let numbered = program("out1 = accum(0.125)");
+    let bare_plan = common::admit(
+        &reading(bare).build().expect("bare IR"),
+        common::profile(FRAMES, ChannelLayout::Mono),
+    );
+    let numbered_plan = common::admit(
+        &reading(numbered).build().expect("numbered IR"),
+        common::profile(FRAMES, ChannelLayout::Mono),
+    );
+    let expected = partitioned(&bare_plan, &[], &[FRAMES as usize]);
+    assert!(
+        expected.iter().any(|bits| f32::from_bits(*bits) != 0.0),
+        "control signal must be non-zero"
+    );
+    for blocks in [
+        vec![FRAMES as usize],
+        vec![Q; FRAMES as usize / Q],
+        vec![1; FRAMES as usize],
+        vec![7, 65, 1, 300, 651],
+    ] {
+        assert_eq!(partitioned(&numbered_plan, &[], &blocks), expected);
+    }
+    let err = identity()
+        .compile_control("out2 = 0.5", SampleRate::new(48_000.0).expect("rate"), &[])
+        .expect_err("out2 must be rejected for single-output Control scripts");
+    assert!(
+        err.iter().any(|d| d
+            .message
+            .contains("exceeds its explicitly declared channel layout")),
+        "unexpected diagnostics: {err:?}"
+    );
+}
+
+#[test]
+fn authored_runtime_note_binds_implicit_cr_internally_and_requires_external_beat() {
+    let rate = SampleRate::new(48_000.0).expect("rate");
+    // Dynamic `lag` introduces implicit `Context::Cr`, which V2 Note binds internally.
+    let dynamic_lag =
+        identity().compile_note("out.vel = lag(note_vel, 0.05 + note_vel)", rate, &[]);
+    assert!(
+        dynamic_lag.is_ok(),
+        "V2 authored-runtime Note must bind implicit Cr internally: {dynamic_lag:?}"
+    );
+    // `pulse(4)` introduces implicit `Context::Beat`, which V2 authored-runtime Note
+    // treats as an explicit external binding (distinct from native project Note's tick/960).
+    let unbound_pulse = identity().compile_note("out.vel = pulse(4)", rate, &[]);
+    assert!(
+        unbound_pulse.is_err(),
+        "V2 authored-runtime Note must require an explicit external Beat binding for pulse"
+    );
+    let bound_pulse = identity().compile_note(
+        "out.vel = pulse(4)",
+        rate,
+        &[synth_engine_v2::script::ScriptBinding {
+            input: synth_script_v2::compile::SourceInput::Context(
+                synth_script_v2::symbols::Context::Beat,
+            ),
+            source: synth_engine_v2::script::ScriptSource::Constant(
+                synth_engine_v2::quantities::ParameterValue::new(0.0).expect("beat"),
+            ),
+        }],
+    );
+    assert!(
+        bound_pulse.is_ok(),
+        "V2 authored-runtime Note accepts pulse when Beat is explicitly bound: {bound_pulse:?}"
+    );
+}

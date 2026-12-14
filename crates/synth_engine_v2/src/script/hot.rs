@@ -27,7 +27,7 @@ pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             && control.offset == crate::time::QuantumOffset::ZERO
     });
     if *reset_pending || reset_now {
-        registers.reset(0, seed.as_u64());
+        registers.reset_for(&program.code, 0, seed.as_u64());
     }
     *reset_pending = io.controls.iter().any(|control| {
         control
@@ -39,12 +39,12 @@ pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     for (input, source) in program.inputs.iter().zip(&mut sources) {
         *source = input_value(*input, io, 0, *voice, false);
     }
-    let value = program.code.eval(
+    let values = program.code.eval_multi(
         &sources,
         registers,
         &synth_script_v2::EvalContext::new(*rate),
     );
-    io.out.fill(value);
+    io.out.fill(values[0].unwrap_or(0.0));
 }
 
 pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
@@ -65,39 +65,69 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         io.out.fill(0.0);
         return;
     };
+    let dt = if *rate > 0.0 { 1.0 / *rate } else { 0.0 };
     let mut sources = [0.0; synth_script_v2::MAX_SOURCES];
+    // Split quantum-invariant inputs (resolved once before the sample loop) from
+    // sample-varying inputs (audio signals, local parameter ramps, first_sample).
+    let mut varying_slots = [0u8; synth_script_v2::MAX_SOURCES];
+    let mut varying_count = 0usize;
+    let input_count = program.inputs.len().min(synth_script_v2::MAX_SOURCES);
+    for idx in 0..input_count {
+        let input = program.inputs[idx];
+        match input {
+            PreparedInput::Local(_)
+            | PreparedInput::AudioSignal { .. }
+            | PreparedInput::FirstSample => {
+                varying_slots[varying_count] = idx as u8;
+                varying_count += 1;
+            }
+            _ => {
+                sources[idx] = input_value(input, io, 0, *voice, false);
+            }
+        }
+    }
+    let has_reset = io.controls.iter().any(|control| {
+        control
+            .scalar()
+            .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
+    });
+    let mut ws = synth_script_v2::EvalWorkspace::new();
+    ws.prepare_for(&program.code);
     let channels = io.channels.channels();
-    for frame in 0..io.out.len() / channels {
-        if io.controls.iter().any(|control| {
-            control
-                .scalar()
-                .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
-                && control.frame() == frame
-        }) {
-            registers.reset(0, seed.as_u64());
+    let frames = io.out.len() / channels;
+    let mono_output = program.mono_output;
+    for frame in 0..frames {
+        if has_reset
+            && io.controls.iter().any(|control| {
+                control
+                    .scalar()
+                    .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
+                    && control.frame() == frame
+            })
+        {
+            registers.reset_for(&program.code, 0, seed.as_u64());
             *first_sample = true;
         }
-        for (input, source) in program.inputs.iter().zip(&mut sources) {
-            *source = input_value(*input, io, frame, *voice, *first_sample);
+        for v in 0..varying_count {
+            let idx = usize::from(varying_slots[v]);
+            sources[idx] = input_value(program.inputs[idx], io, frame, *voice, *first_sample);
         }
-        let values = program.code.eval_multi(
-            &sources,
+        let (left, right) = program.code.eval_audio_sample_with_history(
+            &sources[..input_count],
             registers,
-            &synth_script_v2::EvalContext::audio(*rate),
+            dt,
+            mono_output,
+            io.history,
+            &mut ws,
         );
-        let left = values.first().copied().flatten().unwrap_or(0.0);
-        let right = values
-            .get(1)
-            .copied()
-            .flatten()
-            .unwrap_or(if program.mono_output { left } else { 0.0 });
-        if let Some(out) = io.out.get_mut(frame * channels) {
+        if channels == 2 {
+            let base = frame * 2;
+            if let Some(pair) = io.out.get_mut(base..base + 2) {
+                pair[0] = left;
+                pair[1] = right;
+            }
+        } else if let Some(out) = io.out.get_mut(frame * channels) {
             *out = left;
-        }
-        if channels == 2
-            && let Some(out) = io.out.get_mut(frame * channels + 1)
-        {
-            *out = right;
         }
         *first_sample = false;
     }

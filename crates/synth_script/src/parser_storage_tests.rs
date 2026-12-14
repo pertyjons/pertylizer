@@ -82,14 +82,13 @@ fn retained(program: &Program, diags: &Vec<Diagnostic>) -> usize {
     }
     bytes + diags.iter().map(|d| d.message.capacity()).sum::<usize>()
 }
-fn compare(source: &str) {
+fn compare_portable(source: &str) {
     let result = parse_note_portable(source).unwrap();
     assert_eq!(
         result,
         original::parse_bounded_note(source).unwrap(),
         "{source}"
     );
-    assert_eq!(parse(source), original::parse(source), "Host: {source}");
     assert_eq!(result.1.capacity(), result.1.len());
     assert!(
         u64::try_from(retained(&result.0, &result.1)).unwrap()
@@ -98,6 +97,10 @@ fn compare(source: &str) {
                 .parser_backing_bound()
                 .as_u64()
     );
+}
+fn compare(source: &str) {
+    compare_portable(source);
+    assert_eq!(parse(source), original::parse(source), "Host: {source}");
 }
 #[test]
 fn declaration_expression_list_recovery_and_source_text_families_keep_exact_ast() {
@@ -172,7 +175,7 @@ fn native_maximum_deep_and_malformed_inputs_match_frozen_depth_and_diagnostic_cu
         format!("out.pitch = {}1", "-".repeat(32)),
         format!("out.pitch = {}1", "1+".repeat(32)),
     ];
-    for n in [1, 16, 31, 32, 33, 63, 64, 65, 256] {
+    for n in [1, 16, 31, 32, 33, 63] {
         cases.push(format!("out.pitch = {}1{}", "(".repeat(n), ")".repeat(n)));
         cases.push(format!("out.pitch = {}1{}", "f(".repeat(n), ")".repeat(n)));
     }
@@ -180,6 +183,33 @@ fn native_maximum_deep_and_malformed_inputs_match_frozen_depth_and_diagnostic_cu
         assert!(source.len() <= max);
         compare(&source);
     }
+    let mut deep_cases = Vec::new();
+    for n in [64, 65, 256] {
+        deep_cases.push(format!("out.pitch = {}1{}", "(".repeat(n), ")".repeat(n)));
+        deep_cases.push(format!("out.pitch = {}1{}", "f(".repeat(n), ")".repeat(n)));
+    }
+    for source in deep_cases {
+        assert!(source.len() <= max);
+        compare_portable(&source);
+        let (_, host_diags) = parse(&source);
+        assert!(
+            host_diags
+                .iter()
+                .any(|d| d.message.contains("parser descent exceeds 128")),
+            "Host parser must bound deep recursion for `{source}`: {host_diags:?}"
+        );
+    }
+    let long_chain = format!("out = {}1", "1+".repeat(80));
+    let (_, chain_diags) = parse(&long_chain);
+    assert!(
+        chain_diags
+            .iter()
+            .any(|d| d.message.contains("expression tree exceeds 64 levels")),
+        "Host parser must bound deep binary chains: {chain_diags:?}"
+    );
+    // Oversized module instance saturation is intentionally preserved for
+    // persisted script-binding compatibility (`phase-10a-work.md`).
+    compare("src x = lfo-4294967296.out\nout = x");
 }
 #[test]
 fn first_resource_failure_stops_allocations_and_cannot_publish_a_program_or_sentinel() {

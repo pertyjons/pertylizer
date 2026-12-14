@@ -247,7 +247,7 @@ fn evaluate(
     let seed = crate::hash::splitmix64(
         program.seed.as_u64() ^ input.occurrence.as_u64() ^ 0x4E4F_5445_4556_5401,
     );
-    let mut registers = synth_script_v2::RegisterFile::new(0, seed);
+    let mut registers = synth_script_v2::RegisterFile::new_for(&program.code, 0, seed);
     let result = program.code.eval_note(&sources, &mut registers);
     if [result.pitch, result.vel, result.dur, result.gate]
         .iter()

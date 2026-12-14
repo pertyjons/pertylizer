@@ -205,6 +205,7 @@ impl Parser {
             arrays,
             states,
             params,
+            delays: Vec::new(),
             body,
             outputs,
         }

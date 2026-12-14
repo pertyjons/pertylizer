@@ -28,7 +28,8 @@ use crate::symbols::{
 use synth_core::script::{
     AudioInputChannel, BoundScript, Builtin, CompiledScript, MAX_ARRAY_STORAGE, MAX_ARRAYS,
     MAX_INSTRUCTIONS, MAX_LOCALS, MAX_NESTING_DEPTH, MAX_SOURCE_LEN, MAX_SOURCES, MAX_STATE,
-    NoteField, Op, SCRIPT_MAX_PARAMS, ScriptContext, ScriptInput, ScriptParamDecl, safe_div,
+    NoteField, Op, SCRIPT_MAX_PARAMS, ScriptContext, ScriptInput, ScriptParamDecl,
+    StackVerifyError, safe_div, verify_stack,
 };
 use synth_core::{MacroSource, PortName, SrcAddr};
 
@@ -488,6 +489,27 @@ impl<S: Storage> Compiler<S> {
                     self.code.len()
                 ),
             );
+        }
+        if !self.storage.failed() {
+            let has_prior_error = self.diags.iter().any(Diagnostic::is_error);
+            let has_mono = program
+                .outputs
+                .iter()
+                .any(|o| o.channel == OutChannel::Mono);
+            let expected_final = (!has_prior_error).then_some(usize::from(has_mono));
+            match verify_stack(&self.code, expected_final) {
+                Ok(_) => {}
+                Err(StackVerifyError::Overflow { depth, limit }) => {
+                    self.error(
+                        fallback,
+                        format_args!("script exceeds evaluation stack depth ({depth} > {limit})"),
+                    );
+                }
+                Err(err) if !has_prior_error => {
+                    self.error(fallback, err);
+                }
+                Err(_) => {}
+            }
         }
 
         if self.storage.failed() || self.diags.iter().any(Diagnostic::is_error) {
@@ -1313,22 +1335,30 @@ impl<S: Storage> Compiler<S> {
             self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
             return;
         }
-        // Runtime: 1 - exp(-1 / (t * rate)).  Stack already has x below.
         let rate = if self.audio_rate {
             Context::Sr
         } else {
             Context::Cr
         };
-        self.emit_const(1.0);
+        if self.portable {
+            // Preserve existing persisted portable Note dynamic-lag semantics unchanged.
+            self.emit_const(1.0);
+            self.compile_expr(time, depth + 1);
+            self.push_source(SourceInput::Context(rate));
+            self.storage.push(&mut self.code, Op::Mul);
+            self.storage.push(&mut self.code, Op::Div);
+            self.storage.push(&mut self.code, Op::Neg);
+            self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
+            self.storage.push(&mut self.code, Op::Neg);
+            self.emit_const(1.0);
+            self.storage.push(&mut self.code, Op::Add);
+            return;
+        }
+        // Host runtime: emit `<time>`, `PushSource(Cr/Sr)`, `Op::LagAlpha` which
+        // matches constant-time `lag_alpha` (including `t <= 0 -> alpha = 1`).
         self.compile_expr(time, depth + 1);
         self.push_source(SourceInput::Context(rate));
-        self.storage.push(&mut self.code, Op::Mul); // t * rate
-        self.storage.push(&mut self.code, Op::Div); // 1 / (t * rate)
-        self.storage.push(&mut self.code, Op::Neg);
-        self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
-        self.storage.push(&mut self.code, Op::Neg);
-        self.emit_const(1.0);
-        self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
+        self.storage.push(&mut self.code, Op::LagAlpha);
     }
 
     fn const_eval(&self, expr: &Expr) -> Option<f32> {
@@ -1356,13 +1386,11 @@ impl<S: Storage> Compiler<S> {
     }
 
     fn intern_const(&mut self, v: f32) -> u16 {
-        if let Some(i) = self.constants.iter().position(|&c| {
-            if self.portable {
-                c.to_bits() == v.to_bits()
-            } else {
-                c == v || (c.is_nan() && v.is_nan())
-            }
-        }) {
+        if let Some(i) = self
+            .constants
+            .iter()
+            .position(|&c| c.to_bits() == v.to_bits() || (c.is_nan() && v.is_nan()))
+        {
             return i as u16;
         }
         let index = self.constants.len() as u16;
@@ -1402,28 +1430,37 @@ impl<S: Storage> Compiler<S> {
 
 // ---- constant folding (shared scalar math via Builtin::eval) ---------------
 
+const MAX_CONST_EVAL_DEPTH: usize = 64;
+
 fn const_eval(e: &Expr, portable: bool) -> Option<f32> {
+    const_eval_depth(e, portable, 0)
+}
+
+fn const_eval_depth(e: &Expr, portable: bool, depth: usize) -> Option<f32> {
+    if depth > MAX_CONST_EVAL_DEPTH {
+        return None;
+    }
     match e {
         Expr::Number { value, unit, .. } => Some(fold_duration(*value, *unit)),
         Expr::Var { name, .. } => constant_value(name),
         Expr::Unary { op, rhs, .. } => {
-            let v = const_eval(rhs, portable)?;
+            let v = const_eval_depth(rhs, portable, depth + 1)?;
             Some(match op {
                 UnaryOp::Neg => -v,
                 UnaryOp::Not => b2f(v == 0.0),
             })
         }
         Expr::Binary { op, lhs, rhs, .. } => {
-            let a = const_eval(lhs, portable)?;
-            let b = const_eval(rhs, portable)?;
+            let a = const_eval_depth(lhs, portable, depth + 1)?;
+            let b = const_eval_depth(rhs, portable, depth + 1)?;
             Some(fold_binary(*op, a, b, portable))
         }
         Expr::Ternary {
             cond, then, els, ..
         } => {
-            let c = const_eval(cond, portable)?;
-            let t = const_eval(then, portable)?;
-            let f = const_eval(els, portable)?;
+            let c = const_eval_depth(cond, portable, depth + 1)?;
+            let t = const_eval_depth(then, portable, depth + 1)?;
+            let f = const_eval_depth(els, portable, depth + 1)?;
             Some(if c != 0.0 { t } else { f })
         }
         Expr::Call { name, args, .. } => {
@@ -1436,7 +1473,7 @@ fn const_eval(e: &Expr, portable: bool) -> Option<f32> {
             }
             let mut vals = [0.0f32; 3];
             for (k, arg) in args.iter().enumerate() {
-                vals[k] = const_eval(arg, portable)?;
+                vals[k] = const_eval_depth(arg, portable, depth + 1)?;
             }
             Some(if portable {
                 builtin.eval_portable(&vals[..args.len()])
@@ -1780,6 +1817,40 @@ mod tests {
             approx(out, alpha),
             "dynamic lag {out} != constant alpha {alpha}"
         );
+        for t in [0.0_f32, -0.0_f32, -0.05_f32, -10.0_f32] {
+            let v = eval(&prog, |inp| match inp {
+                SourceInput::Macro(Macro::Velocity) => 0.75,
+                SourceInput::Macro(Macro::ModWheel) => t,
+                SourceInput::Context(Context::Cr) => CR,
+                _ => 0.0,
+            });
+            assert_eq!(v, 0.75, "dynamic lag with t={t} must follow immediately");
+        }
+    }
+
+    #[test]
+    fn slew_clamps_negative_rates_independently_to_zero() {
+        let prog = compile_ok("out = slew(velocity, mod_wheel, aftertouch)");
+        let mut regs = RegisterFile::new(0, 1);
+        let ctx = EvalContext::new(10.0);
+        let step = |regs: &mut RegisterFile, x: f32, up: f32, down: f32| {
+            let sources: Vec<f32> = prog
+                .inputs
+                .iter()
+                .map(|inp| match inp {
+                    SourceInput::Macro(Macro::Velocity) => x,
+                    SourceInput::Macro(Macro::ModWheel) => up,
+                    SourceInput::Macro(Macro::Aftertouch) => down,
+                    _ => 0.0,
+                })
+                .collect();
+            prog.script.eval(&sources, regs, &ctx)
+        };
+        assert_eq!(step(&mut regs, 1.0, -5.0, 2.0), 0.0);
+        assert_eq!(step(&mut regs, 1.0, -0.0, 2.0), 0.0);
+        assert!(approx(step(&mut regs, 1.0, 5.0, -10.0), 0.5));
+        assert!(approx(step(&mut regs, 0.0, 5.0, -10.0), 0.5));
+        assert!(approx(step(&mut regs, 0.0, -5.0, 2.0), 0.3));
     }
 
     #[test]

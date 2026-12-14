@@ -9,8 +9,8 @@
 //! program.
 
 use crate::ast::{
-    ArrayDecl, Assign, BinaryOp, Binding, BodyStmt, Expr, Local, OutChannel, Output, ParamDecl,
-    Program, StateDecl, UnaryOp,
+    ArrayDecl, Assign, BinaryOp, Binding, BodyStmt, DelayDecl, DelayWrite, Expr, Local, OutChannel,
+    Output, ParamDecl, Program, StateDecl, UnaryOp,
 };
 use crate::diag::{Diagnostic, Severity};
 use compiler_storage::{Bounded, Host, Storage, Table};
@@ -18,8 +18,9 @@ pub use compiler_storage::{CompilerStorageEntries, PortableCompileStorageQuote};
 #[path = "compiler_storage.rs"]
 mod compiler_storage;
 use crate::bytecode::{
-    Builtin, CompiledScript, MAX_ARRAY_STORAGE, MAX_ARRAYS, MAX_INSTRUCTIONS, MAX_LOCALS,
-    MAX_NESTING_DEPTH, MAX_SOURCE_LEN, MAX_SOURCES, MAX_STATE, Op, SCRIPT_MAX_PARAMS, safe_div,
+    Builtin, CompiledScript, DelayLineSpec, MAX_ARRAY_STORAGE, MAX_ARRAYS, MAX_DELAY_STORAGE,
+    MAX_DELAYS, MAX_INSTRUCTIONS, MAX_LOCALS, MAX_NESTING_DEPTH, MAX_SOURCE_LEN, MAX_SOURCES,
+    MAX_STACK, MAX_STATE, Op, RegOp, SCRIPT_MAX_PARAMS, safe_div,
 };
 use crate::lexer::DurationUnit;
 use crate::parser::{parse, parse_note_portable};
@@ -30,6 +31,7 @@ use crate::symbols::{
     macro_from_name, note_field, note_input, resolve_fn,
 };
 use crate::unit::{AudioInputChannel, NoteField, ScriptParamDecl};
+use crate::verify::{StackVerifyError, lower_to_reg_into, verify_reg_code, verify_stack};
 
 /// One value the engine fills into a source register before evaluation.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -98,11 +100,18 @@ impl PortableNoteProgram {
     pub fn inputs(&self) -> &[SourceInput] {
         &self.0.inputs
     }
-    pub fn code(&self) -> &[Op] {
+    pub fn code(&self) -> &[RegOp] {
         self.0.script.code()
     }
     pub fn constants(&self) -> &[f32] {
         self.0.script.constants()
+    }
+
+    /// Pre-lowering VM work units per evaluation (calibrated to logical stack IR
+    /// + `3 * len` per `scale_snap` table).
+    #[must_use]
+    pub const fn vm_work_units(&self) -> u64 {
+        self.0.script.admission().vm_work_units
     }
 
     /// Actual backing bytes of this compact native program, excluding its inline header.
@@ -123,9 +132,16 @@ impl PortableNoteProgram {
                 "native program owners",
             ));
         }
-        bytes::<Op>(self.code().len())?
+        bytes::<RegOp>(self.code().len())?
             .add(bytes::<f32>(self.constants().len())?)?
             .add(bytes::<SourceInput>(self.0.inputs.capacity())?)
+    }
+
+    /// Create a [`RegisterFile`](crate::eval::RegisterFile) seeded with this
+    /// program's declared `state` initializers.
+    #[must_use]
+    pub fn new_registers(&self, voice_index: u32, global_seed: u64) -> crate::eval::RegisterFile {
+        crate::eval::RegisterFile::new_for(&self.0.script, voice_index, global_seed)
     }
 
     /// Evaluate with the same software profile used for folding. Refuse altered
@@ -204,6 +220,45 @@ pub fn compile(src: &str, opts: &CompileOptions) -> (Option<CompiledProgram>, Ve
     compile_with_note_params(src, opts, false)
 }
 
+/// Compile an audio-rate YAMS program whose effective sample rate is already
+/// fixed by the caller (e.g. Core V2, which recompiles on any rate or
+/// oversampling change). Constant-time `lag`/`smooth` folds its alpha using the
+/// exact audio-rate arithmetic order `1.0 - exp((-1.0 / t) / effective_rate)`,
+/// removing per-sample `exp()` and unnecessary `sr` source reads.
+#[must_use]
+pub fn compile_rate_bound_audio_with_ast(
+    src: &str,
+    effective_sample_rate: f32,
+) -> (Option<CompiledProgram>, Program, Vec<Diagnostic>) {
+    let opts = CompileOptions {
+        control_rate: effective_sample_rate,
+        audio_rate: true,
+        ..CompileOptions::default()
+    };
+    let (program, diags) = parse(src);
+    let mode = CompilerMode {
+        note_params: false,
+        portable: false,
+        fixed_audio_rate: true,
+        optimize: true,
+    };
+    match compile_parsed_opts(src, &opts, mode, &program, diags, Host) {
+        Ok((compiled, diags)) => (compiled, program, diags),
+        Err(error) => match error {},
+    }
+}
+
+/// Compile YAMS source and return the parsed [`Program`] AST alongside the
+/// compilation result, avoiding a second parse for callers that inspect spans
+/// or declarations.
+#[must_use]
+pub fn compile_with_ast(
+    src: &str,
+    opts: &CompileOptions,
+) -> (Option<CompiledProgram>, Program, Vec<Diagnostic>) {
+    compile_with_note_params_and_ast(src, opts, false)
+}
+
 /// Compile a Note event module whose host supplies ordinary local parameter slots.
 /// Legacy Note transforms keep their no-knob grammar through [`compile`].
 #[must_use]
@@ -219,13 +274,62 @@ pub fn compile_note_with_params(
     compile_with_note_params(src, &opts, true)
 }
 
+/// Like [`compile_note_with_params`], returning the parsed [`Program`] AST
+/// alongside the compiled program to avoid re-parsing.
+#[must_use]
+pub fn compile_note_with_params_and_ast(
+    src: &str,
+    control_rate: f32,
+) -> (Option<CompiledProgram>, Program, Vec<Diagnostic>) {
+    let opts = CompileOptions {
+        control_rate,
+        note_event: true,
+        ..CompileOptions::default()
+    };
+    compile_with_note_params_and_ast(src, &opts, true)
+}
+
 fn compile_with_note_params(
     src: &str,
     opts: &CompileOptions,
     note_params: bool,
 ) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
+    let (compiled, _, diags) = compile_with_note_params_and_ast(src, opts, note_params);
+    (compiled, diags)
+}
+
+fn compile_with_note_params_and_ast(
+    src: &str,
+    opts: &CompileOptions,
+    note_params: bool,
+) -> (Option<CompiledProgram>, Program, Vec<Diagnostic>) {
     let (program, diags) = parse(src);
-    match compile_parsed(src, opts, note_params, false, program, diags, Host) {
+    let mode = CompilerMode {
+        note_params,
+        portable: false,
+        fixed_audio_rate: false,
+        optimize: true,
+    };
+    match compile_parsed_opts(src, opts, mode, &program, diags, Host) {
+        Ok((compiled, diags)) => (compiled, program, diags),
+        Err(error) => match error {},
+    }
+}
+
+#[cfg(test)]
+fn compile_unoptimized(
+    src: &str,
+    opts: &CompileOptions,
+    note_params: bool,
+) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
+    let (program, diags) = parse(src);
+    let mode = CompilerMode {
+        note_params,
+        portable: false,
+        fixed_audio_rate: false,
+        optimize: false,
+    };
+    match compile_parsed_opts(src, opts, mode, &program, diags, Host) {
         Ok(output) => output,
         Err(error) => match error {},
     }
@@ -238,6 +342,11 @@ fn compile_with_note_params(
 /// checks the required floating-point environment.
 /// Storage failures return `Err` separately from language diagnostics.
 /// Construction and retained program backings have allocation-free storage quotes.
+///
+/// Unversioned V2 semantic break (explicitly approved by the user on
+/// 2026-12-13/14): dynamic `lag`/`smooth` (`t <= 0` -> `alpha = 1.0`) and
+/// negative `slew` rates (independent non-negative clamping to `0.0`) are
+/// unified with Host execution without bumping the persisted schema version.
 pub fn compile_note_portable(
     src: &str,
 ) -> Result<(Option<PortableNoteProgram>, Vec<Diagnostic>), PortableScriptStorageError> {
@@ -268,9 +377,24 @@ fn compile_note_portable_with_parser(
         ));
     }
     let (program, diags) = parse(src)?;
-    let (program, diagnostics) =
-        compile_parsed(src, &opts, false, true, program, diags, Bounded::new(quote))?;
+    let (program, diagnostics) = compile_parsed(
+        src,
+        &opts,
+        false,
+        true,
+        &program,
+        diags,
+        Bounded::new(quote),
+    )?;
     Ok((program.map(PortableNoteProgram), diagnostics))
+}
+
+#[derive(Clone, Copy)]
+struct CompilerMode {
+    note_params: bool,
+    portable: bool,
+    fixed_audio_rate: bool,
+    optimize: bool,
 }
 
 fn compile_parsed<S: Storage>(
@@ -278,11 +402,28 @@ fn compile_parsed<S: Storage>(
     opts: &CompileOptions,
     note_params: bool,
     portable: bool,
-    program: Program,
+    program: &Program,
     diags: Vec<Diagnostic>,
     storage: S,
 ) -> Result<(Option<CompiledProgram>, Vec<Diagnostic>), S::Error> {
-    let mut compiler = Compiler::new(opts, note_params, portable, diags, storage);
+    let mode = CompilerMode {
+        note_params,
+        portable,
+        fixed_audio_rate: false,
+        optimize: !portable,
+    };
+    compile_parsed_opts(src, opts, mode, program, diags, storage)
+}
+
+fn compile_parsed_opts<S: Storage>(
+    src: &str,
+    opts: &CompileOptions,
+    mode: CompilerMode,
+    program: &Program,
+    diags: Vec<Diagnostic>,
+    storage: S,
+) -> Result<(Option<CompiledProgram>, Vec<Diagnostic>), S::Error> {
+    let mut compiler = Compiler::new(opts, mode, diags, storage);
     if src.len() > MAX_SOURCE_LEN {
         compiler.error(
             Span::new(0, 0),
@@ -292,7 +433,7 @@ fn compile_parsed<S: Storage>(
             ),
         );
     }
-    let result = compiler.run(&program);
+    let result = compiler.run(program);
     let diags = compiler.storage.compact(compiler.diags);
     compiler.storage.finish()?;
     Ok((result, diags))
@@ -325,6 +466,8 @@ struct Compiler<S: Storage> {
     note_event: bool,
     note_params: bool,
     portable: bool,
+    fixed_audio_rate: bool,
+    optimize: bool,
     control_ports: bool,
     code: Vec<Op>,
     constants: Vec<f32>,
@@ -337,6 +480,25 @@ struct Compiler<S: Storage> {
     params: Vec<ScriptParamDecl>,
     array_storage: usize,
     locals: Vec<String>,
+    /// Host-only parallel tables (empty when `!optimize`, zero portable storage):
+    /// `local_consts[i]` caches a pure compile-time constant `let` binding, and
+    /// `local_phys[i]` maps a runtime `let` binding to its compacted scratch slot.
+    local_consts: Vec<Option<f32>>,
+    local_phys: Vec<u16>,
+    live_slots: [Option<usize>; MAX_LOCALS],
+    /// Accounting for ops, implicit `Context::Sr`, and peak stack depth omitted
+    /// by `fixed_audio_rate` specialization, so rate-bound audio compilation
+    /// enforces the exact same `MAX_INSTRUCTIONS` / `MAX_SOURCES` / `MAX_STACK`
+    /// admission limits as generic audio compilation (`Studio::check`,
+    /// `synth_project_v2`).
+    rate_bound_saved_ops: usize,
+    rate_bound_omitted_sr: bool,
+    rate_bound_alpha_sites: Vec<usize>,
+    state_inits: [f32; MAX_STATE],
+    delay_names: Vec<String>,
+    delay_specs: [DelayLineSpec; MAX_DELAYS],
+    delay_writes_seen: [u8; MAX_DELAYS],
+    delay_storage: usize,
     next_state: u16,
     depth_error: bool,
     diags: Vec<Diagnostic>,
@@ -346,8 +508,7 @@ struct Compiler<S: Storage> {
 impl<S: Storage> Compiler<S> {
     fn new(
         opts: &CompileOptions,
-        note_params: bool,
-        portable: bool,
+        mode: CompilerMode,
         diags: Vec<Diagnostic>,
         mut storage: S,
     ) -> Self {
@@ -355,8 +516,10 @@ impl<S: Storage> Compiler<S> {
             control_rate: opts.control_rate,
             audio_rate: opts.audio_rate,
             note_event: opts.note_event,
-            note_params,
-            portable,
+            note_params: mode.note_params,
+            portable: mode.portable,
+            fixed_audio_rate: mode.fixed_audio_rate,
+            optimize: mode.optimize,
             control_ports: opts.control_ports,
             code: storage.root(Table::Code),
             constants: storage.root(Table::Constants),
@@ -367,6 +530,17 @@ impl<S: Storage> Compiler<S> {
             params: storage.root(Table::Params),
             array_storage: 0,
             locals: storage.root(Table::Locals),
+            local_consts: Vec::new(),
+            local_phys: Vec::new(),
+            live_slots: [None; MAX_LOCALS],
+            rate_bound_saved_ops: 0,
+            rate_bound_omitted_sr: false,
+            rate_bound_alpha_sites: Vec::new(),
+            state_inits: [0.0; MAX_STATE],
+            delay_names: Vec::new(),
+            delay_specs: [DelayLineSpec { offset: 0, len: 0 }; MAX_DELAYS],
+            delay_writes_seen: [0; MAX_DELAYS],
+            delay_storage: 0,
             next_state: 0,
             depth_error: false,
             diags: storage.migrate(diags),
@@ -405,36 +579,132 @@ impl<S: Storage> Compiler<S> {
         for p in &program.params {
             self.register_param(p);
         }
-        for stmt in &program.body {
+        for d in &program.delays {
+            self.register_delay(d);
+        }
+        for (stmt_idx, stmt) in program.body.iter().enumerate() {
             match stmt {
-                BodyStmt::Local(l) => self.compile_local(l),
+                BodyStmt::Local(l) => self.compile_local(l, stmt_idx, program),
                 BodyStmt::Assign(a) => self.compile_assign(a),
+                BodyStmt::DelayWrite(w) => self.compile_delay_write(w),
+            }
+            if self.optimize {
+                for slot in &mut self.live_slots {
+                    if slot.is_some_and(|last_use| last_use <= stmt_idx) {
+                        *slot = None;
+                    }
+                }
+            }
+        }
+        for (idx, d) in program.delays.iter().enumerate() {
+            if idx < self.delay_names.len() && self.delay_writes_seen[idx] == 0 {
+                self.error(
+                    d.name.span,
+                    format_args!(
+                        "delay line `{}` is declared but never written with `delay_write`",
+                        d.name.name
+                    ),
+                );
             }
         }
         self.compile_outputs(&program.outputs);
 
         // Final caps (per-allocation caps were checked as they were hit).
         let fallback = program.outputs.first().map_or(Span::new(0, 0), |o| o.span);
-        if self.code.len() > MAX_INSTRUCTIONS {
+        let admitted_instructions = self.code.len().saturating_add(self.rate_bound_saved_ops);
+        if admitted_instructions > MAX_INSTRUCTIONS {
             self.error(
                 fallback,
                 format_args!(
-                    "script is too complex ({} > {MAX_INSTRUCTIONS} instructions)",
-                    self.code.len()
+                    "script is too complex ({admitted_instructions} > {MAX_INSTRUCTIONS} instructions)",
                 ),
             );
+        }
+        if self.rate_bound_omitted_sr
+            && !self.inputs.contains(&SourceInput::Context(Context::Sr))
+            && self.inputs.len() == MAX_SOURCES
+        {
+            self.error(
+                Span::new(0, 0),
+                format_args!("too many sources (max {MAX_SOURCES})"),
+            );
+        }
+        if !self.storage.failed() {
+            let has_prior_error = self.diags.iter().any(Diagnostic::is_error);
+            let has_mono = program
+                .outputs
+                .iter()
+                .any(|o| o.channel == OutChannel::Mono);
+            let expected_final = (!has_prior_error).then_some(usize::from(has_mono));
+            match verify_stack(&self.code, expected_final) {
+                Ok(_) => {
+                    if !self.rate_bound_alpha_sites.is_empty()
+                        && let Some(depth) = generic_rate_bound_stack_overflow(
+                            &self.code,
+                            &self.rate_bound_alpha_sites,
+                        )
+                    {
+                        self.error(
+                            fallback,
+                            format_args!(
+                                "script exceeds evaluation stack depth ({depth} > {MAX_STACK})"
+                            ),
+                        );
+                    }
+                }
+                Err(StackVerifyError::Overflow { depth, limit }) => {
+                    self.error(
+                        fallback,
+                        format_args!("script exceeds evaluation stack depth ({depth} > {limit})"),
+                    );
+                }
+                Err(err) if !has_prior_error => {
+                    self.error(fallback, err);
+                }
+                Err(_) => {}
+            }
         }
 
         if self.storage.failed() || self.diags.iter().any(Diagnostic::is_error) {
             return None;
         }
+        let mut reg_code = self.storage.root(Table::RegCode);
+        let lowered = lower_to_reg_into(
+            &self.code,
+            &self.constants,
+            crate::bytecode::RegLayout {
+                source_count: self.inputs.len() as u16,
+                state_count: self.next_state,
+                delay_count: self.delay_names.len() as u8,
+                scalar_const_base: self.array_storage as u16,
+                ..crate::bytecode::RegLayout::default()
+            },
+            |op| self.storage.push(&mut reg_code, op),
+        );
+        if self.storage.failed() {
+            return None;
+        }
+        let (layout, mut admission) = match lowered {
+            Ok(pair) => pair,
+            Err(err) => {
+                self.error(fallback, err);
+                return None;
+            }
+        };
+        if let Err(err) = verify_reg_code(&reg_code, layout, self.constants.len()) {
+            self.error(fallback, err);
+            return None;
+        }
+        admission.logical_instructions = u16::try_from(admitted_instructions).unwrap_or(u16::MAX);
         Some(CompiledProgram {
-            script: CompiledScript::new(
-                self.storage.compact(std::mem::take(&mut self.code)),
+            script: CompiledScript::from_reg_parts(
+                self.storage.compact(reg_code),
                 self.storage.compact(std::mem::take(&mut self.constants)),
-                self.inputs.len() as u16,
-                self.next_state,
-            ),
+                layout,
+            )
+            .with_admission(admission)
+            .with_state_inits(self.state_inits)
+            .with_delays(self.delay_specs, self.delay_names.len() as u8),
             inputs: self.storage.compact(std::mem::take(&mut self.inputs)),
             params: std::mem::take(&mut self.params),
         })
@@ -448,11 +718,12 @@ impl<S: Storage> Compiler<S> {
             || self.states.iter().any(|s| s.name == name)
             || self.locals.iter().any(|l| l == name)
             || self.params.iter().any(|p| p.name == name)
+            || self.delay_names.iter().any(|d| d == name)
     }
 
     /// Emit a diagnostic if `name` shadows a built-in or collides with an
     /// existing declaration. The single guard shared by every declaration site
-    /// (`src` / `arr` / `state` / `let`), so the rules and wording stay in lockstep.
+    /// (`src` / `arr` / `state` / `let` / `delay`), so the rules and wording stay in lockstep.
     fn check_unique_name(&mut self, name: &str, span: Span) {
         if symbols::is_reserved(name)
             || (self.note_event && symbols::is_note_event_reserved(name))
@@ -464,26 +735,115 @@ impl<S: Storage> Compiler<S> {
         }
     }
 
-    /// Register a `state s = <const>` declaration: allocate one persistent cell
-    /// and record `name → cell`. The initializer must fold to `0` (cells reset to
-    /// 0 on note-on; a non-zero seed comes from `first_sample` at audio rate).
+    /// Register a `state s = <const>` declaration: allocate one persistent cell,
+    /// record `name → cell`, and store its finite compile-time constant initializer.
     fn register_state(&mut self, s: &StateDecl) {
         let name = &s.name.name;
         self.check_unique_name(name, s.name.span);
-        match self.const_eval(&s.init) {
-            Some(0.0) => {}
-            Some(_) => self.error(
-                s.init.span(),
-                "state cells initialize to 0 (note-on resets all state); seed a non-zero value from `first_sample` in an audio-rate script",
-            ),
-            None => self.error(s.init.span(), "state initializer must be a constant"),
-        }
+        let init_val = match self.const_eval(&s.init) {
+            Some(v) if v.is_finite() => v,
+            Some(_) => {
+                self.error(
+                    s.init.span(),
+                    "state initializer must be a finite compile-time constant",
+                );
+                0.0
+            }
+            None => {
+                self.error(s.init.span(), "state initializer must be a constant");
+                0.0
+            }
+        };
         let cell = self.alloc_state(1, s.span);
+        if let Some(slot) = self.state_inits.get_mut(cell as usize) {
+            *slot = init_val;
+        }
         let value = StateEntry {
             name: self.storage.text(name),
             cell,
         };
         self.storage.push(&mut self.states, value);
+    }
+
+    /// Register a `delay <name>[<len>]` declaration (AudioScript only).
+    fn register_delay(&mut self, d: &DelayDecl) {
+        let name = &d.name.name;
+        if !self.audio_rate {
+            self.error(
+                d.span,
+                "`delay` declarations are only available in audio-rate scripts",
+            );
+            return;
+        }
+        self.check_unique_name(name, d.name.span);
+        let len = match self.const_eval(&d.len) {
+            Some(v)
+                if v.is_finite()
+                    && v >= 1.0
+                    && v <= (MAX_DELAY_STORAGE as f32)
+                    && (v - v.floor()).abs() < f32::EPSILON =>
+            {
+                v as usize
+            }
+            _ => {
+                self.error(
+                    d.len.span(),
+                    format_args!(
+                        "delay length must be a positive integer constant (1..={MAX_DELAY_STORAGE})"
+                    ),
+                );
+                return;
+            }
+        };
+        if self.delay_names.len() >= MAX_DELAYS {
+            self.error(
+                d.span,
+                format_args!("too many delay lines (max {MAX_DELAYS})"),
+            );
+            return;
+        }
+        let next_total = self.delay_storage.saturating_add(len);
+        if next_total > MAX_DELAY_STORAGE {
+            self.error(
+                d.span,
+                format_args!("delay storage exceeds limit (max {MAX_DELAY_STORAGE} samples)"),
+            );
+            return;
+        }
+        let idx = self.delay_names.len();
+        self.delay_specs[idx] = DelayLineSpec {
+            offset: self.delay_storage as u32,
+            len: len as u32,
+        };
+        self.delay_storage = next_total;
+        self.delay_names.push(self.storage.text(name));
+    }
+
+    fn find_delay(&self, name: &str) -> Option<usize> {
+        self.delay_names.iter().position(|d| d == name)
+    }
+
+    fn compile_delay_write(&mut self, w: &DelayWrite) {
+        let Some(idx) = self.find_delay(&w.name.name) else {
+            self.error(
+                w.name.span,
+                format_args!("`{}` is not a declared delay line", w.name.name),
+            );
+            self.compile_expr(&w.expr, 0);
+            return;
+        };
+        if self.delay_writes_seen[idx] > 0 {
+            self.error(
+                w.span,
+                format_args!(
+                    "delay line `{}` may only be written once per sample",
+                    w.name.name
+                ),
+            );
+        }
+        self.delay_writes_seen[idx] = self.delay_writes_seen[idx].saturating_add(1);
+        self.compile_expr(&w.expr, 0);
+        self.storage.push(&mut self.code, Op::DelayWrite(idx as u8));
     }
 
     /// Register a `param <name> = <default> [ [min, max] ] [ "label" ] [ "tooltip" ]`
@@ -595,9 +955,43 @@ impl<S: Storage> Compiler<S> {
         self.storage.push(&mut self.arrays, value);
     }
 
-    fn compile_local(&mut self, l: &Local) {
+    fn compile_local(&mut self, l: &Local, stmt_idx: usize, program: &Program) {
         let name = &l.name.name;
         self.check_unique_name(name, l.name.span);
+        if self.optimize {
+            if let Some(v) = self.const_eval(&l.expr) {
+                // Pure compile-time constant `let`: propagate directly to reads
+                // (preserving exact `f32` bits including `-0.0`) without
+                // allocating a physical local slot or emitting StoreLocal.
+                self.local_consts.push(Some(v));
+                self.local_phys.push(0);
+                let owned = self.storage.text(name);
+                self.storage.push(&mut self.locals, owned);
+                if self.locals.len() > MAX_LOCALS {
+                    self.error(l.span, format_args!("too many locals (max {MAX_LOCALS})"));
+                }
+                return;
+            }
+            self.compile_expr(&l.expr, 0);
+            let last_use = local_last_use(name, stmt_idx, program);
+            let phys = self
+                .live_slots
+                .iter()
+                .position(Option::is_none)
+                .unwrap_or(self.locals.len()) as u16;
+            if let Some(entry) = self.live_slots.get_mut(usize::from(phys)) {
+                *entry = Some(last_use);
+            }
+            self.storage.push(&mut self.code, Op::StoreLocal(phys));
+            self.local_consts.push(None);
+            self.local_phys.push(phys);
+            let owned = self.storage.text(name);
+            self.storage.push(&mut self.locals, owned);
+            if self.locals.len() > MAX_LOCALS {
+                self.error(l.span, format_args!("too many locals (max {MAX_LOCALS})"));
+            }
+            return;
+        }
         self.compile_expr(&l.expr, 0);
         let slot = self.locals.len() as u16;
         self.storage.push(&mut self.code, Op::StoreLocal(slot));
@@ -808,14 +1202,32 @@ impl<S: Storage> Compiler<S> {
     }
 
     fn resolve_var(&mut self, name: &str, span: Span) {
-        if let Some(slot) = self.locals.iter().position(|n| n == name) {
-            self.storage
-                .push(&mut self.code, Op::LoadLocal(slot as u16));
+        if let Some(idx) = self.locals.iter().position(|n| n == name) {
+            if self.optimize {
+                if let Some(Some(v)) = self.local_consts.get(idx).copied() {
+                    self.emit_const(v);
+                    return;
+                }
+                let phys = self.local_phys.get(idx).copied().unwrap_or(idx as u16);
+                self.storage.push(&mut self.code, Op::LoadLocal(phys));
+                return;
+            }
+            self.storage.push(&mut self.code, Op::LoadLocal(idx as u16));
             return;
         }
         // A bare `state` name reads the cell's current value (`Op::LoadState`).
         if let Some(cell) = self.states.iter().find(|s| s.name == name).map(|s| s.cell) {
             self.storage.push(&mut self.code, Op::LoadState(cell));
+            return;
+        }
+        if self.find_delay(name).is_some() {
+            self.error(
+                span,
+                format_args!(
+                    "delay line `{name}` cannot be used as a scalar value (use `delay_read` / `delay_write`)"
+                ),
+            );
+            self.emit_const(0.0);
             return;
         }
         if let Some(b) = self.bindings.iter().find(|b| b.alias == name) {
@@ -1014,11 +1426,33 @@ impl<S: Storage> Compiler<S> {
             });
             return;
         }
+        if name == "table_wrap" {
+            self.compile_array_fn(name, args, span, depth, 0, |base, len| Op::TableWrap {
+                base,
+                len,
+            });
+            return;
+        }
         if name == "scale_snap" {
             self.compile_array_fn(name, args, span, depth, 1, |base, len| Op::ScaleSnap {
                 base,
                 len,
             });
+            return;
+        }
+        if name == "delay_read" {
+            self.compile_delay_read(args, span, depth);
+            return;
+        }
+        if name == "delay_write" {
+            self.error(
+                span,
+                "`delay_write` is a statement, not an expression (write `delay_write(d, expr)` on its own line)",
+            );
+            for arg in args {
+                self.compile_expr(arg, depth + 1);
+            }
+            self.emit_const(0.0);
             return;
         }
         let Some(spec) = resolve_fn(name) else {
@@ -1115,8 +1549,54 @@ impl<S: Storage> Compiler<S> {
         self.storage.push(&mut self.code, make_op(base, len));
     }
 
+    fn compile_delay_read(&mut self, args: &[Expr], span: Span, depth: usize) {
+        if !self.audio_rate {
+            self.error(span, "`delay_read` is only available in audio-rate scripts");
+            self.emit_const(0.0);
+            return;
+        }
+        if args.len() != 2 {
+            self.error(span, "wrong number of arguments to `delay_read`");
+            self.emit_const(0.0);
+            return;
+        }
+        let Expr::Var {
+            name: delay_name,
+            span: name_span,
+        } = &args[0]
+        else {
+            self.error(
+                args[0].span(),
+                "`delay_read` expects a delay line name as argument 1",
+            );
+            self.compile_expr(&args[1], depth + 1);
+            self.emit_const(0.0);
+            return;
+        };
+        let Some(idx) = self.find_delay(delay_name) else {
+            self.error(
+                *name_span,
+                format_args!("`{delay_name}` is not a declared delay line"),
+            );
+            self.compile_expr(&args[1], depth + 1);
+            self.emit_const(0.0);
+            return;
+        };
+        self.compile_expr(&args[1], depth + 1);
+        self.storage.push(&mut self.code, Op::DelayRead(idx as u8));
+    }
+
     fn compile_stateful(&mut self, kind: Stateful, args: &[Expr], span: Span, depth: usize) {
-        let base = self.alloc_state(kind.state_cells(args.len()), span);
+        let cells = if kind == Stateful::Pulse && self.note_event {
+            0
+        } else {
+            kind.state_cells(args.len())
+        };
+        let base = if cells > 0 {
+            self.alloc_state(cells, span)
+        } else {
+            0
+        };
         let d = depth + 1;
         match kind {
             Stateful::Lag => {
@@ -1185,27 +1665,55 @@ impl<S: Storage> Compiler<S> {
                 self.storage.push(&mut self.code, Op::RandSmooth(base));
             }
             Stateful::Pulse => {
-                // pulse(div) = edge((floor(beat) % div) == 0): a single-block
-                // trigger at the start of every `div`-th beat. The level-based
-                // edge trick only works for an integer divisor ≥ 2 — `div == 1`
-                // makes `% 1` permanently 0 (one fire, never re-armed), and
-                // `0`/fractional divisors degenerate the same way. Reject those
-                // when the divisor is a constant rather than fail silently.
-                if let Some(v) = self.const_eval(&args[0])
-                    && !(v >= 2.0 && (v - v.floor()).abs() < f32::EPSILON)
+                // `pulse(div)` accepts any positive divisor (including 1, 0.5,
+                // 0.25, 1/3, and dynamic divisors). Reject constant div <= 0.
+                if let Some(v) = const_eval(&args[0], self.portable)
+                    && (!v.is_finite() || v <= 0.0)
                 {
                     self.error(
                         span,
-                        "pulse(div) needs an integer divisor ≥ 2 (e.g. pulse(4))",
+                        "pulse(div) needs a positive divisor (e.g. pulse(4), pulse(0.5))",
                     );
                 }
                 self.push_source(SourceInput::Context(Context::Beat));
-                self.storage.push(&mut self.code, Op::Call(Builtin::Floor));
                 self.compile_expr(&args[0], d); // div
-                self.storage.push(&mut self.code, Op::Rem);
-                self.emit_const(0.0);
-                self.storage.push(&mut self.code, Op::Eq);
-                self.storage.push(&mut self.code, Op::Edge(base));
+                if self.note_event {
+                    self.storage.push(&mut self.code, Op::PulseNote);
+                } else {
+                    self.storage.push(&mut self.code, Op::Pulse(base));
+                }
+            }
+            Stateful::Z1 => {
+                if self.note_event {
+                    self.error(span, "`z1`/`prev` is not available in note-event scripts");
+                }
+                self.compile_expr(&args[0], d);
+                self.storage.push(&mut self.code, Op::Z1(base));
+            }
+            Stateful::DcBlock => {
+                if !self.audio_rate {
+                    self.error(span, "`dc_block` is only available in audio-rate scripts");
+                }
+                self.compile_expr(&args[0], d);
+                if self.fixed_audio_rate {
+                    let r = if self.control_rate > 0.0 {
+                        (-core::f32::consts::TAU * 10.0 / self.control_rate)
+                            .exp()
+                            .clamp(0.0, 0.9999)
+                    } else {
+                        0.0
+                    };
+                    let coeff_idx = self.intern_const(r);
+                    self.storage.push(
+                        &mut self.code,
+                        Op::DcBlockFixed {
+                            state: base,
+                            coeff_idx,
+                        },
+                    );
+                } else {
+                    self.storage.push(&mut self.code, Op::DcBlock(base));
+                }
             }
         }
     }
@@ -1224,47 +1732,146 @@ impl<S: Storage> Compiler<S> {
     /// instead would make an audio-rate `smooth(x, 5ms)` smooth one *block size*
     /// too fast (~80 µs at 48 kHz / 64-sample blocks).
     fn emit_lag_alpha(&mut self, time: &Expr, depth: usize) {
-        if let Some(t) = self.const_eval(time) {
+        let direct_const = const_eval(time, self.portable);
+        let propagated_const = if direct_const.is_some() {
+            direct_const
+        } else {
+            self.const_eval(time)
+        };
+        if let Some(t) = propagated_const {
             if !self.audio_rate {
                 self.emit_const(self.lag_alpha(t));
                 return;
             }
-            // Audio rate, constant time: `-1/t` still folds; only the rate has to
-            // be read at runtime. `t <= 0` degenerates to "follow instantly",
-            // matching `lag_alpha`.
+            // Audio rate, constant time: `t <= 0` degenerates to "follow instantly".
             if t <= 0.0 {
                 self.emit_const(1.0);
                 return;
             }
-            self.emit_const(-1.0 / t);
+            if self.fixed_audio_rate {
+                // Account for the ops, `Context::Sr` slot, and extra transient
+                // stack entry (`d + 2` vs `d + 1`) that generic audio compilation
+                // would use so admission matches authoring checks.
+                self.rate_bound_omitted_sr = true;
+                self.rate_bound_saved_ops = self
+                    .rate_bound_saved_ops
+                    .saturating_add(if direct_const.is_some() { 6 } else { 2 });
+                self.rate_bound_alpha_sites.push(self.code.len());
+                if self.control_rate <= 0.0 {
+                    self.emit_const(1.0);
+                    return;
+                }
+                // Preserve exact arithmetic order:
+                // - direct constant time used `(-1.0 / t) / sr` -> `1.0 - exp(...)`
+                // - local-propagated time previously took the dynamic path
+                //   `-1.0 / (t * sr)` -> `(1.0 - exp(...)).clamp(0.0, 1.0)`
+                let alpha = if direct_const.is_some() {
+                    let exponent = (-1.0_f32 / t) / self.control_rate;
+                    1.0_f32 - exponent.exp()
+                } else {
+                    let exponent = -1.0_f32 / (t * self.control_rate);
+                    (1.0_f32 - exponent.exp()).clamp(0.0, 1.0)
+                };
+                self.emit_const(alpha);
+                return;
+            }
+            if direct_const.is_some() {
+                self.emit_const(-1.0 / t);
+                self.push_source(SourceInput::Context(Context::Sr));
+                self.storage.push(&mut self.code, Op::Div); // -1 / (t * sr)
+                self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
+                self.storage.push(&mut self.code, Op::Neg);
+                self.emit_const(1.0);
+                self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
+                return;
+            }
+            // Generic audio rate with a local-propagated time: keep the exact
+            // dynamic `Op::LagAlpha` arithmetic order (`-1 / (t * sr)`).
+            self.emit_const(t);
             self.push_source(SourceInput::Context(Context::Sr));
-            self.storage.push(&mut self.code, Op::Div); // -1 / (t * sr)
-            self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
-            self.storage.push(&mut self.code, Op::Neg);
-            self.emit_const(1.0);
-            self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
+            self.storage.push(&mut self.code, Op::LagAlpha);
             return;
         }
-        // Runtime: 1 - exp(-1 / (t * rate)).  Stack already has x below.
         let rate = if self.audio_rate {
             Context::Sr
         } else {
             Context::Cr
         };
-        self.emit_const(1.0);
+        // Both Host and Portable lower dynamic `lag`/`smooth` to `Op::LagAlpha`,
+        // matching constant-time `lag_alpha` (including `t <= 0 -> alpha = 1`).
         self.compile_expr(time, depth + 1);
         self.push_source(SourceInput::Context(rate));
-        self.storage.push(&mut self.code, Op::Mul); // t * rate
-        self.storage.push(&mut self.code, Op::Div); // 1 / (t * rate)
-        self.storage.push(&mut self.code, Op::Neg);
-        self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
-        self.storage.push(&mut self.code, Op::Neg);
-        self.emit_const(1.0);
-        self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
+        self.storage.push(&mut self.code, Op::LagAlpha);
     }
 
     fn const_eval(&self, expr: &Expr) -> Option<f32> {
-        const_eval(expr, self.portable)
+        if self.optimize {
+            self.const_eval_host(expr, 0)
+        } else {
+            const_eval(expr, self.portable)
+        }
+    }
+
+    /// Host-mode constant evaluator: extends pure `const_eval` with immutable
+    /// compile-time constant `let` bindings and `len(arr)` inside compound
+    /// constant expressions. Preserves exact `f32` bits and never folds
+    /// side-effecting or array-indexing expressions (so out-of-bounds array
+    /// index warnings remain intact).
+    fn const_eval_host(&self, e: &Expr, depth: usize) -> Option<f32> {
+        if depth > MAX_CONST_EVAL_DEPTH {
+            return None;
+        }
+        match e {
+            Expr::Number { value, unit, .. } => Some(fold_duration(*value, *unit)),
+            Expr::Var { name, .. } => {
+                if let Some(idx) = self.locals.iter().position(|n| n == name) {
+                    return self.local_consts.get(idx).copied().flatten();
+                }
+                constant_value(name)
+            }
+            Expr::Unary { op, rhs, .. } => {
+                let v = self.const_eval_host(rhs, depth + 1)?;
+                Some(match op {
+                    UnaryOp::Neg => -v,
+                    UnaryOp::Not => b2f(v == 0.0),
+                })
+            }
+            Expr::Binary { op, lhs, rhs, .. } => {
+                let a = self.const_eval_host(lhs, depth + 1)?;
+                let b = self.const_eval_host(rhs, depth + 1)?;
+                Some(fold_binary(*op, a, b, false))
+            }
+            Expr::Ternary {
+                cond, then, els, ..
+            } => {
+                let c = self.const_eval_host(cond, depth + 1)?;
+                let t = self.const_eval_host(then, depth + 1)?;
+                let f = self.const_eval_host(els, depth + 1)?;
+                Some(if c != 0.0 { t } else { f })
+            }
+            Expr::Call { name, args, .. } => {
+                if name == "len"
+                    && args.len() == 1
+                    && let Expr::Var { name: arr_name, .. } = &args[0]
+                    && let Some((_, len)) = self.find_array(arr_name)
+                {
+                    return Some(f32::from(len));
+                }
+                let spec = resolve_fn(name)?;
+                let FnKind::Stateless(builtin) = spec.kind else {
+                    return None;
+                };
+                if args.len() != builtin.arity() || args.len() > 3 {
+                    return None;
+                }
+                let mut vals = [0.0f32; 3];
+                for (k, arg) in args.iter().enumerate() {
+                    vals[k] = self.const_eval_host(arg, depth + 1)?;
+                }
+                Some(builtin.eval(&vals[..args.len()]))
+            }
+            Expr::Index { .. } | Expr::Error { .. } => None,
+        }
     }
 
     fn lag_alpha(&self, t_seconds: f32) -> f32 {
@@ -1288,13 +1895,11 @@ impl<S: Storage> Compiler<S> {
     }
 
     fn intern_const(&mut self, v: f32) -> u16 {
-        if let Some(i) = self.constants.iter().position(|&c| {
-            if self.portable {
-                c.to_bits() == v.to_bits()
-            } else {
-                c == v || (c.is_nan() && v.is_nan())
-            }
-        }) {
+        if let Some(i) = self
+            .constants
+            .iter()
+            .position(|&c| c.to_bits() == v.to_bits() || (c.is_nan() && v.is_nan()))
+        {
             return i as u16;
         }
         let index = self.constants.len() as u16;
@@ -1332,30 +1937,104 @@ impl<S: Storage> Compiler<S> {
     }
 }
 
+/// Check whether any rate-bound specialized `PushConst(alpha)` site would have
+/// exceeded `MAX_STACK` under generic audio compilation (which pushes one extra
+/// transient operand `Context::Sr` on top of the alpha/time constant).
+fn generic_rate_bound_stack_overflow(code: &[Op], alpha_sites: &[usize]) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut next_site = 0usize;
+    for (idx, op) in code.iter().enumerate() {
+        let (pops, pushes) = op.stack_effect();
+        depth = depth.checked_sub(pops)?.checked_add(pushes)?;
+        if alpha_sites.get(next_site).copied() == Some(idx) {
+            next_site += 1;
+            let generic_peak = depth.saturating_add(1);
+            if generic_peak > MAX_STACK {
+                return Some(generic_peak);
+            }
+        }
+    }
+    None
+}
+
 // ---- constant folding (shared scalar math via Builtin::eval) ---------------
 
+/// Find the last statement index in `program` where local `name` is read
+/// (`stmt_idx` if never read later; `program.body.len()` if read in any output).
+fn local_last_use(name: &str, def_idx: usize, program: &Program) -> usize {
+    let mut last = def_idx;
+    for (idx, stmt) in program.body.iter().enumerate().skip(def_idx + 1) {
+        let expr = match stmt {
+            BodyStmt::Local(l) => &l.expr,
+            BodyStmt::Assign(a) => &a.expr,
+            BodyStmt::DelayWrite(w) => &w.expr,
+        };
+        if expr_uses_var(expr, name, 0) {
+            last = idx;
+        }
+    }
+    for out in &program.outputs {
+        if expr_uses_var(&out.expr, name, 0) {
+            return program.body.len();
+        }
+    }
+    last
+}
+
+fn expr_uses_var(expr: &Expr, name: &str, depth: usize) -> bool {
+    if depth > MAX_CONST_EVAL_DEPTH {
+        return true; // conservative fallback keeps slot live
+    }
+    match expr {
+        Expr::Var { name: n, .. } => n == name,
+        Expr::Unary { rhs, .. } => expr_uses_var(rhs, name, depth + 1),
+        Expr::Binary { lhs, rhs, .. } => {
+            expr_uses_var(lhs, name, depth + 1) || expr_uses_var(rhs, name, depth + 1)
+        }
+        Expr::Ternary {
+            cond, then, els, ..
+        } => {
+            expr_uses_var(cond, name, depth + 1)
+                || expr_uses_var(then, name, depth + 1)
+                || expr_uses_var(els, name, depth + 1)
+        }
+        Expr::Call { args, .. } => args.iter().any(|a| expr_uses_var(a, name, depth + 1)),
+        Expr::Index { index, .. } => expr_uses_var(index, name, depth + 1),
+        Expr::Number { .. } | Expr::Error { .. } => false,
+    }
+}
+
+const MAX_CONST_EVAL_DEPTH: usize = 64;
+
 fn const_eval(e: &Expr, portable: bool) -> Option<f32> {
+    const_eval_depth(e, portable, 0)
+}
+
+fn const_eval_depth(e: &Expr, portable: bool, depth: usize) -> Option<f32> {
+    if depth > MAX_CONST_EVAL_DEPTH {
+        return None;
+    }
     match e {
         Expr::Number { value, unit, .. } => Some(fold_duration(*value, *unit)),
         Expr::Var { name, .. } => constant_value(name),
         Expr::Unary { op, rhs, .. } => {
-            let v = const_eval(rhs, portable)?;
+            let v = const_eval_depth(rhs, portable, depth + 1)?;
             Some(match op {
                 UnaryOp::Neg => -v,
                 UnaryOp::Not => b2f(v == 0.0),
             })
         }
         Expr::Binary { op, lhs, rhs, .. } => {
-            let a = const_eval(lhs, portable)?;
-            let b = const_eval(rhs, portable)?;
+            let a = const_eval_depth(lhs, portable, depth + 1)?;
+            let b = const_eval_depth(rhs, portable, depth + 1)?;
             Some(fold_binary(*op, a, b, portable))
         }
         Expr::Ternary {
             cond, then, els, ..
         } => {
-            let c = const_eval(cond, portable)?;
-            let t = const_eval(then, portable)?;
-            let f = const_eval(els, portable)?;
+            let c = const_eval_depth(cond, portable, depth + 1)?;
+            let t = const_eval_depth(then, portable, depth + 1)?;
+            let f = const_eval_depth(els, portable, depth + 1)?;
             Some(if c != 0.0 { t } else { f })
         }
         Expr::Call { name, args, .. } => {
@@ -1368,7 +2047,7 @@ fn const_eval(e: &Expr, portable: bool) -> Option<f32> {
             }
             let mut vals = [0.0f32; 3];
             for (k, arg) in args.iter().enumerate() {
-                vals[k] = const_eval(arg, portable)?;
+                vals[k] = const_eval_depth(arg, portable, depth + 1)?;
             }
             Some(if portable {
                 builtin.eval_portable(&vals[..args.len()])
@@ -1430,7 +2109,7 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::Mul => Op::Mul,
         BinaryOp::Div => Op::Div,
         BinaryOp::Rem => Op::Rem,
-        BinaryOp::Pow => Op::Pow,
+        BinaryOp::Pow => Op::Call(Builtin::Pow),
         BinaryOp::Eq => Op::Eq,
         BinaryOp::Ne => Op::Ne,
         BinaryOp::Lt => Op::Lt,
@@ -1512,8 +2191,9 @@ mod tests {
     fn constant_expression_folds() {
         let prog = compile_ok("out = 1 + 2 * 3");
         assert!(prog.inputs.is_empty());
-        // Fully folded → a single PushConst.
-        assert_eq!(prog.script.code().len(), 1);
+        // Fully folded → 1 logical instruction, 0 register ops (direct pre-loaded constant).
+        assert_eq!(prog.script.admission().logical_instructions, 1);
+        assert!(prog.script.code().is_empty());
         assert!(approx(eval(&prog, |_| 0.0), 7.0));
     }
 
@@ -1640,6 +2320,235 @@ mod tests {
             approx(out, alpha),
             "dynamic lag {out} != constant alpha {alpha}"
         );
+        // Nonpositive dynamic time matches constant `lag(x, 0)` (follows immediately: alpha = 1).
+        for t in [0.0_f32, -0.0_f32, -0.05_f32, -10.0_f32] {
+            let v = eval(&prog, |inp| match inp {
+                SourceInput::Macro(Macro::Velocity) => 0.75,
+                SourceInput::Macro(Macro::ModWheel) => t,
+                SourceInput::Context(Context::Cr) => CR,
+                _ => 0.0,
+            });
+            assert_eq!(v, 0.75, "dynamic lag with t={t} must follow immediately");
+        }
+        // Infinite smoothing time holds at 0.
+        let held = eval(&prog, |inp| match inp {
+            SourceInput::Macro(Macro::Velocity) => 0.75,
+            SourceInput::Macro(Macro::ModWheel) => f32::INFINITY,
+            SourceInput::Context(Context::Cr) => CR,
+            _ => 0.0,
+        });
+        assert_eq!(held, 0.0);
+    }
+
+    #[test]
+    fn slew_clamps_negative_rates_independently_to_zero() {
+        let prog = compile_ok("out = slew(velocity, mod_wheel, aftertouch)");
+        let mut regs = RegisterFile::new(0, 1);
+        let ctx = EvalContext::new(10.0); // dt = 0.1
+        let step = |regs: &mut RegisterFile, x: f32, up: f32, down: f32| {
+            let sources: Vec<f32> = prog
+                .inputs
+                .iter()
+                .map(|inp| match inp {
+                    SourceInput::Macro(Macro::Velocity) => x,
+                    SourceInput::Macro(Macro::ModWheel) => up,
+                    SourceInput::Macro(Macro::Aftertouch) => down,
+                    _ => 0.0,
+                })
+                .collect();
+            prog.script.eval(&sources, regs, &ctx)
+        };
+        // Negative rise freezes upward motion at 0.
+        assert_eq!(step(&mut regs, 1.0, -5.0, 2.0), 0.0);
+        // Signed-zero rise also freezes upward motion.
+        assert_eq!(step(&mut regs, 1.0, -0.0, 2.0), 0.0);
+        // Positive rise advances by up * dt = 0.5 while negative fall is independent.
+        assert!(approx(step(&mut regs, 1.0, 5.0, -10.0), 0.5));
+        // Now target drops below 0.5: negative fall freezes downward motion at 0.5.
+        assert!(approx(step(&mut regs, 0.0, 5.0, -10.0), 0.5));
+        // Positive fall moves down by down * dt = 0.2 -> 0.3.
+        assert!(approx(step(&mut regs, 0.0, -5.0, 2.0), 0.3));
+    }
+
+    #[test]
+    fn host_const_prop_and_local_slot_reuse_are_bit_exact_with_unoptimized() {
+        let programs = [
+            // Pure constant propagation + signed zero preservation.
+            "let unused = 0\nlet z = -0\nlet k = 2 * pi\nout = atan2(z, -1) + sin(velocity * k)",
+            // `len(arr)` folded inside compound expressions.
+            "arr t = [0.1, 0.2, 0.3, 0.4]\nlet span = len(t) - 1\nlet scale = 1 / len(t)\nout = table_lin(t, velocity * span) + scale",
+            // Sequential non-overlapping locals reuse physical slot 0.
+            "let a = velocity * 2\nlet b = a + 0.5\nlet c = b * b\nlet d = c - 0.1\nout = d",
+            // Unused stateful local keeps its eager PRNG/phasor side effect.
+            "let drop_rng = rand()\nlet keep = rand()\nout = keep + velocity",
+            // Constant `let` passed to `pulse` must not turn a previously accepted dynamic pulse into an error.
+            "let d = 1\nout = pulse(d)",
+        ];
+        for src in programs {
+            let opts = CompileOptions::default();
+            let (opt, d_opt) = compile(src, &opts);
+            let (unopt, d_unopt) = compile_unoptimized(src, &opts, false);
+            assert_eq!(d_opt, d_unopt, "diagnostics diverged for `{src}`");
+            let opt = opt.expect("opt compiled");
+            let unopt = unopt.expect("unopt compiled");
+            let mut r_opt = RegisterFile::new(0, 99);
+            let mut r_unopt = RegisterFile::new(0, 99);
+            let ctx = EvalContext::new(CR);
+            for step in 0..8 {
+                let fill = |inp: &SourceInput| match inp {
+                    SourceInput::Macro(Macro::Velocity) => 0.1 * step as f32,
+                    SourceInput::Context(Context::Beat) => step as f32 * 0.5,
+                    SourceInput::Context(Context::Cr) => CR,
+                    _ => 0.0,
+                };
+                let s_opt: Vec<f32> = opt.inputs.iter().map(fill).collect();
+                let s_unopt: Vec<f32> = unopt.inputs.iter().map(fill).collect();
+                let v_opt = opt.script.eval(&s_opt, &mut r_opt, &ctx);
+                let v_unopt = unopt.script.eval(&s_unopt, &mut r_unopt, &ctx);
+                assert_eq!(
+                    v_opt.to_bits(),
+                    v_unopt.to_bits(),
+                    "bit mismatch at step {step} for `{src}`: opt={v_opt} unopt={v_unopt}"
+                );
+            }
+        }
+        // Verify physical scratch compaction and dead-temp register reuse:
+        // 4 sequential locals only need <= 1 logical local slot and minimal registers.
+        let (compact, _) = compile(
+            "let a = velocity * 2\nlet b = a + 0.5\nlet c = b * b\nlet d = c - 0.1\nout = d",
+            &CompileOptions::default(),
+        );
+        let compact = compact.unwrap().script;
+        assert!(
+            compact.admission().logical_locals <= 2,
+            "expected compacted local slots <= 2, got {}",
+            compact.admission().logical_locals
+        );
+        assert!(
+            compact.reg_count() <= 7,
+            "expected dead-temp register recycling (<= 7 regs), got {}",
+            compact.reg_count()
+        );
+    }
+
+    #[test]
+    fn rate_bound_audio_lag_matches_generic_audio_bit_for_bit_across_oversampling() {
+        for rate in [48_000.0_f32, 96_000.0_f32, 192_000.0_f32] {
+            let src = "out = smooth(in, 5ms)";
+            let (bound, _, d1) = compile_rate_bound_audio_with_ast(src, rate);
+            assert!(d1.is_empty(), "{d1:?}");
+            let bound = bound.unwrap();
+            let (generic, d2) = compile(
+                src,
+                &CompileOptions {
+                    audio_rate: true,
+                    control_rate: rate,
+                    ..CompileOptions::default()
+                },
+            );
+            assert!(d2.is_empty(), "{d2:?}");
+            let generic = generic.unwrap();
+
+            // Rate-bound version eliminates `Context::Sr` and shrinks bytecode.
+            assert!(
+                !bound.inputs.contains(&SourceInput::Context(Context::Sr)),
+                "rate-bound smooth should not require Sr source"
+            );
+            assert!(bound.script.code().len() < generic.script.code().len());
+
+            // Bit-identical sample outputs across a block.
+            let mut r_b = RegisterFile::new(0, 1);
+            let mut r_g = RegisterFile::new(0, 1);
+            let ctx = EvalContext::audio(rate);
+            for i in 0..64 {
+                let sample = (i as f32 * 0.1).sin();
+                let sb: Vec<f32> = bound
+                    .inputs
+                    .iter()
+                    .map(|inp| match inp {
+                        SourceInput::AudioIn(_) => sample,
+                        SourceInput::Context(Context::Sr) => rate,
+                        _ => 0.0,
+                    })
+                    .collect();
+                let sg: Vec<f32> = generic
+                    .inputs
+                    .iter()
+                    .map(|inp| match inp {
+                        SourceInput::AudioIn(_) => sample,
+                        SourceInput::Context(Context::Sr) => rate,
+                        _ => 0.0,
+                    })
+                    .collect();
+                let vb = bound.script.eval(&sb, &mut r_b, &ctx);
+                let vg = generic.script.eval(&sg, &mut r_g, &ctx);
+                assert_eq!(
+                    vb.to_bits(),
+                    vg.to_bits(),
+                    "rate={rate} sample={i}: bound={vb} generic={vg}"
+                );
+            }
+
+            // If the script independently reads `sr`, `Context::Sr` is preserved.
+            let (with_sr, _, d3) =
+                compile_rate_bound_audio_with_ast("out = smooth(in, 5ms) + (1 / sr)", rate);
+            assert!(d3.is_empty(), "{d3:?}");
+            assert!(
+                with_sr
+                    .unwrap()
+                    .inputs
+                    .contains(&SourceInput::Context(Context::Sr)),
+                "explicit `sr` read must remain in inputs"
+            );
+
+            // Propagated constant local time (`let t = 0.000106; out = lag(in, t)`)
+            // must preserve the dynamic `-1 / (t * sr)` arithmetic order bit-for-bit.
+            let local_src = "let t = 0.000106\nout = lag(in, t)";
+            let (opt_local, _, dl1) = compile_rate_bound_audio_with_ast(local_src, rate);
+            assert!(dl1.is_empty(), "{dl1:?}");
+            let opt_local = opt_local.unwrap();
+            let (unopt_local, dl2) = compile_unoptimized(
+                local_src,
+                &CompileOptions {
+                    audio_rate: true,
+                    control_rate: rate,
+                    ..CompileOptions::default()
+                },
+                false,
+            );
+            assert!(dl2.is_empty(), "{dl2:?}");
+            let unopt_local = unopt_local.unwrap();
+            let mut r_ol = RegisterFile::new(0, 1);
+            let mut r_ul = RegisterFile::new(0, 1);
+            for i in 0..64 {
+                let sample = (i as f32 * 0.1).sin();
+                let s_ol: Vec<f32> = opt_local
+                    .inputs
+                    .iter()
+                    .map(|inp| match inp {
+                        SourceInput::AudioIn(_) => sample,
+                        SourceInput::Context(Context::Sr) => rate,
+                        _ => 0.0,
+                    })
+                    .collect();
+                let s_ul: Vec<f32> = unopt_local
+                    .inputs
+                    .iter()
+                    .map(|inp| match inp {
+                        SourceInput::AudioIn(_) => sample,
+                        SourceInput::Context(Context::Sr) => rate,
+                        _ => 0.0,
+                    })
+                    .collect();
+                let v_ol = opt_local.script.eval(&s_ol, &mut r_ol, &ctx);
+                let v_ul = unopt_local.script.eval(&s_ul, &mut r_ul, &ctx);
+                assert_eq!(
+                    v_ol.to_bits(),
+                    v_ul.to_bits(),
+                    "local-propagated lag mismatch at rate={rate} sample={i}: opt={v_ol} unopt={v_ul}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -1814,7 +2723,7 @@ mod tests {
 
     #[test]
     fn pulse_fires_on_period_beat_edges() {
-        // pulse(2) fires once at the start of beats 0, 2, 4, ...
+        // pulse(2) fires on first valid eval (beat 0) and whenever floor(beat/div) changes.
         let prog = compile_ok("out = pulse(2)");
         let mut regs = RegisterFile::new(0, SEED);
         let ctx = EvalContext::new(CR);
@@ -1829,29 +2738,180 @@ mod tests {
                 .collect();
             prog.script.eval(&sources, regs, &ctx)
         };
-        // Sub-beat blocks within beat 0: rising edge on the first, then held.
-        assert!(approx(fire(0.0, &mut regs), 1.0)); // entering beat 0 (0 % 2 == 0)
-        assert!(approx(fire(0.5, &mut regs), 0.0)); // still beat 0, no new edge
-        assert!(approx(fire(1.5, &mut regs), 0.0)); // beat 1: 1 % 2 != 0
-        assert!(approx(fire(2.2, &mut regs), 1.0)); // beat 2: 2 % 2 == 0 → fires
-        assert!(approx(fire(3.0, &mut regs), 0.0)); // beat 3: no
+        assert!(approx(fire(0.0, &mut regs), 1.0)); // first valid eval (bucket 0)
+        assert!(approx(fire(0.5, &mut regs), 0.0)); // still bucket 0
+        assert!(approx(fire(1.5, &mut regs), 0.0)); // still bucket 0
+        assert!(approx(fire(2.2, &mut regs), 1.0)); // bucket 1 → fires
+        assert!(approx(fire(3.0, &mut regs), 0.0)); // still bucket 1
+        assert!(approx(fire(0.1, &mut regs), 1.0)); // backward seek to bucket 0 → fires
+
+        // Subdivisions (div=1, div=0.5) work cleanly too.
+        let p_sub = compile_ok("out = pulse(0.5)");
+        let mut regs_sub = RegisterFile::new(0, SEED);
+        let fire_sub = |beat: f32, regs: &mut RegisterFile| p_sub.script.eval(&[beat], regs, &ctx);
+        assert!(approx(fire_sub(0.0, &mut regs_sub), 1.0));
+        assert!(approx(fire_sub(0.25, &mut regs_sub), 0.0));
+        assert!(approx(fire_sub(0.5, &mut regs_sub), 1.0));
+        assert!(approx(fire_sub(0.75, &mut regs_sub), 0.0));
+        assert!(approx(fire_sub(1.0, &mut regs_sub), 1.0));
+
+        // Dynamic divisor: invalid div<=0 outputs 0 and invalidates stored bucket.
+        let p_dyn = compile_ok("out = pulse(velocity)");
+        let mut regs_dyn = RegisterFile::new(0, SEED);
+        let fire_dyn = |beat: f32, div: f32, regs: &mut RegisterFile| {
+            let sources: Vec<f32> = p_dyn
+                .inputs
+                .iter()
+                .map(|inp| match inp {
+                    SourceInput::Context(Context::Beat) => beat,
+                    SourceInput::Macro(Macro::Velocity) => div,
+                    _ => 0.0,
+                })
+                .collect();
+            p_dyn.script.eval(&sources, regs, &ctx)
+        };
+        assert!(approx(fire_dyn(0.0, 1.0, &mut regs_dyn), 1.0));
+        assert!(approx(fire_dyn(0.2, 1.0, &mut regs_dyn), 0.0));
+        assert!(approx(fire_dyn(0.3, 0.0, &mut regs_dyn), 0.0)); // invalidates
+        assert!(approx(fire_dyn(0.4, 1.0, &mut regs_dyn), 1.0)); // re-armed
     }
 
     #[test]
-    fn pulse_rejects_degenerate_constant_divisors() {
-        // div=1 (%1 always 0), 0, and fractional all silently fire once with the
-        // edge trick — reject them at compile time when the divisor is constant.
-        for bad in ["pulse(1)", "pulse(0)", "pulse(0.5)", "pulse(-2)"] {
+    fn pulse_rejects_nonpositive_constant_divisors_and_note_uses_predicate() {
+        for bad in ["pulse(0)", "pulse(-2)", "pulse(-0.5)"] {
             assert!(
                 errors(&format!("out = {bad}"))
                     .iter()
-                    .any(|e| e.contains("integer divisor")),
+                    .any(|e| e.contains("positive divisor")),
                 "`{bad}` should be rejected"
             );
         }
-        // A valid constant and a non-constant divisor both compile.
-        assert!(compile_ok("out = pulse(4)").script.state_count() == 1);
-        compile_ok("out = pulse(2 + 2)");
+        // Any positive divisor (including 1 and fractional) is accepted.
+        for ok in [
+            "pulse(1)",
+            "pulse(0.5)",
+            "pulse(0.25)",
+            "pulse(4)",
+            "pulse(2 + 2)",
+        ] {
+            assert_eq!(compile_ok(&format!("out = {ok}")).script.state_count(), 1);
+        }
+        // Stateless Note mode uses predicate `div > 0 && mod(beat, div) < min(1, div/2)`.
+        let note_opts = CompileOptions {
+            note_event: true,
+            ..CompileOptions::default()
+        };
+        let (prog, diags) = compile("out.vel = pulse(0.5)", &note_opts);
+        assert!(diags.is_empty(), "{diags:?}");
+        let prog = prog.unwrap();
+        assert_eq!(prog.script.state_count(), 0);
+        let ctx = EvalContext::new(CR);
+        let mut r = RegisterFile::new(0, SEED);
+        assert!(approx(
+            prog.script.eval_multi(&[0.0], &mut r, &ctx)[1].unwrap(),
+            1.0
+        ));
+        assert!(approx(
+            prog.script.eval_multi(&[0.2], &mut r, &ctx)[1].unwrap(),
+            1.0
+        ));
+        assert!(approx(
+            prog.script.eval_multi(&[0.25], &mut r, &ctx)[1].unwrap(),
+            0.0
+        ));
+        assert!(approx(
+            prog.script.eval_multi(&[0.5], &mut r, &ctx)[1].unwrap(),
+            1.0
+        ));
+    }
+
+    #[test]
+    fn new_v2_dsp_builtins_fold_eval_and_enforce_dialect_gates() {
+        // mod, wrap, fold, ftom, dbtoa, atodb (both constant-folded and runtime).
+        assert!(approx(
+            eval(&compile_ok("out = mod(-0.25, 1)"), |_| 0.0),
+            0.75
+        ));
+        assert!(approx(eval(&compile_ok("out = mod(5, 0)"), |_| 0.0), 0.0));
+        assert!(approx(eval(&compile_ok("out = mod(5, -2)"), |_| 0.0), 0.0));
+        assert!(approx(
+            eval(&compile_ok("out = wrap(1.25, -1, 1)"), |_| 0.0),
+            -0.75
+        ));
+        assert!(approx(
+            eval(&compile_ok("out = wrap(5, 2, 1)"), |_| 0.0),
+            2.0
+        ));
+        assert!(approx(
+            eval(&compile_ok("out = fold(1.2, -1, 1)"), |_| 0.0),
+            0.8
+        ));
+        assert!(approx(
+            eval(&compile_ok("out = fold(-1.2, -1, 1)"), |_| 0.0),
+            -0.8
+        ));
+        assert!(approx(eval(&compile_ok("out = ftom(440)"), |_| 0.0), 69.0));
+        assert!(approx(eval(&compile_ok("out = ftom(0)"), |_| 0.0), 0.0));
+        assert!(approx(eval(&compile_ok("out = dbtoa(0)"), |_| 0.0), 1.0));
+        assert!(approx(eval(&compile_ok("out = dbtoa(20)"), |_| 0.0), 10.0));
+        assert!(approx(eval(&compile_ok("out = atodb(1)"), |_| 0.0), 0.0));
+        assert!(approx(eval(&compile_ok("out = atodb(10)"), |_| 0.0), 20.0));
+        assert!(approx(eval(&compile_ok("out = atodb(0)"), |_| 0.0), -120.0));
+        assert!(approx(
+            eval(&compile_ok("out = atodb(-5)"), |_| 0.0),
+            -120.0
+        ));
+
+        // table_wrap interpolates periodically including last -> first.
+        let tw = compile_ok("arr w = [0, 1, 2, 3]\nout = table_wrap(w, velocity)");
+        assert!(approx(eval(&tw, |_| 3.5), 1.5)); // midpoint of 3 and 0
+        assert!(approx(eval(&tw, |_| -0.5), 1.5)); // wraps to 3.5
+        assert!(approx(eval(&tw, |_| 4.0), 0.0));
+
+        // z1 / prev return previous sample and are rejected in note_event.
+        let z = compile_ok("out = z1(velocity) + prev(velocity)");
+        let mut r = RegisterFile::new(0, SEED);
+        let ctx = EvalContext::new(CR);
+        assert!(approx(z.script.eval(&[0.5], &mut r, &ctx), 0.0));
+        assert!(approx(z.script.eval(&[0.25], &mut r, &ctx), 1.0));
+        assert!(approx(z.script.eval(&[0.0], &mut r, &ctx), 0.5));
+        let note_opts = CompileOptions {
+            note_event: true,
+            ..CompileOptions::default()
+        };
+        assert!(compile("out.vel = z1(note_vel)", &note_opts).0.is_none());
+
+        // dc_block is audio-rate only and removes a constant DC offset.
+        assert!(
+            errors("out = dc_block(velocity)")
+                .iter()
+                .any(|e| e.contains("audio-rate"))
+        );
+        let audio_opts = CompileOptions {
+            audio_rate: true,
+            control_rate: 48_000.0,
+            ..CompileOptions::default()
+        };
+        let (dc_gen, d1) = compile("out = dc_block(in)", &audio_opts);
+        assert!(d1.is_empty(), "{d1:?}");
+        let (dc_rb, _, d2) = compile_rate_bound_audio_with_ast("out = dc_block(in)", 48_000.0);
+        assert!(d2.is_empty(), "{d2:?}");
+        let dc_gen = dc_gen.unwrap();
+        let dc_rb = dc_rb.unwrap();
+        let mut r1 = RegisterFile::new(0, SEED);
+        let mut r2 = RegisterFile::new(0, SEED);
+        let actx = EvalContext::audio(48_000.0);
+        let mut last1 = 1.0;
+        let mut last2 = 1.0;
+        for _ in 0..4800 {
+            last1 = dc_gen.script.eval(&[1.0], &mut r1, &actx);
+            last2 = dc_rb.script.eval(&[1.0], &mut r2, &actx);
+        }
+        assert!(last1.abs() < 0.01, "dc_block should decay DC: {last1}");
+        assert!(
+            (last1 - last2).abs() < 1e-6,
+            "generic vs fixed dc_block drift: {last1} vs {last2}"
+        );
     }
 
     #[test]
@@ -2175,20 +3235,147 @@ mod tests {
     }
 
     #[test]
-    fn state_keyword_and_nonzero_init_are_guarded() {
+    fn state_keyword_and_nonzero_init_work_cleanly() {
         // `state` is a keyword, so it cannot be used as a `let` name at all (a
         // parse error — stronger than the reserved-identifier shadow check).
         assert!(!errors("let state = 1\nout = state").is_empty());
-        assert!(
-            errors("state s = 5\nout = s")
-                .iter()
-                .any(|e| e.contains("initialize to 0"))
-        );
+        // Finite non-zero constant initializers are supported and restored on reset_for.
+        let prog = compile_ok("state s = 2.5 * 2\ns = s + 1\nout = s");
+        assert_eq!(prog.script.state_inits()[0], 5.0);
+        let mut regs = RegisterFile::new_for(&prog.script, 0, SEED);
+        let ctx = EvalContext::new(CR);
+        assert!(approx(prog.script.eval(&[], &mut regs, &ctx), 6.0));
+        assert!(approx(prog.script.eval(&[], &mut regs, &ctx), 7.0));
+        regs.reset_for(&prog.script, 0, SEED);
+        assert!(approx(prog.script.eval(&[], &mut regs, &ctx), 6.0));
+        // Non-constant and non-finite initializers are rejected.
         assert!(
             errors("state s = velocity\nout = s")
                 .iter()
                 .any(|e| e.contains("must be a constant"))
         );
+        assert!(
+            errors("state s = 1e38 * 10\nout = s")
+                .iter()
+                .any(|e| e.contains("finite"))
+        );
+    }
+
+    #[test]
+    fn delay_lines_causal_interpolation_reset_and_validation() {
+        let src = "delay d[4]\nlet y = delay_read(d, 1)\ndelay_write(d, in)\nout = y\n";
+        let prog = compile_audio_ok(src);
+        assert_eq!(prog.script.delay_count(), 1);
+        assert_eq!(prog.script.total_delay_samples(), 4);
+        let mut regs = RegisterFile::new_for(&prog.script, 0, SEED);
+        let mut history = vec![0.0f32; 4];
+        let mut ws = crate::EvalWorkspace::new();
+        let dt = 1.0 / 48_000.0;
+        // Sample 0: tap 1 reads 0.0 (unwritten), writes 1.0.
+        assert_eq!(
+            prog.script
+                .eval_audio_sample_with_history(&[1.0], &mut regs, dt, true, &mut history, &mut ws)
+                .0,
+            0.0
+        );
+        // Sample 1: tap 1 reads 1.0 (previous sample), writes 2.0.
+        assert_eq!(
+            prog.script
+                .eval_audio_sample_with_history(&[2.0], &mut regs, dt, true, &mut history, &mut ws)
+                .0,
+            1.0
+        );
+        // Sample 2: tap 1 reads 2.0, writes 3.0.
+        assert_eq!(
+            prog.script
+                .eval_audio_sample_with_history(&[3.0], &mut regs, dt, true, &mut history, &mut ws)
+                .0,
+            2.0
+        );
+        // O(1) logical reset without zeroing `history` buffer!
+        regs.reset_for(&prog.script, 0, SEED);
+        assert_eq!(
+            prog.script
+                .eval_audio_sample_with_history(&[9.0], &mut regs, dt, true, &mut history, &mut ws)
+                .0,
+            0.0
+        );
+        assert_eq!(
+            prog.script
+                .eval_audio_sample_with_history(&[0.0], &mut regs, dt, true, &mut history, &mut ws)
+                .0,
+            9.0
+        );
+
+        // Fractional tap interpolation (tap = 1.5 averages sample t-1 and t-2).
+        let frac_prog =
+            compile_audio_ok("delay d[4]\nlet y = delay_read(d, 1.5)\ndelay_write(d, in)\nout = y");
+        let mut r2 = RegisterFile::new_for(&frac_prog.script, 0, SEED);
+        let mut h2 = vec![0.0f32; 4];
+        let _ = frac_prog.script.eval_audio_sample_with_history(
+            &[10.0],
+            &mut r2,
+            dt,
+            true,
+            &mut h2,
+            &mut ws,
+        );
+        let _ = frac_prog.script.eval_audio_sample_with_history(
+            &[20.0],
+            &mut r2,
+            dt,
+            true,
+            &mut h2,
+            &mut ws,
+        );
+        let interp = frac_prog
+            .script
+            .eval_audio_sample_with_history(&[0.0], &mut r2, dt, true, &mut h2, &mut ws)
+            .0;
+        assert!(approx(interp, 15.0));
+
+        // Validation: non-audio rejected, unwritten rejected, duplicate write rejected, cap enforced.
+        assert!(
+            errors("delay d[4]\nout = 0")
+                .iter()
+                .any(|e| e.contains("audio-rate"))
+        );
+        let audio_opts = CompileOptions {
+            audio_rate: true,
+            control_rate: 48_000.0,
+            ..CompileOptions::default()
+        };
+        assert!(
+            compile("delay d[4]\nout = delay_read(d, 1)", &audio_opts)
+                .1
+                .iter()
+                .any(|d| d.message.contains("never written"))
+        );
+        assert!(
+            compile(
+                "delay d[4]\ndelay_write(d, in)\ndelay_write(d, in)\nout = delay_read(d, 1)",
+                &audio_opts
+            )
+            .1
+            .iter()
+            .any(|d| d.message.contains("once per sample"))
+        );
+        assert!(
+            compile(
+                "delay d[20000]\ndelay_write(d, in)\nout = delay_read(d, 1)",
+                &audio_opts
+            )
+            .1
+            .iter()
+            .any(|d| d.message.contains("positive integer constant"))
+        );
+        // Formatter round-trips delay declarations and delay_write statements.
+        let formatted = crate::fmt::format(src).unwrap();
+        assert_eq!(
+            formatted,
+            "delay d[4]\n\nlet y = delay_read(d, 1)\ndelay_write(d, in)\n\nout = y\n"
+        );
+        assert_eq!(crate::fmt::format(&formatted).unwrap(), formatted);
     }
 
     #[test]
@@ -2302,8 +3489,18 @@ mod tests {
         );
         // Audio-rate emits StoreOut(0) and StoreOut(1).
         let prog = compile_audio_ok("out.left = in_l\nout.right = in_r");
-        assert!(prog.script.code().contains(&Op::StoreOut(0)));
-        assert!(prog.script.code().contains(&Op::StoreOut(1)));
+        assert!(
+            prog.script
+                .code()
+                .iter()
+                .any(|op| matches!(op, RegOp::StoreOut { slot: 0, .. }))
+        );
+        assert!(
+            prog.script
+                .code()
+                .iter()
+                .any(|op| matches!(op, RegOp::StoreOut { slot: 1, .. }))
+        );
         // Mixing mono and channel, or duplicating a channel, is an error.
         assert!(
             audio_errors("out = in\nout.left = in")
@@ -2348,14 +3545,16 @@ mod tests {
             left: &mut l,
             right: &mut r,
         };
-        prog.script.eval_block(
-            &mut sources,
-            &bindings,
-            &inputs,
-            &mut outputs,
-            &mut regs,
-            &EvalContext::audio(48_000.0),
-        );
+        prog.script
+            .eval_block(
+                &mut sources,
+                &bindings,
+                &inputs,
+                &mut outputs,
+                &mut regs,
+                &EvalContext::audio(48_000.0),
+            )
+            .unwrap();
         for i in 0..input.len() {
             let expected = (input[i] * 4.0).tanh();
             assert!(approx(l[i], expected), "sample {i}: {} != {expected}", l[i]);
@@ -2410,14 +3609,16 @@ mod tests {
             right: &mut right,
         };
 
-        prog.script.eval_block(
-            &mut sources,
-            &AudioBindings::default(),
-            &inputs,
-            &mut outputs,
-            &mut regs,
-            &EvalContext::audio(SR),
-        );
+        prog.script
+            .eval_block(
+                &mut sources,
+                &AudioBindings::default(),
+                &inputs,
+                &mut outputs,
+                &mut regs,
+                &EvalContext::audio(SR),
+            )
+            .unwrap();
 
         assert!(left[0] > 0.0 && left[0] < 1.0);
         assert!(left.windows(2).all(|pair| pair[1] > pair[0]));
@@ -2430,6 +3631,123 @@ mod tests {
             (one_tau - 0.632).abs() < 0.01,
             "1 ms of a 1 ms smooth should reach ~0.632, got {one_tau}"
         );
+    }
+
+    #[test]
+    fn delay_contextual_syntax_preserves_module_addresses_and_eval_block_history() {
+        use crate::eval::{
+            AudioBindings, AudioBlockInputs, AudioBlockOutputs, AudioBlockState,
+            NoteFrequencyRange, ScriptRegister,
+        };
+        use crate::storage::AudioBlockError;
+
+        // `delay` remains usable as a module address (`delay-1.out`) and variable name.
+        let addr_prog = compile_ok("src d = delay-1.out\nout = d");
+        assert_eq!(
+            addr_prog.inputs,
+            vec![SourceInput::Module {
+                module: "delay".to_owned(),
+                instance: 1,
+                member: "out".to_owned(),
+            }]
+        );
+        let var_prog = compile_ok("let delay = 0.75\nout = delay");
+        assert!(approx(eval(&var_prog, |_| 0.0), 0.75));
+
+        // Large-magnitude Euclidean remainder, wrap, fold (including nonzero `lo`), and table_wrap remain exact.
+        let big = 2.0_f32.powi(60); // 2^60 ≡ 1 (mod 3), 2^60 ≡ 4 (mod 6)
+        let p_mod = compile_ok("out = mod(velocity, 3)");
+        assert_eq!(eval(&p_mod, |_| big), 1.0);
+        let p_wrap = compile_ok("out = wrap(velocity, 0, 3)");
+        assert_eq!(eval(&p_wrap, |_| big), 1.0);
+        let p_wrap_nz = compile_ok("out = wrap(velocity, 1, 4)");
+        assert_eq!(eval(&p_wrap_nz, |_| big), 1.0);
+        let p_fold = compile_ok("out = fold(velocity, 0, 3)");
+        assert_eq!(eval(&p_fold, |_| big), 2.0); // 2^60 mod 6 = 4 -> 3 - (4 - 3) = 2
+        let p_fold_nz = compile_ok("out = fold(velocity, 1, 4)");
+        assert_eq!(eval(&p_fold_nz, |_| big), 4.0); // (2^60 - 1) mod 6 = 3 -> 1 + 3 = 4
+        let p_wrap_big_hi = compile_ok("out = wrap(-1, -2, velocity)");
+        assert_eq!(eval(&p_wrap_big_hi, |_| big), -1.0);
+        let p_fold_big_hi = compile_ok("out = fold(-1, -2, velocity)");
+        assert_eq!(eval(&p_fold_big_hi, |_| big), -1.0);
+        let p_tw = compile_ok("arr t = [10, 20, 30]\nout = table_wrap(t, velocity)");
+        assert_eq!(eval(&p_tw, |_| big), 20.0); // 2^60 mod 3 = 1 -> t[1] = 20
+
+        // Public `eval_block` rejects delay-bearing scripts without history,
+        // while `eval_block_with_history` preserves delay history across blocks.
+        let prog = compile_audio_ok(
+            "delay d[4]\nlet tap = delay_read(d, 1)\ndelay_write(d, in)\nout = tap",
+        );
+        let bindings = AudioBindings {
+            in_left: Some(ScriptRegister::new(0)),
+            ..Default::default()
+        };
+        let mut sources = vec![0.0; prog.inputs.len()];
+        let mut regs = RegisterFile::new_for(&prog.script, 0, SEED);
+        let mut l = vec![0.0; 2];
+        let mut r = vec![0.0; 2];
+        let inputs0 = AudioBlockInputs {
+            in_left: &[1.0, 2.0],
+            in_right: &[1.0, 2.0],
+            note_hz: NoteFrequencyRange::default(),
+            first_block: true,
+        };
+        let mut outputs = AudioBlockOutputs {
+            left: &mut l,
+            right: &mut r,
+        };
+        assert_eq!(
+            prog.script.eval_block(
+                &mut sources,
+                &bindings,
+                &inputs0,
+                &mut outputs,
+                &mut regs,
+                &EvalContext::audio(48_000.0),
+            ),
+            Err(AudioBlockError::InsufficientDelayHistory {
+                required: 4,
+                provided: 0,
+            })
+        );
+
+        let mut history = vec![0.0_f32; prog.script.total_delay_samples()];
+        let mut state = AudioBlockState {
+            regs: &mut regs,
+            history: &mut history,
+        };
+        prog.script
+            .eval_block_with_history(
+                &mut sources,
+                &bindings,
+                &inputs0,
+                &mut outputs,
+                &mut state,
+                &EvalContext::audio(48_000.0),
+            )
+            .unwrap();
+        assert_eq!(outputs.left, &[0.0, 1.0]);
+        assert_eq!(outputs.right, &[0.0, 1.0]);
+
+        // Second block observes sample 2.0 committed at the end of block 0!
+        let inputs1 = AudioBlockInputs {
+            in_left: &[3.0, 4.0],
+            in_right: &[3.0, 4.0],
+            note_hz: NoteFrequencyRange::default(),
+            first_block: false,
+        };
+        prog.script
+            .eval_block_with_history(
+                &mut sources,
+                &bindings,
+                &inputs1,
+                &mut outputs,
+                &mut state,
+                &EvalContext::audio(48_000.0),
+            )
+            .unwrap();
+        assert_eq!(l, vec![2.0, 3.0]);
+        assert_eq!(r, vec![2.0, 3.0]);
     }
 
     // ---- Phase 7 B1: `note_event` dialect ---------------------------------
@@ -2657,7 +3975,10 @@ mod tests {
         let prog = compile_cp_ok("out1 = 0.1\nout2 = 0.2\nout3 = 0.3\nout4 = 0.4");
         for slot in 0u8..4 {
             assert!(
-                prog.script.code().contains(&Op::StoreOut(slot)),
+                prog.script
+                    .code()
+                    .iter()
+                    .any(|op| matches!(op, RegOp::StoreOut { slot: s, .. } if *s == slot)),
                 "missing StoreOut({slot})"
             );
         }
@@ -2867,6 +4188,99 @@ mod tests {
             cp_errors(&format!("{decls}\nout1 = p0"))
                 .iter()
                 .any(|e| e.contains("too many params"))
+        );
+    }
+
+    #[test]
+    fn rate_bound_audio_admission_matches_generic_audio_limits() {
+        let generic_opts = CompileOptions {
+            audio_rate: true,
+            control_rate: 48_000.0,
+            ..CompileOptions::default()
+        };
+
+        // 1. Source cap: 31 params + `in` = 32 sources; generic audio `lag(in, 5ms)`
+        //    requires a 33rd source (`Context::Sr`), so rate-bound must also refuse.
+        let mut src_32 = String::new();
+        for i in 0..31 {
+            src_32.push_str(&format!("param p{i} = 0\n"));
+        }
+        let sum: String = (0..31)
+            .map(|i| format!("p{i}"))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        src_32.push_str(&format!("out = lag(in, 5ms) + {sum}\n"));
+        let (gen_prog, gen_diags) = compile(&src_32, &generic_opts);
+        let (rb_prog, _, rb_diags) = compile_rate_bound_audio_with_ast(&src_32, 48_000.0);
+        assert!(gen_prog.is_none());
+        assert!(rb_prog.is_none());
+        assert!(
+            gen_diags
+                .iter()
+                .any(|d| d.message.contains("too many sources"))
+        );
+        assert!(
+            rb_diags
+                .iter()
+                .any(|d| d.message.contains("too many sources"))
+        );
+
+        // 2. Instruction cap: enough constant-time lags + shallow arithmetic to
+        //    exceed MAX_INSTRUCTIONS (256) generically while fitting after
+        //    rate-bound specialization (10 lags save 60 ops).
+        let mut big = String::from("let x = in\n");
+        for i in 0..10 {
+            big.push_str(&format!("let s{i} = lag(x, 5ms)\n"));
+        }
+        // Keep each expression shallow (< 64 tree depth) using 3 balanced sums.
+        for k in 0..3 {
+            let mut sum = String::from("x");
+            for _ in 0..25 {
+                sum.push_str(" + x");
+            }
+            big.push_str(&format!("let a{k} = {sum}\n"));
+        }
+        big.push_str("out = s0 + s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9 + a0 + a1 + a2\n");
+        let (gen_prog, gen_diags) = compile(&big, &generic_opts);
+        let (rb_prog, _, rb_diags) = compile_rate_bound_audio_with_ast(&big, 48_000.0);
+        assert!(
+            gen_prog.is_none()
+                && gen_diags
+                    .iter()
+                    .any(|d| d.message.contains("script is too complex")),
+            "fixture must exceed generic instruction cap: {gen_diags:?}"
+        );
+        assert!(
+            rb_prog.is_none()
+                && rb_diags
+                    .iter()
+                    .any(|d| d.message.contains("script is too complex")),
+            "rate-bound must refuse identically to generic audio: {rb_diags:?}"
+        );
+
+        // 3. Stack-depth cap: 31 nested `lerp(0, 1, ... lag(in, 5ms))` reaches
+        //    stack depth 65 in generic audio compilation (62 + `in` + `-1/t` + `sr`)
+        //    vs 64 after specialization; rate-bound must also refuse.
+        let deep_lag = format!(
+            "out = {}lag(in, 5ms){}",
+            "lerp(0, 1, ".repeat(31),
+            ")".repeat(31)
+        );
+        let (gen_prog, gen_diags) = compile(&deep_lag, &generic_opts);
+        let (rb_prog, _, rb_diags) = compile_rate_bound_audio_with_ast(&deep_lag, 48_000.0);
+        assert!(
+            gen_prog.is_none()
+                && gen_diags
+                    .iter()
+                    .any(|d| d.message.contains("exceeds evaluation stack depth")),
+            "fixture must exceed generic stack cap: {gen_diags:?}"
+        );
+        assert!(
+            rb_prog.is_none()
+                && rb_diags
+                    .iter()
+                    .any(|d| d.message.contains("exceeds evaluation stack depth")),
+            "rate-bound must refuse identically at stack cap: {rb_diags:?}"
         );
     }
 }
