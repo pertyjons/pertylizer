@@ -136,6 +136,7 @@ impl PreparedRenderer {
             let resting = expected;
             expected.seed();
             let _restored = expected.write_override(change.old_base);
+            expected.clear_seed_prepass();
             let current = self.parameter_slots.get(change.old.index());
             if current != Some(&expected) && current != Some(&resting) {
                 return Err(ContinuationError::Storage);

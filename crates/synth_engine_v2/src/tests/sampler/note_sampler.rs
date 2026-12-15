@@ -579,3 +579,109 @@ fn reflected_loops_preserve_fractional_overshoot_in_both_directions() {
         }
     }
 }
+
+#[test]
+fn loop_crop_tail_interpolates_adjacent_tail_frames_not_loop_start() {
+    // Regression for A1.1 (ADR-0026 Phase 10B amendment): while reading fractional positions in
+    // the initial crop tail `[loop_end, end)` in `PlayMode::Loop`, linear interpolation must
+    // interpolate between `frames[index]` and `frames[index + 1]`, never `frames[loop_start]`.
+    let frames: Vec<f32> = (0..32)
+        .map(|i| if i == 8 { -100.0 } else { i as f32 })
+        .collect();
+    let crop = region(0, 32);
+    let looped = LoopRegion::new(SampleFrame::new(8), SampleFrame::new(16), crop).unwrap();
+    let (ir, host) = direct(
+        vec![sample(frames.clone())],
+        SampleMap::new(vec![
+            SampleZone::new(SampleRef::new(0), key(60), crop).looping(looped),
+        ]),
+        Authored {
+            direction: PlayDirection::Reverse,
+            play_mode: PlayMode::Loop,
+            velocity_sensitivity: NormalizedValue::ZERO,
+            fine_tune: crate::quantities::Cents::new(50.0).unwrap(),
+            ..PLAIN
+        },
+    );
+    let plan = admitted(&ir, host);
+    let rate = 2.0_f64.powf(50.0 / 1_200.0);
+    let audio = render(&plan, &[notes(&plan, 60, 1.0, 0, 32)], 1);
+    // Starting at `end - 1 = 31.0` moving backward by `rate (~1.0293)`:
+    // frame 0: pos = 31.0 -> frames[31] = 31.0
+    // frame 1: pos = 31.0 - rate (~29.9707) -> index=29, next=30 (NOT loop_start=8 which is -100!)
+    let mut pos = 31.0_f64;
+    for (k, &actual) in audio.iter().take(12).enumerate() {
+        let index = pos.floor() as usize;
+        let frac = (pos - pos.floor()) as f32;
+        let next = (index + 1).min(31);
+        let expected = frames[index] + (frames[next] - frames[index]) * frac;
+        assert!(
+            (actual - expected).abs() < 1e-4,
+            "frame {k} at pos {pos}: actual={actual}, expected={expected}"
+        );
+        pos -= rate;
+    }
+}
+
+#[test]
+fn fixed_pitch_sampler_retriggered_after_same_quantum_reset_advances_immediately() {
+    // Regression for A1.8: after a same-quantum `RESET`, a `PitchTracking::Fixed` sampler
+    // retriggered via `SAMPLER_TRIGGER` without `SAMPLER_PITCH` must restore `fine_factor`
+    // immediately instead of stalling at `rate = 0.0` for the remainder of the quantum.
+    let frames: Vec<f32> = (0..64).map(|i| (i + 1) as f32 / 64.0).collect();
+    let (ir, host) = direct(
+        vec![sample(frames.clone())],
+        SampleMap::new(vec![SampleZone::new(
+            SampleRef::new(0),
+            key(60),
+            region(0, 64),
+        )]),
+        Authored {
+            pitch_tracking: crate::sample::PitchTracking::Fixed,
+            velocity_sensitivity: NormalizedValue::ZERO,
+            ..PLAIN
+        },
+    );
+    let plan = admitted(&ir, host);
+    // Exercise the sampler kernel directly with RESET followed by SAMPLER_TRIGGER in the same
+    // quantum (no SAMPLER_PITCH write).
+    let prepared = &plan.prepared_nodes()[0];
+    let mut state = crate::node::kernels::NodeState::initial(prepared);
+    let mut buf = [0.0_f32; 64];
+    let controls = [
+        crate::node::kernels::TimedControl::parameter(
+            crate::time::QuantumOffset::new(4).unwrap(),
+            crate::node::kernels::ControlIndex::RESET,
+            crate::quantities::ParameterValue::ZERO,
+        ),
+        crate::node::kernels::TimedControl::parameter(
+            crate::time::QuantumOffset::new(8).unwrap(),
+            crate::node::kernels::ControlIndex::new(0), // SAMPLER_TRIGGER
+            crate::quantities::ParameterValue::ONE,
+        ),
+    ];
+    let mut io = crate::node::kernels::NodeIo {
+        assignments: crate::time::VoiceAssignments::default(),
+        auxiliary: [None, None, None],
+        out: &mut buf,
+        channels: ChannelLayout::Mono,
+        inputs: [crate::node::kernels::InputBuffer::Unpatched; crate::node::kernels::MAX_INPUTS],
+        timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::ZERO)),
+        controls: &controls,
+        ramps: &[],
+        history: &mut [],
+        samples: plan.prepared_samples(),
+        sampler_maps: plan.sampler_map_resources(),
+        scripts: crate::script::ScriptResources {
+            programs: &[],
+            parameters: &[],
+        },
+    };
+    crate::node::kernels::SAMPLER.run(prepared, &mut state, &mut io);
+    assert_eq!(buf[8], frames[0]);
+    assert_eq!(
+        buf[9], frames[1],
+        "Fixed-pitch sampler must advance on frame 9 after same-quantum RESET + trigger"
+    );
+    assert_eq!(buf[10], frames[2]);
+}

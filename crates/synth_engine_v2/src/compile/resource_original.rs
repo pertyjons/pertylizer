@@ -40,7 +40,11 @@ pub(crate) fn inserted_records_upper_bound_original(ir: &GraphIr, profile: &Host
     // A stealing plan sums even one voice, because the sum step is where the taken voice's
     // fade is applied (ADR-0058).
     let summed = if voices > 1 || ir.declarations().stealing.steals() {
-        (voice_sum_sources_original(ir).len() as u64).saturating_mul(voices)
+        (voice_sum_sources_original(ir)
+            .iter()
+            .map(|id| ir.output_count(*id))
+            .fold(0_usize, usize::saturating_add) as u64)
+            .saturating_mul(voices)
     } else {
         0
     };

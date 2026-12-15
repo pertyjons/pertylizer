@@ -2446,11 +2446,14 @@ fn lower(
         }
         // `SOUND-INV-022`: the kind's declared taps, one row per instance, each naming that
         // instance's step and its output region — present in the plan whether or not anything
-        // will subscribe. The address names instance 0's row; a per-instance tap is later
-        // work. The region is the lowering's virtual slot here; the arena's mapping resolves
-        // it below.
+        // will subscribe. The address records instance 0's slot and the contiguous instance
+        // count so callers can resolve either instance 0 or any specific voice instance.
+        // The region is the lowering's virtual slot here; the arena's mapping resolves it below.
         for tap in crate::node::declaration(kind).map_or(&[][..], |declared| declared.taps) {
             let slot = crate::plan::TapSlot::new(plan_id, taps.len());
+            let instances = crate::quantities::VoiceCount::measured(
+                u32::try_from(outs.rows().len()).unwrap_or(u32::MAX),
+            );
             for (instance, out) in outs.rows().iter().enumerate() {
                 lowering_tables::push(
                     &mut taps,
@@ -2458,9 +2461,10 @@ fn lower(
                         node: NodeSlot::new(node_slot.index().saturating_add(instance)),
                         region: *out,
                         data: tap.data,
+                        rate: processing_rate,
                         bytes_per_quantum: crate::quantities::QuantumBytes::measured(
                             (out_layout.channels() as u64)
-                                .saturating_mul(u64::from(crate::time::QUANTUM_FRAMES))
+                                .saturating_mul(processing_rate.quantum() as u64)
                                 .saturating_mul(size_of::<f32>() as u64),
                         ),
                     },
@@ -2473,6 +2477,7 @@ fn lower(
                     node: *id,
                     port: tap.port,
                     slot,
+                    instances,
                 },
                 lowering_tables::Role::TapAddresses,
             )?;

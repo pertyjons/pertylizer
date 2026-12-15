@@ -38,6 +38,8 @@
 //! absent means the declared default, present means the value clamped into the declared range
 //! — so a rule V1 declares cannot go missing from here.
 
+use std::collections::{HashMap, HashSet};
+
 use synth_core::{ModuleDescriptor, ModuleType};
 use synth_engine::ModuleId;
 use synth_engine::instrument::InstrumentId;
@@ -619,10 +621,10 @@ pub(super) fn lower_instrument_into(
     // patched there. A raw-string table called it unpatched; an independent review found it.
     // A spelling that does not parse is left out here and refused by name in
     // `lower_connection`, where the diagnostic can carry it.
-    let patched: Vec<(ModuleId, String)> = connections
-        .iter()
-        .filter_map(|c| cable_end(&c.to))
-        .collect();
+    let mut patched: HashMap<ModuleId, HashSet<String>> = HashMap::new();
+    for (target_id, port) in connections.iter().filter_map(|c| cable_end(&c.to)) {
+        patched.entry(target_id).or_default().insert(port);
+    }
 
     // V1 picks a voice's terminal from `StereoOutput`, then `Amplifier`, then `Mixer`, so a
     // patch without an explicit output still sounds there. V2 requires an `Output` node, and
@@ -1311,7 +1313,7 @@ pub(super) fn lower_insert(
         Some(selected)
     };
 
-    match module.module_type {
+    let result = match module.module_type {
         ModuleType::Compressor => {
             if !audit_parameters(
                 module,
@@ -2562,8 +2564,153 @@ pub(super) fn lower_insert(
                 subject(),
                 LoweringReason::UnsupportedModuleType { module_type: other },
             ));
-            None
+            return None;
         }
+    };
+    if let Some(kind) = &result {
+        record_native_dsp_differences(kind, false, false, false, subject, diagnostics);
+    }
+    result
+}
+
+/// Emit explicit `Unrepresented` diagnostics whenever a lowered V2 node intentionally diverges
+/// from legacy V1 DSP behavior so V1 parity comparison never claims `Fidelity::Faithful`.
+fn record_native_dsp_differences(
+    kind: &IrNodeKind,
+    vowel_cv_connected: bool,
+    pitch_cv_connected: bool,
+    clock_connected: bool,
+    subject: &(impl Fn() -> ProjectSubject + ?Sized),
+    diagnostics: &mut Vec<LoweringDiagnostic>,
+) {
+    let mut emit = |capability: &'static str| {
+        diagnostics.push(LoweringDiagnostic::unrepresented(
+            subject(),
+            LoweringReason::NativeDspBehavior { capability },
+        ));
+    };
+    match kind {
+        IrNodeKind::Compressor { .. } => emit("v1_compressor_silence_envelope_init"),
+        IrNodeKind::Waveshaper { settings } => match settings.curve {
+            synth_engine_v2::inserts::WaveshaperCurve::Chebyshev => {
+                emit("v1_waveshaper_chebyshev_zero_dc");
+            }
+            synth_engine_v2::inserts::WaveshaperCurve::Fold => {
+                emit("v1_foldback_analytical_folding");
+            }
+            _ => {}
+        },
+        IrNodeKind::FoldbackDistortion { .. } => emit("v1_foldback_analytical_folding"),
+        IrNodeKind::Flanger { .. } => emit("v1_flanger_delay_line_headroom"),
+        IrNodeKind::FrequencyShifter { .. } => emit("v1_frequency_shifter_hilbert_order"),
+        IrNodeKind::BbdDelay { .. } => emit("v1_bbd_delay_headroom_and_reset"),
+        IrNodeKind::PhaseVocoder { .. } => emit("v1_phase_vocoder_phase_and_freeze"),
+        IrNodeKind::ShimmerReverb { .. } => emit("v1_shimmer_reverb_pitch_shifter_and_sample_rate"),
+        IrNodeKind::ReverseGateReverb { settings }
+            if settings.trigger == synth_engine_v2::inserts::ReverseGateTrigger::Threshold =>
+        {
+            emit("v1_reverse_gate_stereo_rms_and_window");
+        }
+        IrNodeKind::GranularFx { settings } => {
+            emit("v1_granular_fx_cursor_relative_position_and_reset");
+            if settings.freeze {
+                emit("v1_granular_fx_initial_freeze_capture");
+            }
+        }
+        IrNodeKind::Convolver { .. } => emit("v1_convolver_stereo_rms_and_sample_rate"),
+        IrNodeKind::Vocoder { settings }
+            if ((settings.window_size.as_f32() * 0.001 * 192_000.0) as usize) > 2048 =>
+        {
+            emit("v1_vocoder_sample_rate_window");
+        }
+        IrNodeKind::BodyResonance { .. } => emit("v1_body_resonance_bandpass_zeros"),
+        IrNodeKind::FormantFilter { .. } => emit("v1_formant_filter_bandwidth_and_cv"),
+        IrNodeKind::AmFormant { .. } => {
+            emit("v1_am_formant_nyquist_modulator_suppression");
+            if vowel_cv_connected {
+                emit("v1_am_formant_per_sample_vowel_cv");
+            }
+        }
+        IrNodeKind::Wavetable { .. } => emit("v1_wavetable_nyquist_suppression"),
+        IrNodeKind::RingMod { settings } => {
+            emit("v1_ring_mod_nyquist_carrier_suppression");
+            if settings.carrier_wave == synth_engine_v2::voice::Waveform::DsfSaw {
+                emit("v1_ring_mod_bandlimited_dsf_saw");
+            }
+        }
+        IrNodeKind::SubOscillator { .. } => emit("v1_sub_oscillator_nyquist_suppression"),
+        IrNodeKind::Noise { settings }
+            if settings.color == synth_engine_v2::voice::NoiseColor::Brown =>
+        {
+            emit("v1_brown_noise_sample_rate_scaling");
+        }
+        IrNodeKind::MechanicalNoise { .. } => emit("v1_mechanical_noise_cutoff_and_key_up"),
+        IrNodeKind::KineticModulator { .. } => emit("v1_kinetic_modulator_velocity_and_idle"),
+        IrNodeKind::Fooglers { .. } => emit("v1_fooglers_trigger_and_damping"),
+        IrNodeKind::PadSynth { .. } => emit("v1_pad_synth_pitch_scaling"),
+        IrNodeKind::MathOscillator { settings } => match settings.algorithm {
+            synth_engine_v2::voice::MathAlgo::Logistic => {
+                emit("v1_math_oscillator_logistic_init");
+            }
+            synth_engine_v2::voice::MathAlgo::SuperSaw => {
+                emit("v1_math_oscillator_super_saw_detune");
+            }
+            _ => {}
+        },
+        IrNodeKind::BeatDetector { .. } => emit("v1_beat_detector_envelope_filter"),
+        IrNodeKind::PitchTracker { .. } => emit("v1_pitch_tracker_confidence_and_gate"),
+        IrNodeKind::Euclidean { .. } => emit("v1_euclidean_step_order_and_external_gate"),
+        IrNodeKind::TuringMachine { settings }
+            if settings.range.as_f32() > 0.5 || clock_connected =>
+        {
+            emit("v1_turing_machine_range_and_external_gate");
+        }
+        IrNodeKind::VocalTract { .. } => emit("v1_vocal_tract_sample_rate_and_pitch_snap"),
+        IrNodeKind::SpatialPanner { .. } => emit("v1_spatial_panner_sample_rate_and_cv"),
+        IrNodeKind::VoiceSynth { .. } => {
+            emit("v1_voice_synth_formant_bandwidth");
+            if vowel_cv_connected {
+                emit("v1_voice_synth_mid_quantum_block_norm");
+            }
+        }
+        IrNodeKind::SidOscillator { settings } => {
+            let seq_len = usize::from(settings.seq_len.as_u8()).min(settings.waveform_steps.len());
+            let pure_triangle = if seq_len > 0 {
+                settings.waveform_steps[..seq_len]
+                    .iter()
+                    .any(|step| (step.as_u8() & 0xF) == 1)
+            } else {
+                settings.triangle && !settings.sawtooth && !settings.pulse && !settings.noise
+            };
+            if pure_triangle {
+                emit("v1_sid_oscillator_triangle_blamp");
+            }
+        }
+        IrNodeKind::GranularOsc { settings } => {
+            emit("v1_granular_osc_mono_pan_normalization");
+            if settings.source != synth_engine_v2::voice::GrainSource::Noise {
+                emit("v1_granular_osc_nyquist_suppression");
+            }
+            if settings.freeze {
+                emit("v1_granular_osc_freeze_playhead");
+            }
+        }
+        _ => {}
+    }
+    if pitch_cv_connected
+        && matches!(
+            kind,
+            IrNodeKind::SubOscillator { .. }
+                | IrNodeKind::AdditiveOsc { .. }
+                | IrNodeKind::AmFormant { .. }
+                | IrNodeKind::RingMod { .. }
+                | IrNodeKind::Wavetable { .. }
+                | IrNodeKind::PadSynth { .. }
+                | IrNodeKind::FractalOsc { .. }
+                | IrNodeKind::GranularOsc { .. }
+        )
+    {
+        emit("v1_pitch_cv_extended_octave_range");
     }
 }
 
@@ -2604,7 +2751,7 @@ fn lower_module(
     id: ModuleId,
     node: NodeId,
     module: &ModuleState,
-    patched: &[(ModuleId, String)],
+    patched: &HashMap<ModuleId, HashSet<String>>,
     rhythm_tempo: Option<synth_core::Bpm>,
     diagnostics: &mut Vec<LoweringDiagnostic>,
 ) -> Option<(IrNodeKind, ExecutionScope)> {
@@ -5161,6 +5308,36 @@ fn lower_module(
             return None;
         }
     };
+    let has_port = |port_name: &str| {
+        patched
+            .get(&id)
+            .is_some_and(|ports| ports.contains(port_name))
+    };
+    let vowel_cv_connected = matches!(
+        &lowered.0,
+        IrNodeKind::VoiceSynth { .. } | IrNodeKind::AmFormant { .. }
+    ) && has_port("vowel_cv");
+    let pitch_cv_connected = match &lowered.0 {
+        IrNodeKind::SubOscillator { .. }
+        | IrNodeKind::AmFormant { .. }
+        | IrNodeKind::PadSynth { .. }
+        | IrNodeKind::GranularOsc { .. } => has_port("pitch_cv"),
+        IrNodeKind::AdditiveOsc { .. }
+        | IrNodeKind::RingMod { .. }
+        | IrNodeKind::FractalOsc { .. } => has_port("freq_cv"),
+        IrNodeKind::Wavetable { .. } => has_port("fm"),
+        _ => false,
+    };
+    let clock_connected =
+        matches!(&lowered.0, IrNodeKind::TuringMachine { .. }) && has_port("clock");
+    record_native_dsp_differences(
+        &lowered.0,
+        vowel_cv_connected,
+        pitch_cv_connected,
+        clock_connected,
+        &subject,
+        diagnostics,
+    );
     Some(lowered)
 }
 

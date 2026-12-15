@@ -526,10 +526,10 @@ impl Chip<'_> {
                 rising - falling
             }
             PureWave::Triangle => {
-                // Trough at p = 0 (slope -4 → +4), peak at p = 0.5 (+4 → -4);
+                // Trough at p = 0 (slope -4 → +4, Δslope = +8), peak at p = 0.5 (+4 → -4, Δslope = -8);
                 // exactly mirrored while the ring input holds the fold inverted.
                 let d_trough = if p > 0.5 { p - 1.0 } else { p };
-                let r = poly_blamp(p - 0.5, dt) * 4.0 - poly_blamp(d_trough, dt) * 4.0;
+                let r = poly_blamp(p - 0.5, dt) * 8.0 - poly_blamp(d_trough, dt) * 8.0;
                 if ring_high { -r } else { r }
             }
         }

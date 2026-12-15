@@ -763,6 +763,18 @@ impl VariantFixtures {
                     extra_tokens: Vec::new(),
                 }
             }
+            ("euclidean", "/swing") => {
+                // With step 0 no longer skipped, default `(16, 4)` puts its second pulse at step 4
+                // (5th tick); enabling pulses on odd steps lets swing shift step 1 within the probe.
+                let mut snap = with_note_shape(base, None, Some(960), None);
+                snap = apply_field(&snap, node_id, "/pulses", "16");
+                CounterfactualCase {
+                    snapshot: snap,
+                    frames: 24576,
+                    referents: None,
+                    extra_tokens: Vec::new(),
+                }
+            }
             ("euclidean", _) => CounterfactualCase {
                 snapshot: with_note_shape(base, None, Some(960), None),
                 frames: 24576,
@@ -784,12 +796,28 @@ impl VariantFixtures {
                 }
             }
             ("granular_fx", "/buffer") => {
+                // Cursor-relative lookback only depends on `buffer` once captured history exceeds
+                // the minimum 0.5 s (22050-frame) ring length.
                 let mut snap = with_note_shape(base, None, Some(960), None);
-                snap = apply_field(&snap, node_id, "/position", "0.1");
+                snap = apply_field(&snap, node_id, "/position", "0.5");
                 snap = apply_field(&snap, node_id, "/pos_spread", "0.0");
                 CounterfactualCase {
                     snapshot: snap,
-                    frames: 16384,
+                    frames: 32768,
+                    referents: None,
+                    extra_tokens: Vec::new(),
+                }
+            }
+            ("granular_fx", "/freeze") => {
+                // Initial `freeze: true` captures one full ring buffer before locking,
+                // so probe past the 0.5 s (22050-frame) minimum buffer to observe frozen vs live capture.
+                let mut snap = with_note_shape(base, None, Some(960), None);
+                snap = apply_field(&snap, node_id, "/buffer", "0.5");
+                snap = apply_field(&snap, node_id, "/position", "0.0");
+                snap = apply_field(&snap, node_id, "/pos_spread", "0.0");
+                CounterfactualCase {
+                    snapshot: snap,
+                    frames: 32768,
                     referents: None,
                     extra_tokens: Vec::new(),
                 }
@@ -1811,14 +1839,11 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
 }
 
 #[test]
-fn pitch_tracker_confidence_normalization_caps_gate_sensitivity_near_fifteen_percent() {
-    // In `spectral::track`, `mag = |X[k]| / N` and
-    // `confidence = sqrt(best * (mag / sqrt(energy[N])))`. By Cauchy–Schwarz,
-    // `|X[k]| <= sqrt(N) * sqrt(energy[N])`, so `confidence <= N^(-1/4)`
-    // (`2048^(-1/4) ≈ 0.1487`, and `~0.125` for a pure sine wave).
-    // Consequently, `sensitivity` opens the gate below ~12.5% (making the field
-    // audio-affecting relative to its 0.5 default), while values >= 15% keep the
-    // gate closed even for a pure sine wave in range.
+fn pitch_tracker_confidence_normalization_opens_gate_across_default_sensitivity_and_closes_at_unity()
+ {
+    // V2 fixes V1's missing `sqrt(2 * N)` Goertzel normalization factor (A3.3):
+    // a pure sinusoid now reaches `confidence ~ 1.0` instead of V1's ~0.125 cap,
+    // opening the gate cleanly at default `sensitivity = 0.5` and closing only at `1.0`.
     let base = with_note_shape(
         &baseline("pitch_tracker").unwrap(),
         Some(MidiNote::A4),
@@ -1849,23 +1874,18 @@ fn pitch_tracker_confidence_normalization_caps_gate_sensitivity_near_fifteen_per
         MidiNote::A4,
         MidiNote::new(70).unwrap(),
     ] {
-        let low_0 = render_at(pitch, "0.0");
-        let low_05 = render_at(pitch, "0.05");
-        assert!(
-            low_0.iter().any(|&s| s != 0.0),
-            "pitch {pitch:?}: sensitivity 0.0 should open pitch tracker gate"
-        );
-        assert!(
-            low_05.iter().any(|&s| s != 0.0),
-            "pitch {pitch:?}: sensitivity 0.05 should open pitch tracker gate"
-        );
-
-        for high in ["0.15", "0.2", "0.5", "1.0"] {
-            let gated = render_at(pitch, high);
+        for open in ["0.0", "0.05", "0.15", "0.2", "0.5"] {
+            let gated = render_at(pitch, open);
             assert!(
-                gated.iter().all(|&s| s == 0.0),
-                "pitch {pitch:?}: sensitivity {high} should keep gate closed under ~0.1487 confidence bound"
+                gated.iter().any(|&s| s != 0.0),
+                "pitch {pitch:?}: sensitivity {open} should open pitch tracker gate on a pure tone"
             );
         }
+
+        let closed = render_at(pitch, "1.0");
+        assert!(
+            closed.iter().all(|&s| s == 0.0),
+            "pitch {pitch:?}: sensitivity 1.0 must keep gate closed (`confidence <= 1.0`)"
+        );
     }
 }

@@ -1,5 +1,5 @@
 //! Cold stable-address matching and bounded, allocation-free tap handoff.
-use super::{ObservationGeneration, ObservationSubscriptions, StoreId};
+use super::{ObservationGeneration, ObservationSubscriptions, StoreId, TapMetadata};
 use crate::{
     plan::{CompiledPlan, PlanId, TapSlot},
     quantities::PreparedBytes,
@@ -32,6 +32,7 @@ pub enum ObservationHandoffError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ObservationRow {
     pub(super) tap: Option<TapSlot>,
+    pub(super) metadata: TapMetadata,
     pub(super) channels: usize,
     pub(super) capacity_frames: usize,
 }
@@ -40,6 +41,7 @@ pub(super) struct ObservationRow {
 pub(super) struct HandoffRow {
     pub(super) source: ObservationRow,
     pub(super) destination: Option<TapSlot>,
+    pub(super) destination_metadata: Option<TapMetadata>,
 }
 
 /// Immutable cold mirror: control can prepare maps while audio owns the store.
@@ -87,16 +89,6 @@ fn metadata<T>(
     Ok(rows)
 }
 
-fn channels(plan: &CompiledPlan, slot: TapSlot) -> Option<usize> {
-    if slot.plan() != plan.id() {
-        return None;
-    }
-    let region = plan.region(plan.taps().get(slot.index())?.region)?;
-    let quantum = crate::time::QUANTUM_FRAMES as usize;
-    let count = region.length() / quantum;
-    (count != 0 && region.length().is_multiple_of(quantum)).then_some(count)
-}
-
 fn prepare_rows(
     store: StoreId,
     generation: ObservationGeneration,
@@ -118,38 +110,47 @@ fn prepare_rows(
     let mut rows: Vec<HandoffRow> =
         metadata(source.len(), size_of::<ObservationHandoff>(), allowance)?;
     for row in source {
-        if row.channels == 0 || row.capacity_frames == 0 {
+        if row.channels == 0
+            || row.capacity_frames == 0
+            || row.channels != row.metadata.layout.channels()
+        {
             return Err(ObservationHandoffError::Geometry);
         }
-        let destination = if let Some(slot) = row.tap {
-            if channels(old, slot) != Some(row.channels) {
-                return Err(ObservationHandoffError::Geometry);
-            }
-            let address = old
-                .tap_addresses()
-                .iter()
-                .find(|address| address.slot == slot)
+        let (destination, destination_metadata) = if let Some(slot) = row.tap {
+            let old_meta = old
+                .tap_metadata(slot)
                 .ok_or(ObservationHandoffError::Geometry)?;
-            let destination = new.resolve_tap(address.node, address.port);
-            if destination.is_some_and(|tap| channels(new, tap) != Some(row.channels)) {
+            if old_meta != row.metadata {
                 return Err(ObservationHandoffError::Geometry);
             }
-            if let Some(tap) = destination
-                && (old.taps().get(slot.index()).map(|target| target.data)
-                    != new.taps().get(tap.index()).map(|target| target.data)
+            let (node, port, instance) = old
+                .tap_address_of(slot)
+                .ok_or(ObservationHandoffError::Geometry)?;
+            let destination = new.resolve_tap_instance(node, port, instance);
+            let destination_metadata = if let Some(tap) = destination {
+                let new_meta = new
+                    .tap_metadata(tap)
+                    .ok_or(ObservationHandoffError::Geometry)?;
+                if new_meta.layout != row.metadata.layout
+                    || new_meta.data != row.metadata.data
                     || rows
                         .iter()
-                        .any(|prepared| prepared.destination == Some(tap)))
-            {
-                return Err(ObservationHandoffError::Geometry);
-            }
-            destination
+                        .any(|prepared| prepared.destination == Some(tap))
+                {
+                    return Err(ObservationHandoffError::Geometry);
+                }
+                Some(new_meta)
+            } else {
+                None
+            };
+            (destination, destination_metadata)
         } else {
-            None
+            (None, None)
         };
         rows.push(HandoffRow {
             source: row,
             destination,
+            destination_metadata,
         });
     }
     Ok(ObservationHandoff {
@@ -178,6 +179,7 @@ impl ObservationSubscriptions {
                 .iter()
                 .map(|subscription| ObservationRow {
                     tap: subscription.tap,
+                    metadata: subscription.metadata,
                     channels: subscription.channels,
                     capacity_frames: subscription.capacity_frames,
                 }),
@@ -208,6 +210,7 @@ impl ObservationSubscriptions {
                 .iter()
                 .map(|subscription| ObservationRow {
                     tap: subscription.tap,
+                    metadata: subscription.metadata,
                     channels: subscription.channels,
                     capacity_frames: subscription.capacity_frames,
                 }),
@@ -256,6 +259,7 @@ impl ObservationHandoff {
         )?;
         rows.extend(self.rows.iter().map(|row| ObservationRow {
             tap: row.destination,
+            metadata: row.destination_metadata.unwrap_or(row.source.metadata),
             ..row.source
         }));
         Ok(ObservationConfiguration {

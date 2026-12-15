@@ -44,6 +44,7 @@ pub struct LegacyOpenModuleReport {
     parameters: Vec<SavedParameterResolution>,
     defaulted_parameters: Vec<String>,
     sampler: Option<LegacyOpenSamplerReport>,
+    connections: crate::authoring::saved_parameters::dsp_differences::ModuleConnectionContext,
 }
 #[derive(Debug)]
 #[must_use]
@@ -64,7 +65,10 @@ impl LegacyOpenSamplerReport {
     }
 }
 impl LegacyOpenModuleReport {
-    fn from_import(module: &AdmittedBoundLegacyModule) -> Self {
+    fn from_import(
+        module: &AdmittedBoundLegacyModule,
+        connections: crate::authoring::saved_parameters::dsp_differences::ModuleConnectionContext,
+    ) -> Self {
         let parameters = module.source_parameter_resolutions().to_vec();
         let defaulted_parameters = module.source_defaulted_parameters().to_vec();
         let sampler = module.sampler_parameters().map(|sampler| {
@@ -87,6 +91,7 @@ impl LegacyOpenModuleReport {
             parameters,
             defaulted_parameters,
             sampler,
+            connections,
         }
     }
     pub fn source(&self) -> &SavedModuleSourceKey {
@@ -134,6 +139,18 @@ impl LegacyOpenModuleReport {
     ) -> impl Iterator<Item = crate::authoring::saved_parameters::envelope::EnvelopePlaybackDifference>
     {
         crate::authoring::saved_parameters::envelope::playback_differences(&self.definition)
+    }
+    /// DSP execution differences exposed by the conversion receipt where V2
+    /// fixes a V1 DSP defect or aligns algorithmic latency. Values remain
+    /// unchanged; this does not certify runtime admission.
+    pub fn dsp_playback_differences(
+        &self,
+    ) -> impl Iterator<Item = crate::authoring::saved_parameters::dsp_differences::DspPlaybackDifference>
+    {
+        crate::authoring::saved_parameters::dsp_differences::playback_differences_with_connections(
+            &self.definition,
+            self.connections,
+        )
     }
     pub fn sampler(&self) -> Option<&LegacyOpenSamplerReport> {
         self.sampler.as_ref()
@@ -240,6 +257,37 @@ impl LegacyOpenGraphReport {
                 })
             }
         };
+        let (vowel_cv_targets, pitch_cv_targets, clock_targets): (
+            std::collections::BTreeSet<NodeId>,
+            std::collections::BTreeSet<(NodeId, String)>,
+            std::collections::BTreeSet<NodeId>,
+        ) = match report.topology() {
+            LegacyGraphTopologyReport::Voice(voice) => (
+                voice
+                    .edges()
+                    .iter()
+                    .filter(|edge| edge.to.port.as_str() == "vowel_cv")
+                    .map(|edge| edge.to.node)
+                    .collect(),
+                voice
+                    .edges()
+                    .iter()
+                    .filter(|edge| matches!(edge.to.port.as_str(), "pitch_cv" | "freq_cv" | "fm"))
+                    .map(|edge| (edge.to.node, edge.to.port.as_str().to_owned()))
+                    .collect(),
+                voice
+                    .edges()
+                    .iter()
+                    .filter(|edge| edge.to.port.as_str() == "clock")
+                    .map(|edge| edge.to.node)
+                    .collect(),
+            ),
+            LegacyGraphTopologyReport::Effects(_) => (
+                std::collections::BTreeSet::new(),
+                std::collections::BTreeSet::new(),
+                std::collections::BTreeSet::new(),
+            ),
+        };
         Self {
             graph: report.graph(),
             role: report.role(),
@@ -247,7 +295,35 @@ impl LegacyOpenGraphReport {
                 .modules()
                 .modules()
                 .iter()
-                .map(LegacyOpenModuleReport::from_import)
+                .map(|module| {
+                    let pitch_port = match module.definition() {
+                        synth_project_v2::graph::NodeDefinition::SubOscillator(_)
+                        | synth_project_v2::graph::NodeDefinition::AmFormant(_)
+                        | synth_project_v2::graph::NodeDefinition::PadSynth(_)
+                        | synth_project_v2::graph::NodeDefinition::GranularOsc(_) => {
+                            Some("pitch_cv")
+                        }
+                        synth_project_v2::graph::NodeDefinition::AdditiveOsc(_)
+                        | synth_project_v2::graph::NodeDefinition::RingMod(_)
+                        | synth_project_v2::graph::NodeDefinition::FractalOsc(_) => Some("freq_cv"),
+                        synth_project_v2::graph::NodeDefinition::WavetableOscillator(_) => {
+                            Some("fm")
+                        }
+                        _ => None,
+                    };
+                    let pitch_cv_connected = pitch_port.is_some_and(|port| {
+                        pitch_cv_targets.contains(&(module.node(), port.to_owned()))
+                    });
+                    // Instrument graphs lower LFOs into voice scope, not global beat-lock scope.
+                    let connections =
+                        crate::authoring::saved_parameters::dsp_differences::ModuleConnectionContext {
+                            vowel_cv_connected: vowel_cv_targets.contains(&module.node()),
+                            pitch_cv_connected,
+                            clock_connected: clock_targets.contains(&module.node()),
+                            global_retrigger_connected: false,
+                        };
+                    LegacyOpenModuleReport::from_import(module, connections)
+                })
                 .collect(),
             topology,
         }

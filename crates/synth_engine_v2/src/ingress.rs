@@ -403,8 +403,6 @@ struct PendingStart {
     ends: Option<SampleTime>,
     /// Whether the drain has published that release.
     off_published: bool,
-    /// A bend offered before the start, displaced with it.
-    bend: Option<(SampleTime, crate::quantities::Cents)>,
     /// Whether the minter has freed the index: only once the displaced release has passed,
     /// so a note-on in between finds the voice committed rather than free. An independent
     /// read found the index freed at the offer, ahead of the deferred start that then
@@ -437,6 +435,7 @@ pub struct IngressCounters {
     orphan_releases: u64,
     orphan_expressions: u64,
     released_after_steal: u64,
+    expressions_after_steal: u64,
     non_monotone: u64,
     beyond_horizon: u64,
 }
@@ -491,6 +490,12 @@ impl IngressCounters {
     /// Releases dropped because a steal had already ended their note (ADR-0058 clause 5).
     pub const fn released_after_steal(&self) -> u64 {
         self.released_after_steal
+    }
+
+    /// Accepted displaced bends or expressions retired because a later steal ended their note
+    /// before their displaced timestamp was reached (ADR-0058 clause 5).
+    pub const fn expressions_after_steal(&self) -> u64 {
+        self.expressions_after_steal
     }
 
     /// Offers refused for carrying a stamp behind one already accepted.

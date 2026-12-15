@@ -146,7 +146,7 @@ impl Source {
                     Self::Filters(_) => {
                         let offset = HEADER + b * FILTER;
                         let w = 2.0 * std::f32::consts::PI * freq / sr;
-                        let alpha = w.sin() * (bw.max(10.0) * std::f32::consts::PI / sr).tanh();
+                        let alpha = (bw.max(10.0) * std::f32::consts::PI / sr).tanh();
                         let a = 1.0 / (1.0 + alpha);
                         rec[offset + 4..offset + 8].copy_from_slice(&[
                             alpha * a,
@@ -199,10 +199,7 @@ impl Source {
         let target = (base + cv[1] * 0.5).clamp(0.0, 1.0);
         if vowel_connected && (target - state.vowel).abs() > 0.001 {
             state.vowel = target;
-            let norm = self.coefficients(target, memory, rate);
-            if matches!(self, Self::Grains(_)) {
-                state.block_norm = norm;
-            }
+            state.block_norm = self.coefficients(target, memory, rate);
         }
         let inv = 1.0 / rate.as_f32();
         let vibrato = param!(self, vibrato_depth);

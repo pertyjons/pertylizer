@@ -1306,8 +1306,9 @@ impl<T: Copy> OpenNotes<T> {
         Closed::Unmatched
     }
 
-    /// The newest note on the slot with the key that a per-note event may address at `now`:
-    /// open, or released and still in the tail before its displaced release.
+    /// The newest unreleased note on the slot with the key that a per-note event may address
+    /// at `now`. Released notes kept in their fade tail still reserve their voice, but are
+    /// no longer open to per-note bends or expressions (`SOUND-INV-021`).
     pub(crate) fn find(
         &mut self,
         now: u64,
@@ -1317,14 +1318,15 @@ impl<T: Copy> OpenNotes<T> {
         self.find_at(now, NoteAddress::keyed(slot, key))
     }
 
-    /// The newest note `address` names that a per-note event may address at `now`. An exact
-    /// address finds its own entry, in its tail too, and never another note on its key.
+    /// The newest unreleased note `address` names that a per-note event may address at `now`.
+    /// Entries awaiting a displaced release still hold their voice, but cannot accept later
+    /// per-note updates (displacing them by the fade would place them after the release).
     pub(crate) fn find_at(&mut self, now: u64, address: NoteAddress) -> Option<OpenNote<T>> {
         self.purge(now);
         self.entries
             .iter()
             .rev()
-            .find(|open| open.is_addressed_by(address))
+            .find(|open| open.is_addressed_by(address) && open.ends.is_none())
             .copied()
     }
 
@@ -1637,6 +1639,27 @@ pub(crate) fn stamp_all<M: StampMinter>(
     epoch: StreamEpoch,
     events: &[CompiledEvent],
 ) -> Result<Stamped, SchedulePrepareError> {
+    let mut sounding = validate_keyed_pass_one(plan, events)?;
+
+    groups::preflight(
+        &mut sounding,
+        plan,
+        events
+            .iter()
+            .copied()
+            .map(|event| (event.time().as_u64(), event.stamp_payload())),
+    )?;
+    drop(sounding);
+    commit(minter, plan, epoch, events)
+}
+
+/// Pass one of [`stamp_all`]: validate keyed note pairing and stealing displacement before
+/// minting any identities. Exposed crate-internally so regression tests can inspect the exact
+/// production pass-one state.
+fn validate_keyed_pass_one(
+    plan: &CompiledPlan,
+    events: &[CompiledEvent],
+) -> Result<OpenNotes<()>, SchedulePrepareError> {
     let expected = plan.id();
     let (compiled_producer, _) = compiled_capacity(plan);
 
@@ -1666,7 +1689,7 @@ pub(crate) fn stamp_all<M: StampMinter>(
                     now,
                     NoteAddress::keyed(slot, key),
                     (),
-                    plan.has_voice_group_policy().then_some(plan),
+                    Some(plan),
                 )? == Opened::Refused
                 {
                     sounding.record_at_with::<storage::Fixed>(
@@ -1704,17 +1727,7 @@ pub(crate) fn stamp_all<M: StampMinter>(
             }
         }
     }
-
-    groups::preflight(
-        &mut sounding,
-        plan,
-        events
-            .iter()
-            .copied()
-            .map(|event| (event.time().as_u64(), event.stamp_payload())),
-    )?;
-    drop(sounding);
-    commit(minter, plan, epoch, events)
+    Ok(sounding)
 }
 
 /// Pass two of [`stamp_all`], and the whole walk of the exact family: mint, pair, steal and

@@ -53,7 +53,21 @@ impl ColorNoiseState {
         *self = Self::new(self.seed);
     }
 
-    pub(crate) fn sample(&mut self, color: NoiseColor, rate: f32) -> f32 {
+    pub(crate) fn brown_coeffs(rate: f32) -> (f32, f32) {
+        // Scale the leaky-integrator pole and input gain relative to 48 kHz
+        // so the -3 dB corner frequency and steady-state RMS stay constant across sample rates.
+        let pole = 0.995_f32.powf(48_000.0 / rate.max(1.0));
+        let gain = 0.08 * ((1.0 - pole * pole) / (1.0 - 0.995 * 0.995)).sqrt();
+        (pole, gain)
+    }
+
+    pub(crate) fn sample(
+        &mut self,
+        color: NoiseColor,
+        rate: f32,
+        brown_pole: f32,
+        brown_gain: f32,
+    ) -> f32 {
         let white = self.random.next_bipolar();
         match color {
             NoiseColor::White => white,
@@ -76,7 +90,7 @@ impl ColorNoiseState {
                 }
             }
             NoiseColor::Brown => {
-                self.brown = (self.brown * 0.995 + white * 0.08).clamp(-1.0, 1.0);
+                self.brown = (self.brown * brown_pole + white * brown_gain).clamp(-1.0, 1.0);
                 self.brown
             }
             NoiseColor::Violet => {

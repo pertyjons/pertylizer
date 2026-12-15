@@ -11,7 +11,7 @@ use super::{
     ObservationSubscriptions, Subscription, SubscriptionId,
 };
 use crate::plan::{BufferRegion, PlanId, TapTarget};
-use crate::time::{FrameCount, QUANTUM_FRAMES};
+use crate::time::FrameCount;
 
 impl ObservationSubscriptions {
     /// End every current handle without freeing its ring. Already queued frames
@@ -51,16 +51,15 @@ impl ObservationSubscriptions {
             let Some(source) = buffers.get(region.offset()..region.end()) else {
                 continue;
             };
-            subscription.append_quantum(source);
+            subscription.append_quantum(source, tap.rate.quantum());
         }
     }
 }
 
 impl Subscription {
-    /// Append one quantum of frames, wrapping the ring, and evict what the reader is too far
-    /// behind to ever read.
-    fn append_quantum(&mut self, source: &[f32]) {
-        let quantum = QUANTUM_FRAMES as usize;
+    /// Append one rate-scaled quantum of frames, wrapping the ring, and evict what the
+    /// reader is too far behind to ever read.
+    fn append_quantum(&mut self, source: &[f32], quantum: usize) {
         let channels = self.channels.max(1);
         let capacity = self.capacity_frames.max(1);
         // Frame by frame rather than as one memmove, because a quantum may wrap the ring
@@ -115,6 +114,7 @@ impl ObservationSubscriptions {
                 .zip(&prepared.rows)
                 .any(|(subscription, row)| {
                     subscription.tap != row.source.tap
+                        || subscription.metadata != row.source.metadata
                         || subscription.channels != row.source.channels
                         || subscription.capacity_frames != row.source.capacity_frames
                 })
@@ -124,6 +124,7 @@ impl ObservationSubscriptions {
         if self.subscriptions.iter().any(|subscription| {
             subscription.capacity_frames == 0
                 || subscription.channels == 0
+                || subscription.channels != subscription.metadata.layout.channels()
                 || subscription
                     .capacity_frames
                     .checked_mul(subscription.channels)
@@ -141,6 +142,9 @@ impl ObservationSubscriptions {
                 subscription.dropped_since_read.saturating_add(unread);
             subscription.consumed = subscription.written;
             subscription.tap = row.destination;
+            if let Some(metadata) = row.destination_metadata {
+                subscription.metadata = metadata;
+            }
         }
         self.plan = prepared.new;
         self.generation = prepared.successor;

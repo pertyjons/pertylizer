@@ -729,6 +729,7 @@ pub(super) fn lower_original(
                     node: NodeSlot::new(node_slot.index().saturating_add(instance)),
                     region: *out,
                     data: tap.data,
+                    rate: crate::oversampling::InstrumentRate::Base,
                     bytes_per_quantum: crate::quantities::QuantumBytes::measured(
                         (out_layout.channels() as u64)
                             .saturating_mul(u64::from(crate::time::QUANTUM_FRAMES))
@@ -740,6 +741,9 @@ pub(super) fn lower_original(
                 node: *id,
                 port: tap.port,
                 slot,
+                instances: crate::quantities::VoiceCount::measured(
+                    u32::try_from(outs.len()).unwrap_or(u32::MAX),
+                ),
             });
         }
 

@@ -44,6 +44,7 @@ pub struct MathOscillatorState {
     rng: RtRng,
     time_counter: u32,
     shepard_phases: [f32; 6],
+    supersaw_phases: [f32; 7],
 }
 impl MathOscillatorState {
     pub(crate) fn new(settings: super::MathOscillatorSettings, rate: SampleRate) -> Self {
@@ -59,12 +60,13 @@ impl MathOscillatorState {
             lorenz_y: 0.0,
             lorenz_z: 0.0,
             last_sample: 0.0,
-            logistic_x: 0.5,
+            logistic_x: 0.3,
             write_pos: BufferIndex::ZERO,
             burst_remaining: OscFrameCounter::ZERO,
             rng: RtRng::new(0x004D_4154_4801),
             time_counter: 0,
             shepard_phases: [0.0; 6],
+            supersaw_phases: [0.0; 7],
         }
     }
     fn noise(&mut self) -> f32 {
@@ -100,14 +102,21 @@ impl MathOscillatorState {
             }
 
             MathAlgo::SuperSaw => {
-                // Multiple detuned sawtooth waves
+                // Multiple independently detuned PolyBLEP sawtooth voices.
                 let spread = a * 0.05;
-                let num_saws = 3 + (b * 4.0) as i32;
+                let num_saws = (3 + (b * 4.0) as usize).min(7);
+                let center = (num_saws as f32 - 1.0) * 0.5;
                 let mut sum = 0.0;
                 for i in 0..num_saws {
-                    let detune = (i as f32 - (num_saws as f32 - 1.0) / 2.0) * spread;
-                    let saw_phase = (t + detune).rem_euclid(1.0);
-                    sum += 2.0 * saw_phase - 1.0;
+                    let detune = (i as f32 - center) * spread;
+                    let voice_dt = dt * (1.0 + detune);
+                    if voice_dt > 0.0 && voice_dt < 0.5 {
+                        let saw_phase = self.supersaw_phases[i];
+                        let mut saw = 2.0 * saw_phase - 1.0;
+                        saw -= crate::voice::poly_blep(saw_phase, voice_dt);
+                        sum += saw;
+                        self.supersaw_phases[i] = (saw_phase + voice_dt).rem_euclid(1.0);
+                    }
                 }
                 sum / num_saws as f32
             }
@@ -320,7 +329,18 @@ impl MathOscillatorState {
             MathAlgo::Logistic => {
                 // Logistic map chaos
                 let r = 3.0 + a; // r from 3.0 to 4.0 (chaotic region)
-                self.logistic_x = (r * self.logistic_x * (1.0 - self.logistic_x)).clamp(0.0, 1.0);
+                let next = r * self.logistic_x * (1.0 - self.logistic_x);
+                // Reseed if finite-precision rounding lands on an absorbing endpoint (`0.0`/`1.0`)
+                // or locks onto the unstable fixed point `x* = 1 - 1/r` (e.g. `0.75` at `r = 4.0`),
+                // which would otherwise collapse to permanent DC.
+                let stuck_fixed_point = r > 3.0 && (next - self.logistic_x).abs() <= 1e-6;
+                self.logistic_x =
+                    if !next.is_finite() || next <= 1e-6 || next >= 1.0 - 1e-6 || stuck_fixed_point
+                    {
+                        0.3
+                    } else {
+                        next
+                    };
                 // Center and scale output
                 (self.logistic_x * 2.0 - 1.0) * b
             }
@@ -404,10 +424,11 @@ impl MathOscillatorState {
         self.lorenz_x = 0.1;
         self.lorenz_y = 0.0;
         self.lorenz_z = 0.0;
-        self.logistic_x = 0.5;
+        self.logistic_x = 0.3;
         self.last_sample = 0.0;
         self.time_counter = 0;
         self.shepard_phases = [0.0; 6];
+        self.supersaw_phases = [0.0; 7];
     }
 
     /// Trigger a burst for Karplus-Strong.

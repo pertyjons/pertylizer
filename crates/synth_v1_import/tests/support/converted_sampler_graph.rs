@@ -1485,6 +1485,44 @@ fn try_captured_source(
                     let track = song.mixer().tracks()[0];
                     assert_eq!(data.placements[0].track(), track.track);
                     assert!(data.tracks.iter().any(|t| matches!(t, Track::Instrument(t) if t.id == track.track && t.instrument == Some(track.instrument))));
+                    for graph in song.graphs() {
+                        let vowel_cv_targets: std::collections::BTreeSet<NodeId> =
+                            match graph.topology() {
+                                synth_v1_import::authoring::saved_legacy_project::LegacyOpenGraphTopologyReport::Voice(voice) => {
+                                    voice
+                                        .edges()
+                                        .iter()
+                                        .filter(|edge| edge.to.port.as_str() == "vowel_cv")
+                                        .map(|edge| edge.to.node)
+                                        .collect()
+                                }
+                                synth_v1_import::authoring::saved_legacy_project::LegacyOpenGraphTopologyReport::Effects(_) => {
+                                    std::collections::BTreeSet::new()
+                                }
+                            };
+                        for module in graph.modules() {
+                            let diffs: Vec<_> = module.dsp_playback_differences().collect();
+                            if module.kind() == ModuleType::VoiceSynth {
+                                assert_eq!(
+                                    diffs.contains(&synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::VoiceSynthMidQuantumBlockNorm),
+                                    vowel_cv_targets.contains(&module.node()),
+                                    "VoiceSynth legacy-open receipt must reflect connected vowel_cv"
+                                );
+                            }
+                            if matches!(module.definition(), NodeDefinition::Lfo(_)) {
+                                assert!(
+                                    !diffs.contains(&synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::LfoTempoSyncExternalRetrigger),
+                                    "voice-scoped LFOs in instrument patches must not claim global transport-origin retrigger difference"
+                                );
+                            }
+                            if module.kind() == ModuleType::Reverb {
+                                assert!(
+                                    diffs.contains(&synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::ReverbSampleRateScaledDamping),
+                                    "Reverb legacy-open receipt must report sample-rate scaled damping"
+                                );
+                            }
+                        }
+                    }
                     return if recipe.is_some() {
                         Ok(imported)
                     } else {

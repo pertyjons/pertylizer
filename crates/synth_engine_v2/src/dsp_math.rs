@@ -26,9 +26,33 @@ pub(crate) fn apply_fm_hz(base_hz: f32, cv: f32) -> f32 {
     (base_hz * (clamped_cv * 2.0).exp2()).clamp(0.01, 100_000.0)
 }
 
+/// 1V/octave pitch CV offset in octaves, bounded to `[-8.0, 8.0]` (16-octave finite span).
+///
+/// Covers multi-octave 1V/oct sources such as `TuringMachine` (`0..=2` octaves) and
+/// `PitchTracker` without risking `exp2()` overflow.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub(crate) struct PitchCvOctaves(f32);
+
+impl PitchCvOctaves {
+    #[inline]
+    pub(crate) fn saturating(octaves: f32) -> Self {
+        if octaves.is_finite() {
+            Self(octaves.clamp(-8.0, 8.0))
+        } else {
+            Self(0.0)
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn as_f32(self) -> f32 {
+        self.0
+    }
+}
+
 /// 1V/octave CV pitch tracking (`freq * 2^cv`).
 #[inline]
-pub(crate) fn apply_cv(freq: Hertz, cv: BipolarValue) -> Hertz {
+pub(crate) fn apply_cv(freq: Hertz, cv: PitchCvOctaves) -> Hertz {
     Hertz::new(freq.as_f32() * cv.as_f32().exp2()).unwrap_or(Hertz::ZERO)
 }
 
@@ -103,8 +127,8 @@ pub(crate) fn cents_to_ratio(cents: crate::quantities::PitchCents) -> f32 {
     (cents.as_f32() / 1200.0).exp2()
 }
 
-/// Hardcoded 12-TET reference pitch for `ModalResonator` (A4 = 440 Hz), preserving
-/// Stage 0 rendered output until tuning is threaded through resonator preparation.
+/// Default 12-TET reference pitch (A4 = 440 Hz) used by `ModalResonator` when its
+/// execution scope declares no [`crate::tuning::PreparedTuning`].
 #[inline]
 pub(crate) fn midi_note_to_frequency_12tet(note: MidiNote) -> Hertz {
     let hz = 440.0 * 2.0_f32.powf((f32::from(note.as_u8()) - 69.0) / 12.0);

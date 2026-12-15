@@ -509,8 +509,9 @@ impl PerformanceIngress {
         }
         let mut delayed = self.expression_tail;
         for _ in 0..self.expression_len {
-            if self.delayed_expressions[delayed]
-                .is_none_or(|event| matches!(event.payload(), EventPayload::Bend { .. }))
+            if self.mixed_bend_budget > 0
+                && self.delayed_expressions[delayed]
+                    .is_none_or(|event| matches!(event.payload(), EventPayload::Bend { .. }))
             {
                 marked += 1;
             }
@@ -583,11 +584,6 @@ impl PerformanceIngress {
             .iter()
             .filter(|slot| slot.is_some_and(|record| !record.started))
             .count();
-        let waiting_bends = self
-            .pending
-            .iter()
-            .filter(|slot| slot.is_some_and(|record| record.bend.is_some()))
-            .count();
         // Credit-charged mixed bend entries occupy the withheld budget, not ordinary room.
         #[cfg(any(
             all(test, feature = "simulated-ingress"),
@@ -604,7 +600,6 @@ impl PerformanceIngress {
         let ordinary = self.len.saturating_add(self.expression_len);
         let needed = ordinary
             .saturating_add(unstarted.saturating_mul(2))
-            .saturating_add(waiting_bends)
             .saturating_add(self.holds_outstanding.get() as usize)
             .saturating_add(entries)
             .saturating_add(holds);
@@ -864,13 +859,17 @@ impl PerformanceIngress {
         // treated as an orphan, and it discharges the hold its note-on reserved.
         self.record_stolen(victim, transfer_hold);
         // The taken note's own deferred record, if it took this voice itself: its release is
-        // now counted rather than displaced, so the record goes with the note.
+        // now counted rather than displaced, so the record goes with the note. Any displaced
+        // bend or expression queued for `victim` strictly after `time` (when `Fade` or `NoteOff`
+        // terminates `victim` at the renderer) is retired so it cannot arrive as a runtime
+        // orphan; updates due at or before `time` are preserved in order.
         if let Some(slot) = self.pending.get_mut(usize::from(victim.index()))
             && slot.is_some()
         {
             *slot = None;
             self.pending_len = self.pending_len.saturating_sub(1);
         }
+        self.retire_delayed_after(victim, time);
         if !transfer_hold {
             self.holds_outstanding = self
                 .holds_outstanding
@@ -936,13 +935,71 @@ impl PerformanceIngress {
                 starts,
                 started: false,
                 ends: None,
-                bend: None,
                 off_published: false,
                 table_released: false,
             });
             self.pending_len = self.pending_len.saturating_add(1);
         }
         Ok(identity)
+    }
+
+    /// Drop any displaced bend or expression queued for `victim` strictly after `cutoff`.
+    ///
+    /// When `victim` is stolen at `cutoff`, the `Fade` or `NoteOff` written to the ring ends
+    /// `victim` at `cutoff`. Delayed updates due at or before `cutoff` still land before the
+    /// steal in publication order and are preserved; updates due strictly after `cutoff` would
+    /// reach the renderer after `victim` is closed and become runtime orphans.
+    fn retire_delayed_after(&mut self, victim: NoteIdentity, cutoff: SampleTime) {
+        let capacity = self.delayed_expressions.len();
+        if self.expression_len == 0 || capacity == 0 {
+            return;
+        }
+        let mut read = self.expression_tail;
+        let mut write = read;
+        let mut retained = 0;
+        for _ in 0..self.expression_len {
+            let event = self.delayed_expressions.get(read).copied().flatten();
+            let retire = event.is_some_and(|event| {
+                event.envelope().time() > cutoff
+                    && matches!(
+                        event.payload(),
+                        EventPayload::Bend { identity, .. }
+                            | EventPayload::Expression { identity, .. }
+                            if identity == victim
+                    )
+            });
+            if retire {
+                if let Some(slot) = self.delayed_expressions.get_mut(read) {
+                    *slot = None;
+                }
+                self.counters.expressions_after_steal =
+                    self.counters.expressions_after_steal.saturating_add(1);
+                #[cfg(any(
+                    all(test, feature = "simulated-ingress"),
+                    feature = "mixed-transfer-rehearsal"
+                ))]
+                if self.mixed_bend_budget > 0
+                    && event
+                        .is_some_and(|event| matches!(event.payload(), EventPayload::Bend { .. }))
+                {
+                    self.mixed_bend_queued = self.mixed_bend_queued.saturating_sub(1);
+                }
+            } else {
+                if read != write {
+                    if let Some(slot) = self.delayed_expressions.get_mut(read) {
+                        *slot = None;
+                    }
+                    if let Some(slot) = self.delayed_expressions.get_mut(write) {
+                        *slot = event;
+                    }
+                }
+                write = if write + 1 == capacity { 0 } else { write + 1 };
+                retained += 1;
+            }
+            read = if read + 1 == capacity { 0 } else { read + 1 };
+        }
+        self.expression_len = retained;
+        self.expression_head = write;
     }
 
     /// Remember a taken note until its release arrives.
@@ -1043,10 +1100,13 @@ impl PerformanceIngress {
 
     /// Offer a per-note bend for a note this producer holds open (`SOUND-INV-021`).
     ///
+    /// Offer a per-note pitch bend for an owned live identity, retaining every accepted bend.
+    ///
     /// A bend opens no obligation, so it takes a slot and nothing else, as a parameter write
-    /// does. One for a note whose start a steal deferred waits with that start, displaced by
-    /// the same fade; one for a note that is not this producer's live occurrence is refused as
-    /// an orphan and counted, never queued to be refused a pass later.
+    /// does. One for a note whose start a steal deferred is displaced by the same fade — both
+    /// before and after that start has been published — so its timing stays consistent with
+    /// the displaced onset and release. One for a note that is not this producer's open live
+    /// occurrence (including one already released into its fade tail) is refused as an orphan.
     pub(crate) fn offer_bend(
         &mut self,
         table: &mut IdentityTable,
@@ -1056,38 +1116,16 @@ impl PerformanceIngress {
     ) -> Result<(), IngressRefused> {
         self.admit(time)?;
         self.sweep(table, time);
-        let index = usize::from(identity.index());
-        if let Some(Some(pending)) = self.pending.get_mut(index)
-            && pending.identity == identity
-            && !pending.started
-        {
-            let fade = pending.delay;
-            // A displaced time the clock cannot hold is past every horizon.
-            let Ok(at) = time.checked_add(fade) else {
-                self.counters.beyond_horizon = self.counters.beyond_horizon.saturating_add(1);
-                return Err(IngressRefused::BeyondHorizon {
-                    time,
-                    horizon_end: time,
-                });
-            };
-            let had_bend = pending.bend.is_some();
-            pending.bend = Some((at, cents));
-            // Charged as the one live-class entry the drain will publish, like the start it
-            // waits with; a bend replacing one still waiting takes no more room.
-            if !had_bend && !self.room_for_entries(0, 0) {
-                if let Some(Some(record)) = self.pending.get_mut(index) {
-                    record.bend = None;
-                }
-                self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
-                return Err(IngressRefused::Dropped {
-                    resource: ExhaustedResource::Slot,
-                });
-            }
-            return Ok(());
-        }
+        let pending = self
+            .pending
+            .get(usize::from(identity.index()))
+            .copied()
+            .flatten()
+            .filter(|pending| pending.identity == identity);
         if identity.table() != table.id()
             || !self.owns(identity)
             || table.resolve(identity) != Resolution::Live
+            || pending.is_some_and(|pending| pending.ends.is_some())
         {
             self.counters.orphan_expressions = self.counters.orphan_expressions.saturating_add(1);
             return Err(IngressRefused::OrphanExpression { identity });
@@ -1098,7 +1136,38 @@ impl PerformanceIngress {
                 resource: ExhaustedResource::Slot,
             });
         }
-        self.enqueue_entry(time, EventPayload::Bend { identity, cents }, false);
+        let payload = EventPayload::Bend { identity, cents };
+        if let Some(pending) = pending {
+            let fade = pending.delay;
+            // A displaced time the clock cannot hold is past every horizon.
+            let Ok(at) = time.checked_add(fade) else {
+                self.counters.beyond_horizon = self.counters.beyond_horizon.saturating_add(1);
+                return Err(IngressRefused::BeyondHorizon {
+                    time,
+                    horizon_end: time,
+                });
+            };
+            if let Some(entry) = self.delayed_expressions.get_mut(self.expression_head) {
+                *entry = Some(crate::render::TimedEvent::new(
+                    Self::envelope_for(self.epoch, at, self.time_source),
+                    payload,
+                ));
+                self.expression_head = if self.expression_head + 1 == self.delayed_expressions.len()
+                {
+                    0
+                } else {
+                    self.expression_head + 1
+                };
+                self.expression_len = self.expression_len.saturating_add(1);
+                self.last_accepted = Some(time);
+                return Ok(());
+            }
+            self.counters.dropped_slot = self.counters.dropped_slot.saturating_add(1);
+            return Err(IngressRefused::Dropped {
+                resource: ExhaustedResource::Slot,
+            });
+        }
+        self.enqueue_entry(time, payload, false);
         Ok(())
     }
 

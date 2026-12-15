@@ -1242,6 +1242,7 @@ pub struct DiagnosticsReport {
     ingress_dropped_identity: u64,
     ingress_orphan_releases: u64,
     ingress_released_after_steal: u64,
+    ingress_expressions_after_steal: u64,
     ingress_orphan_expressions: u64,
     oversized_callback_faults: u64,
     clock_exhaustion_faults: u64,
@@ -1354,6 +1355,12 @@ impl DiagnosticsReport {
     /// (ADR-0058 clause 5). Not orphans: the producer released a note it had opened.
     pub const fn ingress_released_after_steal(&self) -> u64 {
         self.ingress_released_after_steal
+    }
+
+    /// Displaced bends or expressions the live boundary retired because a subsequent steal
+    /// ended their note before their displaced timestamp was reached (ADR-0058 clause 5).
+    pub const fn ingress_expressions_after_steal(&self) -> u64 {
+        self.ingress_expressions_after_steal
     }
 
     /// Bends the live boundary refused because their occurrence was not the producer's live
@@ -1583,6 +1590,7 @@ impl DiagnosticsReport {
             identity,
             orphans,
             released_after_steal,
+            expressions_after_steal,
             orphan_expressions,
             beyond_horizon,
         ) = (
@@ -1591,11 +1599,13 @@ impl DiagnosticsReport {
             counters.dropped_identity(),
             counters.orphan_releases(),
             counters.released_after_steal(),
+            counters.expressions_after_steal(),
             counters.orphan_expressions(),
             counters.beyond_horizon(),
         );
         self.ingress_dropped_slot = slot;
         self.ingress_released_after_steal = released_after_steal;
+        self.ingress_expressions_after_steal = expressions_after_steal;
         self.ingress_orphan_expressions = orphan_expressions;
         self.ingress_dropped_hold = hold;
         self.ingress_dropped_identity = identity;

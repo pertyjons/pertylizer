@@ -290,7 +290,7 @@ fn limiter_aligns_dry_and_wet_and_preserves_the_stereo_peak_ratio() {
             line: 48,
         };
         let mut state = NodeState::initial(&delay);
-        let mut history = [0.0; 96];
+        let mut history = vec![0.0; kernels::history_frames(&delay) * 2];
         let mut dry = [0.0; 128];
         dry[0] = 2.0;
         dry[1] = -0.5;
@@ -497,4 +497,132 @@ fn limiter_starts_its_attack_before_the_peak_and_releases_after_it() {
     }
     assert!(frames[176][0] <= 0.5012 && frames[176][0] > 0.49);
     assert!(frames[225][0] < frames[1000][0] && (frames[8000][0] - 0.25).abs() < 1e-5);
+}
+
+#[test]
+fn limiter_holds_across_consecutive_equal_and_smaller_peaks_without_gain_slam() {
+    use crate::{
+        inserts::LimiterSettings,
+        node::kernels,
+        quantities::{Decibels, Milliseconds},
+    };
+    let settings = LimiterSettings {
+        ceiling: Decibels::new(-6.020_6).unwrap(),   // ~0.5
+        look_ahead: Milliseconds::new(1.0).unwrap(), // 48 frames @ 48 kHz
+        release: Milliseconds::new(2.0).unwrap(),
+        mix: NormalizedValue::FULL,
+    };
+    let ceiling = crate::dsp_math::db_to_linear_f32(settings.ceiling.as_f32());
+
+    // Back-to-back equal peaks at frames 0 and 48 (spaced by one look-ahead window) on a 0.1
+    // floor: the second peak enters as the first exits, so gain stays held at ~0.25 through
+    // frame 96 without releasing and slamming.
+    let mut back_to_back = vec![0.1_f32; 512 * 2];
+    back_to_back[0] = 2.0;
+    back_to_back[1] = 2.0;
+    back_to_back[48 * 2] = 2.0;
+    back_to_back[48 * 2 + 1] = 2.0;
+    let out = render_insert(
+        IrNodeKind::Limiter { settings },
+        kernels::LIMITER,
+        &back_to_back,
+    );
+    let frames = out.as_chunks::<2>().0;
+    assert!(
+        frames.iter().all(|pair| pair[0].abs() <= ceiling + 1e-4),
+        "no output frame may exceed ceiling"
+    );
+    let max_floor_between = (49..96).map(|f| frames[f][0]).fold(0.0_f32, f32::max);
+    assert!(
+        max_floor_between <= 0.026,
+        "limiter released prematurely between adjacent look-ahead peaks: {max_floor_between}"
+    );
+    assert!(
+        frames[400][0] > 0.09,
+        "limiter must release after the second peak exits: {}",
+        frames[400][0]
+    );
+
+    // Spaced equal peaks at frames 0 and 96 (gap of one look-ahead window): gain may begin
+    // releasing after frame 48, then ramps smoothly back down before frame 144 without exceeding
+    // ceiling.
+    let mut spaced = vec![0.1_f32; 512 * 2];
+    spaced[0] = 2.0;
+    spaced[1] = 2.0;
+    spaced[96 * 2] = 2.0;
+    spaced[96 * 2 + 1] = 2.0;
+    let out = render_insert(IrNodeKind::Limiter { settings }, kernels::LIMITER, &spaced);
+    let frames = out.as_chunks::<2>().0;
+    assert!(
+        frames.iter().all(|pair| pair[0].abs() <= ceiling + 1e-4),
+        "spaced peaks must not overshoot ceiling"
+    );
+    assert!(
+        frames[400][0] > 0.09,
+        "limiter must release after spaced peaks exit: {}",
+        frames[400][0]
+    );
+
+    // Sliding-window expiry under sustained weaker input: 4.0 at frame 0 (target 0.125),
+    // 2.0 at frame 20 (target 0.25), and sustained 1.0 thereafter (target 0.5). Once both
+    // transient peaks exit the 48-frame look-ahead window (after frame 68), gain must recover
+    // to ~0.5 rather than staying pinned at the expired 0.25 peak constraint.
+    let mut sustained = vec![1.0_f32; 512 * 2];
+    sustained[0] = 4.0;
+    sustained[1] = 4.0;
+    sustained[20 * 2] = 2.0;
+    sustained[20 * 2 + 1] = 2.0;
+    let out = render_insert(
+        IrNodeKind::Limiter { settings },
+        kernels::LIMITER,
+        &sustained,
+    );
+    let frames = out.as_chunks::<2>().0;
+    assert!(
+        frames.iter().all(|pair| pair[0].abs() <= ceiling + 1e-4),
+        "no output frame may exceed ceiling under chained descending peaks"
+    );
+    assert!(
+        frames[68][0] <= ceiling + 1e-4,
+        "second peak at frame 20 (delayed to frame 68) must be limited: {}",
+        frames[68][0]
+    );
+    assert!(
+        frames[400][0] > 0.45,
+        "limiter must recover to ~0.5 once expired peaks leave the look-ahead window: {}",
+        frames[400][0]
+    );
+
+    // Strictly decreasing signal above ceiling at maximum 100 ms look-ahead (4800 frames @ 48 kHz):
+    // verifies bounded O(log L) max-tree expiry tracks every sliding-window peak accurately
+    // without rescanning the delay line.
+    let long_settings = LimiterSettings {
+        ceiling: Decibels::new(-6.020_6).unwrap(),
+        look_ahead: Milliseconds::new(100.0).unwrap(),
+        release: Milliseconds::new(5.0).unwrap(),
+        mix: NormalizedValue::FULL,
+    };
+    let mut ramp = vec![0.1_f32; 8192 * 2];
+    for frame in 0..512 {
+        let level = 4.0 - (frame as f32 / 512.0) * 3.0;
+        ramp[frame * 2] = level;
+        ramp[frame * 2 + 1] = level;
+    }
+    let out = render_insert(
+        IrNodeKind::Limiter {
+            settings: long_settings,
+        },
+        kernels::LIMITER,
+        &ramp,
+    );
+    let frames = out.as_chunks::<2>().0;
+    assert!(
+        frames.iter().all(|pair| pair[0].abs() <= ceiling + 1e-4),
+        "strictly decreasing ramp must stay within ceiling across 100 ms look-ahead"
+    );
+    assert!(
+        frames[7000][0] > 0.09,
+        "limiter must release smoothly after 100 ms look-ahead ramp exits: {}",
+        frames[7000][0]
+    );
 }

@@ -1300,21 +1300,72 @@ fn saved_stereo_insert_comparisons_classify_native_shimmer_feedback_at_48khz() {
         );
         assert_ne!(actual.samples, dry.samples, "{kind:?}");
         assert_eq!(actual.samples.len(), expected.len());
-        if kind == ModuleType::ShimmerReverb {
+        if matches!(
+            kind,
+            ModuleType::ShimmerReverb
+                | ModuleType::FrequencyShifter
+                | ModuleType::GranularFx
+                | ModuleType::BbdDelay
+        ) {
+            let expected_reason = match kind {
+                ModuleType::ShimmerReverb => LoweringReason::NativeDspBehavior {
+                    capability: synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::ShimmerReverbPitchShifterAndSampleRate.capability_id(),
+                },
+                ModuleType::FrequencyShifter => LoweringReason::NativeDspBehavior {
+                    capability: synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::FrequencyShifterHilbertOrder.capability_id(),
+                },
+                ModuleType::GranularFx => LoweringReason::NativeDspBehavior {
+                    capability: synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::GranularFxCursorRelativePositionAndReset.capability_id(),
+                },
+                ModuleType::BbdDelay => LoweringReason::NativeDspBehavior {
+                    capability: synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::BbdDelayHeadroomAndReset.capability_id(),
+                },
+                _ => unreachable!(),
+            };
             assert!(
                 actual
                     .diagnostics
                     .iter()
-                    .any(|d| matches!(d.reason(), LoweringReason::ShimmerFeedback))
+                    .any(|d| *d.reason() == expected_reason),
+                "{kind:?} must report {expected_reason:?}, got {:?}",
+                actual.diagnostics
+            );
+            if kind == ModuleType::ShimmerReverb {
+                assert!(
+                    actual
+                        .diagnostics
+                        .iter()
+                        .any(|d| matches!(d.reason(), LoweringReason::ShimmerFeedback)),
+                    "ShimmerReverb must retain ShimmerFeedback diagnostic alongside NativeDspBehavior"
+                );
+            }
+            assert_eq!(
+                actual.fidelity(),
+                Fidelity::UnsupportedScope,
+                "{kind:?} with intentional V2 DSP change must not claim Fidelity::Faithful"
             );
             assert!(actual.samples.iter().all(|x| x.is_finite()));
-            assert!(
-                actual
-                    .samples
-                    .iter()
-                    .zip(&expected)
-                    .any(|(a, b)| (a - b).abs() > 1e-5)
-            );
+            if kind == ModuleType::BbdDelay {
+                // +0.5 ms modulation headroom (A3.15) changes ring length by 25 samples,
+                // shifting `rem_euclid` by <= 1e-5 at 48 kHz.
+                assert!(
+                    actual
+                        .samples
+                        .iter()
+                        .zip(&expected)
+                        .all(|(a, b)| (a - b).abs() < 1e-5),
+                    "BbdDelay drifted more than 1e-5 from V1"
+                );
+            } else {
+                assert!(
+                    actual
+                        .samples
+                        .iter()
+                        .zip(&expected)
+                        .any(|(a, b)| (a - b).abs() > 1e-5),
+                    "{kind:?} expected V2 DSP fix to differ from legacy V1"
+                );
+            }
             continue;
         }
         assert!(
@@ -1325,6 +1376,62 @@ fn saved_stereo_insert_comparisons_classify_native_shimmer_feedback_at_48khz() {
                 .all(|(a, b)| a.to_bits() == b.to_bits()),
             "{kind:?}"
         );
+    }
+
+    // Additional changed insert laws must also report NativeDspBehavior with the exact
+    // capability IDs published by `synth_v1_import::DspPlaybackDifference` and refuse Faithful parity.
+    use synth_v1_import::authoring::saved_parameters::dsp_differences::DspPlaybackDifference;
+    for (kind, fields, capability) in [
+        (
+            ModuleType::Compressor,
+            serde_json::json!({"threshold": -20.0, "ratio": 4.0, "mix": 1.0}),
+            DspPlaybackDifference::CompressorSilenceEnvelopeInit.capability_id(),
+        ),
+        (
+            ModuleType::PhaseVocoder,
+            serde_json::json!({"pitch_shift": 0.0, "freeze": 0.0, "mix": 0.5}),
+            DspPlaybackDifference::PhaseVocoderPhaseAndFreeze.capability_id(),
+        ),
+        (
+            ModuleType::Flanger,
+            serde_json::json!({"rate": 0.5, "depth": 0.5, "delay": 2.0, "mix": 0.5}),
+            DspPlaybackDifference::FlangerDelayLineHeadroom.capability_id(),
+        ),
+        (
+            ModuleType::Waveshaper,
+            serde_json::json!({"curve": "fold", "drive": 0.5, "bias": 0.0, "symmetry": 0.0, "mix": 1.0}),
+            DspPlaybackDifference::FoldbackAnalyticalFolding.capability_id(),
+        ),
+        (
+            ModuleType::Waveshaper,
+            serde_json::json!({"curve": "chebyshev", "drive": 0.5, "bias": 0.0, "symmetry": -1.0, "mix": 1.0}),
+            DspPlaybackDifference::WaveshaperChebyshevZeroDc.capability_id(),
+        ),
+        (
+            ModuleType::ReverseGateReverb,
+            serde_json::json!({"window": 100.0, "mode": "gate", "trigger": "threshold", "threshold": -20.0, "gate_time": 50.0, "mix": 1.0}),
+            DspPlaybackDifference::ReverseGateStereoRmsAndWindow.capability_id(),
+        ),
+        (
+            ModuleType::Vocoder,
+            serde_json::json!({"order": 0.5, "window_size": 50.0, "mix": 1.0}),
+            DspPlaybackDifference::VocoderSampleRateWindow.capability_id(),
+        ),
+    ] {
+        let mut fx = module(&format!("{}-1", kind.prefix()), kind);
+        fx.parameters = serde_json::from_value(fields).unwrap();
+        let mut global = unity_master();
+        global.master_effects = vec![fx];
+        let actual = render(&saved, &song, &global, OutputPolicy::Headroom);
+        assert!(
+            actual
+                .diagnostics
+                .iter()
+                .any(|d| *d.reason() == LoweringReason::NativeDspBehavior { capability }),
+            "{kind:?} must report NativeDspBehavior({capability}), got {:?}",
+            actual.diagnostics
+        );
+        assert_eq!(actual.fidelity(), Fidelity::UnsupportedScope, "{kind:?}");
     }
 }
 
@@ -1909,15 +2016,43 @@ fn v2_compressor_matches_v1_with_internal_external_and_unpatched_detectors() {
                 ..Default::default()
             },
         );
-        assert_eq!(
-            render(Some(settings), patched, 880.0),
-            expected,
-            "external {external}, patched {patched}, cutoff {cutoff}"
+        let actual = render(Some(settings), patched, 880.0);
+        assert_eq!(actual.len(), expected.len());
+        assert!(actual.iter().all(|v| v.is_finite()));
+        // V2 initializes envelope to -120 dBFS rather than V1's 0 dBFS startup spike (A3.10),
+        // so early frames differ while steady-state gain reduction converges once V1's initial
+        // spike decays.
+        assert_ne!(
+            actual, expected,
+            "V2 compressor must avoid V1's 0 dBFS startup transient (external {external}, patched {patched}, cutoff {cutoff})"
         );
         assert_ne!(
-            expected, main_samples,
-            "comparison must exercise processing"
+            actual, main_samples,
+            "V2 compressor must exercise processing (external {external}, patched {patched}, cutoff {cutoff})"
         );
+        let tail_start = actual.len() - 512;
+        if !(external && patched && cutoff > 100.0) {
+            for (idx, (a, b)) in actual[tail_start..]
+                .iter()
+                .zip(&expected[tail_start..])
+                .enumerate()
+            {
+                assert!(
+                    (a - b).abs() < 0.05,
+                    "steady-state convergence mismatch at tail {idx}: V2={a}, V1={b} (external {external}, patched {patched}, cutoff {cutoff})"
+                );
+            }
+        } else {
+            // High-pass filtering the 73 Hz sidechain at 180 Hz attenuates the detector well
+            // below threshold; V2 preserves clean makeup gain whereas V1 is still releasing from
+            // its spurious 0 dBFS startup envelope.
+            let v2_energy: f32 = actual[tail_start..].iter().map(|s| s * s).sum();
+            let v1_energy: f32 = expected[tail_start..].iter().map(|s| s * s).sum();
+            assert!(
+                v2_energy > v1_energy,
+                "quiet HPF-attenuated sidechain should have less false gain reduction in V2 ({v2_energy}) than V1 ({v1_energy})"
+            );
+        }
     }
 }
 
@@ -2135,7 +2270,38 @@ fn saved_master_inserts_keep_order_before_volume_and_refuse_bad_identities() {
         for sample in &mut expected {
             *sample *= 0.4;
         }
-        assert_eq!(actual.samples, expected);
+        let mut unity_global = unity_master();
+        unity_global.master_effects = effects.to_vec();
+        let unity = render(
+            std::slice::from_ref(&saved),
+            &song,
+            &unity_global,
+            OutputPolicy::Headroom,
+        );
+        assert_eq!(actual.samples.len(), unity.samples.len());
+        assert_eq!(actual.samples.len(), expected.len());
+        assert!(actual.samples.iter().all(|v| v.is_finite()));
+        // Master volume (0.4) must be applied strictly after the nonlinear insert chain.
+        for (i, (&scaled, &unscaled)) in actual.samples.iter().zip(&unity.samples).enumerate() {
+            assert!(
+                (scaled - unscaled * 0.4).abs() < 1e-6,
+                "master volume must scale post-insert output at sample {i}: {scaled} vs {}",
+                unscaled * 0.4
+            );
+        }
+        // V2 Compressor initializes envelope to -120 dBFS rather than V1's 0 dBFS startup spike,
+        // so early frames differ intentionally while steady-state tail matches the exact V1 order.
+        assert_ne!(actual.samples, expected);
+        let tail_start = actual.samples.len() / 2;
+        let tail_max_diff = actual.samples[tail_start..]
+            .iter()
+            .zip(&expected[tail_start..])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            tail_max_diff < 1e-3,
+            "master insert chain steady-state tail must match authored V1 order (max diff={tail_max_diff})"
+        );
         outcomes.push(actual.samples);
     }
     assert_ne!(outcomes[0], outcomes[1], "insert order must be audible");

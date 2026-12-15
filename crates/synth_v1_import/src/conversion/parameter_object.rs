@@ -1025,6 +1025,17 @@ impl ParameterTrace {
                 },
             )?;
         }
+        for difference in crate::authoring::saved_parameters::dsp_differences::playback_differences(
+            &self.expected,
+        ) {
+            report.record_interpreted(
+                self.anchor.clone(),
+                ReportAction::Unqualified {
+                    owner: ReportOwner::entity(self.target.node),
+                    capability: CapabilityId::new(difference.capability_id().to_owned())?,
+                },
+            )?;
+        }
         report.record_interpreted(
             self.anchor.clone(),
             ReportAction::Unqualified {

@@ -83,7 +83,11 @@ impl From<[f32; 3]> for Position3 {
     }
 }
 
-pub(crate) const HISTORY: usize = 16384 + 64;
+/// Direct-path ITD delay line length (>= 1.33 ms at 192 kHz, exceeding max ~0.5 ms head ITD).
+const DIRECT_LEN: usize = 256;
+/// Early-reflection delay line length.
+const REFLECTION_LEN: usize = 16384;
+pub(crate) const HISTORY: usize = REFLECTION_LEN + DIRECT_LEN;
 const ROOM_LENGTH_M: f32 = 12.0;
 const ROOM_WIDTH_M: f32 = 9.0;
 const ROOM_HEIGHT_M: f32 = 4.0;
@@ -188,6 +192,8 @@ fn unity_gain_smoother() -> OnePoleSmooth {
 pub struct SpatialPannerState {
     taps: [EarlyTap; 6],
     initialized: bool,
+    cached_rate: f32,
+    last_cv: [f32; 4],
     reflection_write: BufferIndex,
     direct_write: BufferIndex,
     er_level_smooth: OnePoleSmooth,
@@ -220,6 +226,8 @@ impl Default for SpatialPannerState {
         Self {
             taps: [EarlyTap::silent(); 6],
             initialized: false,
+            cached_rate: 0.0,
+            last_cv: [0.0; 4],
             reflection_write: BufferIndex::ZERO,
             direct_write: BufferIndex::ZERO,
             er_level_smooth,
@@ -246,9 +254,38 @@ impl SpatialPannerState {
         sample_rate: SampleRate,
         cv: [f32; 4],
     ) {
-        self.er_level_smooth.set_time(smooth_seconds(), sample_rate);
-        self.direct_level_smooth
-            .set_time(smooth_seconds(), sample_rate);
+        let snap = !self.initialized;
+        let rate_hz = sample_rate.as_f32();
+        let rate_changed = snap || self.cached_rate.to_bits() != rate_hz.to_bits();
+        if !rate_changed
+            && self.last_cv[0].to_bits() == cv[0].to_bits()
+            && self.last_cv[1].to_bits() == cv[1].to_bits()
+            && self.last_cv[2].to_bits() == cv[2].to_bits()
+            && self.last_cv[3].to_bits() == cv[3].to_bits()
+        {
+            return;
+        }
+        self.last_cv = cv;
+        if rate_changed {
+            self.cached_rate = rate_hz;
+            self.er_level_smooth.set_time(smooth_seconds(), sample_rate);
+            self.direct_level_smooth
+                .set_time(smooth_seconds(), sample_rate);
+            self.gain_left_smooth
+                .set_time(smooth_seconds(), sample_rate);
+            self.gain_right_smooth
+                .set_time(smooth_seconds(), sample_rate);
+            self.shadow_left_smooth
+                .set_time(smooth_seconds(), sample_rate);
+            self.shadow_right_smooth
+                .set_time(smooth_seconds(), sample_rate);
+            for tap in &mut self.taps {
+                tap.delay_smooth.set_time(smooth_seconds(), sample_rate);
+                tap.gain_left_smooth.set_time(smooth_seconds(), sample_rate);
+                tap.gain_right_smooth
+                    .set_time(smooth_seconds(), sample_rate);
+            }
+        }
         let distance = (settings.distance.as_f32() + cv[3]).clamp(0.0, 1.0);
         let ex = (settings.x.as_f32() + cv[0]).clamp(-1.0, 1.0) * distance;
         let ey = (settings.y.as_f32() + cv[1]).clamp(-1.0, 1.0) * distance;
@@ -291,16 +328,17 @@ impl SpatialPannerState {
         let reflection_coeff = NormalizedValue::saturating(1.0 - weighted_avg.clamp(0.0, 0.99));
         let jitter_max = SampleOffset::new(MAX_JITTER_SECONDS * sample_rate.as_f32());
 
-        // Hertz-dependent damping: sqrt() mapping for perceptual spread.
+        // Hertz-dependent damping: sqrt() mapping for perceptual spread,
+        // scaled relative to 48 kHz so wall/air absorption cutoffs stay constant across sample rates.
+        let sr_scale = 48_000.0 / sample_rate.as_f32().max(1.0);
         let abs_high_eff = absorption_high.as_f32().sqrt();
         let abs_low_eff = absorption_low.as_f32().sqrt();
-        let lp_damping =
-            NormalizedValue::saturating((0.15 + abs_high_eff * 0.75).clamp(0.0, 0.999));
-        let hp_damping =
-            NormalizedValue::saturating((0.997 - abs_low_eff * 0.40).clamp(0.0, 0.999));
-
-        // Snap (not glide) on the first update after construction / reset.
-        let snap = !self.initialized;
+        let lp_damping_48k = (0.15 + abs_high_eff * 0.75).clamp(0.0, 0.999);
+        let hp_damping = NormalizedValue::saturating(
+            (0.997 - abs_low_eff * 0.40)
+                .clamp(0.0, 0.999)
+                .powf(sr_scale),
+        );
 
         for i in 0..MAX_EARLY_TAPS {
             let [mx, my, mz] = mirrors[i];
@@ -327,8 +365,11 @@ impl SpatialPannerState {
 
             // Boost LP damping proportional to air_absorption and tap distance.
             let air_lp_boost = air_absorption.as_f32() * (distance.as_f32() / 20.0).min(1.0) * 0.3;
-            let tap_lp =
-                NormalizedValue::saturating((lp_damping.as_f32() + air_lp_boost).clamp(0.0, 0.999));
+            let tap_lp = NormalizedValue::saturating(
+                (lp_damping_48k + air_lp_boost)
+                    .clamp(0.0, 0.999)
+                    .powf(sr_scale),
+            );
 
             let tap = &mut self.taps[i];
             tap.target_delay = SampleOffset::new(delay_clamped);
@@ -337,13 +378,6 @@ impl SpatialPannerState {
             tap.lp_coeff = tap_lp;
             tap.hp_coeff = hp_damping;
             // Filter states are preserved across updates for smooth transitions.
-
-            // Keep the smoothing time correct if the sample rate changed.
-            tap.delay_smooth.set_time(smooth_seconds(), sample_rate);
-            tap.gain_left_smooth.set_time(smooth_seconds(), sample_rate);
-            tap.gain_right_smooth
-                .set_time(smooth_seconds(), sample_rate);
-
             // First update after a reset: snap so note-on lands at the right
             // geometry; afterwards the per-sample smoothers glide.
             if snap {
@@ -353,16 +387,6 @@ impl SpatialPannerState {
             }
         }
         self.initialized = true;
-
-        // Keep the smoothing time correct if the sample rate changed.
-        self.gain_left_smooth
-            .set_time(smooth_seconds(), sample_rate);
-        self.gain_right_smooth
-            .set_time(smooth_seconds(), sample_rate);
-        self.shadow_left_smooth
-            .set_time(smooth_seconds(), sample_rate);
-        self.shadow_right_smooth
-            .set_time(smooth_seconds(), sample_rate);
 
         let dx = sx - lx;
         let dy = sy - ly;
@@ -391,7 +415,7 @@ impl SpatialPannerState {
         // so the shadowed ear swapped a strong filter *discontinuously* each time
         // the source crossed front/back centre — an audible boundary. Scaling by
         // `|lateral|` sends both ears to 0 at the crossing, so the swap is smooth.
-        let shadow_amount = MAX_SHADOW * lateral.abs();
+        let shadow_amount = (MAX_SHADOW * lateral.abs()).powf(sr_scale);
         if lateral >= 0.0 {
             // Source to the right: the left (far) ear is shadowed.
             self.target_shadow_left = shadow_amount;
@@ -399,6 +423,17 @@ impl SpatialPannerState {
         } else {
             self.target_shadow_left = 0.0;
             self.target_shadow_right = shadow_amount;
+        }
+        // Snap every level, pan, and head-shadow smoother on cold start / RESET so initial
+        // audio lands at the authored geometry without leaking ER/direct levels or gliding
+        // from default values.
+        if snap {
+            self.er_level_smooth.set(settings.er_level.as_f32());
+            self.direct_level_smooth.set(settings.direct_level.as_f32());
+            self.gain_left_smooth.set(self.target_gain_left);
+            self.gain_right_smooth.set(self.target_gain_right);
+            self.shadow_left_smooth.set(self.target_shadow_left);
+            self.shadow_right_smooth.set(self.target_shadow_right);
         }
     }
 
@@ -408,9 +443,9 @@ impl SpatialPannerState {
         memory: &mut [f32],
         settings: SpatialPannerSettings,
     ) -> (f32, f32) {
-        let (direct, reflections) = memory.split_at_mut(64);
+        let (direct, reflections) = memory.split_at_mut(DIRECT_LEN);
         direct[self.direct_write.as_usize()] = input;
-        self.direct_write = self.direct_write.advance(64);
+        self.direct_write = self.direct_write.advance(DIRECT_LEN);
         reflections[self.reflection_write.as_usize()] = input;
         self.reflection_write = self.reflection_write.advance(reflections.len());
         let gain_left = self.gain_left_smooth.process(self.target_gain_left);
@@ -418,12 +453,13 @@ impl SpatialPannerState {
         let shadow_left = self.shadow_left_smooth.process(self.target_shadow_left);
         let shadow_right = self.shadow_right_smooth.process(self.target_shadow_right);
 
+        let max_itd = (DIRECT_LEN - 1) as f32;
         let left_raw = self
             .direct_write
-            .read_interpolated_newest(direct, self.itd_left.as_f32().min(63.0));
+            .read_interpolated_newest(direct, self.itd_left.as_f32().min(max_itd));
         let right_raw = self
             .direct_write
-            .read_interpolated_newest(direct, self.itd_right.as_f32().min(63.0));
+            .read_interpolated_newest(direct, self.itd_right.as_f32().min(max_itd));
         let left_filtered = self.shadow_state_left.one_pole(left_raw, shadow_left);
         let right_filtered = self.shadow_state_right.one_pole(right_raw, shadow_right);
 

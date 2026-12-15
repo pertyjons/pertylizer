@@ -1070,3 +1070,111 @@ fn p05_r001_same_voice_amplifier_node_ab_measurement() {
         );
     }
 }
+
+#[test]
+fn rewriting_same_target_mid_ramp_does_not_stretch_smoothed_segment() {
+    // Regression for A1.9(1): writing the same override value mid-ramp must let the existing
+    // segment finish on schedule rather than resetting `remaining` back to `frames`.
+    let mut slot = SlotState::prepared(
+        ModulationLaw::NormalizedAdditive,
+        ParameterUnit::LinearAmplitude,
+        crate::node::Smoothing::Quantum,
+        value(0.0),
+    );
+    let _ = slot.write_override(value(1.0));
+    let mut first_half = [0.0_f32; 32];
+    slot.advance(&mut first_half);
+    assert!(first_half[31] > 0.45 && first_half[31] < 0.55);
+
+    // Re-write the exact same target mid-ramp.
+    let _ = slot.write_override(value(1.0));
+    let mut second_half = [0.0_f32; 32];
+    slot.advance(&mut second_half);
+    assert_eq!(
+        second_half[31], 1.0,
+        "re-writing identical target mid-ramp stretched the smoothing segment"
+    );
+}
+
+#[test]
+fn adoption_catchup_with_modulation_on_smoothed_slot_steps_without_ramping() {
+    // Regression for A1.9(2): an adoption seed consumed by boundary catch-up `write_override`
+    // must still step cleanly through that same boundary's `compose_pending` modulation update
+    // (`SOUND-INV-024`), while later quanta ramp normally.
+    let mut slot = SlotState::prepared(
+        ModulationLaw::NormalizedAdditive,
+        ParameterUnit::LinearAmplitude,
+        crate::node::Smoothing::Quantum,
+        value(0.2),
+    );
+    slot.seed();
+    // Boundary catch-up writes override 0.5 (consuming `seed_next` under old modulation 0.0).
+    assert_eq!(slot.write_override(value(0.5)), value(0.5));
+    // Same boundary's modulation pre-pass composes +0.25 modulation -> must step to 0.75.
+    slot.accumulate(0.25);
+    assert_eq!(slot.compose_pending(), value(0.75));
+    let mut q0 = [0.0_f32; 64];
+    slot.advance(&mut q0);
+    assert!(
+        q0.iter().all(|&sample| sample == 0.75),
+        "adopted catch-up + modulation must step cleanly on frame 0"
+    );
+
+    // Next quantum: modulation changes again -> must ramp smoothly over 64 frames.
+    slot.accumulate(0.0);
+    let _ = slot.compose_pending();
+    let mut q1 = [0.0_f32; 64];
+    slot.advance(&mut q1);
+    assert!(q1[0] > 0.70 && q1[0] < 0.75, "subsequent quantum ramps");
+    assert_eq!(q1[63], 0.5);
+}
+
+#[test]
+fn ordinary_write_after_adoption_restoration_preserves_smoothing_when_modulation_changes() {
+    // Regression for Codex P2: when an activation boundary restores a smoothed parameter and
+    // an ordinary write then targets a new value on that same boundary, changing modulation
+    // during `compose_pending` must keep smoothing rather than snapping the ordinary write.
+    let mut slot = SlotState::prepared(
+        ModulationLaw::NormalizedAdditive,
+        ParameterUnit::LinearAmplitude,
+        crate::node::Smoothing::Quantum,
+        value(0.2),
+    );
+    slot.seed();
+    // 1. Restoration consumes the adoption seed and steps immediately to 0.8.
+    assert_eq!(slot.restore(value(0.8), None), value(0.8));
+    // 2. Ordinary automation write on the same boundary starts a ramp toward 0.1.
+    assert_eq!(slot.write_override(value(0.1)), value(0.8));
+    // 3. Modulation also changes (+0.1 -> resolved target 0.2): must keep ramping from 0.8
+    //    toward 0.2, NOT snap to 0.2 on frame 0.
+    slot.accumulate(0.1);
+    assert_eq!(slot.compose_pending(), value(0.8));
+    let mut q0 = [0.0_f32; 64];
+    slot.advance(&mut q0);
+    assert!(
+        q0[0] > 0.75 && q0[0] < 0.80,
+        "ordinary write at activation boundary must remain smoothed when modulation changes: {}",
+        q0[0]
+    );
+    assert!((q0[63] - 0.2).abs() < 1e-6);
+
+    // Redundant boundary write leaving resolved target unchanged must preserve adoption seeding
+    // so modulation composed at that same boundary still steps cleanly.
+    let mut redundant = SlotState::prepared(
+        ModulationLaw::NormalizedAdditive,
+        ParameterUnit::LinearAmplitude,
+        crate::node::Smoothing::Quantum,
+        value(0.2),
+    );
+    redundant.seed();
+    assert_eq!(redundant.restore(value(0.5), None), value(0.5));
+    assert_eq!(redundant.write_override(value(0.5)), value(0.5));
+    redundant.accumulate(0.25);
+    assert_eq!(redundant.compose_pending(), value(0.75));
+    let mut q_redundant = [0.0_f32; 64];
+    redundant.advance(&mut q_redundant);
+    assert!(
+        q_redundant.iter().all(|&sample| sample == 0.75),
+        "redundant unchanged-target boundary write must not clear adoption pre-pass seed"
+    );
+}

@@ -146,6 +146,9 @@ impl Fixture {
                 actual,
                 NodeState::Sampler {
                     descending: false,
+                    seam_l: 0.0,
+                    seam_r: 0.0,
+                    seam_remaining: 0.0,
                     cursor,
                     pitch,
                     glide,

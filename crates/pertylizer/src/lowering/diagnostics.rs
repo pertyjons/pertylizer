@@ -172,6 +172,12 @@ pub enum LoweringReason {
     SpectralReconstruction,
     /// Native shimmer reverb recirculates its damped reflection network.
     ShimmerFeedback,
+    /// Native V2 DSP behavior intentionally diverges from legacy V1 (fixed DSP defects or
+    /// sample-rate-scaled laws), so V1 parity comparison is refused for this module.
+    NativeDspBehavior {
+        /// Capability identifier naming the intentional V2 DSP behavior difference.
+        capability: &'static str,
+    },
     /// Native random streams are identified by local voice ordinal.
     RandomGateSequence,
     /// The module's type has no node kind in V2's registry.

@@ -92,6 +92,18 @@ pub enum SampleError {
         /// The region's end, exclusive.
         region_end: SampleFrame,
     },
+    /// A loop crossfade exceeds half the loop length.
+    #[error(
+        "a loop crossfade of {} frames exceeds half of the {}-frame loop",
+        crossfade.as_u32(),
+        loop_frames.as_u32()
+    )]
+    CrossfadeTooLong {
+        /// The requested crossfade length in frames.
+        crossfade: SampleFrame,
+        /// The loop length in frames.
+        loop_frames: SampleFrame,
+    },
     /// A range's high end is below its low end.
     #[error("a range whose low end is above its high end selects nothing")]
     InvertedRange,
@@ -383,6 +395,7 @@ impl PlaybackRegion {
 pub struct LoopRegion {
     start: SampleFrame,
     end: SampleFrame,
+    crossfade: SampleFrame,
 }
 
 impl LoopRegion {
@@ -403,7 +416,27 @@ impl LoopRegion {
                 region_end: region.end,
             });
         }
-        Ok(Self { start, end })
+        Ok(Self {
+            start,
+            end,
+            crossfade: SampleFrame::FIRST,
+        })
+    }
+
+    /// Configure a click-free raised-cosine loop-seam crossfade of `crossfade` frames.
+    ///
+    /// Refused when `crossfade` exceeds half of the loop length so head and tail fade windows
+    /// never overlap and the effective loop period (`end - start - crossfade`) stays positive.
+    pub const fn with_crossfade(mut self, crossfade: SampleFrame) -> Result<Self, SampleError> {
+        let loop_frames = self.end.0 - self.start.0;
+        if crossfade.0 > loop_frames / 2 {
+            return Err(SampleError::CrossfadeTooLong {
+                crossfade,
+                loop_frames: SampleFrame::new(loop_frames),
+            });
+        }
+        self.crossfade = crossfade;
+        Ok(self)
     }
 
     /// Where it starts.
@@ -414,6 +447,11 @@ impl LoopRegion {
     /// Where it ends, exclusive.
     pub const fn end(self) -> SampleFrame {
         self.end
+    }
+
+    /// Loop-seam crossfade length in frames (`0` disables crossfading).
+    pub const fn crossfade(self) -> SampleFrame {
+        self.crossfade
     }
 }
 

@@ -26,6 +26,7 @@ pub struct WavetableSettings {
 pub struct WavetableState {
     pub(crate) pitch: Hertz,
     pub(crate) phase: crate::dsp::Phase,
+    pub(crate) phase_sub: f32,
     pub(crate) glide: PitchGlideState,
 }
 impl Default for WavetableState {
@@ -33,6 +34,7 @@ impl Default for WavetableState {
         Self {
             pitch: Hertz::A4,
             phase: crate::dsp::Phase::ZERO,
+            phase_sub: 0.0,
             glide: Default::default(),
         }
     }

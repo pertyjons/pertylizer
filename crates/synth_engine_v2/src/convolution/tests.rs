@@ -3,7 +3,7 @@ use crate::dsp::NoiseState;
 use crate::inserts::ConvolverDecay;
 use crate::quantities::{Milliseconds, NormalizedValue};
 #[test]
-fn partitioned_stereo_impulses_follow_direct_ir_samples_and_left_rms() {
+fn partitioned_stereo_impulses_follow_direct_ir_samples_and_linked_stereo_rms() {
     for dynamic in [0.0, 1.0] {
         for rate in [SampleRate::CD_QUALITY, SampleRate::DVD_QUALITY] {
             let settings = ConvolverSettings {
@@ -24,7 +24,7 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_left_rms() {
             assert_eq!(
                 allocation_counter::measure(|| {
                     for chunk in audio.chunks_mut(128) {
-                        process(settings, layout, &mut state, &mut history, chunk);
+                        process(settings, rate, layout, &mut state, &mut history, chunk);
                     }
                 })
                 .count_total,
@@ -46,7 +46,7 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_left_rms() {
                     let medium = seed.next_bipolar() * (-5.0 * t).exp() * shape;
                     let soft = medium * (0.7 * (-2.0 * i as f32 / rate.as_f32()).exp());
                     let weight = if i < HALF {
-                        (1.0 / (HALF as f32).sqrt()) / 0.33
+                        (((1.0_f32 + 0.25 * 0.25) / (2 * HALF) as f32).sqrt()) / 0.33
                     } else {
                         0.0
                     };
@@ -88,15 +88,22 @@ fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
     let mut block = [0.8; 128];
     for _ in 0..100 {
         block.fill(0.8);
-        process(settings, layout, &mut state, &mut history, &mut block);
+        process(settings, rate, layout, &mut state, &mut history, &mut block);
     }
     state = State::default();
     let mut new_state = State::default();
     for i in 0..120 {
         block.fill(if i % 7 == 0 { 0.7 } else { -0.15 });
         let mut expected = block;
-        process(settings, layout, &mut state, &mut history, &mut block);
-        process(settings, layout, &mut new_state, &mut fresh, &mut expected);
+        process(settings, rate, layout, &mut state, &mut history, &mut block);
+        process(
+            settings,
+            rate,
+            layout,
+            &mut new_state,
+            &mut fresh,
+            &mut expected,
+        );
         assert_eq!(block, expected);
     }
 }
@@ -124,6 +131,7 @@ fn hall_dynamic_quantum_timing() {
         let start = std::time::Instant::now();
         process(
             settings,
+            rate,
             layout,
             &mut state,
             &mut history,

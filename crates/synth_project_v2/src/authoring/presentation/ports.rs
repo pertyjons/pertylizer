@@ -469,7 +469,7 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
         Out "pitch" Control/Octaves "Pitch output" / "Pitch"
             "The register's value as pitch, in octaves.";
         Out "gate" Gate/Gate "Gate output" / "Gate"
-            "Opens on every step for half a step at the set tempo. With a clock patched, it opens on the first clock edge and stays open.";
+            "Opens on every step for half a step at the set tempo. With a clock patched, it opens on each clock edge and holds for half the measured clock period (with an initial pulse before the second edge establishes the period).";
     }
     "univibe" {
         In "in_l" Audio/Audio "Left input" / "In L"

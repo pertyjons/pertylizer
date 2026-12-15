@@ -6,6 +6,8 @@ use crate::quantities::SampleRate;
 use crate::spectral::Direction;
 
 const HALF: usize = 512;
+/// Algorithmic block latency of overlap-save convolution (`HALF - 1 = 511` frames).
+pub(crate) const LATENCY_FRAMES: usize = HALF - 1;
 const FFT: usize = 2 * HALF;
 const BINS: usize = HALF + 1;
 const PLANE_PAIR: usize = 2 * BINS;
@@ -29,8 +31,15 @@ fn character(ir: ImpulseResponse) -> (f32, f32, f32) {
 impl Layout {
     pub(crate) fn new(settings: ConvolverSettings, rate: SampleRate) -> Self {
         let (duration, _, _) = character(settings.ir_type);
-        let ir_samples =
-            ((duration * settings.decay.as_f32() * rate.as_f32()) as usize).min(96_000);
+        // Bound sizing arithmetic to the supported sample-rate ceiling so public
+        // `timing_of` / `history_bytes` queries cannot overflow on extreme rates.
+        let sr = rate
+            .as_f32()
+            .max(1.0)
+            .min(SampleRate::MAX_SUPPORTED.as_f32());
+        let max_ir_samples = (2.0 * sr).round() as usize;
+        let ir_samples = ((duration * settings.decay.as_f32() * sr) as usize).min(max_ir_samples);
+        let max_delay = (0.2 * sr).ceil() as usize;
         Self {
             ir_samples,
             partitions: ir_samples.div_ceil(HALF).max(1),
@@ -39,7 +48,7 @@ impl Layout {
             } else {
                 1
             },
-            delay: ((settings.pre_delay.as_f32() * 0.001 * rate.as_f32()) as usize).min(47_999),
+            delay: ((settings.pre_delay.as_f32() * 0.001 * sr) as usize).min(max_delay),
         }
     }
     fn bank_samples(self) -> usize {
@@ -50,6 +59,7 @@ impl Layout {
             + self.variants * PLANE_PAIR
             + self.delay
             + 1
+            + LATENCY_FRAMES
             + 2 * HALF
             + self.variants * HALF
             + 2 * FFT
@@ -64,6 +74,7 @@ impl Layout {
         let (sum, tail) = history.split_at_mut(self.variants * PLANE_PAIR);
         let (spectra, tail) = tail.split_at_mut(self.partitions * PLANE_PAIR);
         let (delay, tail) = tail.split_at_mut(self.delay + 1);
+        let (dry_align, tail) = tail.split_at_mut(LATENCY_FRAMES);
         let (previous, tail) = tail.split_at_mut(HALF);
         let (current, tail) = tail.split_at_mut(HALF);
         let (wet, tail) = tail.split_at_mut(self.variants * HALF);
@@ -72,6 +83,7 @@ impl Layout {
             sum,
             spectra,
             delay,
+            dry_align,
             previous,
             current,
             wet,
@@ -84,6 +96,7 @@ pub(crate) struct Channel<'a> {
     sum: &'a mut [f32],
     spectra: &'a mut [f32],
     delay: &'a mut [f32],
+    dry_align: &'a mut [f32],
     previous: &'a mut [f32],
     current: &'a mut [f32],
     wet: &'a mut [f32],
@@ -159,6 +172,8 @@ pub struct State {
     valid: usize,
     delay_pos: usize,
     delay_valid: usize,
+    dry_pos: usize,
+    dry_valid: usize,
     low: [f32; 2],
     first: usize,
     second: usize,
@@ -226,6 +241,7 @@ impl Channel<'_> {
 /// partitions and pre-delay samples on reset without clearing their large banks.
 pub(crate) fn process(
     settings: ConvolverSettings,
+    rate: SampleRate,
     layout: Layout,
     state: &mut State,
     history: &mut [f32],
@@ -241,12 +257,25 @@ pub(crate) fn process(
     };
     let mut channels = [l, r];
     let dynamic = settings.dynamic.as_f32();
-    let brightness = settings.brightness.as_f32().powi(2);
+    let brightness_48k = f64::from(settings.brightness.as_f32()).powi(2);
+    let brightness = if brightness_48k >= 1.0 {
+        1.0
+    } else if brightness_48k <= 0.0 {
+        0.0
+    } else {
+        let scale = 48_000.0 / f64::from(rate.as_f32()).max(1.0);
+        if brightness_48k < 1e-10 {
+            (brightness_48k * scale) as f32
+        } else {
+            (1.0 - (1.0 - brightness_48k).powf(scale)) as f32
+        }
+    };
     for frame in audio.as_chunks_mut::<2>().0 {
         // Older spectra are already available. Spread their products across this
         // block so only the newest partition needs to run at the FFT boundary.
         let start = 1 + state.pos * (layout.partitions - 1) / HALF;
         let end = (1 + (state.pos + 1) * (layout.partitions - 1) / HALF).min(state.valid + 1);
+        let mut aligned_dry = [0.0_f32; 2];
         for side in 0..2 {
             let ch = &mut channels[side];
             if state.pos == 0 {
@@ -256,8 +285,14 @@ pub(crate) fn process(
                 ch.accumulate(layout, state, ir, p);
             }
 
-            frame[side] = crate::spectral::spectral_input(frame[side]);
-            ch.delay[state.delay_pos] = frame[side];
+            let dry_in = crate::spectral::spectral_input(frame[side]);
+            aligned_dry[side] = if state.dry_valid >= LATENCY_FRAMES {
+                ch.dry_align[state.dry_pos]
+            } else {
+                0.0
+            };
+            ch.dry_align[state.dry_pos] = dry_in;
+            ch.delay[state.delay_pos] = dry_in;
             let read = (state.delay_pos + 1) % ch.delay.len();
             ch.current[state.pos] = if state.delay_valid >= layout.delay {
                 ch.delay[read]
@@ -265,6 +300,8 @@ pub(crate) fn process(
                 0.0
             };
         }
+        state.dry_pos = (state.dry_pos + 1) % LATENCY_FRAMES;
+        state.dry_valid = (state.dry_valid + 1).min(LATENCY_FRAMES);
         state.delay_valid = (state.delay_valid + 1).min(layout.delay);
         state.delay_pos = (state.delay_pos + 1) % (layout.delay + 1);
         state.pos += 1;
@@ -272,10 +309,12 @@ pub(crate) fn process(
             state.pos = 0;
             if layout.variants == 3 {
                 let mut sum = 0.0;
-                for s in &*channels[0].current {
-                    sum += s * s;
+                for ch in &channels {
+                    for s in &*ch.current {
+                        sum += s * s;
+                    }
                 }
-                let rms = (sum / HALF as f32).sqrt().clamp(0.0, 1.0);
+                let rms = (sum / (2 * HALF) as f32).sqrt().clamp(0.0, 1.0);
                 (state.first, state.second, state.blend) = if rms <= 0.33 {
                     (1, 0, rms / 0.33)
                 } else if rms <= 0.66 {
@@ -306,7 +345,7 @@ pub(crate) fn process(
             };
             state.low[side] += brightness * (wet - state.low[side]);
             let mix = settings.mix.as_f32();
-            frame[side] = frame[side] * (1.0 - mix) + state.low[side] * mix;
+            frame[side] = aligned_dry[side] * (1.0 - mix) + state.low[side] * mix;
         }
     }
 }

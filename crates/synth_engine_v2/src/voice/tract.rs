@@ -6,9 +6,9 @@ const N_MIN_SECTIONS: usize = 34;
 /// Longest tract (most sections → lowest formants: bass). Also the allocated
 /// waveguide capacity; the active length never exceeds it.
 const N_MAX_SECTIONS: usize = 54;
-/// Waveguide steps per audio sample (raises the effective tract rate so the
-/// formants land in the speech range).
-const TRACT_OVERSAMPLE: usize = 2;
+/// Physical waveguide clock rate in Hz (48 kHz × 2× oversampling), held constant
+/// across audio sample rates so tract geometry and formant frequencies stay invariant.
+const NOMINAL_TUBE_RATE: f32 = 96_000.0;
 /// Glottal open quotient (fixed in 6a).
 const GLOTTAL_OQ: f32 = 0.6;
 /// Relative position of the glottal flow peak within the open phase.
@@ -111,6 +111,10 @@ pub struct VocalTractState {
     rng_state: u32,
     tongue: f32,
     lips: f32,
+    step_accum: f32,
+    prev_out: f32,
+    curr_out: f32,
+    aa_ic: [[f32; 2]; 2],
 }
 impl Default for VocalTractState {
     fn default() -> Self {
@@ -124,8 +128,35 @@ impl Default for VocalTractState {
             rng_state: RNG_SEED,
             tongue: -1.0,
             lips: -1.0,
+            step_accum: 0.0,
+            prev_out: 0.0,
+            curr_out: 0.0,
+            aa_ic: [[0.0; 2]; 2],
         }
     }
+}
+
+/// Precompute a 4th-order Butterworth TPT SVF anti-alias lowpass (`[a1, a2, a3]` × 2)
+/// clocked at the waveguide rate whenever downsampling (`rate < NOMINAL_TUBE_RATE`).
+pub(crate) fn prepare_anti_alias(rate: crate::quantities::SampleRate) -> Option<[[f32; 3]; 2]> {
+    let sr = rate.as_f32().max(1.0);
+    let tube_step = (NOMINAL_TUBE_RATE / sr).clamp(0.0625, 16.0);
+    if tube_step <= 1.0 + 1e-5 {
+        return None;
+    }
+    let tube_rate = sr * tube_step;
+    let fc = (0.42 * sr).min(0.45 * tube_rate);
+    let g = (std::f32::consts::PI * fc / tube_rate).tan();
+    // 4th-order Butterworth damping factors: 2*cos(pi/8) and 2*cos(3*pi/8).
+    let ks = [1.847_759_1_f32, 0.765_366_9_f32];
+    let mut stages = [[0.0_f32; 3]; 2];
+    for (stage, k) in stages.iter_mut().zip(ks) {
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let a3 = g * a2;
+        *stage = [a1, a2, a3];
+    }
+    Some(stages)
 }
 impl VocalTractState {
     pub(crate) fn start(&mut self) {
@@ -341,6 +372,9 @@ impl<'a> Tube<'a> {
         &mut self,
         s: &mut VocalTractState,
         settings: VocalTractSettings,
+        rate: crate::quantities::SampleRate,
+        aa_stages: Option<[[f32; 3]; 2]>,
+        pitch_hz: f32,
         cv: [f32; 3],
     ) -> f32 {
         let tongue = (settings.tongue.as_f32() + CV_DEPTH * cv[0]).clamp(0.0, 1.0);
@@ -359,19 +393,49 @@ impl<'a> Tube<'a> {
             self.profile(s.tongue, s.lips, settings.constriction.as_f32());
         }
         self.velum_opening = (settings.nasality.as_f32() + CV_DEPTH * cv[2]).clamp(0.0, 1.0);
-        let flow = glottal_flow(s.phase.as_f32(), GLOTTAL_OQ);
-        let mut excitation = (flow - s.prev_flow) / s.increment;
-        s.prev_flow = flow;
-        self.glottal_reflection =
-            GLOTTAL_R_CLOSED + (GLOTTAL_R_OPEN - GLOTTAL_R_CLOSED) * flow.clamp(0.0, 1.0);
-        if settings.breathiness.as_f32() > 0.0 {
-            excitation += s.next_noise() * settings.breathiness.as_f32() * NOISE_GAIN;
+        let sr = rate.as_f32().max(1.0);
+        let tube_step = (NOMINAL_TUBE_RATE / sr).clamp(0.0625, 16.0);
+        let tube_inc = (pitch_hz / (sr * tube_step)).max(1e-5);
+        s.step_accum += tube_step;
+        let mut steps = 0usize;
+        while s.step_accum >= 1.0 && steps < 16 {
+            s.step_accum -= 1.0;
+            // Generate glottal excitation directly on the invariant 96 kHz tube clock so
+            // downsampling at >96 kHz (e.g. 192 kHz) never drops flow differences and
+            // upsampling at <=48 kHz drives every sub-step with its true glottal derivative.
+            let flow = glottal_flow(s.phase.as_f32(), GLOTTAL_OQ);
+            // Divide by the preceding tube-step phase increment that produced `s.phase` so an
+            // abrupt pitch jump without retrigger cannot amplify the finite-difference derivative.
+            let mut excitation = (flow - s.prev_flow) / s.increment.max(1e-5);
+            s.prev_flow = flow;
+            self.glottal_reflection =
+                GLOTTAL_R_CLOSED + (GLOTTAL_R_OPEN - GLOTTAL_R_CLOSED) * flow.clamp(0.0, 1.0);
+            if settings.breathiness.as_f32() > 0.0 {
+                excitation += s.next_noise() * settings.breathiness.as_f32() * NOISE_GAIN;
+            }
+            let drive = excitation * GLOTTAL_DRIVE;
+            let mut out = self.step_with_nose(drive);
+            if let Some(stages) = aa_stages {
+                for (st, [a1, a2, a3]) in s.aa_ic.iter_mut().zip(stages) {
+                    let v3 = out - st[1];
+                    let v1 = a1 * st[0] + a2 * v3;
+                    let v2 = st[1] + a2 * st[0] + a3 * v3;
+                    st[0] = 2.0 * v1 - st[0];
+                    st[1] = 2.0 * v2 - st[1];
+                    out = v2;
+                }
+            }
+            s.prev_out = s.curr_out;
+            s.curr_out = out;
+            steps += 1;
+            s.phase = s.phase.advance_fract(tube_inc);
+            s.increment = tube_inc;
         }
-        let mut radiated = 0.0;
-        for _ in 0..TRACT_OVERSAMPLE {
-            radiated += self.step_with_nose(excitation * GLOTTAL_DRIVE);
-        }
-        s.phase = s.phase.advance_fract(s.increment);
-        (radiated / TRACT_OVERSAMPLE as f32) * OUTPUT_GAIN * settings.level.as_f32()
+        let radiated = if (tube_step - 1.0).abs() < 1e-5 {
+            s.curr_out
+        } else {
+            s.prev_out + (s.curr_out - s.prev_out) * s.step_accum.clamp(0.0, 1.0)
+        };
+        radiated * OUTPUT_GAIN * settings.level.as_f32()
     }
 }

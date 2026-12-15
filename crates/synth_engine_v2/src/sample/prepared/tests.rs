@@ -229,6 +229,9 @@ fn unavailable_resources_silence_output_without_consuming_controls_or_changing_s
     let samples = [audio(0.25)];
     let state = NodeState::Sampler {
         descending: false,
+        seam_l: 0.0,
+        seam_r: 0.0,
+        seam_remaining: 0.0,
         cursor: SamplerCursor::initial(map),
         pitch: Hertz::new(440.0).unwrap(),
         glide: crate::voice::PitchGlideState::default(),

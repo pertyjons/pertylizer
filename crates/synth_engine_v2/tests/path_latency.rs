@@ -471,3 +471,75 @@ fn unrepresentable_history_is_refused_even_under_the_largest_memory_budget() {
     );
     assert!(outcome.report().latency().paths().is_none());
 }
+
+#[test]
+fn oversampled_voice_scope_history_agrees_between_ir_and_latency_analysis() {
+    // Regression for A1.7: `latency::analyze` must evaluate rate-dependent voice-scope history
+    // at the instrument's effective oversampled rate rather than the base stream rate.
+    use synth_engine_v2::oversampling::InstrumentRate;
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{Gain, Milliseconds, NormalizedValue, SampleRate, Seconds};
+    use synth_engine_v2::tuning::PreparedTuning;
+    use synth_engine_v2::voice::{GrainSource, GrainWindow, GranularOscSettings};
+    let settings = GranularOscSettings {
+        source: GrainSource::Sine,
+        grain_size: Milliseconds::new(20.0).unwrap(),
+        density: NormalizedValue::new(0.5).unwrap(),
+        position: NormalizedValue::new(0.5).unwrap(),
+        pos_spread: NormalizedValue::ZERO,
+        pitch_spread: NormalizedValue::ZERO,
+        pan_spread: NormalizedValue::ZERO,
+        window: GrainWindow::Hann,
+        level: Gain::UNITY,
+        freeze: false,
+        glide_time: Seconds::ZERO,
+    };
+    let build = |rate: InstrumentRate| {
+        GraphIr::builder()
+            .instrument_scope(
+                ExecutionScope::Voice,
+                PreparedTuning::equal_temperament().unwrap(),
+                Seconds::ZERO,
+                rate,
+            )
+            .node(
+                NodeId::new(1),
+                IrNodeKind::GranularOsc { settings },
+                ExecutionScope::Voice,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (NodeId::new(1), PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .expect("granular oversampled graph")
+    };
+    let host = HostProfile::harness(
+        SampleRate::new(24_000.0).unwrap(),
+        FrameCount::new(2048),
+        ChannelLayout::Stereo,
+    )
+    .expect("24 kHz harness profile");
+    let base_ir = build(InstrumentRate::Base);
+    let double_ir = build(InstrumentRate::Double);
+    let base_report = compile(&base_ir, &RenderConfig::new(host));
+    let double_report = compile(&double_ir, &RenderConfig::new(host));
+    assert!(base_report.plan().is_ok());
+    assert!(double_report.plan().is_ok());
+    let mutable_bytes = |outcome: &synth_engine_v2::compile::CompileOutcome| match outcome
+        .report()
+        .row(ResourceField::MutableStateBytes)
+        .expect("mutable row")
+        .requested()
+    {
+        ResourceAmount::Bytes(bytes) => bytes.get(),
+        other => panic!("unexpected amount: {other:?}"),
+    };
+    // At 24 kHz base rate, 2x oversampling (48 kHz) doubles GranularOsc's 2-second grain table.
+    assert!(
+        mutable_bytes(&double_report) > mutable_bytes(&base_report) * 3 / 2,
+        "2x oversampled GranularOsc history must reflect effective 48 kHz rate"
+    );
+}

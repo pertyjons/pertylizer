@@ -412,6 +412,16 @@ impl CompiledPlan {
                 || new.slot.plan() != other.id
                 || old.slot.index() >= self.taps.len()
                 || new.slot.index() >= other.taps.len()
+                || old
+                    .slot
+                    .index()
+                    .checked_add(old.instances.get() as usize)
+                    .is_none_or(|end| end > self.taps.len())
+                || new
+                    .slot
+                    .index()
+                    .checked_add(new.instances.get() as usize)
+                    .is_none_or(|end| end > other.taps.len())
             {
                 return Err(ContinuationError::Binding);
             }
@@ -529,38 +539,9 @@ impl CompiledPlan {
 }
 
 const fn eligible(node: &PreparedNode) -> bool {
-    matches!(
-        node,
-        PreparedNode::Silence
-            | PreparedNode::Constant { .. }
-            | PreparedNode::Impulse { .. }
-            | PreparedNode::Sine { .. }
-            | PreparedNode::Saw { .. }
-            | PreparedNode::Gain { .. }
-            | PreparedNode::Envelope { .. }
-            | PreparedNode::AuxEnvelope { .. }
-            | PreparedNode::VelocityScaler { .. }
-            | PreparedNode::Channel { .. }
-            | PreparedNode::Mix
-            | PreparedNode::Balance { .. }
-            | PreparedNode::Trim { .. }
-            | PreparedNode::SoftClip
-            | PreparedNode::HardClamp
-            | PreparedNode::Distortion { .. }
-            | PreparedNode::Delay { .. }
-            | PreparedNode::Compressor { .. }
-            | PreparedNode::Latency { .. }
-            | PreparedNode::Filter { .. }
-            | PreparedNode::Amplifier
-            | PreparedNode::Copy
-            | PreparedNode::Lfo { .. }
-            // Stage 5: `VoiceAmplifier` stays eligible (its `Smoothing::Quantum` level slot
-            // is guarded against base-trim continuation by `old.smoothing != Smoothing::None`
-            // above); `VoiceOutput` delegates `dither == true` state-identity checks to
-            // `render/migration.rs`.
-            | PreparedNode::VoiceAmplifier { .. }
-            | PreparedNode::VoiceOutput { .. }
-            | PreparedNode::Send { .. }
-            | PreparedNode::PostFaderSend { .. }
-    )
+    crate::render::migration::eligible(node)
+        || matches!(
+            node,
+            PreparedNode::Send { .. } | PreparedNode::PostFaderSend { .. }
+        )
 }

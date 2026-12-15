@@ -152,7 +152,9 @@ fn window(size: FftSizeOption) -> (&'static [f32], f32) {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct StreamState {
     cursor: usize,
+    filled: usize,
     frozen: bool,
+    was_unfrozen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -161,6 +163,7 @@ pub(crate) enum Processing {
         temporal: crate::quantities::NormalizedValue,
         frequency: crate::quantities::NormalizedValue,
         freeze: bool,
+        authored_freeze: bool,
     },
     Pitch {
         ratio: f32,
@@ -180,18 +183,45 @@ impl Processing {
                     Self::Pitch { .. } => 4,
                 }
     }
-    fn spectrum(self, re: &mut [f32], im: &mut [f32], memory: &mut [f32], frozen: &mut bool) {
-        let bins = re.len() / 2 + 1;
+    fn spectrum(self, re: &mut [f32], im: &mut [f32], memory: &mut [f32], state: &mut StreamState) {
+        let n = re.len();
+        let bins = n / 2 + 1;
         match self {
             Self::Blur {
                 temporal,
                 frequency,
                 freeze,
+                authored_freeze,
             } => {
                 let temporal = temporal.as_f32();
-                for k in 0..bins {
-                    if !freeze {
-                        memory[k] = (1.0 - temporal) * re[k].hypot(im[k]) + temporal * memory[k];
+                if !freeze {
+                    if temporal >= 1.0 {
+                        // At `blur_time = 1.0`, the unfrozen recurrence `(1 - 1)*mag + 1*mem`
+                        // cannot decay any captured spectrum (whether fully frozen or partially
+                        // captured during initial freeze); reset `memory` to the unfrozen zero
+                        // resting state.
+                        memory[..bins].fill(0.0);
+                    } else {
+                        for k in 0..bins {
+                            memory[k] =
+                                (1.0 - temporal) * re[k].hypot(im[k]) + temporal * memory[k];
+                        }
+                    }
+                    state.was_unfrozen = true;
+                    state.frozen = false;
+                } else if !state.frozen {
+                    if authored_freeze && !state.was_unfrozen {
+                        // Authored with initial `freeze: true`: capture incoming audio until
+                        // the first full FFT window completes, then lock `memory` so initial
+                        // freeze sustains audio instead of permanent silence.
+                        for k in 0..bins {
+                            memory[k] = re[k].hypot(im[k]);
+                        }
+                        if state.filled >= n {
+                            state.frozen = true;
+                        }
+                    } else {
+                        state.frozen = true;
                     }
                 }
                 let radius = (frequency.as_f32() * 64.0) as usize;
@@ -209,41 +239,233 @@ impl Processing {
                 }
             }
             Self::Pitch { ratio, freeze } => {
+                // Canonical half-plane phase encoding in `prev[k]`:
+                //   valid bin: `±(PREV_BIAS + atan2(cim, cre))` where `(cre, cim)` is rotated into
+                //   the right half-plane (`re >= 0`), so `|prev[k]|` lies in `[2.42, 5.58]` and
+                //   the sign bit records the `pi` half-turn with zero mantissa loss. This makes
+                //   `deviation` and `true_bin` bit-identical for anti-phase stereo channels (`R = -L`),
+                //   eliminating half-bin tie-breaking divergence.
+                //   `0.0` (cold memory) and `INVALID_PHASE` (10.0) fall outside `[2.0, 7.0]`.
+                // In `accum[k]`, wrapped synthesis phases lie in `[0, TAU)`, `INVALID_PHASE` (10.0)
+                // marks inactive bins, and values above 15.0 hold temporary `SEED_OFFSET + ph` seeds.
+                const PREV_BIAS: f32 = 4.0;
+                const INVALID_PHASE: f32 = 10.0;
+                const SEED_OFFSET: f32 = 20.0;
+                const PREV_PHASE_MAG_FLOOR: f32 = 1e-6;
                 let (prev, tail) = memory.split_at_mut(bins);
                 let (accum, tail) = tail.split_at_mut(bins);
                 let (mag, phase) = tail.split_at_mut(bins);
+                let step = std::f32::consts::FRAC_PI_2;
+                let has_prev = state.was_unfrozen || state.filled > n / 4;
                 if freeze {
-                    if *frozen {
-                        re[..bins].copy_from_slice(mag);
-                        im[..bins].copy_from_slice(phase);
+                    if state.frozen {
+                        for k in 0..bins {
+                            phase[k] = (phase[k] + accum[k]).rem_euclid(std::f32::consts::TAU);
+                            let (sin, cos) = phase[k].sin_cos();
+                            re[k] = mag[k] * cos;
+                            im[k] = mag[k] * sin;
+                        }
                     } else {
-                        mag.copy_from_slice(&re[..bins]);
-                        phase.copy_from_slice(&im[..bins]);
-                        *frozen = true;
+                        let mut cur_energy = 0.0_f32;
+                        let mut cap_energy = 0.0_f32;
+                        for k in 0..bins {
+                            cur_energy += re[k] * re[k] + im[k] * im[k];
+                            cap_energy += mag[k] * mag[k];
+                        }
+                        let capture = state.was_unfrozen
+                            || state.filled == 0
+                            || cur_energy >= cap_energy * 0.95;
+                        for k in 0..bins {
+                            let m = re[k].hypot(im[k]);
+                            let flipped = re[k] < 0.0 || (re[k] == 0.0 && im[k] < 0.0);
+                            let (cre, cim) = if flipped {
+                                (-re[k], -im[k])
+                            } else {
+                                (re[k], im[k])
+                            };
+                            let half_ph = cim.atan2(cre);
+                            let enc_mag = PREV_BIAS + half_ph;
+                            let ph = if flipped {
+                                (half_ph + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                            } else {
+                                half_ph.rem_euclid(std::f32::consts::TAU)
+                            };
+                            let prev_abs = prev[k].abs();
+                            let prev_valid = has_prev && (2.0..=7.0).contains(&prev_abs);
+                            let deviation = if prev_valid {
+                                let prev_half = prev_abs - PREV_BIAS;
+                                let prev_flipped = prev[k] < 0.0;
+                                let flip_pi = if flipped ^ prev_flipped {
+                                    std::f32::consts::PI
+                                } else {
+                                    0.0
+                                };
+                                let delta_ph = (enc_mag - PREV_BIAS) - prev_half + flip_pi;
+                                let mut d =
+                                    (delta_ph - step * k as f32).rem_euclid(std::f32::consts::TAU);
+                                if d > std::f32::consts::PI {
+                                    d -= std::f32::consts::TAU;
+                                }
+                                d
+                            } else {
+                                0.0
+                            };
+                            prev[k] = if m > PREV_PHASE_MAG_FLOOR {
+                                if flipped { -enc_mag } else { enc_mag }
+                            } else {
+                                INVALID_PHASE
+                            };
+                            if capture {
+                                mag[k] = m;
+                                phase[k] = ph;
+                                accum[k] = step * k as f32 + deviation;
+                            } else {
+                                phase[k] = (phase[k] + accum[k]).rem_euclid(std::f32::consts::TAU);
+                                let (sin, cos) = phase[k].sin_cos();
+                                re[k] = mag[k] * cos;
+                                im[k] = mag[k] * sin;
+                            }
+                        }
+                        if state.filled == 0 || state.was_unfrozen || state.filled >= n + n / 4 {
+                            state.frozen = true;
+                        }
+                    }
+                } else if (ratio - 1.0).abs() < 1e-6 {
+                    // Unity ratio (0 semitones): preserve the exact analysis spectrum for
+                    // perfect overlap-add reconstruction (including sub-bin low frequencies
+                    // near DC) while keeping phase trackers synchronized for smooth moves.
+                    state.frozen = false;
+                    state.was_unfrozen = true;
+                    for k in 0..bins {
+                        let m = re[k].hypot(im[k]);
+                        let flipped = re[k] < 0.0 || (re[k] == 0.0 && im[k] < 0.0);
+                        let (cre, cim) = if flipped {
+                            (-re[k], -im[k])
+                        } else {
+                            (re[k], im[k])
+                        };
+                        let half_ph = cim.atan2(cre);
+                        let enc_mag = PREV_BIAS + half_ph;
+                        let ph = if flipped {
+                            (half_ph + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                        } else {
+                            half_ph.rem_euclid(std::f32::consts::TAU)
+                        };
+                        if m > PREV_PHASE_MAG_FLOOR {
+                            prev[k] = if flipped { -enc_mag } else { enc_mag };
+                            accum[k] = ph;
+                        } else {
+                            prev[k] = INVALID_PHASE;
+                            accum[k] = INVALID_PHASE;
+                        }
                     }
                 } else {
-                    for k in 0..bins {
-                        mag[k] = re[k].hypot(im[k]);
-                        phase[k] = im[k].atan2(re[k]);
+                    let reset_accum = !has_prev || state.frozen;
+                    state.frozen = false;
+                    state.was_unfrozen = true;
+                    if reset_accum {
+                        accum.fill(INVALID_PHASE);
                     }
-                    re[..bins].fill(0.0);
-                    im[..bins].fill(0.0);
-                    let step = std::f32::consts::FRAC_PI_2;
+                    // `mag` accumulates L1 magnitude per destination bin; `re[bins..n]` (free
+                    // conjugate-mirror scratch overwritten below) accumulates L2 energy `sum m^2`
+                    // for bins `1..bins - 1`; `phase` accumulates magnitude-weighted phase
+                    // increment so multi-bin collisions advance `accum[dest]` once per hop.
+                    mag.fill(0.0);
+                    phase.fill(0.0);
+                    re[bins..n].fill(0.0);
                     for k in 0..bins {
-                        let mut deviation = (phase[k] - prev[k] - step * k as f32)
-                            .rem_euclid(std::f32::consts::TAU);
-                        if deviation > std::f32::consts::PI {
-                            deviation -= std::f32::consts::TAU;
+                        let m = re[k].hypot(im[k]);
+                        let flipped = re[k] < 0.0 || (re[k] == 0.0 && im[k] < 0.0);
+                        let (cre, cim) = if flipped {
+                            (-re[k], -im[k])
+                        } else {
+                            (re[k], im[k])
+                        };
+                        let half_ph = cim.atan2(cre);
+                        let enc_mag = PREV_BIAS + half_ph;
+                        let ph = if flipped {
+                            (half_ph + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                        } else {
+                            half_ph.rem_euclid(std::f32::consts::TAU)
+                        };
+                        let prev_abs = prev[k].abs();
+                        let prev_valid = has_prev && (2.0..=7.0).contains(&prev_abs);
+                        let deviation = if prev_valid {
+                            let prev_half = prev_abs - PREV_BIAS;
+                            let prev_flipped = prev[k] < 0.0;
+                            let flip_pi = if flipped ^ prev_flipped {
+                                std::f32::consts::PI
+                            } else {
+                                0.0
+                            };
+                            let delta_ph = (enc_mag - PREV_BIAS) - prev_half + flip_pi;
+                            let mut d =
+                                (delta_ph - step * k as f32).rem_euclid(std::f32::consts::TAU);
+                            if d > std::f32::consts::PI {
+                                d -= std::f32::consts::TAU;
+                            }
+                            d
+                        } else {
+                            0.0
+                        };
+                        prev[k] = if m > PREV_PHASE_MAG_FLOOR {
+                            if flipped { -enc_mag } else { enc_mag }
+                        } else {
+                            INVALID_PHASE
+                        };
+                        let true_bin = k as f32 + deviation / step;
+                        let shifted_bin = true_bin * ratio;
+                        // Exclude real-only DC (`k == 0`) from pitch-shifted accumulation so
+                        // sign flips on `re[0]` cannot map a spurious ±pi deviation into bin 1,
+                        // and reject out-of-band frequencies at or above Nyquist (`n / 2`)
+                        // before rounding so they cannot fold back through the real-only Nyquist bin.
+                        if k > 0 && shifted_bin >= 0.0 && shifted_bin < (n / 2) as f32 {
+                            // Bias rounding slightly away from exact half-integers (threshold at
+                            // ~0.4968 instead of 0.5000) so odd-bin octave-down shifts (e.g.
+                            // bin 17 * 0.5 = 8.5 ± 2e-6) never ping-pong across bins between hops.
+                            let dest = ((shifted_bin + 0.503_183_1).floor() as usize).min(bins - 2);
+                            let inc = (step * k as f32 + deviation) * ratio;
+                            if m > PREV_PHASE_MAG_FLOOR && accum[dest] > 7.0 && m >= mag[dest] {
+                                let parity = ((dest ^ k) & 1) as f32 * std::f32::consts::PI;
+                                let seeded = (ph + parity).rem_euclid(std::f32::consts::TAU);
+                                accum[dest] = SEED_OFFSET + seeded;
+                            }
+                            mag[dest] += m;
+                            phase[dest] += m * inc;
+                            if dest > 0 && dest < bins - 1 {
+                                re[n - dest] += m * m;
+                            }
                         }
-                        let dest = ((k as f32 + deviation / step) * ratio) as usize;
-                        if dest < bins {
-                            let angle = accum[dest] + step * dest as f32 + deviation * ratio;
-                            accum[dest] = angle.rem_euclid(std::f32::consts::TAU);
-                            let (sin, cos) = accum[dest].sin_cos();
-                            re[dest] += mag[k] * cos;
-                            im[dest] += mag[k] * sin;
+                    }
+                    for k in 0..bins {
+                        if mag[k] > PREV_PHASE_MAG_FLOOR {
+                            if accum[k] > 15.0 {
+                                accum[k] =
+                                    (accum[k] - SEED_OFFSET).rem_euclid(std::f32::consts::TAU);
+                            } else if accum[k] > 7.0 {
+                                let inc = phase[k] / mag[k];
+                                accum[k] = inc.rem_euclid(std::f32::consts::TAU);
+                            } else {
+                                let inc = phase[k] / mag[k];
+                                accum[k] = (accum[k] + inc).rem_euclid(std::f32::consts::TAU);
+                            }
+                            // By Parseval's theorem for a Hann window, collapsing a tone's bins
+                            // yields `sum m^2 = (3/8) * (N/2 * A)^2`; `sqrt(1.5 * sum m^2) = 0.75`
+                            // compensates the 4/3 ratio between single-Hann and Hann^2 OLA while
+                            // `min(mag[k], ...)` preserves isolated single-bin spectra at 1.0.
+                            let out_mag = if k > 0 && k < bins - 1 {
+                                mag[k].min((1.5 * re[n - k]).sqrt())
+                            } else {
+                                mag[k]
+                            };
+                            let (sin, cos) = accum[k].sin_cos();
+                            re[k] = out_mag * cos;
+                            im[k] = out_mag * sin;
+                        } else {
+                            accum[k] = INVALID_PHASE;
+                            re[k] = 0.0;
+                            im[k] = 0.0;
                         }
-                        prev[k] = phase[k];
                     }
                 }
             }
@@ -282,6 +504,13 @@ pub(crate) fn channel(
         let dry = spectral_input(frame[channel]);
         ring[state.cursor] = dry;
         state.cursor = (state.cursor + 1) % n;
+        state.filled = state.filled.saturating_add(1).min(n + n / 4);
+        if matches!(processing, Processing::Blur { freeze: false, .. }) {
+            state.was_unfrozen = true;
+        }
+        // `ring[state.cursor]` holds the sample written `N - 1` frames ago, aligning dry
+        // with the overlap-add STFT wet path's exact `N - 1`-frame algorithmic latency.
+        let aligned_dry = ring[state.cursor];
         if state.cursor.is_multiple_of(n / 4) {
             for j in 0..n {
                 real[j] = ring[(state.cursor + j) % n] * window[j];
@@ -290,7 +519,7 @@ pub(crate) fn channel(
             if !transform(size, Direction::Forward, real, imag) {
                 return;
             }
-            processing.spectrum(real, imag, memory, &mut state.frozen);
+            processing.spectrum(real, imag, memory, state);
             if !transform(size, Direction::Inverse, real, imag) {
                 return;
             }
@@ -300,16 +529,20 @@ pub(crate) fn channel(
         }
         let wet = overlap[state.cursor];
         overlap[state.cursor] = 0.0;
-        frame[channel] = dry * (1.0 - mix.as_f32()) + wet * mix.as_f32();
+        frame[channel] = aligned_dry * (1.0 - mix.as_f32()) + wet * mix.as_f32();
     }
 }
 
 impl crate::inserts::SpectralBlurSettings {
     pub(crate) fn processing(self) -> Processing {
+        self.processing_with_freeze(self.freeze)
+    }
+    pub(crate) fn processing_with_freeze(self, freeze: bool) -> Processing {
         Processing::Blur {
             temporal: self.blur_time,
             frequency: self.blur_freq,
-            freeze: self.freeze,
+            freeze,
+            authored_freeze: self.freeze,
         }
     }
 }
@@ -340,9 +573,13 @@ pub(crate) fn track(
     let (ring, tail) = history.split_at_mut(N);
     let (real, tail) = tail.split_at_mut(2 * N);
     let (imag, energy) = tail.split_at_mut(2 * N);
-    let minimum = (rate.as_f32() / settings.max_freq.as_f32()) as usize;
-    let maximum = (rate.as_f32() / settings.min_freq.as_f32()).min(1024.0) as usize;
-    if minimum >= maximum {
+    let sr = rate.as_f32();
+    let min_f = settings.min_freq.as_f32();
+    let max_f = settings.max_freq.as_f32();
+    let minimum = ((sr / max_f).floor() as usize).max(1);
+    let maximum = ((sr / min_f).ceil() as usize).min(1024);
+    if min_f >= max_f || minimum > maximum {
+        state.gate = false;
         return;
     }
     energy[0] = 0.0;
@@ -352,6 +589,7 @@ pub(crate) fn track(
         energy[i + 1] = energy[i] + v * v;
     }
     if energy[N] < 1e-8 {
+        state.gate = false;
         return;
     }
     real[N..].fill(0.0);
@@ -376,44 +614,229 @@ pub(crate) fn track(
             0.0
         }
     }
-    let mut best = 0.0;
-    let mut peak = 0;
-    for lag in minimum..=maximum {
-        let value = correlation(lag, energy, real);
-        if value > best {
-            best = value;
-            peak = lag;
-        }
-    }
-    if peak > 0 {
-        let mut shift = 0.0;
-        if peak > minimum && peak < maximum {
-            let previous = correlation(peak - 1, energy, real);
-            let next = correlation(peak + 1, energy, real);
-            let divisor = previous - 2.0 * best + next;
-            if divisor.abs() > 1e-10 {
-                shift = 0.5 * (previous - next) / divisor;
+    // Estimate fractional lag shift and vertex height for a local correlation maximum.
+    // For short periods (lag < 32), the exact 3-point cosine interpolator eliminates parabolic
+    // bias near Nyquist/2 (e.g. 7500 Hz at 32 kHz, period 4.27 samples).
+    fn refine_peak(lag: usize, prev: f32, val: f32, next: f32) -> (f32, f32) {
+        if lag < 32 && val > 1e-6 {
+            let cos_w = ((prev + next) / (2.0 * val)).clamp(-1.0, 1.0);
+            if cos_w.abs() < 0.999 {
+                let w = cos_w.acos();
+                let sin_w = w.sin();
+                if w > 1e-6 && sin_w.abs() > 1e-6 {
+                    let s_term = (next - prev) / (2.0 * sin_w);
+                    let shift = (s_term.atan2(val) / w).clamp(-0.5, 0.5);
+                    let est = val.hypot(s_term).max(val).min(1.0);
+                    return (shift, est);
+                }
             }
         }
-        let lag = peak as f32 + shift;
-        if lag > 0.0 {
-            state.frequency = rate.as_f32() / lag;
+        let divisor = prev - 2.0 * val + next;
+        if val >= prev && val >= next && divisor < -1e-10 {
+            let shift = (0.5 * (prev - next) / divisor).clamp(-0.5, 0.5);
+            let est = (val - 0.25 * (prev - next) * shift).max(val).min(1.0);
+            (shift, est)
+        } else {
+            (0.0, val.min(1.0))
         }
     }
-    let k = (0.5 + N as f32 * state.frequency / rate.as_f32()) as usize;
-    let coeff = 2.0 * (std::f32::consts::TAU * k as f32 / N as f32).cos();
-    let (mut a, mut b) = (0.0, 0.0);
-    for &sample in ring.iter() {
-        let v = sample + coeff * a - b;
-        b = a;
-        a = v;
+    // Scan true local maxima in `[minimum, maximum]` whose refined frequency falls within
+    // `[min_f, max_f]` (with 0.1% boundary tolerance). Strong harmonics above `max_freq`
+    // (e.g. 375 Hz + 5x 750 Hz with `max_freq = 600`) therefore do not suppress a valid
+    // in-range fundamental, while pure tones above `max_freq` are rejected below by the
+    // Blackman-windowed Goertzel fundamental check (-58 dB sidelobe rejection).
+    fn in_authored_range(lag: usize, shift: f32, sr: f32, min_f: f32, max_f: f32) -> bool {
+        let refined_lag = lag as f32 + shift;
+        if refined_lag <= 0.0 {
+            return false;
+        }
+        let refined_freq = sr / refined_lag;
+        refined_freq >= min_f * 0.999 && refined_freq <= max_f * 1.001
     }
-    let mag = (a * a + b * b - coeff * a * b).max(0.0).sqrt() / N as f32;
-    let confidence =
-        (best.clamp(0.0, 1.0) * (mag / (energy[N].sqrt() + 1e-10)).clamp(0.0, 1.0)).sqrt();
+    let mut best_peak_est = 0.0_f32;
+    let mut prev = correlation(minimum - 1, energy, real);
+    for lag in minimum..=maximum {
+        let value = correlation(lag, energy, real);
+        let next = if lag + 1 < N {
+            correlation(lag + 1, energy, real)
+        } else {
+            f32::NEG_INFINITY
+        };
+        if value > prev && value >= next && value > 0.0 {
+            let (s, est) = refine_peak(lag, prev, value, next);
+            if in_authored_range(lag, s, sr, min_f, max_f) && est > best_peak_est {
+                best_peak_est = est;
+            }
+        }
+        prev = value;
+    }
+    if best_peak_est <= 0.0 {
+        state.gate = false;
+        return;
+    }
+    // Prefer the earliest local maximum whose interpolated peak reaches 90% of the strongest
+    // in-range local maximum so integer-lag quantization neither favors a 2x/4x subharmonic
+    // nor rejects valid short fractional periods.
+    let threshold = best_peak_est * 0.9;
+    let mut peak = 0usize;
+    let mut shift = 0.0_f32;
+    let mut best_interp = 0.0_f32;
+    prev = correlation(minimum - 1, energy, real);
+    for lag in minimum..=maximum {
+        let value = correlation(lag, energy, real);
+        let next = if lag + 1 < N {
+            correlation(lag + 1, energy, real)
+        } else {
+            f32::NEG_INFINITY
+        };
+        if value > prev && value >= next && value > 0.0 {
+            let (s, est) = refine_peak(lag, prev, value, next);
+            if in_authored_range(lag, s, sr, min_f, max_f) && est >= threshold {
+                peak = lag;
+                shift = s;
+                best_interp = est;
+                break;
+            }
+        }
+        prev = value;
+    }
+    // Evaluate Blackman-windowed Goertzel tonal ratio at `freq` (-58 dB sidelobe rejection).
+    // For a pure sinusoid of amplitude A, |X_blk(w)| = (0.42 * N / 2) * A and
+    // sqrt(sum (w[i]*x[i])^2) = sqrt(0.3046 * N / 2) * A, so `tone_norm` normalizes to 1.0.
+    fn blackman_goertzel_ratio(ring: &[f32], cursor: usize, freq: f32, sr: f32) -> f32 {
+        let tone_norm = (2.0 * 0.3046 / (0.42 * 0.42 * N as f32)).sqrt();
+        let omega = std::f32::consts::TAU * freq / sr;
+        let coeff = 2.0 * omega.cos();
+        let cos_step = (std::f32::consts::TAU / N as f32).cos();
+        let mut c_prev = cos_step;
+        let mut c_curr = 1.0_f32;
+        let mut w_energy = 0.0_f32;
+        let (mut a, mut b) = (0.0, 0.0);
+        for i in 0..N {
+            let c2 = 2.0 * c_curr * c_curr - 1.0;
+            let w = 0.42 - 0.5 * c_curr + 0.08 * c2;
+            let sample = ring[(cursor + i) % N] * w;
+            w_energy += sample * sample;
+            let v = sample + coeff * a - b;
+            b = a;
+            a = v;
+            let c_next = 2.0 * cos_step * c_curr - c_prev;
+            c_prev = c_curr;
+            c_curr = c_next;
+        }
+        let mag = (a * a + b * b - coeff * a * b).max(0.0).sqrt() * tone_norm;
+        (mag / (w_energy.sqrt() + 1e-10)).clamp(0.0, 1.0)
+    }
+    if peak == 0 {
+        state.gate = false;
+        return;
+    }
+    // Disambiguate strong in-range harmonics (e.g. 375 Hz + 5x 750 Hz with default
+    // max_freq = 2000 Hz, where lag 64 reaches r = 0.923 >= 0.90 while the true fundamental
+    // at lag 128 reaches r = 1.0): if a stronger peak exists later, check integer period
+    // multiples k = 2..=8 and promote when a strictly stronger in-range peak also carries
+    // genuine Blackman-Goertzel fundamental energy (>= 0.05, well above -58 dB sidelobes).
+    // Pure short fractional tones (e.g. 7500 Hz @ 32 kHz) have ~0 subharmonic energy and
+    // stay on their earliest peak.
+    for _ in 0..3 {
+        if best_interp >= best_peak_est * 0.995 {
+            break;
+        }
+        let cur_lag = peak as f32 + shift;
+        let mut promoted = false;
+        for k in 2..=8usize {
+            let target = (k as f32 * cur_lag).round() as usize;
+            if target > maximum + 2 {
+                break;
+            }
+            let lo = (peak + 1).max(target.saturating_sub(2));
+            let hi = (target + 2).min(maximum);
+            if lo > hi {
+                continue;
+            }
+            let mut cand_peak = 0usize;
+            let mut cand_shift = 0.0_f32;
+            let mut cand_est = best_interp * 1.005;
+            for lag_c in lo..=hi {
+                let c_prev = correlation(lag_c - 1, energy, real);
+                let c_val = correlation(lag_c, energy, real);
+                let c_next = if lag_c + 1 < N {
+                    correlation(lag_c + 1, energy, real)
+                } else {
+                    f32::NEG_INFINITY
+                };
+                if c_val > c_prev && c_val >= c_next && c_val > 0.0 {
+                    let (s_c, est_c) = refine_peak(lag_c, c_prev, c_val, c_next);
+                    if in_authored_range(lag_c, s_c, sr, min_f, max_f) && est_c > cand_est {
+                        cand_peak = lag_c;
+                        cand_shift = s_c;
+                        cand_est = est_c;
+                    }
+                }
+            }
+            if cand_peak != 0 {
+                let cand_freq = (sr / (cand_peak as f32 + cand_shift)).max(min_f).min(max_f);
+                if blackman_goertzel_ratio(ring, state.cursor, cand_freq, sr) >= 0.05 {
+                    peak = cand_peak;
+                    shift = cand_shift;
+                    best_interp = cand_est;
+                    promoted = true;
+                    break;
+                }
+            }
+        }
+        if !promoted {
+            break;
+        }
+    }
+    let lag = peak as f32 + shift;
+    if lag > 0.0 {
+        state.frequency = (sr / lag).max(min_f).min(max_f);
+    }
+    let tone_ratio = blackman_goertzel_ratio(ring, state.cursor, state.frequency, sr);
+    // Reject pure out-of-range tones independently of sensitivity while preserving genuine
+    // fundamentals beneath strong out-of-range harmonics (e.g. 375 Hz + 10x 750 Hz @ 48 kHz):
+    // - When `|excl_freq - state.frequency| >= 3 * (sr / N)`, Blackman sidelobes are <= -58 dB,
+    //   so `tone_ratio >= 0.05` proves genuine fundamental energy at `state.frequency`.
+    // - When `< 3` FFT bins apart (which implies `excl_lag > N / 6 = 341`, where parabolic
+    //   interpolation error on a pure tone is < 1e-5), pure out-of-range tones (375/400/470 Hz
+    //   @ 192 kHz) reach `est >= best_interp * 0.998` while even a 10x harmonic stays <= 0.9802.
+    if peak > 2 {
+        let three_bins_hz = 3.0 * sr / N as f32;
+        let mut excl_prev = correlation(1, energy, real);
+        for excl_lag in 2..peak {
+            let value = correlation(excl_lag, energy, real);
+            let next = correlation(excl_lag + 1, energy, real);
+            if value > excl_prev && value >= next && value > 0.0 {
+                let (s, est) = refine_peak(excl_lag, excl_prev, value, next);
+                let refined_lag = excl_lag as f32 + s;
+                let excl_freq = if refined_lag > 0.0 {
+                    sr / refined_lag
+                } else {
+                    0.0
+                };
+                let above_max = excl_freq > max_f * 1.001;
+                if excl_lag < minimum || above_max {
+                    let far_enough_for_blackman =
+                        (excl_freq - state.frequency).abs() >= three_bins_hz;
+                    let is_pure_oob = if far_enough_for_blackman {
+                        est >= best_interp * 0.98 && tone_ratio < 0.05
+                    } else {
+                        est >= best_interp * 0.998
+                    };
+                    if is_pure_oob {
+                        state.gate = false;
+                        return;
+                    }
+                }
+            }
+            excl_prev = value;
+        }
+    }
+    let confidence = (best_interp.clamp(0.0, 1.0) * tone_ratio).sqrt();
     state.gate = confidence > settings.sensitivity.as_f32();
 }
 mod pad;
-pub(crate) use pad::{PAD_HISTORY, PAD_SIZE, prepare_pad};
+pub(crate) use pad::{PAD_HISTORY, PAD_SIZE, pad_base_bin, prepare_pad};
 #[cfg(test)]
 mod tests;

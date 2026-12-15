@@ -275,7 +275,10 @@ impl GraphIr {
                 node.scope() == ExecutionScope::Voice && self.descriptor(node.kind()).is_some()
             })
             .count();
-        let sums = crate::compile::resource_original::voice_sum_sources_original(self).len();
+        let sums = crate::compile::resource_original::voice_sum_sources_original(self)
+            .iter()
+            .map(|id| self.output_count(*id))
+            .fold(0_usize, usize::saturating_add);
         WritesPerNote::at_least(u32::try_from(voice_nodes.saturating_add(sums)).unwrap_or(u32::MAX))
     }
 

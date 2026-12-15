@@ -946,3 +946,245 @@ fn live_swap_preserves_pending_stereo_capture_through_the_fade() {
     assert_eq!(Some(live.active().plan_id()), candidate);
     assert!(live.collect_retired(|_| {}));
 }
+
+#[test]
+fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::inserts::{FftSizeOption, GranularFxSettings, SpectralBlurSettings};
+    use synth_engine_v2::quantities::{Milliseconds, NormalizedValue, Seconds};
+
+    const SINE: NodeId = NodeId::new(40);
+    const BLUR: NodeId = NodeId::new(41);
+    const GRAN: NodeId = NodeId::new(42);
+    const VOICE_AMP: NodeId = NodeId::new(43);
+    const CHAN: NodeId = NodeId::new(45);
+
+    let graph = GraphIr::builder()
+        .node(
+            SINE,
+            IrNodeKind::Sine {
+                frequency: synth_engine_v2::quantities::Hertz::new(375.0).unwrap(),
+                amplitude: Amplitude::new(0.5).unwrap(),
+            },
+            ExecutionScope::Voice,
+        )
+        .node(
+            ENVELOPE,
+            IrNodeKind::Envelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: NormalizedValue::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+            },
+            ExecutionScope::Voice,
+        )
+        .node(VOICE_AMP, IrNodeKind::Amplifier, ExecutionScope::Voice)
+        .node(
+            CHAN,
+            IrNodeKind::Channel {
+                fader: Amplitude::UNITY,
+                pan: synth_engine_v2::controller::BipolarValue::ZERO,
+                muted: false,
+            },
+            ExecutionScope::Channel(synth_engine_v2::ir::ChannelTag::FIRST),
+        )
+        .node(
+            BLUR,
+            IrNodeKind::SpectralBlur {
+                settings: SpectralBlurSettings {
+                    fft_size: FftSizeOption::Fft512,
+                    blur_time: NormalizedValue::new(0.2).unwrap(),
+                    blur_freq: NormalizedValue::ZERO,
+                    freeze: false,
+                    mix: NormalizedValue::FULL,
+                },
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            GRAN,
+            IrNodeKind::GranularFx {
+                settings: GranularFxSettings {
+                    buffer: Seconds::new(0.5).unwrap(),
+                    grain_size: Milliseconds::new(30.0).unwrap(),
+                    density: NormalizedValue::new(0.7).unwrap(),
+                    position: NormalizedValue::ZERO,
+                    pos_spread: NormalizedValue::ZERO,
+                    pitch_spread: NormalizedValue::ZERO,
+                    pan_spread: NormalizedValue::ZERO,
+                    freeze: false,
+                    mix: NormalizedValue::FULL,
+                },
+            },
+            ExecutionScope::Global,
+        )
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (SINE, PortId::FIRST),
+            (VOICE_AMP, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (ENVELOPE, PortId::FIRST),
+            (VOICE_AMP, synth_engine_v2::node::AMPLIFIER_CONTROL),
+            SignalDomain::Control,
+        )
+        .connect(
+            (VOICE_AMP, PortId::FIRST),
+            (CHAN, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (CHAN, PortId::FIRST),
+            (BLUR, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (BLUR, PortId::FIRST),
+            (GRAN, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (GRAN, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .tuning(ExecutionScope::Voice, common::twelve_tet())
+        .declaring(live_only(4, 4))
+        .build()
+        .expect("valid live freeze graph");
+
+    let profile = common::profile(128, ChannelLayout::Stereo);
+    let plan = compile(&graph, &RenderConfig::new(profile))
+        .into_plan()
+        .expect("compile");
+    let note_slot = plan.resolve_note(ENVELOPE).expect("note slot");
+    let blur_freeze = plan
+        .resolve_parameter(BLUR, parameters::SPECTRAL_BLUR_FREEZE)
+        .expect("blur freeze slot");
+    let gran_freeze = plan
+        .resolve_parameter(GRAN, parameters::GRANULAR_FX_FREEZE)
+        .expect("granular freeze slot");
+    let fader_slot = plan.channels().first().expect("channel").fader;
+    let src = source();
+
+    let mut live = LiveInputStream::prepare(
+        plan,
+        profile,
+        note_slot,
+        &[src],
+        EventCount::measured(16),
+        PreparedBytes::measured(8_000_000),
+    )
+    .expect("live stream");
+    live.prepare_parameters(
+        &[blur_freeze, gran_freeze, fader_slot],
+        PreparedBytes::measured(12_000_000),
+    )
+    .expect("quantum-rate freeze controls must register for live parameter updates");
+
+    // Non-boolean values must be rejected with Configuration without advancing version.
+    for invalid in [-1.0_f32, 0.25, 0.5, 2.0] {
+        assert!(
+            matches!(
+                live.update_parameter(
+                    blur_freeze,
+                    UpdateVersion::new(1).unwrap(),
+                    ParameterValue::new(invalid).unwrap(),
+                ),
+                Err(LiveInputError::Configuration)
+            ),
+            "non-boolean {invalid} must be rejected for Gate freeze parameter"
+        );
+        assert!(matches!(
+            live.update_parameter(
+                gran_freeze,
+                UpdateVersion::new(1).unwrap(),
+                ParameterValue::new(invalid).unwrap(),
+            ),
+            Err(LiveInputError::Configuration)
+        ));
+    }
+
+    // Start a held note and warm up unfrozen audio across a full 512-frame FFT window and capture buffer.
+    let _id = offer(&mut live, src, 1, 0, [0x90, 69, 127]);
+    let mut buf = vec![0.0_f32; 64 * 2];
+    for _ in 0..40 {
+        let block = AudioBlockMut::new(&mut buf, 64, ChannelLayout::Stereo).unwrap();
+        live.render(block).unwrap();
+    }
+
+    // Publish live boolean freeze=1.0 on both effects and mute upstream channel fader.
+    live.update_parameter(
+        blur_freeze,
+        UpdateVersion::new(1).unwrap(),
+        ParameterValue::ONE,
+    )
+    .expect("freeze=1.0 must succeed");
+    live.update_parameter(
+        gran_freeze,
+        UpdateVersion::new(1).unwrap(),
+        ParameterValue::ONE,
+    )
+    .expect("freeze=1.0 must succeed");
+    live.update_parameter(
+        fader_slot,
+        UpdateVersion::new(1).unwrap(),
+        ParameterValue::ZERO,
+    )
+    .expect("fader=0.0 must succeed");
+
+    let mut frozen_peak = 0.0_f32;
+    for _ in 0..80 {
+        let block = AudioBlockMut::new(&mut buf, 64, ChannelLayout::Stereo).unwrap();
+        live.render(block).unwrap();
+        for &s in &buf {
+            assert!(s.is_finite());
+            frozen_peak = frozen_peak.max(s.abs());
+        }
+    }
+    assert_eq!(
+        live.parameter_status(blur_freeze),
+        Some(UpdateStatus::Applied(UpdateVersion::new(1).unwrap()))
+    );
+    assert_eq!(
+        live.parameter_status(gran_freeze),
+        Some(UpdateStatus::Applied(UpdateVersion::new(1).unwrap()))
+    );
+    assert!(
+        frozen_peak > 0.01,
+        "live freeze=1.0 must sustain audible output while upstream input is muted (peak={frozen_peak})"
+    );
+
+    // Unfreeze both effects via live parameter updates; output must decay cleanly to silence.
+    live.update_parameter(
+        blur_freeze,
+        UpdateVersion::new(2).unwrap(),
+        ParameterValue::ZERO,
+    )
+    .expect("freeze=0.0 must succeed");
+    live.update_parameter(
+        gran_freeze,
+        UpdateVersion::new(2).unwrap(),
+        ParameterValue::ZERO,
+    )
+    .expect("freeze=0.0 must succeed");
+    for _ in 0..600 {
+        let block = AudioBlockMut::new(&mut buf, 64, ChannelLayout::Stereo).unwrap();
+        live.render(block).unwrap();
+    }
+    assert_eq!(
+        live.parameter_status(blur_freeze),
+        Some(UpdateStatus::Applied(UpdateVersion::new(2).unwrap()))
+    );
+    assert_eq!(
+        live.parameter_status(gran_freeze),
+        Some(UpdateStatus::Applied(UpdateVersion::new(2).unwrap()))
+    );
+    assert!(
+        buf.iter().all(|v| v.abs() < 1e-4),
+        "live freeze=0.0 must release and decay to silence"
+    );
+}

@@ -136,9 +136,11 @@ impl PerformanceIngress {
                     all(test, feature = "simulated-ingress"),
                     feature = "mixed-transfer-rehearsal"
                 ))]
-                if event.is_none_or(|event| {
-                    matches!(event.payload(), crate::render::EventPayload::Bend { .. })
-                }) {
+                if self.mixed_bend_budget > 0
+                    && event.is_none_or(|event| {
+                        matches!(event.payload(), crate::render::EventPayload::Bend { .. })
+                    })
+                {
                     self.mixed_bend_queued = self.mixed_bend_queued.saturating_sub(1);
                 }
             }
@@ -257,24 +259,6 @@ impl PerformanceIngress {
                 // voice has started and may be taken.
                 if let Some(slot) = self.pending.get_mut(index) {
                     *slot = Some(pending);
-                }
-            }
-            if let Some((at, cents)) = pending.bend
-                && pending.started
-            {
-                let bend = stamp(
-                    at,
-                    crate::render::EventPayload::Bend {
-                        identity: pending.identity,
-                        cents,
-                    },
-                );
-                if publication.reaches(bend) {
-                    publication.charge(ProducerClass::Live, bend)?;
-                    pending.bend = None;
-                    if let Some(slot) = self.pending.get_mut(index) {
-                        *slot = Some(pending);
-                    }
                 }
             }
             if !releases {

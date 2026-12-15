@@ -238,7 +238,12 @@ fn missing_empty_and_wrong_shaped_objects_have_distinct_default_policies() {
             .unwrap()
             .constructor()
             .len();
-        assert_eq!(output.entries().count(), fields + 1, "{kind:?}");
+        let dsp_diffs =
+            synth_v1_import::authoring::saved_parameters::dsp_differences::playback_differences(
+                &document.data().master.effects.nodes[0].definition,
+            )
+            .count();
+        assert_eq!(output.entries().count(), fields + 1 + dsp_diffs, "{kind:?}");
         assert_eq!(
             output
                 .entries()

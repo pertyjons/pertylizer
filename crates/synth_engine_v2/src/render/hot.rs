@@ -2029,6 +2029,9 @@ impl PreparedRenderer {
             if self.modulated.get(row).copied().unwrap_or(false) {
                 continue;
             }
+            if let Some(slot) = self.parameter_slots.get_mut(row) {
+                slot.clear_seed_prepass();
+            }
             self.advance_row(row);
         }
 

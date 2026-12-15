@@ -74,6 +74,18 @@ impl GraphTrace {
             .filter(|edge| edge.to.port.as_str() == "vowel_cv")
             .map(|edge| edge.to.node)
             .collect();
+        let pitch_cv_inputs: std::collections::BTreeSet<_> = self
+            .edges
+            .iter()
+            .filter(|edge| matches!(edge.to.port.as_str(), "pitch_cv" | "freq_cv" | "fm"))
+            .map(|edge| (edge.to.node, edge.to.port.as_str()))
+            .collect();
+        let clock_inputs: std::collections::BTreeSet<_> = self
+            .edges
+            .iter()
+            .filter(|edge| edge.to.port.as_str() == "clock")
+            .map(|edge| edge.to.node)
+            .collect();
         for module in self.modules {
             let playback_difference = match &module.node.definition {
                 NodeDefinition::AmFormant(_) | NodeDefinition::FormantFilter(_)
@@ -81,6 +93,10 @@ impl GraphTrace {
                 {
                     Some("v1_vowel_cv_depends_on_processing_block_size")
                 }
+                NodeDefinition::VoiceSynth(_) if vowel_inputs.contains(&module.node.id) => Some(
+                    crate::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::VoiceSynthMidQuantumBlockNorm
+                        .capability_id(),
+                ),
                 NodeDefinition::MechanicalNoise(_) | NodeDefinition::DriftGenerator(_) => {
                     Some("v1_noise_sequence_uses_native_voice_identity")
                 }
@@ -98,6 +114,61 @@ impl GraphTrace {
                     ReportAction::Unqualified {
                         owner: ReportOwner::entity(module.node.id),
                         capability: CapabilityId::new(capability.into())?,
+                    },
+                )?;
+            }
+            if matches!(module.node.definition, NodeDefinition::AmFormant(_))
+                && vowel_inputs.contains(&module.node.id)
+            {
+                report.record_interpreted(
+                    module.path.clone(),
+                    ReportAction::Unqualified {
+                        owner: ReportOwner::entity(module.node.id),
+                        capability: CapabilityId::new(
+                            crate::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::AmFormantPerSampleVowelCv
+                                .capability_id()
+                                .into(),
+                        )?,
+                    },
+                )?;
+            }
+            let pitch_port = match &module.node.definition {
+                NodeDefinition::SubOscillator(_)
+                | NodeDefinition::AmFormant(_)
+                | NodeDefinition::PadSynth(_)
+                | NodeDefinition::GranularOsc(_) => Some("pitch_cv"),
+                NodeDefinition::AdditiveOsc(_)
+                | NodeDefinition::RingMod(_)
+                | NodeDefinition::FractalOsc(_) => Some("freq_cv"),
+                NodeDefinition::WavetableOscillator(_) => Some("fm"),
+                _ => None,
+            };
+            if pitch_port.is_some_and(|port| pitch_cv_inputs.contains(&(module.node.id, port))) {
+                report.record_interpreted(
+                    module.path.clone(),
+                    ReportAction::Unqualified {
+                        owner: ReportOwner::entity(module.node.id),
+                        capability: CapabilityId::new(
+                            crate::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::ExtendedPitchCvRange
+                                .capability_id()
+                                .into(),
+                        )?,
+                    },
+                )?;
+            }
+            if let NodeDefinition::TuringMachine(tm) = &module.node.definition
+                && tm.range.as_normalized().as_f32() <= 0.5
+                && clock_inputs.contains(&module.node.id)
+            {
+                report.record_interpreted(
+                    module.path.clone(),
+                    ReportAction::Unqualified {
+                        owner: ReportOwner::entity(module.node.id),
+                        capability: CapabilityId::new(
+                            crate::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::TuringMachineRangeAndExternalGate
+                                .capability_id()
+                                .into(),
+                        )?,
                     },
                 )?;
             }

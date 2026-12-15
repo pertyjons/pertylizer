@@ -216,7 +216,9 @@ pub const CONVOLVER: Kernel = Kernel(convolver);
 pub fn convolver(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::Convolver {
-            settings, layout, ..
+            settings,
+            rate,
+            layout,
         },
         NodeState::Convolver(memory),
     ) = (prepared, state)
@@ -234,14 +236,14 @@ pub fn convolver(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
         {
             let end = event.frame() * 2;
             if let Some(span) = io.out.get_mut(start..end) {
-                crate::convolution::process(*settings, *layout, memory, io.history, span);
+                crate::convolution::process(*settings, *rate, *layout, memory, io.history, span);
                 *memory = Default::default();
                 start = end;
             }
         }
     }
     if let Some(span) = io.out.get_mut(start..) {
-        crate::convolution::process(*settings, *layout, memory, io.history, span);
+        crate::convolution::process(*settings, *rate, *layout, memory, io.history, span);
     }
 }
 /// Stereo PhaseVocoder processing.
@@ -333,12 +335,19 @@ pub fn spectral_blur(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
     spectral_effect(prepared, state, io);
 }
 fn spectral_effect(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let freeze_ramp = io.timeline.rate.ramp(io.ramps, 0);
     let (size, mix, processing) = match prepared {
         PreparedNode::PhaseVocoder { settings } => {
             (settings.fft_size, settings.mix, settings.processing())
         }
         PreparedNode::SpectralBlur { settings } => {
-            (settings.fft_size, settings.mix, settings.processing())
+            let authored = if settings.freeze { 1.0 } else { 0.0 };
+            let freeze = control_at(freeze_ramp, 0, authored) > 0.5;
+            (
+                settings.fft_size,
+                settings.mix,
+                settings.processing_with_freeze(freeze),
+            )
         }
         _ => return,
     };
@@ -780,6 +789,14 @@ pub enum PreparedNode {
         rate: SampleRate,
         /// Reserved history frames, per side.
         line: usize,
+        /// Resolved fundamental frequency from the scope's [`crate::tuning::PreparedTuning`]
+        /// (or 12-TET fallback when the scope declares no tuning).
+        root: Hertz,
+        /// `true` when `root` differs from the 12-TET reference frequency for `settings.base_note`.
+        /// Custom-tuned instances use a passive Cytomic TPT SVF bandpass so arbitrary low or
+        /// microtonal frequencies avoid f32 RBJ denominator cancellation, while 12-TET keeps the
+        /// pre-existing RBJ TDF-II path bit-for-bit intact.
+        custom_tuned: bool,
     },
     /// Prepared BbdDelay insert.
     BbdDelay {
@@ -956,6 +973,8 @@ pub enum PreparedNode {
     Noise {
         settings: crate::voice::NoiseSettings,
         rate: SampleRate,
+        brown_pole: f32,
+        brown_gain: f32,
     },
     /// Prepared Mixer controls.
     Mixer {
@@ -1010,6 +1029,8 @@ pub enum PreparedNode {
         settings: crate::voice::PadSynthSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Quantized fundamental cycle count inside the prepared periodic table.
+        base_bin: f64,
         /// Prepared scope pitch glide coefficient.
         glide: crate::voice::PreparedPitchGlide,
     },
@@ -1099,6 +1120,9 @@ pub enum PreparedNode {
         rate: SampleRate,
         /// Prepared scope pitch glide coefficient.
         glide: crate::voice::PreparedPitchGlide,
+        /// Precomputed 4th-order Butterworth TPT SVF stages (`[a1, a2, a3]` × 2)
+        /// when downsampling from the 96 kHz tube clock (`rate < 96 kHz`).
+        aa_stages: Option<[[f32; 3]; 2]>,
     },
     /// Prepared SpatialPanner voice controls.
     SpatialPanner {
@@ -1358,6 +1382,8 @@ pub struct LfoState {
     pub(crate) smooth_target: f64,
     /// Last transport beat-locked cycle floor observed under `tempo_sync`.
     pub(crate) last_sync_cycle: Option<f64>,
+    /// Transport cycle offset latched by an external retrigger edge while beat-locked.
+    pub(crate) sync_origin: f64,
     /// Whether at least one frame has been rendered since init or `ControlIndex::RESET`.
     pub(crate) started: bool,
     /// Previous sample read on the external `retrigger` gate input for rising-edge detection.
@@ -1379,6 +1405,7 @@ impl LfoState {
             smooth_start,
             smooth_target,
             last_sync_cycle: None,
+            sync_origin: 0.0,
             started: false,
             prev_retrigger: 0.0,
         }
@@ -1532,7 +1559,10 @@ pub enum NodeState {
     CrossoverSplitter { stages: [[[f32; 4]; 4]; 2] },
     /// Mutable FrequencyShifter state.
     FrequencyShifter {
-        stages: [[[[f32; 2]; 4]; 2]; 2],
+        /// Per-channel, per-branch, four cascaded 2nd-order allpass memories `[x1, x2, y1, y2]`.
+        stages: [[[[f32; 4]; 4]; 2]; 2],
+        /// One-sample `z^-1` delay on branch 0 per channel for 90° Hilbert quadrature.
+        delay: [f32; 2],
         phase: crate::dsp::Phase,
     },
     /// Mutable ModalResonator state.
@@ -1564,7 +1594,6 @@ pub enum NodeState {
         gain: f32,
         goal: f32,
         attack_step: f32,
-        hold: usize,
     },
     /// Mutable ReverseGateReverb state.
     ReverseGateReverb {
@@ -1581,6 +1610,8 @@ pub enum NodeState {
         cursor: usize,
         spawn: f32,
         noise: crate::dsp::NoiseState,
+        captured: usize,
+        was_unfrozen: bool,
     },
     /// Mutable ShimmerReverb state.
     ShimmerReverb {
@@ -1593,12 +1624,14 @@ pub enum NodeState {
         read: f32,
         feedback: f32,
     },
-    /// Mutable Vocoder state.
+    /// Mutable Vocoder state (includes incremental autocorrelation lags so
+    /// analysis work stays O(order) per sample even at 192 kHz / 50 ms windows).
     Vocoder {
         pos: usize,
         gain: f32,
         dry_env: f32,
         wet_env: f32,
+        corr: [f32; 33],
     },
     /// BodyResonance signal history.
     BodyResonance(crate::voice::BodyResonanceState),
@@ -1732,6 +1765,12 @@ pub enum NodeState {
         position: f64,
         /// Current leg of a reflected loop.
         descending: bool,
+        /// Outgoing stereo sample and remaining loop-frame runway for smoothing an unblended
+        /// boundary wrap (such as signed-pitch reversal out of a crossfaded loop's initial
+        /// head/tail). Zero when inactive.
+        seam_l: f32,
+        seam_r: f32,
+        seam_remaining: f64,
         /// Frames advanced per output frame: the resolved frequency over the root's, times
         /// the fine-tune factor.
         rate: f64,
@@ -1959,7 +1998,8 @@ impl NodeState {
                 stages: [[[0.0; 4]; 4]; 2],
             },
             PreparedNode::FrequencyShifter { .. } => Self::FrequencyShifter {
-                stages: [[[[0.0; 2]; 4]; 2]; 2],
+                stages: [[[[0.0; 4]; 4]; 2]; 2],
+                delay: [0.0; 2],
                 phase: crate::dsp::Phase::ZERO,
             },
             PreparedNode::ModalResonator { .. } => Self::ModalResonator {
@@ -1990,7 +2030,6 @@ impl NodeState {
                 gain: 1.0,
                 goal: 1.0,
                 attack_step: 0.0,
-                hold: 0,
             },
             PreparedNode::ReverseGateReverb { .. } => Self::ReverseGateReverb {
                 capture: 0,
@@ -2005,6 +2044,8 @@ impl NodeState {
                 cursor: 0,
                 spawn: 0.0,
                 noise: crate::dsp::NoiseState::DEFAULT,
+                captured: 0,
+                was_unfrozen: false,
             },
             PreparedNode::ShimmerReverb { .. } => Self::ShimmerReverb {
                 cursors: [0; 8],
@@ -2024,6 +2065,7 @@ impl NodeState {
                 gain: 1.0,
                 dry_env: 0.0,
                 wet_env: 0.0,
+                corr: [0.0; 33],
             },
             PreparedNode::KineticModulator { .. } => Self::KineticModulator(Default::default()),
             PreparedNode::Fooglers { .. } => Self::Fooglers(Default::default()),
@@ -2101,7 +2143,7 @@ impl NodeState {
             PreparedNode::Decimator(_) => Self::Decimator(Default::default()),
             PreparedNode::Latency { .. } => Self::Latency { write: 0, valid: 0 },
             PreparedNode::Compressor { .. } => Self::Compressor {
-                envelope: 0.0,
+                envelope: COMPRESSOR_SILENCE_DB,
                 filtered: 0.0,
                 previous: 0.0,
             },
@@ -2122,6 +2164,9 @@ impl NodeState {
                     glide: crate::voice::PitchGlideState::default(),
                     position: 0.0,
                     descending: false,
+                    seam_l: 0.0,
+                    seam_r: 0.0,
+                    seam_remaining: 0.0,
                     rate: 0.0,
                     velocity: Velocity::FULL,
                     playback: Playback::Idle,
@@ -2427,15 +2472,15 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         PreparedNode::VoiceSynth { settings, .. } => {
             crate::voice::choir::history(settings.unison_voices, false)
         }
-        PreparedNode::FractalOsc { .. } => 64,
+        PreparedNode::FractalOsc { .. } => 128,
         PreparedNode::PitchTracker { .. } => crate::spectral::TRACKER_HISTORY,
         PreparedNode::PadSynth { .. } => crate::spectral::PAD_HISTORY,
-        PreparedNode::AdditiveOsc { .. } => 32,
+        PreparedNode::AdditiveOsc { .. } => 64,
+        PreparedNode::Limiter { line, .. } => limiter_history_frames(*line),
         PreparedNode::ModalResonator { line, .. }
         | PreparedNode::BbdDelay { line, .. }
         | PreparedNode::Reverb { line, .. }
         | PreparedNode::Chorus { line, .. }
-        | PreparedNode::Limiter { line, .. }
         | PreparedNode::ReverseGateReverb { line, .. }
         | PreparedNode::GranularFx { line, .. }
         | PreparedNode::ShimmerReverb { line, .. }
@@ -2625,6 +2670,20 @@ pub(crate) fn authored_value(
         | PreparedNode::AdditiveOsc { .. } => {
             (control == SAMPLER_PITCH).then_some(ParameterValue::from_frequency(Hertz::A4))
         }
+        PreparedNode::GranularFx { settings, .. } => {
+            (control == GRANULAR_FX_FREEZE).then_some(if settings.freeze {
+                ParameterValue::ONE
+            } else {
+                ParameterValue::ZERO
+            })
+        }
+        PreparedNode::SpectralBlur { settings } => {
+            (control == SPECTRAL_BLUR_FREEZE).then_some(if settings.freeze {
+                ParameterValue::ONE
+            } else {
+                ParameterValue::ZERO
+            })
+        }
         PreparedNode::TransientShaper { .. }
         | PreparedNode::CrossoverSplitter { .. }
         | PreparedNode::FrequencyShifter { .. }
@@ -2635,11 +2694,9 @@ pub(crate) fn authored_value(
         | PreparedNode::Eq { .. }
         | PreparedNode::Limiter { .. }
         | PreparedNode::ReverseGateReverb { .. }
-        | PreparedNode::GranularFx { .. }
         | PreparedNode::ShimmerReverb { .. }
         | PreparedNode::Convolver { .. }
         | PreparedNode::PhaseVocoder { .. }
-        | PreparedNode::SpectralBlur { .. }
         | PreparedNode::Vocoder { .. }
         | PreparedNode::Waveshaper { .. }
         | PreparedNode::Phaser { .. }
@@ -2864,6 +2921,10 @@ pub const DELAY_FEEDBACK: ControlIndex = ControlIndex::new(2);
 pub const DELAY_MIX: ControlIndex = ControlIndex::new(3);
 /// A delay's feedback high cut.
 pub const DELAY_TONE: ControlIndex = ControlIndex::new(4);
+/// A spectral blur's freeze toggle (`>= 0.5` locks spectrum under `ThresholdedBoolean`).
+pub const SPECTRAL_BLUR_FREEZE: ControlIndex = ControlIndex::new(0);
+/// A granular effect's freeze toggle (`>= 0.5` locks capture ring under `ThresholdedBoolean`).
+pub const GRANULAR_FX_FREEZE: ControlIndex = ControlIndex::new(0);
 
 /// What one of a kernel's inputs turned out to be.
 ///
@@ -3319,6 +3380,15 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             }
             memory.prev_retrigger = gate;
         }
+        let timeline_pos = if beat_lock && !io.timeline.is_held() {
+            u16::try_from(frame / io.timeline.rate.factor())
+                .ok()
+                .and_then(|offset| crate::time::QuantumOffset::new(offset).ok())
+                .and_then(|offset| io.timeline.position_at(offset))
+        } else {
+            None
+        };
+
         if (frame.is_multiple_of(io.timeline.rate.factor())
             && assignments.contains(frame / io.timeline.rate.factor()))
             || gate_rising
@@ -3329,16 +3399,22 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             }
             memory.phase = 0.0;
             memory.last_sync_cycle = None;
+            if gate_rising
+                && let (Some(sync_step), Some(pos)) = (synced_cycles_per_frame, timeline_pos)
+            {
+                let subframe = frame % io.timeline.rate.factor();
+                let offset = f64::from(u16::try_from(subframe).unwrap_or(0));
+                let raw_beats_phase = (lfo_u64_to_f64(pos.as_u64())
+                    * f64::from(io.timeline.rate.multiplier())
+                    + offset)
+                    * *sync_step;
+                memory.sync_origin = if raw_beats_phase.is_finite() {
+                    raw_beats_phase
+                } else {
+                    0.0
+                };
+            }
         }
-
-        let timeline_pos = if beat_lock && !io.timeline.is_held() {
-            u16::try_from(frame / io.timeline.rate.factor())
-                .ok()
-                .and_then(|offset| crate::time::QuantumOffset::new(offset).ok())
-                .and_then(|offset| io.timeline.position_at(offset))
-        } else {
-            None
-        };
 
         let rate_scale = if rate_cv_patched {
             dsp_math::lfo_rate_cv_scale(voice_cv(io.inputs[1], &[], frame))
@@ -3353,7 +3429,8 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                 let raw_beats_phase = (lfo_u64_to_f64(pos.as_u64())
                     * f64::from(io.timeline.rate.multiplier())
                     + offset)
-                    * *sync_step;
+                    * *sync_step
+                    - memory.sync_origin;
                 let raw_cycle = raw_beats_phase + *phase_offset;
                 if raw_cycle.is_finite() {
                     let cycle_floor = raw_cycle.floor();
@@ -4117,16 +4194,26 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
         // least visible: an unpatched filter must ring down from its own state rather
         // than through whatever the arena slot contained.
         let input = match source {
-            InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
-            InputBuffer::InPlace => *sample,
+            InputBuffer::Patched(source) => {
+                finite_or_zero(source.get(index).copied().unwrap_or(0.0))
+            }
+            InputBuffer::InPlace => finite_or_zero(*sample),
             InputBuffer::Unpatched => 0.0,
         };
         let drive = input - second;
         let band_pass = coefficients[0] * first + coefficients[1] * drive;
         let low_pass = second + coefficients[1] * first + coefficients[2] * drive;
-        first = 2.0 * band_pass - first;
-        second = 2.0 * low_pass - second;
-        *sample = low_pass;
+        let next_first = 2.0 * band_pass - first;
+        let next_second = 2.0 * low_pass - second;
+        if is_nonfinite(low_pass) || is_nonfinite(next_first) || is_nonfinite(next_second) {
+            first = 0.0;
+            second = 0.0;
+            *sample = 0.0;
+        } else {
+            first = next_first;
+            second = next_second;
+            *sample = low_pass;
+        }
     }
     // Flushed once per quantum, not per sample. A filter's history decays through the
     // subnormal range after its input stops, and there it *stays*: the products that
@@ -4139,9 +4226,33 @@ pub fn filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     (*cutoff, *resonance, *integrator) = (last_cutoff, last_resonance, coefficients);
 }
 
-/// Zero, where a value is too small to be signal.
+#[inline]
+const fn is_nonfinite(value: f32) -> bool {
+    value.is_nan() || value.is_infinite()
+}
+
+#[inline]
+const fn is_nonfinite_f64(value: f64) -> bool {
+    value.is_nan() || value.is_infinite()
+}
+
+#[inline]
+const fn finite_or_zero(value: f32) -> f32 {
+    if is_nonfinite(value) { 0.0 } else { value }
+}
+
+/// Zero, where a value is non-finite or too small to be signal.
 const fn flush(value: f32) -> f32 {
-    if value.abs() < SUBNORMAL_GUARD {
+    if is_nonfinite(value) || value.abs() < SUBNORMAL_GUARD {
+        0.0
+    } else {
+        value
+    }
+}
+
+/// Zero, where an `f64` filter state is non-finite or subnormal.
+const fn flush_f64(value: f64) -> f64 {
+    if is_nonfinite_f64(value) || value.abs() < SUBNORMAL_GUARD as f64 {
         0.0
     } else {
         value
@@ -4556,6 +4667,9 @@ const DRIVE_SCALE: f32 = 50.0;
 /// limits its feedback write with `f32::tanh` — the two are kept distinct so each kernel's
 /// bits are V1's (`SOUND-INV-013`).
 pub(crate) fn rational_tanh(x: f32) -> f32 {
+    if x.is_nan() {
+        return 0.0;
+    }
     if x < -3.0 {
         return -1.0;
     }
@@ -4588,11 +4702,12 @@ pub(crate) fn delay_high_cut_coefficient(tone: f32, rate: f32) -> f32 {
 /// One input sample of a stereo stage, from whichever of the three input states the arena
 /// bound: a distinct region, the output's own slot, or nothing.
 fn stage_input(source: InputBuffer<'_>, out: &[f32], index: usize) -> f32 {
-    match source {
+    let sample = match source {
         InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
         InputBuffer::InPlace => out.get(index).copied().unwrap_or(0.0),
         InputBuffer::Unpatched => 0.0,
-    }
+    };
+    finite_or_zero(sample)
 }
 
 /// V1's distortion insert in its soft-clip mode as a node (`SOUND-INV-033`), term for term:
@@ -4656,13 +4771,13 @@ pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             let shaped = rational_tanh(dry * gain);
             let filtered = match states.get_mut(channel.min(1)) {
                 Some(filter) => {
-                    *filter = shaped * (1.0 - coefficient) + *filter * coefficient;
+                    *filter = finite_or_zero(shaped * (1.0 - coefficient) + *filter * coefficient);
                     *filter
                 }
                 None => shaped,
             };
             if let Some(sample) = io.out.get_mut(index) {
-                *sample = dry * (1.0 - mix) + filtered * mix;
+                *sample = finite_or_zero(dry * (1.0 - mix) + filtered * mix);
             }
         }
     }
@@ -4713,12 +4828,28 @@ fn stereo_insert_frames_counted(
             stage_input(source, io.out, i + 1),
         ];
         let [left, right] = render_wet_frame(dry, reset_count, left_line, right_line);
-        io.out[i] = dry[0] * (1.0 - mix) + left * mix;
-        io.out[i + 1] = dry[1] * (1.0 - mix) + right * mix;
+        io.out[i] = finite_or_zero(dry[0] * (1.0 - mix) + finite_or_zero(left) * mix);
+        io.out[i + 1] = finite_or_zero(dry[1] * (1.0 - mix) + finite_or_zero(right) * mix);
     }
 }
 
-/// Linked peak limiting with a hold spanning the look-ahead interval.
+/// History frames per channel for the limiter: `line` audio delay frames plus
+/// `line.next_power_of_two()` frames for the bottom-up sliding-window peak max-tree
+/// (internal nodes in the left half, leaf peaks in the right half).
+pub(crate) const fn limiter_history_frames(line: usize) -> usize {
+    if line == 0 {
+        0
+    } else {
+        let mut cap = 1_usize;
+        while cap < line && cap <= usize::MAX / 2 {
+            cap <<= 1;
+        }
+        line.saturating_add(cap)
+    }
+}
+
+/// Linked peak limiting with a bounded O(log L) sliding-window peak max-tree
+/// spanning the look-ahead interval.
 pub fn limiter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::Limiter {
@@ -4731,7 +4862,6 @@ pub fn limiter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             gain,
             goal,
             attack_step,
-            hold,
         },
     ) = (prepared, state)
     else {
@@ -4739,48 +4869,89 @@ pub fn limiter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     };
     let ceiling = dsp_math::db_to_linear_f32(settings.ceiling.as_f32());
     let release = transient_coefficient(settings.release.as_f32() * 0.001, rate.as_f32());
+    let len = *line;
     stereo_insert_frames(io, 1.0, |dry, reset, left, right| {
         if reset {
             left.fill(0.0);
             right.fill(0.0);
             *cursor = 0;
-            *hold = 0;
             *gain = 1.0;
             *goal = 1.0;
             *attack_step = 0.0;
         }
-        if !left.is_empty() {
-            *cursor %= left.len();
-        }
-        let delayed = if let (Some(l), Some(r)) = (left.get_mut(*cursor), right.get_mut(*cursor)) {
-            let delayed = [*l, *r];
-            *l = dry[0];
-            *r = dry[1];
-            *cursor = (*cursor + 1) % left.len();
-            delayed
-        } else {
-            dry
-        };
         let peak = dry[0].abs().max(dry[1].abs());
+        let (delayed, window_peak) = if len == 0 {
+            (dry, peak)
+        } else if let (Some((audio_l, nodes)), Some((audio_r, leaves))) = (
+            left.split_at_mut_checked(len),
+            right.split_at_mut_checked(len),
+        ) && nodes.len() == leaves.len()
+            && leaves.len() >= len
+            && (leaves.len() & leaves.len().saturating_sub(1)) == 0
+        {
+            let slot = *cursor % len;
+            let delayed = [audio_l[slot], audio_r[slot]];
+            audio_l[slot] = dry[0];
+            audio_r[slot] = dry[1];
+            *cursor = (slot + 1) % len;
+            let cap = leaves.len();
+            leaves[slot] = peak;
+            let upcoming = if cap == 1 {
+                leaves[0]
+            } else {
+                let pair = slot & !1;
+                let mut idx = (cap + slot) >> 1;
+                if let (Some(&a), Some(&b), Some(dst)) =
+                    (leaves.get(pair), leaves.get(pair + 1), nodes.get_mut(idx))
+                {
+                    *dst = a.max(b);
+                }
+                while idx > 1 {
+                    idx >>= 1;
+                    let child = idx << 1;
+                    let a = nodes.get(child).copied().unwrap_or(0.0);
+                    let b = nodes.get(child + 1).copied().unwrap_or(0.0);
+                    if let Some(dst) = nodes.get_mut(idx) {
+                        *dst = a.max(b);
+                    }
+                }
+                nodes.get(1).copied().unwrap_or(peak)
+            };
+            (delayed, upcoming)
+        } else {
+            (dry, peak)
+        };
         let target = if peak > ceiling { ceiling / peak } else { 1.0 };
+        let aligned_peak = delayed[0].abs().max(delayed[1].abs());
+        let aligned_target = if aligned_peak > ceiling {
+            ceiling / aligned_peak
+        } else {
+            1.0
+        };
+        let upcoming_target = if window_peak > ceiling {
+            ceiling / window_peak
+        } else {
+            1.0
+        };
+        let active_floor = upcoming_target.min(aligned_target);
         if target < *gain {
             *goal = goal.min(target);
-            *attack_step = attack_step.max((*gain - target) / (*line).max(1) as f32);
-            *hold = *line;
+            *attack_step = attack_step.max((*gain - target) / len.max(1) as f32);
         }
         if *goal < *gain {
             *gain = (*gain - *attack_step).max(*goal);
-        } else if *hold > 0 {
-            *hold -= 1;
+        } else if *gain < active_floor {
+            *attack_step = 0.0;
+            *gain = active_floor + release * (*gain - active_floor);
+            *goal = *gain;
         } else {
             *attack_step = 0.0;
-            *gain = target + release * (*gain - target);
             *goal = *gain;
         }
         // The aligned frame also bounds rounding at the end of an attack.
-        let aligned_peak = delayed[0].abs().max(delayed[1].abs());
         if aligned_peak > ceiling {
-            *gain = gain.min(ceiling / aligned_peak);
+            *gain = gain.min(aligned_target);
+            *goal = goal.min(*gain);
         }
         let mix = settings.mix.as_f32();
         let scale = (1.0 - mix) + mix * *gain;
@@ -4855,7 +5026,12 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     let rate = rate.as_f32();
     let pre = (rate * settings.pre_delay.as_f32()).round() as usize;
     let room = 0.013 + 0.056 * settings.room_size.as_f32();
-    let damping = 0.95 - 0.88 * settings.damping.as_f32();
+    let damping_48 = 0.95 - 0.88 * settings.damping.as_f32();
+    let damping = if (rate - 48_000.0).abs() < 1e-3 {
+        damping_48
+    } else {
+        1.0 - ((1.0 - damping_48).ln() * (48_000.0 / rate)).exp()
+    };
     let decay = 0.17 + 0.80 * settings.decay.as_f32();
     let coupling = 0.06 + 0.44 * settings.diffusion.as_f32();
     let hp = 1.0 - (-std::f32::consts::TAU * settings.low_cut.as_f32() / rate).exp();
@@ -4917,16 +5093,15 @@ pub fn eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
             for (i, [b0, b1, b2, a1, a2]) in sections.iter().copied().enumerate() {
                 let [z1, z2] = memory[ch][i];
                 let y = b0 * x + z1;
-                memory[ch][i] = [b1 * x - a1 * y + z2, b2 * x - a2 * y].map(|z| {
-                    if z.abs() < f64::from(SUBNORMAL_GUARD) {
-                        0.0
-                    } else {
-                        z
-                    }
-                });
-                x = y;
+                if is_nonfinite_f64(y) {
+                    memory[ch][i] = [0.0; 2];
+                    x = 0.0;
+                } else {
+                    memory[ch][i] = [flush_f64(b1 * x - a1 * y + z2), flush_f64(b2 * x - a2 * y)];
+                    x = y;
+                }
             }
-            wet[ch] = x as f32;
+            wet[ch] = finite_or_zero(x as f32);
         }
         wet
     });
@@ -4955,8 +5130,8 @@ pub fn transient_shaper(prepared: &PreparedNode, state: &mut NodeState, io: &mut
         let x = dry[0].abs().max(dry[1].abs());
         let fc = if x > envelopes[0] { fast } else { body };
         let sc = if x > envelopes[1] { body } else { release };
-        envelopes[0] = fc * envelopes[0] + (1.0 - fc) * x;
-        envelopes[1] = sc * envelopes[1] + (1.0 - sc) * x;
+        envelopes[0] = finite_or_zero(fc * envelopes[0] + (1.0 - fc) * x);
+        envelopes[1] = finite_or_zero(sc * envelopes[1] + (1.0 - sc) * x);
         let transient = if envelopes[0] > 1e-6 {
             ((envelopes[0] - envelopes[1]) / envelopes[0]).clamp(0.0, 1.0)
         } else {
@@ -4971,8 +5146,13 @@ pub fn transient_shaper(prepared: &PreparedNode, state: &mut NodeState, io: &mut
 }
 fn crossover_stage(state: &mut [f32; 4], input: f32, b0: f32, b1: f32, a1: f32, a2: f32) -> f32 {
     let y = b0 * input + b1 * state[0] + b0 * state[1] - a1 * state[2] - a2 * state[3];
-    *state = [input, state[0], y, state[2]];
-    y
+    if is_nonfinite(y) {
+        *state = [0.0; 4];
+        0.0
+    } else {
+        *state = [input, state[0], y, state[2]];
+        y
+    }
 }
 /// Fourth-order Linkwitz–Riley split and band recombination.
 pub fn crossover_splitter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
@@ -5009,25 +5189,42 @@ pub fn crossover_splitter(prepared: &PreparedNode, state: &mut NodeState, io: &m
         wet
     });
 }
-/// Two cascaded Hilbert all-pass branches per channel feed single-sideband modulation.
+/// Two cascaded 2nd-order Niemitalo Hilbert all-pass branches (with a `z^-1` delay on
+/// branch 0) per channel feed single-sideband modulation.
 pub fn frequency_shifter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::FrequencyShifter { settings, rate },
-        NodeState::FrequencyShifter { stages, phase },
+        NodeState::FrequencyShifter {
+            stages,
+            delay,
+            phase,
+        },
     ) = (prepared, state)
     else {
         return;
     };
     let shift = settings.shift.as_f32();
     let increment = shift.abs() / rate.as_f32();
-    let coefficients = [
-        [0.6923878, 0.9360654, 0.9882295, 0.9987488],
-        [0.4021921, 0.856_171, 0.9722909, 0.9952884],
+    // Squared Niemitalo coefficients for H(z) = (a^2 - z^-2) / (1 - a^2 z^-2).
+    const COEFFS: [[f32; 4]; 2] = [
+        [
+            0.6923878 * 0.6923878,
+            0.9360654 * 0.9360654,
+            0.9882295 * 0.9882295,
+            0.9987488 * 0.9987488,
+        ],
+        [
+            0.4021921 * 0.4021921,
+            0.856_171 * 0.856_171,
+            0.9722909 * 0.9722909,
+            0.9952884 * 0.9952884,
+        ],
     ];
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
         if reset {
             *phase = crate::dsp::Phase::ZERO;
-            *stages = [[[[0.0; 2]; 4]; 2]; 2];
+            *stages = [[[[0.0; 4]; 4]; 2]; 2];
+            *delay = [0.0; 2];
         }
         let angle = phase.as_f32() * std::f32::consts::TAU;
         *phase = crate::dsp::Phase::advance(*phase, increment);
@@ -5036,16 +5233,26 @@ pub fn frequency_shifter(prepared: &PreparedNode, state: &mut NodeState, io: &mu
             let mut branches = [dry[ch]; 2];
             for branch in 0..2 {
                 for stage in 0..4 {
-                    let c = coefficients[branch][stage];
+                    let c = COEFFS[branch][stage];
                     let mem = &mut stages[ch][branch][stage];
                     let input = branches[branch];
-                    let y = c * input + mem[0] - c * mem[1];
-                    *mem = [input, y];
-                    branches[branch] = y;
+                    let y = c * (input + mem[3]) - mem[1];
+                    if is_nonfinite(y) {
+                        *mem = [0.0; 4];
+                        branches[branch] = 0.0;
+                    } else {
+                        *mem = [input, mem[0], y, mem[2]];
+                        branches[branch] = y;
+                    }
                 }
             }
-            let a = branches[0] * angle.cos();
-            let b = branches[1] * angle.sin() * shift.signum();
+            // Branch 0 carries the z^-1 delay so it lags branch 1 by 90° (quadrature).
+            let delayed_q = delay[ch];
+            delay[ch] = finite_or_zero(branches[0]);
+            let in_phase = branches[1];
+            let quadrature = delayed_q;
+            let a = in_phase * angle.cos();
+            let b = quadrature * angle.sin() * shift.signum();
             let mode = settings.mode.as_f32();
             wet[ch] = if mode < 0.33 || (mode >= 0.66 && ch == 0) {
                 a - b
@@ -5063,6 +5270,8 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             settings,
             rate,
             line,
+            root,
+            custom_tuned,
         },
         NodeState::ModalResonator { seed, dirty },
     ) = (prepared, state)
@@ -5074,8 +5283,13 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
         return;
     }
     let count = usize::from(settings.modes.as_u8()).min(16);
-    let root = dsp_math::midi_note_to_frequency_12tet(settings.base_note).as_f32();
+    let root = root.as_f32();
     let brightness = settings.brightness.as_f32();
+    // Keep 12-TET bit-exact with the pre-existing RBJ TDF-II path across all MIDI notes and
+    // sample rates. For custom non-12-TET roots, use unconditionally passive Cytomic TPT SVF
+    // bandpass (`g = tan(pi*f/sr)`, zero `1 - cos(omega)` cancellation) so low and microtonal
+    // frequencies stay accurately pitched and strictly stable up to 192 kHz.
+    let use_tpt = *custom_tuned;
     stereo_insert_frames_counted(io, settings.mix.as_f32(), |dry, resets, coeff, mem| {
         if resets != 0 {
             // Construction and each reset consume a full detuning set. Only the last set sounds.
@@ -5098,28 +5312,74 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
                 if freq >= rate.as_f32() * 0.5 * 0.95 {
                     coeff[start..start + 4].fill(0.0);
                 } else {
-                    let q = (0.5 + settings.decay.as_f32() * 20.0)
-                        * (1.0 - i as f32 / 16.0 * (1.0 - brightness));
-                    let omega = std::f32::consts::TAU * freq / rate.as_f32();
-                    let alpha = omega.sin() / (2.0 * q.max(0.5));
-                    let a0 = 1.0 + alpha;
-                    coeff[start] = alpha / a0;
-                    coeff[start + 1] = -alpha / a0;
-                    coeff[start + 2] = -2.0 * omega.cos() / a0;
-                    coeff[start + 3] = (1.0 - alpha) / a0;
+                    let q = ((0.5 + settings.decay.as_f32() * 20.0)
+                        * (1.0 - i as f32 / 16.0 * (1.0 - brightness)))
+                        .max(0.5);
+                    if use_tpt {
+                        let g = (std::f32::consts::PI * freq / rate.as_f32()).tan();
+                        let k = 1.0 / q;
+                        let a1 = 1.0 / (1.0 + g * (g + k));
+                        let a2 = g * a1;
+                        let a3 = g * a2;
+                        coeff[start] = a1;
+                        coeff[start + 1] = a2;
+                        coeff[start + 2] = a3;
+                        coeff[start + 3] = k;
+                    } else {
+                        let omega = std::f32::consts::TAU * freq / rate.as_f32();
+                        let alpha = omega.sin() / (2.0 * q);
+                        let a0 = 1.0 + alpha;
+                        let b0 = alpha / a0;
+                        let b2 = -alpha / a0;
+                        let a1 = -2.0 * omega.cos() / a0;
+                        let a2 = (1.0 - alpha) / a0;
+                        // Guard against f32 pole rounding onto or outside the unit circle.
+                        if a2.abs() < 1.0 && f64::from(a1).abs() < 1.0 + f64::from(a2) {
+                            coeff[start] = b0;
+                            coeff[start + 1] = b2;
+                            coeff[start + 2] = a1;
+                            coeff[start + 3] = a2;
+                        } else {
+                            coeff[start..start + 4].fill(0.0);
+                        }
+                    }
                 }
             }
             *dirty = false;
         }
         let x = (dry[0] + dry[1]) * 0.5;
         let mut y = 0.0;
-        for i in 0..count {
-            let k = i * 4;
-            let h = i * 2;
-            let out = coeff[k] * x + mem[h];
-            mem[h] = 0.0 * x - coeff[k + 2] * out + mem[h + 1];
-            mem[h + 1] = coeff[k + 1] * x - coeff[k + 3] * out;
-            y += out * (1.0 - i as f32 / count as f32 * (1.0 - brightness));
+        if use_tpt {
+            for i in 0..count {
+                let c = i * 4;
+                let h = i * 2;
+                let v3 = x - mem[h + 1];
+                let v1 = coeff[c] * mem[h] + coeff[c + 1] * v3;
+                let v2 = mem[h + 1] + coeff[c + 1] * mem[h] + coeff[c + 2] * v3;
+                if is_nonfinite(v1) || is_nonfinite(v2) {
+                    mem[h] = 0.0;
+                    mem[h + 1] = 0.0;
+                } else {
+                    mem[h] = finite_or_zero(2.0 * v1 - mem[h]);
+                    mem[h + 1] = finite_or_zero(2.0 * v2 - mem[h + 1]);
+                    let out = coeff[c + 3] * v1;
+                    y += out * (1.0 - i as f32 / count as f32 * (1.0 - brightness));
+                }
+            }
+        } else {
+            for i in 0..count {
+                let k = i * 4;
+                let h = i * 2;
+                let out = coeff[k] * x + mem[h];
+                if is_nonfinite(out) {
+                    mem[h] = 0.0;
+                    mem[h + 1] = 0.0;
+                } else {
+                    mem[h] = finite_or_zero(0.0 * x - coeff[k + 2] * out + mem[h + 1]);
+                    mem[h + 1] = finite_or_zero(coeff[k + 1] * x - coeff[k + 3] * out);
+                    y += out * (1.0 - i as f32 / count as f32 * (1.0 - brightness));
+                }
+            }
         }
         [y / (count as f32).sqrt(); 2]
     });
@@ -5169,6 +5429,7 @@ pub fn bbd_delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             right.fill(0.0);
             *cursor = 0;
             *phase = 0.0;
+            *noise = 0x5EED_CAFE;
             *input_filter = [0.0; 2];
             *feedback_filter = [0.0; 2];
         }
@@ -5218,12 +5479,13 @@ pub fn reverse_gate_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &
         return;
     };
     let window = *line / 2;
+    let rms_window = ((rate.as_f32() * (64.0 / 48_000.0)).round() as usize).max(1);
     if window == 0
         || *capture >= *line
         || *snapshot >= *line
         || *play >= window
         || *period >= window
-        || *count >= 64
+        || *count >= rms_window
         || io.history.len() != line.saturating_mul(2)
     {
         io.out.fill(0.0);
@@ -5264,11 +5526,11 @@ pub fn reverse_gate_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &
                 }
             }
             crate::inserts::ReverseGateTrigger::Threshold => {
-                let x = (dry[0] + dry[1]) * 0.5;
-                *rms += x * x;
+                // Linked stereo RMS avoids anti-phase mono collapse while matching mono on L=R.
+                *rms += 0.5 * (dry[0] * dry[0] + dry[1] * dry[1]);
                 *count += 1;
-                if *count == 64 {
-                    let hit = !*playing && (*rms / 64.0).sqrt() > threshold;
+                if *count == rms_window {
+                    let hit = !*playing && (*rms / rms_window as f32).sqrt() > threshold;
                     *rms = 0.0;
                     *count = 0;
                     hit
@@ -5327,6 +5589,8 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             cursor,
             spawn,
             noise,
+            captured,
+            was_unfrozen,
         },
     ) = (prepared, state)
     else {
@@ -5339,6 +5603,9 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         io.out.fill(0.0);
         return;
     }
+    let freeze_ramp = io.timeline.rate.ramp(io.ramps, 0);
+    let authored_freeze = if settings.freeze { 1.0 } else { 0.0 };
+    let freeze = control_at(freeze_ramp, 0, authored_freeze) > 0.5;
     // Each side ends with three scalars per grain. The left side holds active, start and speed.
     // The right side holds position and stereo gains. The stream rate bounds the start frame
     // below 768001, so the integer start is represented exactly in the preallocated f32 slab.
@@ -5354,55 +5621,149 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             r.fill(0.0);
             *cursor = 0;
             *spawn = 0.0;
+            *noise = crate::dsp::NoiseState::DEFAULT;
+            *captured = 0;
+            *was_unfrozen = false;
         }
         let (Some((left, grains)), Some((right, positions))) =
             (l.split_at_mut_checked(len), r.split_at_mut_checked(len))
         else {
             return [0.0; 2];
         };
-        if !settings.freeze {
+        if !freeze {
             left[*cursor] = dry[0];
             right[*cursor] = dry[1];
             *cursor = (*cursor + 1) % len;
+            *captured = (*captured).saturating_add(1).min(len);
+            *was_unfrozen = true;
+        } else if settings.freeze && !*was_unfrozen && *captured < len {
+            // Authored with initial `freeze: true`: fill the capture ring once before locking
+            // so initial freeze sustains incoming audio rather than permanent silence.
+            left[*cursor] = dry[0];
+            right[*cursor] = dry[1];
+            *cursor = (*cursor + 1) % len;
+            *captured = (*captured).saturating_add(1);
         }
         *spawn += 1.0;
         if *spawn >= interval {
             *spawn -= interval;
-            for i in 0..64 {
-                let j = i * 3;
-                if grains[j] == 0.0 {
-                    let pos = (settings.position.as_f32()
-                        + crate::dsp::NoiseState::next_bipolar(noise)
-                            * settings.pos_spread.as_f32()
-                            * 0.5)
-                        .clamp(0.0, 1.0);
-                    let start = (pos * (len - length) as f32) as usize;
-                    let speed = settings.next_grain_speed(noise);
-                    let pan =
-                        crate::dsp::NoiseState::next_bipolar(noise) * settings.pan_spread.as_f32();
-                    grains[j] = 1.0;
-                    grains[j + 1] = start as f32;
-                    grains[j + 2] = speed;
-                    positions[j] = 0.0;
-                    positions[j + 1] = (0.5 - pan * 0.5).sqrt();
-                    positions[j + 2] = (0.5 + pan * 0.5).sqrt();
-                    break;
+            let available = (*captured).min(len);
+            if available > 0 {
+                for i in 0..64 {
+                    let j = i * 3;
+                    if grains[j] == 0.0 {
+                        let pos = (settings.position.as_f32()
+                            + crate::dsp::NoiseState::next_bipolar(noise)
+                                * settings.pos_spread.as_f32()
+                                * 0.5)
+                            .clamp(0.0, 1.0);
+                        let speed = settings.next_grain_speed(noise);
+                        let pan = crate::dsp::NoiseState::next_bipolar(noise)
+                            * settings.pan_spread.as_f32();
+                        // Position grains behind `*cursor` inside captured history so live audio
+                        // plays without startup silence and read heads never cross the write head
+                        // in either direction (fast grains catching up or slow grains being
+                        // overtaken before completion). Keep 0.5-sample headroom against f32
+                        // rounding at max buffer length and cap lookback strictly below `len` so
+                        // `position = 1.0` never aliases onto `*cursor`.
+                        let max_valid_lb = ((available as f32) - 0.5).min((len as f32) - 1.5);
+                        let (grain_len, min_lookback, max_lookback) = if freeze {
+                            let max_frozen_span = ((max_valid_lb - 2.0) / speed).floor();
+                            let bounded_len = (max_frozen_span + 1.0).min(length as f32);
+                            if bounded_len >= 2.0 {
+                                let span = bounded_len - 1.0;
+                                let min_lb = (span * speed + 2.0).min(max_valid_lb);
+                                (bounded_len, min_lb, max_valid_lb)
+                            } else {
+                                (0.0, 1.0, 0.0)
+                            }
+                        } else {
+                            let span = length.saturating_sub(1) as f32;
+                            let fast_margin = ((speed - 1.0).max(0.0) * span).ceil() + 2.0;
+                            let slow_margin = ((1.0 - speed).max(0.0) * span).ceil() + 1.5;
+                            let max_lb = max_valid_lb.min((len as f32) - slow_margin);
+                            (length as f32, fast_margin, max_lb)
+                        };
+                        if grain_len >= 2.0 && min_lookback <= max_lookback {
+                            // Map `position = 0.0` to the start (oldest) of the captured history
+                            // window and `position = 1.0` to the newest audio behind `*cursor`,
+                            // preserving natural start-to-end buffer ordering.
+                            let lookback = max_lookback - pos * (max_lookback - min_lookback);
+                            let start = ((*cursor as f32) - lookback).rem_euclid(len as f32);
+                            grains[j] = grain_len;
+                            grains[j + 1] = start;
+                            grains[j + 2] = speed;
+                            positions[j] = 0.0;
+                            positions[j + 1] = (0.5 - pan * 0.5).sqrt();
+                            positions[j + 2] = (0.5 + pan * 0.5).sqrt();
+                        }
+                        break;
+                    }
                 }
             }
         }
         let mut wet = [0.0; 2];
+        let max_dist = (*captured).min(len.saturating_sub(1)) as f32;
         for i in 0..64 {
             let j = i * 3;
-            if grains[j] == 0.0 {
+            let grain_len = grains[j];
+            if grain_len == 0.0 {
                 continue;
             }
-            let t = positions[j] / length as f32;
+            if grain_len < 0.0 {
+                // Smooth 64-sample raised-cosine fade-out for grains retired across a freeze or
+                // unfreeze boundary so transitioning grains never click or cross `*cursor`.
+                let fade_len = -grain_len;
+                let f = positions[j] / fade_len;
+                if f >= 1.0 {
+                    grains[j] = 0.0;
+                    continue;
+                }
+                let mut idx = (grains[j + 1] + positions[j] * grains[j + 2]).rem_euclid(len as f32);
+                let dist = ((*cursor as f32) - idx).rem_euclid(len as f32);
+                if dist < 1.5 || dist > max_dist {
+                    let safe_lb = 2.0_f32.min(max_dist).max(1.0);
+                    idx = ((*cursor as f32) - safe_lb).rem_euclid(len as f32);
+                }
+                let env = 0.5 * (1.0 + (f * std::f32::consts::PI).cos());
+                wet[0] += interpolate_ring(left, idx) * env * positions[j + 1];
+                wet[1] += interpolate_ring(right, idx) * env * positions[j + 2];
+                positions[j] += 1.0;
+                continue;
+            }
+            let t = positions[j] / grain_len;
             if t >= 1.0 {
                 grains[j] = 0.0;
                 continue;
             }
             let env = 0.5 * (1.0 - (t * std::f32::consts::TAU).cos());
             let idx = grains[j + 1] + positions[j] * grains[j + 2];
+            // Transition any active grain into a click-free fade-out before its read head can
+            // cross `*cursor` into uncaptured or freshly overwritten audio on freeze/unfreeze.
+            let dist = ((*cursor as f32) - idx).rem_euclid(len as f32);
+            if dist < 1.5 || dist > max_dist {
+                *spawn = (*spawn).max(interval);
+                if env < 1e-4 || max_dist < 1.5 {
+                    grains[j] = 0.0;
+                    continue;
+                }
+                let prev_dist = ((*cursor as f32) - (idx - grains[j + 2])).rem_euclid(len as f32);
+                let (safe_lb, retreat_speed) = if prev_dist < max_dist * 0.5 {
+                    (2.0_f32.min(max_dist), -grains[j + 2].abs())
+                } else {
+                    ((max_dist - 1.0).max(2.0_f32.min(max_dist)), 1.5)
+                };
+                let safe_idx = ((*cursor as f32) - safe_lb).rem_euclid(len as f32);
+                grains[j] = -64.0;
+                grains[j + 1] = safe_idx;
+                grains[j + 2] = retreat_speed;
+                positions[j] = 1.0;
+                positions[j + 1] *= env;
+                positions[j + 2] *= env;
+                wet[0] += interpolate_ring(left, safe_idx) * positions[j + 1];
+                wet[1] += interpolate_ring(right, safe_idx) * positions[j + 2];
+                continue;
+            }
             wet[0] += interpolate_ring(left, idx) * env * positions[j + 1];
             wet[1] += interpolate_ring(right, idx) * env * positions[j + 2];
             positions[j] += 1.0;
@@ -5410,16 +5771,10 @@ pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         wet
     });
 }
-/// Bounded autocorrelation and Levinson–Durbin recursion over one captured window.
-fn vocoder_analysis(samples: &[f32], order: usize, out: &mut [f32]) -> f32 {
+/// Levinson–Durbin recursion over incrementally accumulated autocorrelation lags `r[0..=order]`.
+fn vocoder_levinson(r: &[f32; 33], order: usize, out: &mut [f32]) -> f32 {
     if order > 32 || out.len() < 32 {
         return 1.0;
-    }
-    let mut r = [0.0_f32; 33];
-    for lag in 0..=order {
-        for i in 0..samples.len().saturating_sub(lag) {
-            r[lag] += samples[i] * samples[i + lag];
-        }
     }
     out.fill(0.0);
     let energy = r[0];
@@ -5468,6 +5823,7 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             gain,
             dry_env,
             wet_env,
+            corr,
         },
     ) = (prepared, state)
     else {
@@ -5487,22 +5843,31 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             *gain = 1.0;
             *dry_env = 0.0;
             *wet_env = 0.0;
+            corr.fill(0.0);
         }
-        let x = (dry[0] + dry[1]) * 0.5;
+        let x = crate::spectral::spectral_input((dry[0] + dry[1]) * 0.5);
         let Some((taps, filter)) = memory.split_at_mut_checked(32) else {
             return dry;
         };
-        samples[*pos] = x;
-        *pos += 1;
+        let idx = *pos;
+        samples[idx] = x;
+        // Accumulate autocorrelation lags incrementally in exact sample order so per-callback
+        // cost stays bounded O(order) even for 50 ms windows at 192 kHz (9,600 frames).
+        let max_lag = order.min(idx);
+        for lag in 0..=max_lag {
+            corr[lag] += samples[idx - lag] * x;
+        }
+        *pos = idx + 1;
         if *pos == samples.len() {
             *pos = 0;
-            *gain = vocoder_analysis(samples, order, taps);
+            *gain = vocoder_levinson(corr, order, taps);
+            corr.fill(0.0);
         }
         let mut y = *gain * x;
         for i in 0..order {
             y -= taps[i] * filter[i];
         }
-        if !y.is_finite() {
+        if is_nonfinite(y) {
             filter.fill(0.0);
             taps.fill(0.0);
             *gain = 1.0;
@@ -5513,8 +5878,8 @@ pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             }
             filter[0] = y;
         }
-        *dry_env += (1.0 - coeff) * (x.abs() - *dry_env);
-        *wet_env += (1.0 - coeff) * (y.abs() - *wet_env);
+        *dry_env = finite_or_zero(*dry_env + (1.0 - coeff) * (x.abs() - *dry_env));
+        *wet_env = finite_or_zero(*wet_env + (1.0 - coeff) * (y.abs() - *wet_env));
         let level = if *wet_env > 1e-4 {
             (*dry_env / *wet_env).min(1.0)
         } else {
@@ -5534,7 +5899,20 @@ pub(crate) fn shimmer_bank_len(side: usize) -> usize {
     }
     size
 }
-/// Eight modulated feedback lines, a mono pre-delay and a two-head granular pitch shifter.
+/// Sample-rate-scaled granular pitch-shifter grain length (~23.2 ms, even).
+pub(crate) fn shimmer_grain_len(rate: SampleRate) -> usize {
+    let sr = rate
+        .as_f32()
+        .max(1.0)
+        .min(SampleRate::MAX_SUPPORTED.as_f32());
+    let raw = ((1024.0 * sr / 44_100.0).round() as usize).max(64);
+    raw + (raw & 1)
+}
+/// Sample-rate-scaled granular pitch-shifter ring length (`4 * grain_len`, ~92.9 ms).
+pub(crate) fn shimmer_ring_len(rate: SampleRate) -> usize {
+    shimmer_grain_len(rate) * 4
+}
+/// Eight modulated feedback lines, a mono pre-delay and a click-free two-head granular pitch shifter.
 pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::ShimmerReverb {
@@ -5557,11 +5935,13 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         return;
     };
     let pre_len = ((0.5 * rate.as_f32()) as usize).max(1);
+    let grain_len = shimmer_grain_len(*rate);
+    let ring_len = shimmer_ring_len(*rate);
     let a = shimmer_bank_len(0);
     let b = shimmer_bank_len(1);
     if *pre >= pre_len
-        || *shift >= 4096
-        || *line < a.saturating_add(pre_len).max(b + 4096)
+        || *shift >= ring_len
+        || *line < a.saturating_add(pre_len).max(b + ring_len)
         || io.history.len() != line.saturating_mul(2)
     {
         io.out.fill(0.0);
@@ -5571,9 +5951,17 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
     let scale = rate.as_f32() / 44100.0;
     let room = 0.5 + settings.room_size.as_f32() * 1.5;
     let gain = 0.3 + settings.decay.as_f32() * 0.63;
-    let damping = settings.damping.as_f32() * 0.9;
+    let damping_44k = settings.damping.as_f32() * 0.9;
+    let damping = if damping_44k > 0.0 {
+        (damping_44k.ln() * (44_100.0 / rate.as_f32().max(1.0))).exp()
+    } else {
+        0.0
+    };
     let dc_pole = (-std::f32::consts::TAU * 20.0 / rate.as_f32()).exp();
     let ratio = dsp_math::semitones_to_ratio(settings.pitch).clamp(0.25, 4.0);
+    let grain_f = grain_len as f32;
+    let ring_f = ring_len as f32;
+    let phase_step = (1.0 - ratio) / grain_f;
     let reciprocal = 1.0 / rate.as_f32();
     let lfo = [0.27, 0.31, 0.29, 0.33, 0.26, 0.34, 0.28, 0.32];
     let mut offsets = [0; 8];
@@ -5642,10 +6030,11 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             let lp = feedback_low_pass(&mut low[ch], sum * gain, damping);
             let hp = lp - feedback_low_pass(&mut high[ch], lp, dc_pole);
             let at = offsets[ch] + cursors[ch];
+            let next_sample = finite_or_zero(hp + input);
             if ch % 2 == 0 {
-                left[at] = hp + input;
+                left[at] = next_sample;
             } else {
-                right[at] = hp + input;
+                right[at] = next_sample;
             }
             cursors[ch] = (cursors[ch] + 1) % (SHIMMER_BASE[ch] * 48 + 16);
             phases[ch] = crate::dsp::Phase::advance(phases[ch], lfo[ch] * reciprocal);
@@ -5658,21 +6047,20 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         wet[1] *= 0.25;
         let mid = (wet[0] + wet[1]) * 0.5;
         wet = [mid + (wet[0] - mid), mid + (wet[1] - mid)];
-        let mono = (wet[0] + wet[1]) * 0.5;
-        let ring = &mut right[b..b + 4096];
+        let mono = finite_or_zero((wet[0] + wet[1]) * 0.5);
+        let ring = &mut right[b..b + ring_len];
         ring[*shift] = mono;
-        *shift = (*shift + 1) % 4096;
+        *shift = (*shift + 1) % ring_len;
+        // Dual-head delay-line pitch shifter: both read heads stay strictly behind `*shift`
+        // (`1..=grain_len + 1`) and wrap only where their Hann windows reach exact zero.
         let p1 = *read;
-        let p2 = (*read + 512.0).rem_euclid(4096.0);
-        let w1 = 0.5 * (1.0 - ((p1.rem_euclid(1024.0) / 1024.0) * std::f32::consts::TAU).cos());
-        let w2 = 0.5 * (1.0 - ((p2.rem_euclid(1024.0) / 1024.0) * std::f32::consts::TAU).cos());
-        let total = w1 + w2;
-        let shifted = if total > 0.001 {
-            (interpolate_ring(ring, p1) * w1 + interpolate_ring(ring, p2) * w2) / total
-        } else {
-            0.0
-        };
-        *read = (*read + ratio).rem_euclid(4096.0);
+        let p2 = (*read + 0.5).rem_euclid(1.0);
+        let w1 = 0.5 * (1.0 - (p1 * std::f32::consts::TAU).cos());
+        let w2 = 0.5 * (1.0 - (p2 * std::f32::consts::TAU).cos());
+        let pos1 = (*shift as f32 - (1.0 + p1 * grain_f)).rem_euclid(ring_f);
+        let pos2 = (*shift as f32 - (1.0 + p2 * grain_f)).rem_euclid(ring_f);
+        let shifted = interpolate_ring(ring, pos1) * w1 + interpolate_ring(ring, pos2) * w2;
+        *read = (*read + phase_step).rem_euclid(1.0);
         let shimmer = settings.shimmer.as_f32();
         *feedback = rational_tanh(mono * (1.0 - shimmer) + shifted * shimmer);
         wet
@@ -5712,7 +6100,8 @@ pub fn waveshaper(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_
                 } else {
                     0.0
                 };
-                let even = 2.0 * x * x - 1.0;
+                // DC-centered even Chebyshev term `(T_2(x) - T_2(0)) * 0.5 = x^2` so silence outputs 0.0.
+                let even = x * x;
                 let odd = 4.0 * x * x * x - 3.0 * x;
                 let blend = (symmetry + 1.0) * 0.5;
                 (even * (1.0 - blend) + odd * blend).clamp(-1.0, 1.0)
@@ -5760,7 +6149,15 @@ pub fn phaser(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
             for stage in &mut *stages {
                 wet[ch] = crate::dsp::AllpassState::process(&mut stage[ch], wet[ch], coeff);
             }
-            feedback[ch] = wet[ch];
+            if is_nonfinite(wet[ch]) {
+                for stage in &mut *stages {
+                    stage[ch] = crate::dsp::AllpassState::ZERO;
+                }
+                wet[ch] = 0.0;
+                feedback[ch] = 0.0;
+            } else {
+                feedback[ch] = wet[ch];
+            }
         }
         wet
     });
@@ -5808,8 +6205,15 @@ pub fn univibe(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             let coeff = (t - 1.0) / (t + 1.0);
             for ch in 0..2 {
                 let input = wet[ch];
-                wet[ch] = coeff * input + stage[ch];
-                stage[ch] = input - coeff * wet[ch];
+                let y = coeff * input + stage[ch];
+                let next_state = input - coeff * y;
+                if is_nonfinite(y) || is_nonfinite(next_state) {
+                    wet[ch] = 0.0;
+                    stage[ch] = 0.0;
+                } else {
+                    wet[ch] = y;
+                    stage[ch] = next_state;
+                }
             }
         }
         *feedback = [rational_tanh(wet[0]), rational_tanh(wet[1])];
@@ -5856,17 +6260,19 @@ pub fn flanger(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             3.0 - p * 4.0
         };
         *phase = crate::dsp::Phase::advance(*phase, increment);
-        let delay =
-            ((base + lfo * span * settings.depth.as_f32()) / 1000.0 * rate.as_f32()).max(1.0);
+        let max_delay = (*line).saturating_sub(1).max(1) as f32;
+        let delay = ((base + lfo * span * settings.depth.as_f32()) / 1000.0 * rate.as_f32())
+            .max(1.0)
+            .min(max_delay);
         let index = write.as_usize();
         let (Some(l), Some(r)) = (left.get_mut(index), right.get_mut(index)) else {
             return dry;
         };
-        *l = dry[0] + rational_tanh(feedback[0] * settings.feedback.as_f32());
-        *r = dry[1] + rational_tanh(feedback[1] * settings.feedback.as_f32());
+        *l = finite_or_zero(dry[0] + rational_tanh(feedback[0] * settings.feedback.as_f32()));
+        *r = finite_or_zero(dry[1] + rational_tanh(feedback[1] * settings.feedback.as_f32()));
         *feedback = [
-            read_delayed(left, write.as_usize(), delay),
-            read_delayed(right, write.as_usize(), delay),
+            finite_or_zero(read_delayed(left, write.as_usize(), delay)),
+            finite_or_zero(read_delayed(right, write.as_usize(), delay)),
         ];
         *write = crate::dsp::BufferIndex::advance(*write, *line);
         *feedback
@@ -5926,8 +6332,8 @@ pub fn ensemble_chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             let l = read_delayed(left, write.as_usize(), (base + depth * lfo).max(1.0));
             let r = read_delayed(right, write.as_usize(), (base - depth * lfo).max(1.0));
             *filter = [
-                filter[0] * coeff + l * (1.0 - coeff),
-                filter[1] * coeff + r * (1.0 - coeff),
+                finite_or_zero(filter[0] * coeff + l * (1.0 - coeff)),
+                finite_or_zero(filter[1] * coeff + r * (1.0 - coeff)),
             ];
             for ch in 0..2 {
                 let mut sample = filter[ch];
@@ -6014,9 +6420,9 @@ pub fn tilt_eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             };
             let index = frame * 2 + channel;
             let dry = stage_input(source, io.out, index);
-            *low += coefficient * (dry - *low);
+            *low = finite_or_zero(*low + coefficient * (dry - *low));
             let wet = *low * low_gain + (dry - *low) * high_gain;
-            io.out[index] = dry * (1.0 - mix) + wet * mix;
+            io.out[index] = finite_or_zero(dry * (1.0 - mix) + wet * mix);
         }
     }
 }
@@ -6034,6 +6440,13 @@ impl DistortionLaw for HardClipLaw {
 struct TubeLaw;
 impl DistortionLaw for TubeLaw {
     fn shape(driven: f32, _: f32, _: f32) -> f32 {
+        if is_nonfinite(driven) {
+            return if driven.is_nan() {
+                0.0
+            } else {
+                1.0_f32.copysign(driven)
+            };
+        }
         if driven >= 0.0 {
             1.0 - (-driven).exp()
         } else {
@@ -6044,30 +6457,33 @@ impl DistortionLaw for TubeLaw {
 struct FoldbackLaw;
 impl DistortionLaw for FoldbackLaw {
     fn shape(driven: f32, _: f32, _: f32) -> f32 {
-        let mut value = if driven.is_finite() { driven } else { 0.0 };
-        for _ in 0..16 {
-            if value > 1.0 {
-                value = 1.0 - (value - 1.0);
-            } else if value < -1.0 {
-                value = -1.0 - (value + 1.0);
-            } else {
-                break;
-            }
+        let value = finite_or_zero(driven);
+        if value.abs() <= 1.0 {
+            return value;
         }
-        value.clamp(-1.0, 1.0)
+        // Analytical period-4 triangle fold in O(1) for arbitrary drive.
+        // Reduce modulo 4 before adding +1 so large finite f32 values (e.g. 2^24)
+        // preserve the +1 phase offset without rounding loss.
+        let t = (value.rem_euclid(4.0) + 1.0).rem_euclid(4.0);
+        let folded = if t <= 2.0 { t - 1.0 } else { 3.0 - t };
+        folded.clamp(-1.0, 1.0)
     }
 }
 struct BitcrushLaw;
 impl DistortionLaw for BitcrushLaw {
     fn shape(driven: f32, _: f32, levels: f32) -> f32 {
-        ((driven * levels).round() / levels).clamp(-1.0, 1.0)
+        let finite = finite_or_zero(driven);
+        finite_or_zero((finite * levels).round() / levels).clamp(-1.0, 1.0)
     }
 }
 struct VariableClipLaw;
 impl DistortionLaw for VariableClipLaw {
     fn shape(driven: f32, drive: f32, _: f32) -> f32 {
+        if driven.is_nan() {
+            return 0.0;
+        }
         let k = 1.0 + drive * 19.0;
-        (k * driven).atan() / k.atan().max(0.001)
+        finite_or_zero((k * driven).atan() / k.atan().max(0.001))
     }
 }
 
@@ -6201,13 +6617,13 @@ fn distortion_law<L: DistortionLaw>(
             let shaped = L::shape(dry * gain, drive, levels);
             let filtered = match states.get_mut(channel.min(1)) {
                 Some(filter) => {
-                    *filter = shaped * (1.0 - coefficient) + *filter * coefficient;
+                    *filter = finite_or_zero(shaped * (1.0 - coefficient) + *filter * coefficient);
                     *filter
                 }
                 None => shaped,
             };
             if let Some(sample) = io.out.get_mut(index) {
-                *sample = dry * (1.0 - mix) + filtered * mix;
+                *sample = finite_or_zero(dry * (1.0 - mix) + filtered * mix);
             }
         }
     }
@@ -6235,7 +6651,7 @@ fn read_delayed(line: &[f32], write: usize, delay: f32) -> f32 {
 /// V1's one-pole as `FilterState::one_pole` writes it: `input + (state − input) × coef`.
 /// Not the distortion's form, which V1 spells differently; the two round apart.
 fn feedback_low_pass(state: &mut f32, input: f32, coef: f32) -> f32 {
-    *state = input + (*state - input) * coef;
+    *state = finite_or_zero(input + (*state - input) * coef);
     *state
 }
 
@@ -6359,20 +6775,20 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
             ),
         };
         if let Some(cell) = left_line.get_mut(position) {
-            *cell = left;
+            *cell = finite_or_zero(left);
         }
         if let Some(cell) = right_line.get_mut(position) {
-            *cell = right;
+            *cell = finite_or_zero(right);
         }
         position = (position + 1) % len;
         let dry_amount = 1.0 - mix;
         if let Some(sample) = io.out.get_mut(index) {
-            *sample = dry_left * dry_amount + delayed_left * mix;
+            *sample = finite_or_zero(dry_left * dry_amount + delayed_left * mix);
         }
         if channels > 1
             && let Some(sample) = io.out.get_mut(index + 1)
         {
-            *sample = dry_right * dry_amount + delayed_right * mix;
+            *sample = finite_or_zero(dry_right * dry_amount + delayed_right * mix);
         }
     }
     *write = position;
@@ -6738,6 +7154,9 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         glide,
         position,
         descending,
+        seam_l,
+        seam_r,
+        seam_remaining,
         rate,
         velocity,
         playback,
@@ -6748,7 +7167,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         return;
     };
     let Some(mut source) = sampler_source(*map, *cursor, io.sampler_maps, io.samples) else {
-        io.out.fill(0.0);
+        zero_sampler_outputs(io, 0);
         return;
     };
     let level = io.timeline.rate.ramp(io.ramps, 0);
@@ -6763,6 +7182,9 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         glide: *glide,
         position: *position,
         descending: *descending,
+        seam_l: *seam_l,
+        seam_r: *seam_r,
+        seam_remaining: *seam_remaining,
         rate: sampler_rate(
             initial_pitch,
             source.zone.root_frequency(),
@@ -6785,9 +7207,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 NodeControlAction::Scalar(value) => value,
                 NodeControlAction::Sampler(context) => {
                     if context.map() != *map {
-                        if let Some(rest) = io.out.get_mut(frame..) {
-                            rest.fill(0.0);
-                        }
+                        zero_sampler_outputs(io, frame);
                         break 'frames;
                     }
                     match context.kind() {
@@ -6795,9 +7215,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                             let Some(selected) =
                                 sampler_source(*map, cursor, io.sampler_maps, io.samples)
                             else {
-                                if let Some(rest) = io.out.get_mut(frame..) {
-                                    rest.fill(0.0);
-                                }
+                                zero_sampler_outputs(io, frame);
                                 break 'frames;
                             };
                             source = selected;
@@ -6824,6 +7242,9 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                         let end = source.zone.region().end().as_index();
                         let span = (end - start) as f64;
                         run.descending = false;
+                        run.seam_l = 0.0;
+                        run.seam_r = 0.0;
+                        run.seam_remaining = 0.0;
                         run.position = if offset > 0.001 {
                             start as f64 + span * f64::from(offset)
                         } else if *direction == crate::sample::PlayDirection::Reverse {
@@ -6833,6 +7254,12 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                         };
                         run.playback = Playback::Playing;
                         run.fade_remaining = 0;
+                        run.rate = sampler_rate(
+                            run.glide.current_hz(run.pitch, *prepared_glide),
+                            source.zone.root_frequency(),
+                            source.zone.fine_factor(),
+                            *pitch_tracking,
+                        );
                     } else if !raised && run.held && run.playback == Playback::Playing {
                         match play_mode {
                             PlayMode::OneShot => {}
@@ -6877,11 +7304,39 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         let end = region.end().as_index();
         let loop_region = source.zone.loop_region();
         let (loop_start, loop_end) = match loop_region {
-            Some(region) => (region.start().as_index(), region.end().as_index()),
+            Some(region) => (
+                region.start().as_index().max(start).min(end),
+                region.end().as_index().max(start).min(end),
+            ),
             None => (start, end),
         };
-        let looping = matches!(play_mode, PlayMode::Loop) && loop_region.is_some();
+        let looping =
+            matches!(play_mode, PlayMode::Loop) && loop_region.is_some() && loop_end > loop_start;
         let reflecting = looping && *direction == crate::sample::PlayDirection::PingPong;
+        let loop_len = loop_end.saturating_sub(loop_start);
+        let crossfade = if looping && !reflecting {
+            loop_region
+                .map_or(0, |region| region.crossfade().as_index())
+                .min(loop_len / 2)
+        } else {
+            0
+        };
+        let effective_len = loop_len.saturating_sub(crossfade);
+        let authored_reverse = *direction == crate::sample::PlayDirection::Reverse;
+        let advances_reverse = authored_reverse != (run.rate < 0.0);
+        // Key the canonical crossfade ring strictly on the immutable authored `direction` rather
+        // than the runtime sign of `run.rate`. Both `[loop_start + cf, loop_end)` (Forward) and
+        // `[loop_start, loop_end - cf)` (Reverse) form a single C1-continuous circle under
+        // forward, paused (`rate == 0`), and signed-pitch reversed traversal.
+        let (wrap_start, wrap_end) = if crossfade > 0 {
+            if authored_reverse {
+                (loop_start, loop_end - crossfade)
+            } else {
+                (loop_start + crossfade, loop_end)
+            }
+        } else {
+            (loop_start, loop_end)
+        };
         // A normalized offset of one names the exclusive crop end. Never read
         // a sentinel beyond the crop: loops normalize it before their first read,
         // and finite playback ends there. This also bounds signed pitch writes.
@@ -6891,39 +7346,92 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 || (reflecting && run.position > (loop_end - 1) as f64))
         {
             if looping {
-                if let Some(region) = loop_region {
-                    if reflecting {
-                        run.reflect(loop_start, loop_end, run.position - loop_start as f64);
-                    } else {
-                        run.wrap_loop(region);
-                    }
+                if reflecting {
+                    run.reflect(loop_start, loop_end, run.position - loop_start as f64);
+                } else {
+                    run.wrap_loop_window(wrap_start, wrap_end);
                 }
             } else {
                 run.playback = Playback::Idle;
             }
         }
         let gain = source.zone.gain().as_f32();
-        let value = if run.playback == Playback::Idle {
-            0.0
+        let (read_l_post, read_r_post, out_mono, out_l, out_r) = if run.playback == Playback::Idle {
+            (0.0, 0.0, 0.0, 0.0, 0.0)
         } else {
             let whole = run.position.floor();
             let frac = (run.position - whole) as f32;
             let index = whole as usize;
+            let in_forward_fade = crossfade > 0
+                && effective_len > 0
+                && !authored_reverse
+                && run.position >= (loop_end - crossfade) as f64
+                && run.position < loop_end as f64;
+            let in_reverse_fade = crossfade > 0
+                && effective_len > 0
+                && authored_reverse
+                && run.position >= loop_start as f64
+                && run.position < (loop_start + crossfade) as f64;
             let mut next = index + 1;
-            if looping && next >= loop_end {
+            if crossfade > 0 && looping && !reflecting && index >= loop_start && index < loop_end {
+                // Keep all in-loop primary interpolation (including unblended reverse intro at
+                // `loop_end - 1 + frac`) strictly inside `[loop_start, loop_end)`.
+                if next >= loop_end {
+                    next = index;
+                }
+            } else if crossfade == 0 && looping && index < loop_end && next >= loop_end {
                 next = if reflecting { index } else { loop_start };
             } else if next >= end {
                 next = index;
             }
-            let mut read = 0.0_f32;
-            for channel in 0..width {
-                let s0 = frames.get(index * width + channel).copied().unwrap_or(0.0);
-                let s1 = frames.get(next * width + channel).copied().unwrap_or(0.0);
-                read += s0 + (s1 - s0) * frac;
+            let (mut read_l, mut read_r) = read_stereo_frame(frames, width, index, next, frac);
+            if in_forward_fade {
+                let fade_start = (loop_end - crossfade) as f64;
+                let t = ((run.position - fade_start) / crossfade as f64).clamp(0.0, 1.0) as f32;
+                let w_in = 0.5 - 0.5 * (std::f32::consts::PI * t).cos();
+                let w_out = 1.0 - w_in;
+                let partner = run.position - effective_len as f64;
+                let p_whole = partner.floor();
+                let p_frac = (partner - p_whole) as f32;
+                let p_idx = p_whole as usize;
+                let p_next = if p_idx + 1 >= loop_end {
+                    p_idx
+                } else {
+                    p_idx + 1
+                };
+                let (pl, pr) = read_stereo_frame(frames, width, p_idx, p_next, p_frac);
+                read_l = read_l * w_out + pl * w_in;
+                read_r = read_r * w_out + pr * w_in;
+            } else if in_reverse_fade {
+                let fade_end = (loop_start + crossfade) as f64;
+                let t = ((fade_end - run.position) / crossfade as f64).clamp(0.0, 1.0) as f32;
+                let w_in = 0.5 - 0.5 * (std::f32::consts::PI * t).cos();
+                let w_out = 1.0 - w_in;
+                let partner = run.position + effective_len as f64;
+                let p_whole = partner.floor();
+                let p_frac = (partner - p_whole) as f32;
+                let p_idx = p_whole as usize;
+                let p_next = if p_idx + 1 >= loop_end {
+                    p_idx
+                } else {
+                    p_idx + 1
+                };
+                let (pl, pr) = read_stereo_frame(frames, width, p_idx, p_next, p_frac);
+                read_l = read_l * w_out + pl * w_in;
+                read_r = read_r * w_out + pr * w_in;
             }
-            if width > 1 {
-                read *= 0.5;
+            if crossfade > 0 && run.seam_remaining > 0.0 {
+                let t = (1.0 - run.seam_remaining / crossfade as f64).clamp(0.0, 1.0) as f32;
+                let w_in = 0.5 - 0.5 * (std::f32::consts::PI * t).cos();
+                let w_out = 1.0 - w_in;
+                read_l = run.seam_l * w_out + read_l * w_in;
+                read_r = run.seam_r * w_out + read_r * w_in;
             }
+            let read_mono = if width > 1 {
+                (read_l + read_r) * 0.5
+            } else {
+                read_l
+            };
             let fade = if run.playback == Playback::Fading {
                 run.fade_remaining as f32 / fade_total
             } else {
@@ -6936,19 +7444,38 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 .copied()
                 .unwrap_or(1.0);
             let scale = (1.0 - s) + s * run.velocity.as_f32();
-            read * gain * l * scale * fade
+            (
+                read_l,
+                read_r,
+                read_mono * gain * l * scale * fade,
+                read_l * gain * l * scale * fade,
+                read_r * gain * l * scale * fade,
+            )
         };
         if let Some(sample_out) = io.out.get_mut(frame) {
-            *sample_out = value;
+            *sample_out = out_mono;
+        }
+        if let Some(left_out) = io.auxiliary[0]
+            .as_deref_mut()
+            .and_then(|buf| buf.get_mut(frame))
+        {
+            *left_out = out_l;
+        }
+        if let Some(right_out) = io.auxiliary[1]
+            .as_deref_mut()
+            .and_then(|buf| buf.get_mut(frame))
+        {
+            *right_out = out_r;
         }
 
         if run.playback != Playback::Idle {
-            let step = if *direction == crate::sample::PlayDirection::Reverse {
+            let step = if authored_reverse {
                 -run.rate
             } else {
                 run.rate
             };
             let step = step / f64::from(io.timeline.rate.multiplier());
+            let prev_position = run.position;
             if reflecting {
                 let first = loop_start as f64;
                 let last = (loop_end - 1) as f64;
@@ -6969,25 +7496,71 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             } else {
                 run.position += step;
             }
+            if run.seam_remaining > 0.0 && step != 0.0 {
+                run.seam_remaining = (run.seam_remaining - step.abs()).max(0.0);
+            }
             if looping && !reflecting && step != 0.0 {
-                let span = (loop_end - loop_start) as f64;
-                let advances_reverse =
-                    (*direction == crate::sample::PlayDirection::Reverse) != (run.rate < 0.0);
-                if !advances_reverse && run.position >= loop_end as f64 {
-                    run.position -= span;
-                    if run.position >= loop_end as f64 {
-                        run.position =
-                            loop_start as f64 + (run.position - loop_start as f64) % span;
-                        // Adding the start can round a remainder up to the exclusive end.
+                let span = (wrap_end - wrap_start) as f64;
+                if crossfade == 0 {
+                    if !advances_reverse && run.position >= loop_end as f64 {
+                        run.position -= span;
                         if run.position >= loop_end as f64 {
-                            run.position = loop_start as f64;
+                            run.position =
+                                loop_start as f64 + (run.position - loop_start as f64) % span;
+                            // Adding the start can round a remainder up to the exclusive end.
+                            if run.position >= loop_end as f64 {
+                                run.position = loop_start as f64;
+                            }
                         }
+                    } else if advances_reverse && run.position < loop_start as f64 {
+                        run.wrap_loop_window(loop_start, loop_end);
                     }
-                } else if advances_reverse
-                    && run.position < loop_start as f64
-                    && let Some(region) = loop_region
-                {
-                    run.wrap_loop(region);
+                } else {
+                    let in_wrap_window =
+                        prev_position >= wrap_start as f64 && prev_position < wrap_end as f64;
+                    if !advances_reverse
+                        && ((in_wrap_window && run.position >= wrap_end as f64)
+                            || (!in_wrap_window && run.position >= loop_end as f64))
+                    {
+                        run.position -= span;
+                        if run.position >= wrap_end as f64 {
+                            run.position =
+                                wrap_start as f64 + (run.position - wrap_start as f64) % span;
+                            // Adding the start can round a remainder up to the exclusive end.
+                            if run.position >= wrap_end as f64 {
+                                run.position = wrap_start as f64;
+                            }
+                        }
+                        if !in_wrap_window {
+                            run.seam_l = read_l_post;
+                            run.seam_r = read_r_post;
+                            run.seam_remaining = crossfade as f64;
+                        }
+                    } else if advances_reverse
+                        && ((in_wrap_window && run.position < wrap_start as f64)
+                            || (!in_wrap_window && run.position < loop_start as f64))
+                    {
+                        run.wrap_loop_window(wrap_start, wrap_end);
+                        if !in_wrap_window {
+                            run.seam_l = read_l_post;
+                            run.seam_r = read_r_post;
+                            run.seam_remaining = crossfade as f64;
+                        }
+                    } else if (!authored_reverse
+                        && advances_reverse
+                        && prev_position >= loop_end as f64
+                        && run.position < loop_end as f64
+                        && run.position >= (loop_end - crossfade) as f64)
+                        || (authored_reverse
+                            && !advances_reverse
+                            && prev_position < loop_start as f64
+                            && run.position >= loop_start as f64
+                            && run.position < (loop_start + crossfade) as f64)
+                    {
+                        run.seam_l = read_l_post;
+                        run.seam_r = read_r_post;
+                        run.seam_remaining = crossfade as f64;
+                    }
                 }
             } else if !looping && (run.position >= end as f64 || run.position < start as f64) {
                 run.playback = Playback::Idle;
@@ -7007,6 +7580,9 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         *glide,
         *position,
         *descending,
+        *seam_l,
+        *seam_r,
+        *seam_remaining,
         *rate,
         *velocity,
         *playback,
@@ -7018,6 +7594,9 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         run.glide,
         run.position,
         run.descending,
+        run.seam_l,
+        run.seam_r,
+        run.seam_remaining,
         run.rate,
         run.velocity,
         run.playback,
@@ -7033,6 +7612,9 @@ struct SamplerRun {
     glide: crate::voice::PitchGlideState,
     position: f64,
     descending: bool,
+    seam_l: f32,
+    seam_r: f32,
+    seam_remaining: f64,
     rate: f64,
     velocity: Velocity,
     playback: Playback,
@@ -7057,9 +7639,9 @@ impl SamplerRun {
                 phase
             };
     }
-    fn wrap_loop(&mut self, region: crate::sample::LoopRegion) {
-        let start = f64::from(region.start().as_u32());
-        let end = f64::from(region.end().as_u32());
+    fn wrap_loop_window(&mut self, start: usize, end: usize) {
+        let start = start as f64;
+        let end = end as f64;
         let span = end - start;
         let position = start + (self.position - start).rem_euclid(span);
         // Adding the start may round a remainder up to the exclusive end.
@@ -7072,6 +7654,9 @@ impl SamplerRun {
             glide: crate::voice::PitchGlideState::default(),
             position: 0.0,
             descending: false,
+            seam_l: 0.0,
+            seam_r: 0.0,
+            seam_remaining: 0.0,
             rate: 0.0,
             velocity: Velocity::FULL,
             playback: Playback::Idle,
@@ -7083,6 +7668,38 @@ impl SamplerRun {
 struct SamplerSource<'a> {
     zone: &'a crate::sample::prepared::PreparedSamplerZone,
     audio: &'a PreparedSample,
+}
+fn zero_sampler_outputs(io: &mut NodeIo<'_>, start: usize) {
+    if let Some(rest) = io.out.get_mut(start..) {
+        rest.fill(0.0);
+    }
+    for slot in 0..2 {
+        if let Some(aux) = io.auxiliary[slot].as_deref_mut()
+            && let Some(rest) = aux.get_mut(start..)
+        {
+            rest.fill(0.0);
+        }
+    }
+}
+fn read_stereo_frame(
+    frames: &[f32],
+    width: usize,
+    index: usize,
+    next: usize,
+    frac: f32,
+) -> (f32, f32) {
+    if width <= 1 {
+        let s0 = frames.get(index).copied().unwrap_or(0.0);
+        let s1 = frames.get(next).copied().unwrap_or(0.0);
+        let v = s0 + (s1 - s0) * frac;
+        (v, v)
+    } else {
+        let l0 = frames.get(index * width).copied().unwrap_or(0.0);
+        let l1 = frames.get(next * width).copied().unwrap_or(0.0);
+        let r0 = frames.get(index * width + 1).copied().unwrap_or(0.0);
+        let r1 = frames.get(next * width + 1).copied().unwrap_or(0.0);
+        (l0 + (l1 - l0) * frac, r0 + (r1 - r0) * frac)
+    }
 }
 fn sampler_source<'a>(
     map: crate::sample::prepared::SamplerMapSlot,
@@ -7138,6 +7755,9 @@ pub struct NodeResources<'a> {
     pub history: &'a mut [f32],
 }
 
+/// Silence detector floor (`20 * log10(1e-6) = -120 dBFS`) for compressor envelope init/reset.
+const COMPRESSOR_SILENCE_DB: f32 = -120.0;
+
 /// V1's stereo compressor arithmetic, with detector audio supplied by the compiled graph.
 pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Compressor {
@@ -7174,7 +7794,7 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 continue;
             };
             if control.control == ControlIndex::RESET {
-                *envelope = 0.0;
+                *envelope = COMPRESSOR_SILENCE_DB;
                 *filtered = 0.0;
                 *previous = 0.0;
             }
@@ -7190,18 +7810,18 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             left.abs().max(right.abs())
         };
         if external && *high_pass > 0.0 {
-            let next = *high_pass * (*filtered + peak - *previous);
+            let next = finite_or_zero(*high_pass * (*filtered + peak - *previous));
             *previous = peak;
             *filtered = next;
             peak = next.abs();
         }
-        let peak_db = 20.0 * peak.max(1e-6).log10();
+        let peak_db = finite_or_zero(20.0 * peak.max(1e-6).log10());
         let coefficient = if peak_db > *envelope {
             *attack
         } else {
             *release
         };
-        *envelope = coefficient * *envelope + (1.0 - coefficient) * peak_db;
+        *envelope = finite_or_zero(coefficient * *envelope + (1.0 - coefficient) * peak_db);
         let gain_db = if *envelope > settings.threshold.as_f32() {
             let overshoot = *envelope - settings.threshold.as_f32();
             overshoot / settings.ratio.as_f32() - overshoot + settings.makeup.as_f32()
@@ -7209,11 +7829,11 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             settings.makeup.as_f32()
         };
         // Unit conversion only; parameter-layer composition stays in render::slot.
-        let gain = dsp_math::db_to_linear_f32(gain_db);
+        let gain = finite_or_zero(dsp_math::db_to_linear_f32(gain_db));
         let mix = settings.mix.as_f32();
         if let Some(out) = io.out.get_mut(index..index + 2) {
-            out[0] = left * (1.0 - mix) + (left * gain) * mix;
-            out[1] = right * (1.0 - mix) + (right * gain) * mix;
+            out[0] = finite_or_zero(left * (1.0 - mix) + (left * gain) * mix);
+            out[1] = finite_or_zero(right * (1.0 - mix) + (right * gain) * mix);
         }
     }
 }
@@ -7404,8 +8024,14 @@ pub fn ladder_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
         for delay in &mut memory.0 {
             let previous = delay.as_f32();
             let saturated = rational_tanh((signal - previous) * g / (1.0 + g) + previous);
-            signal = crate::dsp::FilterState::new(saturated).as_f32();
-            *delay = crate::dsp::FilterState::new(2.0 * saturated - previous);
+            let next_delay = 2.0 * saturated - previous;
+            if is_nonfinite(saturated) || is_nonfinite(next_delay) {
+                signal = 0.0;
+                *delay = crate::dsp::FilterState::ZERO;
+            } else {
+                signal = crate::dsp::FilterState::new(saturated).as_f32();
+                *delay = crate::dsp::FilterState::new(next_delay);
+            }
         }
         io.out[index] = signal;
     }
@@ -7446,15 +8072,28 @@ pub fn body_resonance(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             let [b0, a1, a2] = coefficients[band];
             let state = &mut memory.0[band];
             let y = b0 * dry + state[0].as_f32();
-            state[0] = crate::dsp::FilterState::new(-b0 * dry - a1 * y + state[1].as_f32());
-            state[1] = crate::dsp::FilterState::new(-a2 * y);
-            modes[band] = y;
+            if is_nonfinite(y) {
+                state[0] = crate::dsp::FilterState::ZERO;
+                state[1] = crate::dsp::FilterState::ZERO;
+                modes[band] = 0.0;
+            } else {
+                state[0] =
+                    crate::dsp::FilterState::new(finite_or_zero(-a1 * y + state[1].as_f32()));
+                state[1] = crate::dsp::FilterState::new(finite_or_zero(-b0 * dry - a2 * y));
+                modes[band] = y;
+            }
         }
         let wet = modes[0] * 0.5 + modes[1] * 0.3 + modes[2] * 0.2;
-        io.out[index] = dry * (1.0 - settings.mix.as_f32()) + wet * settings.mix.as_f32();
+        io.out[index] =
+            finite_or_zero(dry * (1.0 - settings.mix.as_f32()) + wet * settings.mix.as_f32());
     }
 }
 
+/// Cytomic TPT state-variable bandpass coefficients `[a1, a2, a3, k * gain]` per formant band.
+///
+/// TPT SVF bandpass preserves exact unity peak gain at `center` and exact `-3 dB` bandwidth `bw`
+/// (`k = tan(pi * bw / sr) * (1 + g^2) / g`), while its Lyapunov state energy `ic1eq^2 + ic2eq^2`
+/// is monotonically non-increasing under arbitrary per-sample `vowel_cv` modulation.
 fn formant_coefficients(
     settings: crate::voice::FormantFilterSettings,
     vowel: f32,
@@ -7464,19 +8103,17 @@ fn formant_coefficients(
     let width = 1.0 - settings.resonance.as_f32() * 0.8;
     crate::voice::vowel_bands(vowel).map(|[freq, bw, gain]| {
         let center = (freq * scale).max(20.0).min(rate * 0.45);
-        let bandwidth = (bw * width).max(10.0);
-        let omega = std::f32::consts::TAU * center / rate;
-        let alpha = omega.sin() * (bandwidth * std::f32::consts::PI / rate).tanh();
-        let inv = 1.0 / (1.0 + alpha);
-        [
-            alpha * inv,
-            -2.0 * omega.cos() * inv,
-            (1.0 - alpha) * inv,
-            gain,
-        ]
+        let bandwidth = (bw * width).max(10.0).min(rate * 0.45);
+        let g = (std::f32::consts::PI * center / rate).tan();
+        let t_bw = (std::f32::consts::PI * bandwidth / rate).tan();
+        let k = t_bw * (1.0 + g * g) / g;
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let a3 = g * a2;
+        [a1, a2, a3, k * gain]
     })
 }
-/// Vowel filter bank; cable modulation starts from the authored vowel each quantum.
+/// Vowel filter bank with per-sample authored-relative vowel CV modulation.
 pub fn formant_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (PreparedNode::FormantFilter { settings, rate }, NodeState::FormantFilter(memory)) =
         (prepared, state)
@@ -7496,20 +8133,30 @@ pub fn formant_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         }
         let input = stage_input(io.inputs[0], io.out, i);
         let cv = voice_cv(io.inputs[1], io.out, i);
-        let next = (vowel + cv * 0.5).clamp(0.0, 1.0);
-        if (next - vowel).abs() > 0.001 {
+        let next = (settings.vowel.as_f32() + cv * 0.5).clamp(0.0, 1.0);
+        if next != vowel {
             vowel = next;
             coefficients = formant_coefficients(*settings, vowel, rate.as_f32());
         }
         let mut wet = 0.0;
         for band in 0..3 {
-            let [b0, a1, a2, gain] = coefficients[band];
-            let [x1, x2, y1, y2] = memory.0[band];
-            let y = b0 * (input - x2) - a1 * y1 - a2 * y2;
-            memory.0[band] = [input, x1, y, y1];
-            wet += y * gain;
+            let [a1, a2, a3, bp_gain] = coefficients[band];
+            let [ic1eq, ic2eq, _, _] = memory.0[band];
+            let v3 = input - ic2eq;
+            let v1 = a1 * ic1eq + a2 * v3;
+            let v2 = ic2eq + a2 * ic1eq + a3 * v3;
+            let next_ic1 = 2.0 * v1 - ic1eq;
+            let next_ic2 = 2.0 * v2 - ic2eq;
+            if is_nonfinite(v1) || is_nonfinite(next_ic1) || is_nonfinite(next_ic2) {
+                memory.0[band] = [0.0; 4];
+            } else {
+                memory.0[band] = [next_ic1, next_ic2, 0.0, 0.0];
+                wet += v1 * bp_gain;
+            }
         }
-        io.out[i] = input * (1.0 - settings.mix.as_f32()) + (wet * 0.7) * settings.mix.as_f32();
+        io.out[i] = finite_or_zero(
+            input * (1.0 - settings.mix.as_f32()) + (wet * 0.7) * settings.mix.as_f32(),
+        );
     }
 }
 
@@ -7601,6 +8248,7 @@ pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
                 let raised = event.value.as_f32() > 0.0;
                 if raised {
                     memory.phase = crate::dsp::Phase::ZERO;
+                    memory.phase_sub = 0.0;
                 }
                 memory.held = raised;
             }
@@ -7613,43 +8261,76 @@ pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         .unwrap_or(Hertz::ZERO);
         let freq = dsp_math::apply_cv(
             base,
-            BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
+            dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
         );
+        let dt = dsp_math::phase_increment(freq, *rate);
         let phase = memory.phase.as_f32();
-        let sample = match settings.waveform {
-            crate::voice::SubOscWaveform::Sine => (phase * std::f32::consts::TAU).sin(),
-            crate::voice::SubOscWaveform::Triangle => crate::dsp::Phase::triangle(memory.phase),
-            crate::voice::SubOscWaveform::Sawtooth => crate::dsp::Phase::sawtooth(memory.phase),
-            crate::voice::SubOscWaveform::Square => {
-                if phase < 0.5 {
-                    1.0
-                } else {
-                    -1.0
+        let sample = if dt >= 0.5 {
+            // Suppress fundamentals at or above Nyquist when extended pitch CV
+            // drives the sub-oscillator out of band.
+            0.0
+        } else {
+            match settings.waveform {
+                crate::voice::SubOscWaveform::Sine => (phase * std::f32::consts::TAU).sin(),
+                crate::voice::SubOscWaveform::Triangle => crate::dsp::Phase::triangle(memory.phase),
+                crate::voice::SubOscWaveform::Sawtooth => crate::dsp::Phase::sawtooth(memory.phase),
+                crate::voice::SubOscWaveform::Square => {
+                    if phase < 0.5 {
+                        1.0
+                    } else {
+                        -1.0
+                    }
                 }
-            }
-            crate::voice::SubOscWaveform::Pulse25 => {
-                if phase < 0.25 {
-                    1.0
-                } else {
-                    -1.0
+                crate::voice::SubOscWaveform::Pulse25 => {
+                    if phase < 0.25 {
+                        1.0
+                    } else {
+                        -1.0
+                    }
                 }
-            }
-            crate::voice::SubOscWaveform::DsfSaw => {
-                // Band-limited sawtooth (harmonic sum) — alias-free even though
-                // the other shapes are naive; cheap here because sub frequencies
-                // are low so the harmonic count stays small.
-                #[allow(clippy::cast_possible_truncation)]
-                let num_harmonics = (rate.as_f32() / (2.0 * freq.as_f32())).max(1.0) as u32;
-                crate::voice::dsf_sawtooth(
-                    memory.phase,
-                    num_harmonics,
-                    NormalizedValue::saturating(0.95),
-                )
+                crate::voice::SubOscWaveform::DsfSaw => {
+                    // Band-limited sawtooth (harmonic sum) — alias-free even though
+                    // the other shapes are naive; cheap here because sub frequencies
+                    // are low so the harmonic count stays small.
+                    let max_harmonics = rate.as_f32() / (2.0 * freq.as_f32());
+                    #[allow(clippy::cast_possible_truncation)]
+                    let num_harmonics = if max_harmonics.is_finite() && max_harmonics >= 1.0 {
+                        max_harmonics.floor().min(100_000.0) as u32
+                    } else {
+                        0
+                    };
+                    crate::voice::dsf_sawtooth(
+                        memory.phase,
+                        num_harmonics,
+                        NormalizedValue::saturating(0.95),
+                    )
+                }
             }
         };
-        memory.phase = memory.phase.advance(dsp_math::phase_increment(freq, *rate));
+        advance_phase_compensated(&mut memory.phase, &mut memory.phase_sub, dt);
         io.out[i] =
             sample * (settings.level.as_f32() + voice_cv(io.inputs[1], io.out, i)).clamp(0.0, 1.0);
+    }
+}
+
+/// Advance a `[0, 1)` `Phase` without `f32` sub-ULP stalls under extended negative pitch CV
+/// (e.g. `dt = 8.14e-9` at `phase >= 0.25`) while remaining bit-exact with plain `Phase::advance`
+/// at ordinary pitches (`dt >= 1e-5`).
+#[inline]
+fn advance_phase_compensated(phase: &mut crate::dsp::Phase, sub: &mut f32, dt: f32) {
+    if dt < 1e-5 {
+        let cur = phase.as_f32();
+        let total_dt = dt + *sub;
+        let sum = cur + total_dt;
+        let actual = sum - cur;
+        *sub = total_dt - actual;
+        *phase = crate::dsp::Phase::new(sum);
+    } else if *sub != 0.0 {
+        let sum = phase.as_f32() + dt + *sub;
+        *sub = 0.0;
+        *phase = crate::dsp::Phase::new(sum);
+    } else {
+        *phase = phase.advance(dt);
     }
 }
 
@@ -7682,6 +8363,7 @@ pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 let raised = event.value.as_f32() > 0.0;
                 if raised {
                     memory.phase = crate::dsp::Phase::ZERO;
+                    memory.phase_sub = 0.0;
                 }
                 memory.held = raised;
             }
@@ -7697,30 +8379,46 @@ pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         .unwrap_or(Hertz::ZERO);
         let freq = dsp_math::apply_cv(
             base,
-            BipolarValue::saturating(voice_cv(io.inputs[1], io.out, i)),
+            dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[1], io.out, i)),
         );
         let dt = dsp_math::phase_increment(freq, *rate);
         let p = memory.phase.as_f32();
-        let carrier = match settings.carrier_wave {
-            crate::voice::Waveform::Sine => (p * std::f32::consts::TAU).sin(),
-            crate::voice::Waveform::Triangle => crate::voice::triangle_wave(p),
-            crate::voice::Waveform::Sawtooth => {
-                let mut saw = 2.0 * p - 1.0;
-                saw -= crate::voice::poly_blep(p, dt);
-                saw
-            }
-            crate::voice::Waveform::Square | crate::voice::Waveform::Pulse => {
-                let mut sq = if p < 0.5 { 1.0 } else { -1.0 };
-                sq += crate::voice::poly_blep(p, dt);
-                sq -= crate::voice::poly_blep((p + 0.5).rem_euclid(1.0), dt);
-                sq
-            }
-            crate::voice::Waveform::DsfSaw => {
-                // DSF saw approximation: fall back to naive saw for ring mod carrier
-                2.0 * p - 1.0
+        let carrier = if dt >= 0.5 {
+            // Suppress carriers at or above Nyquist when extended pitch CV pushes the
+            // fundamental out of band (also prevents PolyBLEP breakdown for dt >= 0.5).
+            0.0
+        } else {
+            match settings.carrier_wave {
+                crate::voice::Waveform::Sine => (p * std::f32::consts::TAU).sin(),
+                crate::voice::Waveform::Triangle => crate::voice::triangle_wave(p),
+                crate::voice::Waveform::Sawtooth => {
+                    let mut saw = 2.0 * p - 1.0;
+                    saw -= crate::voice::poly_blep(p, dt);
+                    saw
+                }
+                crate::voice::Waveform::Square | crate::voice::Waveform::Pulse => {
+                    let mut sq = if p < 0.5 { 1.0 } else { -1.0 };
+                    sq += crate::voice::poly_blep(p, dt);
+                    sq -= crate::voice::poly_blep((p + 0.5).rem_euclid(1.0), dt);
+                    sq
+                }
+                crate::voice::Waveform::DsfSaw => {
+                    let max_harmonics = rate.as_f32() / (2.0 * freq.as_f32().max(1.0));
+                    #[allow(clippy::cast_possible_truncation)]
+                    let num_harmonics = if max_harmonics.is_finite() && max_harmonics >= 1.0 {
+                        max_harmonics.floor().min(64.0) as u32
+                    } else {
+                        0
+                    };
+                    crate::voice::dsf_sawtooth(
+                        memory.phase,
+                        num_harmonics,
+                        NormalizedValue::saturating(0.95),
+                    )
+                }
             }
         };
-        memory.phase = memory.phase.advance(dt);
+        advance_phase_compensated(&mut memory.phase, &mut memory.phase_sub, dt);
         io.out[i] = dry * (1.0 - settings.mix.as_f32()) + (dry * carrier) * settings.mix.as_f32();
     }
 }
@@ -7740,11 +8438,15 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     };
 
     let inv = 1.0 / rate.as_f32();
-    let vowel = (settings.vowel.as_f32() + voice_cv(io.inputs[1], io.out, 0)).clamp(0.0, 1.0);
-    let bands = crate::voice::vowel_bands(vowel);
+    let vowel_patched = !matches!(io.inputs[1], InputBuffer::Unpatched);
+    let mut bands = crate::voice::vowel_bands(settings.vowel.as_f32());
     let ratio = crate::voice::carrier_ratio(settings.carrier_ratio);
-    let sum = bands[0][2] + bands[1][2] + bands[2][2];
-    let norm = if sum > 0.0 { 1.0 / sum } else { 1.0 };
+    let initial_sum = bands[0][2] + bands[1][2] + bands[2][2];
+    let mut norm = if initial_sum > 0.0 {
+        1.0 / initial_sum
+    } else {
+        1.0
+    };
 
     let mut next = 0;
     for i in 0..io.out.len() {
@@ -7761,10 +8463,19 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 let raised = event.value.as_f32() > 0.0;
                 if raised {
                     memory.phase = crate::dsp::Phase::ZERO;
+                    memory.phase_sub = 0.0;
                     memory.carriers.fill(crate::dsp::Phase::ZERO);
                 }
                 memory.held = raised;
             }
+        }
+
+        if vowel_patched {
+            let vowel =
+                (settings.vowel.as_f32() + voice_cv(io.inputs[1], io.out, i)).clamp(0.0, 1.0);
+            bands = crate::voice::vowel_bands(vowel);
+            let sum = bands[0][2] + bands[1][2] + bands[2][2];
+            norm = if sum > 0.0 { 1.0 / sum } else { 1.0 };
         }
 
         let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
@@ -7772,7 +8483,18 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             io.out[i] = 0.0;
             continue;
         }
-        let modulator = crate::voice::fast_sin_turns(memory.phase.as_f32());
+        let pitch = dsp_math::apply_cv(
+            glided_pitch,
+            dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
+        );
+        let mod_dt = pitch.as_f32() * inv;
+        // Suppress AC amplitude modulation when extended pitch CV drives the modulator
+        // at or above Nyquist so out-of-band frequencies do not fold into audible sidebands.
+        let modulator = if mod_dt >= 0.5 {
+            0.0
+        } else {
+            crate::voice::fast_sin_turns(memory.phase.as_f32())
+        };
         let depth = settings.depth.as_f32();
         let envelope = 1.0 - depth + depth * (modulator * 0.5 + 0.5);
         let mut sample = 0.0;
@@ -7781,12 +8503,11 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             *phase = crate::dsp::Phase::new(f32::fract(phase.as_f32() + band[0] * ratio * inv));
         }
         io.out[i] = sample * norm * settings.level.as_f32();
-        let pitch = dsp_math::apply_cv(
-            glided_pitch,
-            BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
-        );
-        memory.phase =
-            crate::dsp::Phase::new(f32::fract(memory.phase.as_f32() + pitch.as_f32() * inv));
+        if mod_dt < 1e-5 || memory.phase_sub != 0.0 {
+            advance_phase_compensated(&mut memory.phase, &mut memory.phase_sub, mod_dt);
+        } else {
+            memory.phase = crate::dsp::Phase::new(f32::fract(memory.phase.as_f32() + mod_dt));
+        }
     }
 }
 
@@ -7804,7 +8525,7 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         return;
     };
 
-    let Some(phases) = io.history.get_mut(..32) else {
+    let Some((phases, subs)) = io.history.get_mut(..64).map(|h| h.split_at_mut(32)) else {
         io.out.fill(0.0);
         return;
     };
@@ -7824,6 +8545,7 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             if event.control == ControlIndex::RESET {
                 *memory = Default::default();
                 phases.fill(0.0);
+                subs.fill(0.0);
                 continue;
             }
             if event.control == SAMPLER_PITCH {
@@ -7841,6 +8563,7 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                                 * settings.randomize.as_f32()
                         };
                     }
+                    subs.fill(0.0);
                 }
                 memory.held = raised;
             }
@@ -7849,11 +8572,11 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         let base = dsp_math::apply_cv(
             glided_pitch,
-            BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
+            dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
         );
         let mut active = 0usize;
         let mut sample = 0.0;
-        for (h, phase) in phases.iter_mut().enumerate() {
+        for (h, (phase, sub)) in phases.iter_mut().zip(subs.iter_mut()).enumerate() {
             let amp = amplitudes[h];
             if amp < 0.001 {
                 continue;
@@ -7867,7 +8590,21 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
             active += 1;
             sample += crate::voice::fast_sin_turns(*phase) * amp;
-            *phase = (*phase + frequency * inv).rem_euclid(1.0);
+            let dt = frequency * inv;
+            if dt < 1e-5 {
+                let cur = *phase;
+                let total_dt = dt + *sub;
+                let sum = cur + total_dt;
+                let actual = sum - cur;
+                *sub = total_dt - actual;
+                *phase = sum.rem_euclid(1.0);
+            } else if *sub != 0.0 {
+                let sum = *phase + dt + *sub;
+                *sub = 0.0;
+                *phase = sum.rem_euclid(1.0);
+            } else {
+                *phase = (*phase + dt).rem_euclid(1.0);
+            }
         }
         io.out[i] = sample * (1.0 / (active.max(1) as f32).sqrt()) * settings.level.as_f32();
     }
@@ -7902,9 +8639,9 @@ pub fn envelope_follower(prepared: &PreparedNode, state: &mut NodeState, io: &mu
         let rectified = stage_input(io.inputs[0], io.out, i).abs();
         let current = memory.envelope.as_f32();
         let coeff = if rectified > current { attack } else { release };
-        let envelope = coeff * current + (1.0 - coeff) * rectified;
+        let envelope = finite_or_zero(coeff * current + (1.0 - coeff) * rectified);
         memory.envelope = crate::dsp::FilterState::new(envelope);
-        io.out[i] = (envelope * scale).clamp(0.0, 1.0);
+        io.out[i] = finite_or_zero(envelope * scale).clamp(0.0, 1.0);
     }
 }
 
@@ -7928,7 +8665,8 @@ pub fn mechanical_noise(prepared: &PreparedNode, state: &mut NodeState, io: &mut
     else {
         return;
     };
-    let alpha = (settings.cutoff.as_f32() / rate.as_f32()).min(0.5);
+    let alpha = (1.0 - (-std::f32::consts::TAU * settings.cutoff.as_f32() / rate.as_f32()).exp())
+        .clamp(0.0, 1.0);
     let mut next = 0;
     for i in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, i) {
@@ -7948,7 +8686,10 @@ pub fn mechanical_noise(prepared: &PreparedNode, state: &mut NodeState, io: &mut
                     )
                 {
                     start_burst(memory, *settings, *rate, memory.velocity);
-                } else if !raised && settings.noise_type == MechanicalNoiseType::KeyUp {
+                } else if !raised
+                    && memory.held
+                    && settings.noise_type == MechanicalNoiseType::KeyUp
+                {
                     start_burst(memory, *settings, *rate, Velocity::saturating(0.5));
                 }
                 memory.held = raised;
@@ -7986,27 +8727,30 @@ pub fn fooglers(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     let tap1 = (settings.tap1.as_f32() * 255.0) as usize;
     let tap2 = (settings.tap2.as_f32() * 255.0) as usize;
     let damp = settings.damping.as_f32();
+    let lp_coeff = 1.0 - damp * 0.95;
     let mut next = 0;
     for i in 0..io.out.len() {
+        let mut excite = 0.0_f32;
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 line.fill(0.0);
                 *memory = Default::default();
+                excite = 0.0;
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
-                line[memory.write] = 0.8;
+                excite = 0.8;
             }
         }
         let tapped = (line[(memory.write + 256 - tap1) % 256]
             + line[(memory.write + 256 - tap2) % 256])
             * 0.5;
-        memory.damping += damp * (tapped - memory.damping);
-        let damped = tapped * (1.0 - damp) + memory.damping * damp;
+        memory.damping = finite_or_zero(memory.damping + lp_coeff * (tapped - memory.damping));
+        let damped = finite_or_zero(tapped * (1.0 - damp) + memory.damping * damp);
         line[memory.write] = rational_tanh(
-            stage_input(io.inputs[0], io.out, i) + damped * settings.feedback.as_f32(),
+            excite + stage_input(io.inputs[0], io.out, i) + damped * settings.feedback.as_f32(),
         );
         memory.write = (memory.write + 1) % 256;
-        io.out[i] = damped * settings.level.as_f32();
+        io.out[i] = finite_or_zero(damped * settings.level.as_f32());
     }
 }
 
@@ -8070,20 +8814,29 @@ pub fn kinetic_modulator(prepared: &PreparedNode, state: &mut NodeState, io: &mu
         if let Some(aux_vel) = &mut io.auxiliary[0]
             && let Some(slot) = aux_vel.get_mut(i)
         {
-            *slot = crate::dsp::easing_velocity(
-                settings.curve,
-                phase_clamped,
-                settings.overshoot.as_f32(),
-            );
+            *slot = if memory.active {
+                let vel = crate::dsp::easing_velocity(
+                    settings.curve,
+                    phase_clamped,
+                    settings.overshoot.as_f32(),
+                );
+                if memory.backwards { -vel } else { vel }
+            } else {
+                0.0
+            };
         }
         if let Some(aux_acc) = &mut io.auxiliary[1]
             && let Some(slot) = aux_acc.get_mut(i)
         {
-            *slot = crate::dsp::easing_acceleration(
-                settings.curve,
-                phase_clamped,
-                settings.overshoot.as_f32(),
-            );
+            *slot = if memory.active {
+                crate::dsp::easing_acceleration(
+                    settings.curve,
+                    phase_clamped,
+                    settings.overshoot.as_f32(),
+                )
+            } else {
+                0.0
+            };
         }
     }
 }
@@ -8148,6 +8901,7 @@ pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
         PreparedNode::PadSynth {
             settings,
             rate,
+            base_bin,
             glide,
         },
         NodeState::PadSynth(memory),
@@ -8185,16 +8939,19 @@ pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
         let base = Hertz::new(glided_pitch.as_f32().clamp(1.0, 20_000.0)).unwrap_or(Hertz::ZERO);
         let tuned = dsp_math::apply_cv(
             base,
-            BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
+            dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
         );
         let pos = memory.phase * crate::spectral::PAD_SIZE as f64;
         let index = pos as usize;
         let frac = (pos - index as f64) as f32;
-        io.out[i] = (table[index % table.len()] * (1.0 - frac)
-            + table[(index + 1) % table.len()] * frac)
-            * settings.level.as_f32();
+        io.out[i] = if tuned.as_f32() >= rate.as_f32() * 0.5 {
+            0.0
+        } else {
+            (table[index % table.len()] * (1.0 - frac) + table[(index + 1) % table.len()] * frac)
+                * settings.level.as_f32()
+        };
         memory.phase = (memory.phase
-            + f64::from(tuned.as_f32().clamp(1.0, 20_000.0)) / f64::from(rate.as_f32()))
+            + f64::from(tuned.as_f32()) / (*base_bin * f64::from(rate.as_f32())))
         .rem_euclid(1.0);
     }
 }
@@ -8362,7 +9119,9 @@ pub fn beat_detector(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
             }
         }
         let previous = s.envelope;
-        s.envelope += coeff * (stage_input(io.inputs[0], io.out, i).abs() - s.envelope);
+        s.envelope = finite_or_zero(
+            s.envelope + (1.0 - coeff) * (stage_input(io.inputs[0], io.out, i).abs() - s.envelope),
+        );
         if s.envelope > high && previous <= high {
             s.gate = 1.0;
             s.remaining = hold;
@@ -8401,15 +9160,29 @@ pub fn pitch_tracker(prepared: &PreparedNode, state: &mut NodeState, io: &mut No
                 io.history.fill(0.0);
             }
         }
-        io.history[s.cursor] = stage_input(io.inputs[0], io.out, i);
+        io.history[s.cursor] =
+            crate::spectral::spectral_input(stage_input(io.inputs[0], io.out, i));
         s.cursor = (s.cursor + 1) % 2048;
+        if s.filled < 2048 {
+            s.filled += 1;
+        }
         s.hop += 1;
+        let prev_gate = s.gate;
         if s.hop == 512 {
             s.hop = 0;
-            crate::spectral::track(*settings, *rate, s, io.history);
+            if s.filled >= 2048 {
+                crate::spectral::track(*settings, *rate, s, io.history);
+            } else {
+                s.gate = false;
+            }
         }
         if s.gate && s.frequency > 0.0 {
-            s.smoothed += (1.0 - smooth) * (s.frequency - s.smoothed);
+            if s.smoothed <= 0.0 || !prev_gate {
+                s.smoothed = finite_or_zero(s.frequency);
+            } else {
+                s.smoothed =
+                    finite_or_zero(s.smoothed + (1.0 - smooth) * (s.frequency - s.smoothed));
+            }
         }
         io.out[i] = if s.smoothed > 0.0 {
             (s.smoothed / 261.63).log2()
@@ -8447,10 +9220,11 @@ pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
     else {
         return;
     };
-    if io.history.len() != 64 {
+    if io.history.len() != 128 {
         clear_voice_outputs(io);
         return;
     }
+    let (phases, subs) = io.history.split_at_mut(64);
     let a = settings.roughness.as_f32() * 0.99;
     let b = 1.01 + settings.spacing.as_f32() * (10.0 - 1.01);
     let dispersion = settings.dispersion.as_f32();
@@ -8464,7 +9238,8 @@ pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *memory = Default::default();
-                io.history.fill(0.0);
+                phases.fill(0.0);
+                subs.fill(0.0);
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = event.value.into_frequency();
@@ -8474,7 +9249,7 @@ pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         let freq = dsp_math::apply_cv(
             glided_pitch,
-            BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
+            dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
         )
         .as_f32();
         // Early out: frequency out of valid range
@@ -8510,7 +9285,7 @@ pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             sum_a += amp;
 
             // Weierstrass phase with dispersion offset (in cycles)
-            let phase_with_disp = io.history[n] + (n as f32) * dispersion;
+            let phase_with_disp = phases[n] + (n as f32) * dispersion;
 
             // Fast sine approximation (max error ~0.001, inaudible)
             let value = fractal_sine(phase_with_disp);
@@ -8527,10 +9302,24 @@ pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             out_r += amp * value * gain_r;
 
             // Advance phase for this partial: phase += f_n / sample_rate
-            io.history[n] += f_n * inv_rate;
-            // Wrap phase to [0, 1) — use fract() to handle extreme frequencies
-            if io.history[n] >= 1.0 {
-                io.history[n] = io.history[n].fract();
+            let dt = f_n * inv_rate;
+            if dt < 1e-5 {
+                let cur = phases[n];
+                let total_dt = dt + subs[n];
+                let sum = cur + total_dt;
+                let actual = sum - cur;
+                subs[n] = total_dt - actual;
+                phases[n] = sum.rem_euclid(1.0);
+            } else if subs[n] != 0.0 {
+                let sum = phases[n] + dt + subs[n];
+                subs[n] = 0.0;
+                phases[n] = sum.rem_euclid(1.0);
+            } else {
+                phases[n] += dt;
+                // Wrap phase to [0, 1) — use fract() to handle extreme frequencies
+                if phases[n] >= 1.0 {
+                    phases[n] = phases[n].fract();
+                }
             }
 
             // Step iterative powers
@@ -8621,10 +9410,13 @@ impl crate::voice::TuringMachineState {
         // Shift and insert new bit
         self.shift_register = ((self.shift_register << 1) | bit) & mask;
 
-        // Convert register to CV
+        // Convert register to CV (0.0..=2.0 octaves, 1V/oct).
         let raw_value = (self.shift_register as f32) / (mask as f32);
-        self.current_cv =
-            NormalizedValue::saturating(Self::quantize_to_scale(settings.scale, raw_value, range));
+        self.current_cv = crate::voice::PitchOctaves::saturating(Self::quantize_to_scale(
+            settings.scale,
+            raw_value,
+            range,
+        ));
         self.gate_active = true;
     }
 
@@ -8679,8 +9471,13 @@ pub fn euclidean(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
                 *memory = Default::default();
             } else if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 memory.current_step = 0;
+                memory.next_step = 0;
                 memory.sample_counter = 0.0;
                 memory.gate_active = false;
+                memory.external_elapsed = 0;
+                memory.external_period = 0;
+                memory.external_seen = false;
+                memory.retrigger_delayed = false;
             }
         }
         // Check for external clock rising edge
@@ -8690,10 +9487,23 @@ pub fn euclidean(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
 
         // Internal clock or external
         let advance = if external {
-            clock_trigger
+            if clock_trigger {
+                if memory.external_seen {
+                    memory.external_period = memory.external_elapsed.saturating_add(1);
+                }
+                memory.external_seen = true;
+                memory.external_elapsed = 0;
+                memory.retrigger_delayed = memory.gate_high;
+                true
+            } else {
+                if memory.external_seen {
+                    memory.external_elapsed = memory.external_elapsed.saturating_add(1);
+                }
+                false
+            }
         } else {
-            // Apply swing to even steps
-            let swing_offset = if memory.current_step % 2 == 1 {
+            // Apply swing to odd steps
+            let swing_offset = if memory.next_step % 2 == 1 {
                 swing_amount * samples_per_step
             } else {
                 0.0
@@ -8708,13 +9518,41 @@ pub fn euclidean(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
         };
 
         if advance && steps > 0 {
-            memory.current_step = (memory.current_step + 1) % steps;
-            memory.gate_active = pattern[memory.current_step];
+            let step = memory.next_step % steps;
+            memory.current_step = step;
+            memory.next_step = (step + 1) % steps;
+            memory.gate_active = pattern[step];
         }
 
-        // Gate output (short gate, ~50% duty cycle)
-        let gate_phase = memory.sample_counter / samples_per_step;
-        let gate_on = memory.gate_active && (gate_phase < 0.5);
+        // Gate output (~50% duty cycle; under external clock use exact integer sample counts so
+        // very long intervals never lose precision past 2^24 samples, follow the input pulse before
+        // a period is measured, and insert a 1-sample low break on sudden speedups or retriggers).
+        let gate_on = if external {
+            if !memory.gate_active {
+                false
+            } else if memory.external_period > 0 {
+                let width = (memory.external_period / 2).max(1);
+                if memory.retrigger_delayed {
+                    memory.external_elapsed >= 1 && memory.external_elapsed <= width
+                } else {
+                    memory.external_elapsed < width
+                }
+            } else {
+                #[allow(clippy::cast_possible_truncation)]
+                let half_step = (samples_per_step * 0.5).max(1.0) as u32;
+                if memory.retrigger_delayed {
+                    memory.external_elapsed >= 1
+                        && (memory.external_elapsed == 1
+                            || (level > 0.5 && memory.external_elapsed <= half_step))
+                } else {
+                    level > 0.5 && memory.external_elapsed < half_step
+                }
+            }
+        } else {
+            let gate_phase = memory.sample_counter / samples_per_step;
+            memory.gate_active && (gate_phase < 0.5)
+        };
+        memory.gate_high = gate_on;
         io.out[i] = if gate_on { 1.0 } else { 0.0 };
 
         // Accent: stronger on downbeat (step 0) and every 4th pulse
@@ -8768,7 +9606,13 @@ pub fn random_gates(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         memory.previous = level;
 
         let advance = if external {
-            clock_trigger
+            if clock_trigger {
+                memory.step_counter = 0.0;
+                true
+            } else {
+                memory.step_counter = (memory.step_counter + 1.0).min(samples_per_step);
+                false
+            }
         } else {
             memory.step_counter += 1.0;
             if memory.step_counter >= samples_per_step {
@@ -8840,6 +9684,10 @@ pub fn turing_machine(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             } else if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 memory.step_counter = 0.0;
                 memory.gate_active = false;
+                memory.external_elapsed = 0;
+                memory.external_period = 0;
+                memory.external_seen = false;
+                memory.retrigger_delayed = false;
             }
         }
         // Clock detection
@@ -8848,7 +9696,20 @@ pub fn turing_machine(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         memory.previous = level;
 
         let advance = if external {
-            clock_trigger
+            if clock_trigger {
+                if memory.external_seen {
+                    memory.external_period = memory.external_elapsed.saturating_add(1);
+                }
+                memory.external_seen = true;
+                memory.external_elapsed = 0;
+                memory.retrigger_delayed = memory.gate_high;
+                true
+            } else {
+                if memory.external_seen {
+                    memory.external_elapsed = memory.external_elapsed.saturating_add(1);
+                }
+                false
+            }
         } else {
             memory.step_counter += 1.0;
             if memory.step_counter >= samples_per_step {
@@ -8863,9 +9724,35 @@ pub fn turing_machine(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             memory.step(*settings, eff_mutation, eff_range);
         }
 
-        // Gate: short pulse on step
-        let gate_phase = memory.step_counter / samples_per_step;
-        let gate_on = memory.gate_active && (gate_phase < 0.5);
+        // Gate: short pulse on step (under external clock use exact integer sample counts so
+        // very long intervals never lose precision past 2^24 samples, follow input pulse before
+        // a period is measured, and insert a 1-sample low break on sudden speedups or retriggers).
+        let gate_on = if external {
+            if !memory.gate_active {
+                false
+            } else if memory.external_period > 0 {
+                let width = (memory.external_period / 2).max(1);
+                if memory.retrigger_delayed {
+                    memory.external_elapsed >= 1 && memory.external_elapsed <= width
+                } else {
+                    memory.external_elapsed < width
+                }
+            } else {
+                #[allow(clippy::cast_possible_truncation)]
+                let half_step = (samples_per_step * 0.5).max(1.0) as u32;
+                if memory.retrigger_delayed {
+                    memory.external_elapsed >= 1
+                        && (memory.external_elapsed == 1
+                            || (level > 0.5 && memory.external_elapsed <= half_step))
+                } else {
+                    level > 0.5 && memory.external_elapsed < half_step
+                }
+            }
+        } else {
+            let gate_phase = memory.step_counter / samples_per_step;
+            memory.gate_active && (gate_phase < 0.5)
+        };
+        memory.gate_high = gate_on;
         if let Some(aux) = &mut io.auxiliary[0]
             && let Some(v) = aux.get_mut(i)
         {
@@ -8937,12 +9824,13 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
         }
         let glided_pitch = s.glide.next_sample(s.pitch, *glide);
-        let playback = dsp_math::apply_cv(
-            glided_pitch,
-            BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
-        )
-        .as_f32()
-            / 110.0;
+        let playback = f64::from(
+            dsp_math::apply_cv(
+                glided_pitch,
+                dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
+            )
+            .as_f32(),
+        ) / 110.0;
         s.next -= 1.0;
         if s.next <= 0.0 {
             for grain in &mut *grains {
@@ -8951,20 +9839,28 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 }
                 let position = (settings.position.as_f32() + voice_cv(io.inputs[1], io.out, i))
                     .clamp(0.0, 1.0);
-                let start = (position
-                    + (clock_random(&mut s.rng) * 2.0 - 1.0) * settings.pos_spread.as_f32() * 0.5)
-                    * len as f32;
+                let start_f64 = (s.playhead
+                    + f64::from(
+                        position
+                            + (clock_random(&mut s.rng) * 2.0 - 1.0)
+                                * settings.pos_spread.as_f32()
+                                * 0.5,
+                    ) * len as f64)
+                    .rem_euclid(len as f64);
+                let start_int = start_f64.floor();
+                let start_frac = (start_f64 - start_int) as f32;
                 let semitones = (clock_random(&mut s.rng) * 2.0 - 1.0)
                     * (settings.pitch_spread.as_f32() * 24.0);
                 let pan = (2.0 * clock_random(&mut s.rng) - 1.0) * settings.pan_spread.as_f32();
                 let (right, left) = ((pan + 1.0) * std::f32::consts::FRAC_PI_4).sin_cos();
                 *grain = [
-                    s.playhead + start,
+                    start_int as f32,
                     0.0,
                     length,
                     crate::voice::grain_pitch_ratio(semitones),
                     left,
                     right,
+                    start_frac,
                 ];
                 break;
             }
@@ -8972,6 +9868,8 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 (settings.density.as_f32() + voice_cv(io.inputs[2], io.out, i)).clamp(0.0, 1.0);
             s.next = (s.next + rate.as_f32() / (1.0 + density * 99.0)).max(1.0);
         }
+        let nyquist = f64::from(rate.as_f32()) * 0.5;
+        let is_noise = settings.source == crate::voice::GrainSource::Noise;
         let mut left = 0.0;
         let mut right = 0.0;
         for g in &mut *grains {
@@ -8979,31 +9877,41 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 g[2] = 0.0;
                 continue;
             }
-            let t = g[1] / g[2];
-            let env = match settings.window {
-                crate::voice::GrainWindow::Hann => 0.5 * (1.0 - (t * std::f32::consts::TAU).cos()),
-                crate::voice::GrainWindow::Gaussian => {
-                    let x = (t - 0.5) / 0.4;
-                    (-0.5 * x * x).exp()
-                }
-                crate::voice::GrainWindow::Trapezoid => {
-                    if t < 0.1 {
-                        t / 0.1
-                    } else if t > 0.9 {
-                        (1.0 - t) / 0.1
-                    } else {
-                        1.0
+            let step = playback * f64::from(g[3]);
+            // Suppress periodic-source grains whose effective playback fundamental (`110 Hz * step`)
+            // reaches or exceeds Nyquist under extended pitch CV / pitch spread so they do not alias
+            // back into the audible band. Noise tables have no 110 Hz fundamental and remain active.
+            if is_noise || 110.0 * step < nyquist {
+                let t = g[1] / g[2];
+                let env = match settings.window {
+                    crate::voice::GrainWindow::Hann => {
+                        0.5 * (1.0 - (t * std::f32::consts::TAU).cos())
                     }
-                }
-            };
-            let pos = g[0].rem_euclid(len as f32);
-            let index = (pos as usize).min(len - 1);
-            let sample = (table[index]
-                + (table[(index + 1) % len] - table[index]) * (pos - index as f32))
-                * env;
-            left += sample * g[4];
-            right += sample * g[5];
-            g[0] += playback * g[3];
+                    crate::voice::GrainWindow::Gaussian => {
+                        let x = (t - 0.5) / 0.4;
+                        (-0.5 * x * x).exp()
+                    }
+                    crate::voice::GrainWindow::Trapezoid => {
+                        if t < 0.1 {
+                            t / 0.1
+                        } else if t > 0.9 {
+                            (1.0 - t) / 0.1
+                        } else {
+                            1.0
+                        }
+                    }
+                };
+                let index = (g[0].rem_euclid(len as f32) as usize).min(len - 1);
+                let frac = g[6].clamp(0.0, 1.0);
+                let sample =
+                    (table[index] + (table[(index + 1) % len] - table[index]) * frac) * env;
+                left += sample * g[4];
+                right += sample * g[5];
+            }
+            let next_frac = f64::from(g[6]) + step;
+            let whole = next_frac.floor();
+            g[0] = (f64::from(g[0]) + whole).rem_euclid(len as f64) as f32;
+            g[6] = (next_frac - whole) as f32;
             g[1] += 1.0;
         }
         let left = finite_audio(left * settings.level.as_f32());
@@ -9015,10 +9923,7 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
         }
         if !settings.freeze {
-            s.playhead += playback;
-        }
-        if s.playhead >= len as f32 {
-            s.playhead = s.playhead.rem_euclid(len as f32);
+            s.playhead = (s.playhead + playback).rem_euclid(len as f64);
         }
     }
 }
@@ -9029,6 +9934,7 @@ pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             settings,
             rate,
             glide,
+            aa_stages,
         },
         NodeState::VocalTract(s),
     ) = (prepared, state)
@@ -9040,9 +9946,7 @@ pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
         return;
     };
     let mut next = 0;
-    let mut ramp = 0.0;
     for i in 0..io.out.len() {
-        let mut pitch_change = i == 0;
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *s = Default::default();
@@ -9051,12 +9955,10 @@ pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             if event.control == SAMPLER_PITCH {
                 s.pitch = event.value.into_frequency();
                 s.glide.set_target(s.pitch, *glide);
-                pitch_change = true;
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 s.start();
                 tube.reset();
-                pitch_change = true;
             }
         }
         let glided_pitch = s.glide.next_sample(s.pitch, *glide);
@@ -9064,24 +9966,13 @@ pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             io.out[i] = 0.0;
             continue;
         }
-        if glide.is_snap() {
-            if pitch_change {
-                let target = (s.pitch.as_f32() * (1.0 / rate.as_f32())).max(1e-5);
-                if s.increment == 0.0 {
-                    s.increment = target;
-                }
-                ramp = (target - s.increment) / (io.out.len() - i) as f32;
-            }
-            s.increment = (s.increment + ramp).max(1e-5);
-        } else {
-            s.increment = (glided_pitch.as_f32() * (1.0 / rate.as_f32())).max(1e-5);
-        }
         let cv = [
             voice_cv(io.inputs[0], io.out, i),
             voice_cv(io.inputs[1], io.out, i),
             voice_cv(io.inputs[2], io.out, i),
         ];
-        io.out[i] = rational_tanh(tube.sample(s, *settings, cv));
+        io.out[i] =
+            rational_tanh(tube.sample(s, *settings, *rate, *aa_stages, glided_pitch.as_f32(), cv));
     }
 }
 
@@ -9096,9 +9987,13 @@ pub fn spatial_panner(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         clear_voice_outputs(io);
         return;
     }
+    let cv_patched = !matches!(io.inputs[1], InputBuffer::Unpatched)
+        || !matches!(io.inputs[2], InputBuffer::Unpatched)
+        || !matches!(io.inputs[3], InputBuffer::Unpatched)
+        || !matches!(io.inputs[4], InputBuffer::Unpatched);
     let mut next = 0;
     for i in 0..io.out.len() {
-        let mut update = i == 0;
+        let mut update = i == 0 || cv_patched;
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *s = Default::default();
@@ -9379,7 +10274,15 @@ fn clear_voice_outputs(io: &mut NodeIo<'_>) {
 
 /// Sample-continuous noise with per-voice reproducible colour history.
 pub fn noise(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::Noise { settings, rate }, NodeState::Noise(memory)) = (prepared, state)
+    let (
+        PreparedNode::Noise {
+            settings,
+            rate,
+            brown_pole,
+            brown_gain,
+        },
+        NodeState::Noise(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -9392,12 +10295,15 @@ pub fn noise(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
         }
         let gain =
             finite_audio(settings.level.as_f32() + voice_cv(io.inputs[0], io.out, frame)).max(0.0);
-        io.out[frame] = gain * memory.sample(settings.color, rate.as_f32());
+        io.out[frame] =
+            gain * memory.sample(settings.color, rate.as_f32(), *brown_pole, *brown_gain);
     }
 }
 
 fn finite_audio(sample: f32) -> f32 {
-    if sample.is_infinite() {
+    if sample.is_nan() {
+        0.0
+    } else if sample.is_infinite() {
         f32::MAX.copysign(sample)
     } else {
         sample
@@ -9452,17 +10358,25 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 memory.phase = crate::dsp::Phase::ZERO;
+                memory.phase_sub = 0.0;
             }
         }
         let pitch = memory.glide.next_sample(memory.pitch, *glide);
-        let fm = BipolarValue::saturating(voice_cv(io.inputs[0], io.out, frame));
+        let fm = dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, frame));
         let frequency = dsp_math::apply_cv(pitch, fm).as_f32() * transpose.as_f32();
         let position = settings.position.as_f32() + voice_cv(io.inputs[1], io.out, frame);
-        io.out[frame] = settings.level.as_f32()
-            * crate::voice::wavetable::read(io.history, memory.phase.as_f32(), position);
-        memory.phase = memory
-            .phase
-            .advance_fract((frequency / rate.as_f32()).clamp(0.0, 0.499));
+        io.out[frame] = if frequency >= rate.as_f32() * 0.5 {
+            0.0
+        } else {
+            settings.level.as_f32()
+                * crate::voice::wavetable::read(io.history, memory.phase.as_f32(), position)
+        };
+        let dt = (frequency / rate.as_f32()).clamp(0.0, 0.499);
+        if dt < 1e-5 || memory.phase_sub != 0.0 {
+            advance_phase_compensated(&mut memory.phase, &mut memory.phase_sub, dt);
+        } else {
+            memory.phase = memory.phase.advance_fract(dt);
+        }
     }
 }
 

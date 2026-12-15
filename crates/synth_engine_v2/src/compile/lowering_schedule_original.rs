@@ -44,10 +44,29 @@ impl Lowering {
         // it is decided here, where the port's layout is known.
         self.widths
             .push(layout.channels().saturating_mul(QUANTUM_FRAMES as usize));
-        Ok((
-            self.schedule_into(descriptor, prepared, inputs, layout, out, role)?,
-            out,
-        ))
+        let mut auxiliary = [None; crate::node::kernels::MAX_AUXILIARY_OUTPUTS];
+        for (ordinal, port) in descriptor
+            .ports
+            .iter()
+            .filter(|p| p.direction() == crate::validate::PortDirection::Output)
+            .skip(1)
+            .enumerate()
+        {
+            let aux = BufferSlot::new(self.widths.len());
+            self.widths.push(
+                port.layout()
+                    .channels()
+                    .saturating_mul(QUANTUM_FRAMES as usize),
+            );
+            if let Some(slot) = auxiliary.get_mut(ordinal) {
+                *slot = Some(aux);
+            }
+        }
+        let slot = self.schedule_into(descriptor, prepared, inputs, layout, out, role)?;
+        if let Some(PlanOp::Node(step)) = self.ops.last_mut() {
+            step.set_auxiliary(auxiliary);
+        }
+        Ok((slot, out))
     }
 
     /// Schedule the compiler's widening of a narrower signal into `layout` (`SOUND-INV-014`):

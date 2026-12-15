@@ -899,12 +899,13 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "note_magnitudes_of",
         "magnitude_value",
         // ADR-0026: the plan's prepared-sample table, read once per kernel bind through
-        // one slice borrow; a playback region's `start` and a sample frame's `as_index`,
-        // both `const fn` field reads on `Copy` newtypes in `sample.rs`; and the
+        // one slice borrow; a playback/loop region's `start`/`crossfade` and a sample frame's
+        // `as_index`, all `const fn` field reads on `Copy` newtypes in `sample.rs`; and the
         // outside-zone counter, a saturating add on the renderer's own report as the
         // orphan counters above are.
         "prepared_samples",
         "start",
+        "crossfade",
         "as_index",
         "count_note_outside_zone",
         "floor",

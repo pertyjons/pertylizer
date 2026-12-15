@@ -29,9 +29,10 @@
 //! versioned telemetry facade — Phase 10E's. Here a subscription is made between render calls
 //! by the same caller that hands the store over.
 
+pub use crate::plan::TapMetadata;
 use crate::plan::{CompiledPlan, PlanId, TapSlot};
 use crate::profile::HostProfile;
-use crate::quantities::{ChannelLayout, TapCount};
+use crate::quantities::TapCount;
 use crate::time::FrameCount;
 
 mod handoff;
@@ -143,6 +144,12 @@ pub enum SubscriptionRefused {
         /// The profile's ring length.
         frames: FrameCount,
     },
+    /// The tap's compiled region or byte geometry is inconsistent with its declared rate.
+    #[error("tap {index} has inconsistent region or channel geometry")]
+    InvalidTapGeometry {
+        /// The tap's index.
+        index: usize,
+    },
 }
 
 /// What one read returned, beside the samples it copied.
@@ -173,6 +180,7 @@ pub struct ObservationRead {
 #[derive(Debug)]
 struct Subscription {
     tap: Option<TapSlot>,
+    metadata: TapMetadata,
     channels: usize,
     capacity_frames: usize,
     /// `capacity_frames × channels` samples, frame-major, written at `written % capacity`.
@@ -240,12 +248,12 @@ impl ObservationSubscriptions {
             });
         }
         let taps = plan.taps();
-        let Some(tap) = taps.get(slot.index()) else {
+        if taps.get(slot.index()).is_none() {
             return Err(SubscriptionRefused::UnknownTap {
                 index: slot.index(),
                 taps: TapCount::measured(u32::try_from(taps.len()).unwrap_or(u32::MAX)),
             });
-        };
+        }
         if self
             .subscriptions
             .iter()
@@ -255,19 +263,17 @@ impl ObservationSubscriptions {
                 index: slot.index(),
             });
         }
+        let Some(metadata) = plan.tap_metadata(slot) else {
+            return Err(SubscriptionRefused::InvalidTapGeometry {
+                index: slot.index(),
+            });
+        };
         let Some(capacity_frames) = self.ring_frames.as_usize() else {
             return Err(SubscriptionRefused::RingUnrepresentable {
                 frames: self.ring_frames,
             });
         };
-        // The tapped port's layout is the region's width over the quantum: the region the
-        // tap names is one quantum of the port's channels, frame-major.
-        let channels = plan
-            .region(tap.region)
-            .map_or(ChannelLayout::Mono.channels(), |region| {
-                region.length() / (crate::time::QUANTUM_FRAMES as usize).max(1)
-            })
-            .max(1);
+        let channels = metadata.layout.channels();
         // The ring's extent is checked before anything is allocated: a legal profile may
         // state a window no address space holds, and that is refused here rather than
         // reaching an allocator that panics on it.
@@ -289,6 +295,7 @@ impl ObservationSubscriptions {
         };
         self.subscriptions.push(Subscription {
             tap: Some(slot),
+            metadata,
             channels,
             capacity_frames,
             ring,
@@ -346,6 +353,18 @@ impl ObservationSubscriptions {
             return None;
         }
         self.subscriptions.get(id.index).map(|s| s.channels)
+    }
+
+    /// The bounded signal layout and processing-rate metadata for one subscription.
+    ///
+    /// Updated atomically on plan handoff when a tap's processing rate changes (`1×`/`2×`/`4×`).
+    /// For an ended handle, retains the last active metadata; returns `None` for a foreign handle.
+    #[must_use]
+    pub fn metadata(&self, id: SubscriptionId) -> Option<TapMetadata> {
+        if id.store != self.id {
+            return None;
+        }
+        self.subscriptions.get(id.index).map(|s| s.metadata)
     }
     /// Cold convenience read of the available labelled tail into caller-owned storage.
     /// Callback users must call `read_bounded` with a separately admitted frame cap.

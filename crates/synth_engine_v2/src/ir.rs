@@ -1435,6 +1435,10 @@ pub mod parameters {
     pub const DELAY_MIX: ParameterId = ParameterId::new(3);
     /// A delay's feedback high cut, a level in `[0, 1]`. Quantum-rate.
     pub const DELAY_TONE: ParameterId = ParameterId::new(4);
+    /// A spectral blur's freeze toggle (`>= 0.5` locks spectrum under `ThresholdedBoolean`). Quantum-rate.
+    pub const SPECTRAL_BLUR_FREEZE: ParameterId = ParameterId::new(0);
+    /// A granular effect's freeze toggle (`>= 0.5` locks capture ring under `ThresholdedBoolean`). Quantum-rate.
+    pub const GRANULAR_FX_FREEZE: ParameterId = ParameterId::new(0);
 }
 
 /// One node in the IR.
@@ -1889,6 +1893,24 @@ pub enum IrError {
         end: crate::sample::SampleFrame,
         /// How many frames the sample holds.
         frames: crate::sample::SampleFrame,
+    },
+    /// A zone's loop leaves the zone's playback region (ADR-0026).
+    #[error(
+        "zone {zone} of {map} loops {start}..{end}, outside its playback region {region_start}..{region_end}"
+    )]
+    LoopOutsideRegion {
+        /// The map holding the zone.
+        map: SampleMapRef,
+        /// Which zone of it.
+        zone: usize,
+        /// The loop's start.
+        start: crate::sample::SampleFrame,
+        /// The loop's end, exclusive.
+        end: crate::sample::SampleFrame,
+        /// The zone region's start.
+        region_start: crate::sample::SampleFrame,
+        /// The zone region's end, exclusive.
+        region_end: crate::sample::SampleFrame,
     },
     /// A sampler names a map the plan does not hold (ADR-0026).
     #[error("{node} plays {map}, which the plan does not hold")]
@@ -2678,6 +2700,48 @@ impl GraphIr {
         })
     }
 
+    /// Total node, script-delay, and voice-to-global decimator history bytes for `voices`
+    /// voice instances at base `rate`. Shared by admission budgeting (`mutable_bytes`) and
+    /// `latency::analyze`'s storage-extent guard so both account for oversampled scopes and
+    /// conversion filters identically.
+    pub(crate) fn history_bytes(&self, rate: SampleRate, voices: u64) -> u64 {
+        let history = self.nodes.iter().fold(0_u64, |total, node| {
+            let processing = self.scope_rate(node.scope());
+            let script_delay = match node.kind() {
+                IrNodeKind::Script { program }
+                | IrNodeKind::AudioScript { program }
+                | IrNodeKind::NoteScript { program } => self
+                    .script_program(program)
+                    .map_or(0, crate::script::ScriptProgram::delay_history_bytes),
+                _ => 0,
+            };
+            let per_instance =
+                crate::node::history_bytes(node.kind(), processing.effective(rate).unwrap_or(rate))
+                    .saturating_add(script_delay);
+            let instances = if node.scope().is_voice() { voices } else { 1 };
+            total.saturating_add(per_instance.saturating_mul(instances))
+        });
+        self.voice_sum_sources().iter().fold(history, |total, id| {
+            let Some(node) = self.node(*id) else {
+                return total;
+            };
+            let frames = self.scope_rate(node.scope()).history() as u64;
+            let channels = self.descriptor(node.kind()).map_or(0, |descriptor| {
+                descriptor
+                    .ports
+                    .iter()
+                    .filter(|port| port.direction() == crate::validate::PortDirection::Output)
+                    .map(|port| port.layout().channels() as u64)
+                    .sum::<u64>()
+            });
+            total.saturating_add(
+                frames
+                    .saturating_mul(channels)
+                    .saturating_mul(size_of::<f32>() as u64),
+            )
+        })
+    }
+
     /// The mutable state bytes this plan's nodes occupy, with the node responsible.
     ///
     /// One state record per scheduled record, plus the parameter slots (`SOUND-INV-023`)
@@ -2729,41 +2793,7 @@ impl GraphIr {
         // the kind and the rate, so the row can be stated before anything is prepared and
         // the renderer's slab is sized by the same figure; `a_delays_history_is_charged_as_the_
         // renderer_allocates_it` holds the two equal.
-        let history = self.nodes.iter().fold(0_u64, |total, node| {
-            let processing = self.scope_rate(node.scope());
-            let script_delay = match node.kind() {
-                IrNodeKind::Script { program }
-                | IrNodeKind::AudioScript { program }
-                | IrNodeKind::NoteScript { program } => self
-                    .script_program(program)
-                    .map_or(0, crate::script::ScriptProgram::delay_history_bytes),
-                _ => 0,
-            };
-            let per_instance =
-                crate::node::history_bytes(node.kind(), processing.effective(rate).unwrap_or(rate))
-                    .saturating_add(script_delay);
-            let instances = if node.scope().is_voice() { voices } else { 1 };
-            total.saturating_add(per_instance.saturating_mul(instances))
-        });
-        let history = self.voice_sum_sources().iter().fold(history, |total, id| {
-            let Some(node) = self.node(*id) else {
-                return total;
-            };
-            let frames = self.scope_rate(node.scope()).history() as u64;
-            let channels = self.descriptor(node.kind()).map_or(0, |descriptor| {
-                descriptor
-                    .ports
-                    .iter()
-                    .filter(|port| port.direction() == crate::validate::PortDirection::Output)
-                    .map(|port| port.layout().channels() as u64)
-                    .sum::<u64>()
-            });
-            total.saturating_add(
-                frames
-                    .saturating_mul(channels)
-                    .saturating_mul(size_of::<f32>() as u64),
-            )
-        });
+        let history = self.history_bytes(rate, voices);
         (
             PreparedBytes::measured(
                 records
@@ -3605,6 +3635,19 @@ impl GraphIrBuilder {
                         zone: zone_index,
                         end: zone.region().end(),
                         frames: sample.frame_count(),
+                    });
+                }
+                if let Some(loop_region) = zone.loop_region()
+                    && (loop_region.start() < zone.region().start()
+                        || loop_region.end() > zone.region().end())
+                {
+                    return Err(IrError::LoopOutsideRegion {
+                        map: map_ref,
+                        zone: zone_index,
+                        start: loop_region.start(),
+                        end: loop_region.end(),
+                        region_start: zone.region().start(),
+                        region_end: zone.region().end(),
                     });
                 }
             }

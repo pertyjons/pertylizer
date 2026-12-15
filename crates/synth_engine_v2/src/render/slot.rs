@@ -47,6 +47,10 @@ pub(crate) struct SlotState {
     /// Set by an adoption and spent by the next write: `SOUND-INV-018`'s catch-up is that
     /// write for every slot, and an activation never ramps.
     seed_next: bool,
+    /// Keeps an adoption seed alive into the same boundary's modulation pre-pass so a
+    /// catch-up override write followed by first-quantum modulation composition steps
+    /// cleanly instead of ramping over `frames` (`SOUND-INV-024`).
+    seed_prepass: bool,
     /// The stored base: the value the node was prepared with.
     base: ParameterValue,
     /// The override layer, which replaces the base while present. A caller's
@@ -97,6 +101,7 @@ impl SlotState {
             increment: 0.0,
             remaining: 0,
             seed_next: false,
+            seed_prepass: false,
             base,
             override_value: None,
             controller: None,
@@ -148,13 +153,19 @@ impl SlotState {
     /// here so the loop's advance is one add.
     fn retarget(&mut self) -> ParameterValue {
         let target = self.resolved();
-        self.target = target;
         let seeded = core::mem::take(&mut self.seed_next);
         if self.frames == 0 || seeded {
+            self.target = target;
             self.value = target;
             self.remaining = 0;
             self.increment = 0.0;
-        } else {
+        } else if target != self.target {
+            // An unseeded write that actually starts a smoothed ramp (such as ordinary automation
+            // at an activation boundary after catch-up restoration) keeps its declared smoothing
+            // policy and must not be snapped by a lingering adoption pre-pass mark. Redundant
+            // writes leaving the resolved target unchanged preserve the pre-pass mark.
+            self.seed_prepass = false;
+            self.target = target;
             self.remaining = self.frames;
             // In `f64`: two legal finite endpoints of opposite sign can be further apart
             // than `f32` holds, and an overflowed delta would make the first advance
@@ -171,6 +182,12 @@ impl SlotState {
     /// segment with current equal to target and nothing remaining (`SOUND-INV-024`).
     pub(crate) fn seed(&mut self) {
         self.seed_next = true;
+        self.seed_prepass = true;
+    }
+
+    /// Clear the adoption pre-pass carry once an unmodulated row advances past the boundary.
+    pub(crate) fn clear_seed_prepass(&mut self) {
+        self.seed_prepass = false;
     }
 
     /// Whether a mark still waits for this slot's next write.
@@ -249,8 +266,12 @@ impl SlotState {
     pub(crate) fn compose_pending(&mut self) -> ParameterValue {
         let sum = self.pending;
         self.pending = self.law.identity();
+        let prepass_seeded = core::mem::take(&mut self.seed_prepass);
         if sum == self.modulation {
             return self.value;
+        }
+        if prepass_seeded {
+            self.seed_next = true;
         }
         self.modulate(sum)
     }

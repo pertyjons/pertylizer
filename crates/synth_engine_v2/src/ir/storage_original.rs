@@ -350,6 +350,19 @@ impl GraphIrBuilder {
                         frames: sample.frame_count(),
                     });
                 }
+                if let Some(loop_region) = zone.loop_region()
+                    && (loop_region.start() < zone.region().start()
+                        || loop_region.end() > zone.region().end())
+                {
+                    return Err(IrError::LoopOutsideRegion {
+                        map: map_ref,
+                        zone: zone_index,
+                        start: loop_region.start(),
+                        end: loop_region.end(),
+                        region_start: zone.region().start(),
+                        region_end: zone.region().end(),
+                    });
+                }
             }
         }
         for node in &self.nodes {

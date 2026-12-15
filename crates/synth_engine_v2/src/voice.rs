@@ -238,6 +238,7 @@ pub struct SubOscillatorState {
     pub(crate) glide: PitchGlideState,
     pub(crate) held: bool,
     pub(crate) phase: crate::dsp::Phase,
+    pub(crate) phase_sub: f32,
 }
 impl Default for SubOscillatorState {
     fn default() -> Self {
@@ -246,6 +247,7 @@ impl Default for SubOscillatorState {
             glide: PitchGlideState::default(),
             held: false,
             phase: crate::dsp::Phase::ZERO,
+            phase_sub: 0.0,
         }
     }
 }
@@ -274,6 +276,7 @@ pub struct AmFormantState {
     pub(crate) glide: PitchGlideState,
     pub(crate) held: bool,
     pub(crate) phase: crate::dsp::Phase,
+    pub(crate) phase_sub: f32,
     pub(crate) carriers: [crate::dsp::Phase; 3],
 }
 impl Default for AmFormantState {
@@ -283,6 +286,7 @@ impl Default for AmFormantState {
             glide: PitchGlideState::default(),
             held: false,
             phase: crate::dsp::Phase::ZERO,
+            phase_sub: 0.0,
             carriers: [crate::dsp::Phase::ZERO; 3],
         }
     }
@@ -295,6 +299,7 @@ pub struct RingModState {
     pub(crate) glide: PitchGlideState,
     pub(crate) held: bool,
     pub(crate) phase: crate::dsp::Phase,
+    pub(crate) phase_sub: f32,
 }
 impl Default for RingModState {
     fn default() -> Self {
@@ -303,6 +308,7 @@ impl Default for RingModState {
             glide: PitchGlideState::default(),
             held: false,
             phase: crate::dsp::Phase::ZERO,
+            phase_sub: 0.0,
         }
     }
 }
@@ -705,6 +711,7 @@ pub struct PitchTrackerState {
     pub(crate) frequency: f32,
     pub(crate) smoothed: f32,
     pub(crate) gate: bool,
+    pub(crate) filled: u16,
 }
 
 /// Authored KeyboardPanner controls.
@@ -802,12 +809,41 @@ pub struct TuringMachineSettings {
     pub length: StepCount,
 }
 
+/// Unipolar 1V/octave pitch CV over a two-octave `[0.0, 2.0]` span.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+pub(crate) struct PitchOctaves(f32);
+
+impl PitchOctaves {
+    pub(crate) const ZERO: Self = Self(0.0);
+
+    #[inline]
+    pub(crate) fn saturating(octaves: f32) -> Self {
+        if octaves.is_finite() {
+            Self(octaves.clamp(0.0, 2.0))
+        } else {
+            Self::ZERO
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn as_f32(self) -> f32 {
+        self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct EuclideanState {
     pub(crate) current_step: usize,
+    pub(crate) next_step: usize,
     pub(crate) sample_counter: f32,
     pub(crate) gate_active: bool,
     pub(crate) previous: f32,
+    pub(crate) external_elapsed: u32,
+    pub(crate) external_period: u32,
+    pub(crate) external_seen: bool,
+    pub(crate) gate_high: bool,
+    pub(crate) retrigger_delayed: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RandomGatesState {
@@ -838,8 +874,13 @@ impl Default for RandomGatesState {
 pub struct TuringMachineState {
     pub(crate) step_counter: f32,
     pub(crate) gate_active: bool,
-    pub(crate) current_cv: crate::quantities::NormalizedValue,
+    pub(crate) current_cv: PitchOctaves,
     pub(crate) previous: f32,
+    pub(crate) external_elapsed: u32,
+    pub(crate) external_period: u32,
+    pub(crate) external_seen: bool,
+    pub(crate) gate_high: bool,
+    pub(crate) retrigger_delayed: bool,
     pub(crate) rng_state: u32,
     pub(crate) shift_register: u16,
 }
@@ -848,8 +889,13 @@ impl Default for TuringMachineState {
         Self {
             step_counter: 0.0,
             gate_active: false,
-            current_cv: crate::quantities::NormalizedValue::MIN,
+            current_cv: PitchOctaves::ZERO,
             previous: 0.0,
+            external_elapsed: 0,
+            external_period: 0,
+            external_seen: false,
+            gate_high: false,
+            retrigger_delayed: false,
             rng_state: 12345,
             shift_register: 0xACE1,
         }
@@ -883,8 +929,9 @@ pub struct GranularOscSettings {
     pub glide_time: crate::quantities::Seconds,
 }
 
-/// Start, age, duration, pitch ratio and two constant-power gains per grain.
-pub(crate) const GRAIN_RECORD_SAMPLES: usize = 6;
+/// Integer index, age, duration, pitch ratio, two constant-power gains, and
+/// fractional sub-sample offset per grain.
+pub(crate) const GRAIN_RECORD_SAMPLES: usize = 7;
 pub(crate) const GRAIN_POOL_SAMPLES: usize = 32 * GRAIN_RECORD_SAMPLES;
 
 /// Number of samples in the two-second source, capped at the V1 storage limit.
@@ -935,7 +982,7 @@ pub struct GranularOscState {
     pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) glide: PitchGlideState,
     pub(crate) next: f32,
-    pub(crate) playhead: f32,
+    pub(crate) playhead: f64,
     pub(crate) rng: u32,
 }
 impl Default for GranularOscState {

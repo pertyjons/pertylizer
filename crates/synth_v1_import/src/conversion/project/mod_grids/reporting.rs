@@ -219,6 +219,34 @@ impl Projection {
             },
         )?;
         emit_rows(self.rows, &graph, &layout, report)?;
+        let retrigger_inputs: std::collections::BTreeSet<_> = self
+            .graph
+            .data()
+            .edges
+            .iter()
+            .filter(|edge| edge.to.port.as_str() == "retrigger")
+            .map(|edge| edge.to.node)
+            .collect();
+        for (node_id, definition) in self.graph.module_definitions() {
+            if matches!(
+                definition,
+                synth_project_v2::graph::NodeDefinition::Lfo(lfo)
+                    if lfo.tempo_sync && lfo.retrigger
+            ) && retrigger_inputs.contains(&node_id)
+            {
+                report.record_interpreted(
+                    self.source.clone(),
+                    ReportAction::Unqualified {
+                        owner: ReportOwner::entity(node_id),
+                        capability: CapabilityId::new(
+                            crate::authoring::saved_parameters::dsp_differences::DspPlaybackDifference::LfoTempoSyncExternalRetrigger
+                                .capability_id()
+                                .to_owned(),
+                        )?,
+                    },
+                )?;
+            }
+        }
         for parameters in self.parameters {
             match parameters {
                 ModuleTrace::Scalar(parameters) => parameters.emit_report(report)?,

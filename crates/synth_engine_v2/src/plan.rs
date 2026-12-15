@@ -376,15 +376,26 @@ pub enum InputBinding {
 }
 
 /// One local voice position within a plan's admitted identity partition.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct VoiceInstanceIndex(usize);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
+pub struct VoiceInstanceIndex(usize);
 
 impl VoiceInstanceIndex {
+    /// The first voice instance (index 0).
+    pub const FIRST: Self = Self(0);
+
+    /// Construct a voice instance index.
+    pub const fn new(index: usize) -> Self {
+        Self(index)
+    }
+
     pub(crate) const fn measured(index: usize) -> Self {
         Self(index)
     }
 
-    pub(crate) const fn as_usize(self) -> usize {
+    /// The zero-based instance position.
+    #[must_use]
+    pub const fn as_usize(self) -> usize {
         self.0
     }
 }
@@ -938,7 +949,10 @@ pub struct TapTarget {
     pub region: BufferSlot,
     /// What the tap carries.
     pub data: crate::node::TapData,
-    /// The tap's declared cost: the bytes one quantum of it holds, from the port's layout.
+    /// The processing rate at which the tapped node writes frames into `region`.
+    pub rate: crate::oversampling::InstrumentRate,
+    /// The tap's declared cost: the bytes one quantum of it holds, from the port's layout
+    /// and processing rate.
     pub bytes_per_quantum: crate::quantities::QuantumBytes,
 }
 
@@ -1089,8 +1103,44 @@ pub struct TapAddress {
     pub node: NodeId,
     /// The output port the tap names.
     pub port: crate::ir::PortId,
-    /// The slot it compiled to.
+    /// The slot instance 0 compiled to; subsequent instances occupy contiguous slots
+    /// `slot.index() + instance` for `0..instances.get()`.
     pub slot: TapSlot,
+    /// How many contiguous voice/global instances this tap compiled to (`1` for global
+    /// nodes, `voice_instances` for voice-scoped nodes).
+    pub instances: crate::quantities::VoiceCount,
+}
+
+/// Bounded runtime metadata describing one declared tap's signal layout and processing rate.
+///
+/// Exposed off the audio thread from [`CompiledPlan::tap_metadata`] and
+/// [`crate::observe::ObservationSubscriptions::metadata`] so analyzer workers can size
+/// buffers and follow oversampled (`1×`/`2×`/`4×`) tap geometry across plan handoffs
+/// without inspecting renderer internals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct TapMetadata {
+    /// What kind of signal the tap carries.
+    pub data: crate::node::TapData,
+    /// Bounded processing rate (`1×`, `2×`, or `4×`) at which the tapped node writes frames.
+    pub rate: crate::oversampling::InstrumentRate,
+    /// Channel layout of each frame written into the tap.
+    pub layout: ChannelLayout,
+    /// Number of frames written into the tap per host quantum (`64`, `128`, or `256`).
+    pub frames_per_quantum: crate::time::FrameCount,
+    /// Declared byte cost of one quantum of tap data.
+    pub bytes_per_quantum: crate::quantities::QuantumBytes,
+}
+
+impl TapMetadata {
+    /// Effective sample rate at which frames enter this tap, given the plan's base rate.
+    #[must_use]
+    pub fn effective_sample_rate(
+        self,
+        base: crate::quantities::SampleRate,
+    ) -> Option<crate::quantities::SampleRate> {
+        self.rate.effective(base)
+    }
 }
 
 /// What a parameter event addresses, resolved to numeric slots at admission.
@@ -2223,13 +2273,106 @@ impl CompiledPlan {
             .and_then(|record| self.resolve_tap(record.strip, crate::ir::PortId::FIRST))
     }
 
-    /// The tap a node's output port compiled to, or `None` where none is declared.
+    /// The tap a node's output port compiled to (instance 0), or `None` where none is declared.
     #[must_use]
     pub fn resolve_tap(&self, node: NodeId, port: crate::ir::PortId) -> Option<TapSlot> {
-        self.tap_addresses
+        self.resolve_tap_instance(node, port, VoiceInstanceIndex::FIRST)
+    }
+
+    /// The tap a specific instance of a node's output port compiled to, or `None` where
+    /// none is declared or `instance` is outside that tap's compiled instance count.
+    #[must_use]
+    pub fn resolve_tap_instance(
+        &self,
+        node: NodeId,
+        port: crate::ir::PortId,
+        instance: VoiceInstanceIndex,
+    ) -> Option<TapSlot> {
+        let address = self
+            .tap_addresses
             .iter()
-            .find(|address| address.node == node && address.port == port)
-            .map(|address| address.slot)
+            .find(|address| address.node == node && address.port == port)?;
+        if instance.as_usize() >= address.instances.get() as usize {
+            return None;
+        }
+        let index = address.slot.index().checked_add(instance.as_usize())?;
+        (index < self.taps.len()).then_some(TapSlot::new(self.id, index))
+    }
+
+    /// How many instances a declared tap compiled to (`1` for global nodes,
+    /// `voice_instances` for voice-scoped nodes), or `None` if no tap is declared.
+    #[must_use]
+    pub fn tap_instances(
+        &self,
+        node: NodeId,
+        port: crate::ir::PortId,
+    ) -> Option<crate::quantities::VoiceCount> {
+        let address = self
+            .tap_addresses
+            .iter()
+            .find(|address| address.node == node && address.port == port)?;
+        let end = address
+            .slot
+            .index()
+            .checked_add(address.instances.get() as usize)?;
+        (end <= self.taps.len()).then_some(address.instances)
+    }
+
+    /// The authored `(node, port, instance)` address that compiled to `slot`, or `None`
+    /// if `slot` belongs to another plan or is outside the compiled tap table.
+    #[must_use]
+    pub fn tap_address_of(
+        &self,
+        slot: TapSlot,
+    ) -> Option<(NodeId, crate::ir::PortId, VoiceInstanceIndex)> {
+        if slot.plan() != self.id || slot.index() >= self.taps.len() {
+            return None;
+        }
+        let target = slot.index();
+        self.tap_addresses.iter().find_map(|address| {
+            let start = address.slot.index();
+            let offset = target.checked_sub(start)?;
+            let count = address.instances.get() as usize;
+            let end = start.checked_add(count)?;
+            (offset < count && end <= self.taps.len()).then_some((
+                address.node,
+                address.port,
+                VoiceInstanceIndex::new(offset),
+            ))
+        })
+    }
+
+    /// Bounded layout and processing-rate metadata for one compiled tap slot, or `None`
+    /// if `slot` is foreign, out of bounds, or has inconsistent region geometry.
+    #[must_use]
+    pub fn tap_metadata(&self, slot: TapSlot) -> Option<TapMetadata> {
+        if slot.plan() != self.id {
+            return None;
+        }
+        let tap = self.taps.get(slot.index())?;
+        let region = self.region(tap.region)?;
+        let quantum = tap.rate.quantum();
+        if quantum == 0 || !region.length().is_multiple_of(quantum) {
+            return None;
+        }
+        let layout = match region.length() / quantum {
+            1 => ChannelLayout::Mono,
+            2 => ChannelLayout::Stereo,
+            _ => return None,
+        };
+        let expected_bytes = (layout.channels() as u64)
+            .checked_mul(quantum as u64)?
+            .checked_mul(size_of::<f32>() as u64)?;
+        if tap.bytes_per_quantum.get() != expected_bytes {
+            return None;
+        }
+        Some(TapMetadata {
+            data: tap.data,
+            rate: tap.rate,
+            layout,
+            frames_per_quantum: crate::time::FrameCount::new(quantum as u64),
+            bytes_per_quantum: tap.bytes_per_quantum,
+        })
     }
 
     /// Every addressable parameter, for a caller building a binding table.

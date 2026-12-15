@@ -471,6 +471,10 @@ pub(crate) struct NodeDescriptor<'a> {
 
 /// An amplifier's control port, which is its second input.
 pub const AMPLIFIER_CONTROL: crate::ir::PortId = crate::ir::PortId::new(1);
+/// A sampler's left-channel auxiliary audio output port (`out_l`).
+pub const SAMPLER_OUT_L: crate::ir::PortId = crate::ir::PortId::new(1);
+/// A sampler's right-channel auxiliary audio output port (`out_r`).
+pub const SAMPLER_OUT_R: crate::ir::PortId = crate::ir::PortId::new(2);
 
 /// The audio output every source declares.
 const AUDIO_OUT: PortSpec = PortSpec::new(
@@ -3559,7 +3563,7 @@ fn prepare_flanger(
     })
 }
 fn flanger_line(rate: SampleRate) -> usize {
-    ((20.0 / 1000.0 * rate.as_f32()) as usize).saturating_add(1)
+    ((20.0 / 1000.0 * rate.as_f32()).ceil() as usize).saturating_add(1)
 }
 fn timing_flanger(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
     NodeTiming {
@@ -3768,7 +3772,7 @@ static FREQUENCY_SHIFTER: NodeDeclaration = NodeDeclaration {
     prepare: prepare_frequencyshifter,
     timing: undeclared_timing,
     prepared_bytes: size_of::<(crate::inserts::FrequencyShifterSettings, SampleRate)>() as u64,
-    state_bytes: size_of::<([[[[f32; 2]; 4]; 2]; 2], crate::dsp::Phase)>() as u64,
+    state_bytes: size_of::<([[[[f32; 4]; 4]; 2]; 2], [f32; 2], crate::dsp::Phase)>() as u64,
 };
 fn modal_resonator_line(
     _settings: crate::inserts::ModalResonatorSettings,
@@ -3814,10 +3818,24 @@ fn prepare_modalresonator(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
+    let default_root = crate::dsp_math::midi_note_to_frequency_12tet(settings.base_note);
+    let root = ctx.tuning.map_or(default_root, |tuning| {
+        tuning.frequency_of(settings.base_note)
+    });
+    // Reject sub-audible roots (< 20 Hz) from arbitrary custom tuning tables.
+    if !(20.0..=f32::MAX).contains(&root.as_f32()) {
+        return Err(insert_range(
+            node,
+            "base_note tuned frequency (minimum 20 Hz)",
+        ));
+    }
+    let custom_tuned = root.as_f32().to_bits() != default_root.as_f32().to_bits();
     Ok(PreparedNode::ModalResonator {
         settings,
         rate: ctx.rate,
         line: modal_resonator_line(settings, ctx.rate),
+        root,
+        custom_tuned,
     })
 }
 static MODAL_RESONATOR: NodeDeclaration = NodeDeclaration {
@@ -3831,11 +3849,17 @@ static MODAL_RESONATOR: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_modalresonator,
     timing: timing_modalresonator,
-    prepared_bytes: size_of::<(crate::inserts::ModalResonatorSettings, SampleRate, usize)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::inserts::ModalResonatorSettings,
+        SampleRate,
+        usize,
+        crate::quantities::Hertz,
+        bool,
+    )>() as u64,
     state_bytes: size_of::<(crate::dsp::NoiseState, bool)>() as u64,
 };
 fn bbd_delay_line(_settings: crate::inserts::BbdDelaySettings, rate: SampleRate) -> usize {
-    (rate.as_f32() as usize).saturating_add(1)
+    ((1.0005 * rate.as_f32()).ceil() as usize).saturating_add(2)
 }
 fn timing_bbddelay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::BbdDelay { settings } = kind else {
@@ -4100,10 +4124,10 @@ fn timing_limiter(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::Limiter { settings } = kind else {
         return NodeTiming::UNDECLARED;
     };
-    let history = FrameCount::new(limiter_line(settings, rate) as u64);
+    let line = limiter_line(settings, rate);
     NodeTiming {
-        history,
-        latency: history,
+        history: FrameCount::new(kernels::limiter_history_frames(line) as u64),
+        latency: FrameCount::new(line as u64),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -4142,7 +4166,7 @@ static LIMITER: NodeDeclaration = NodeDeclaration {
     prepare: prepare_limiter,
     timing: timing_limiter,
     prepared_bytes: size_of::<(crate::inserts::LimiterSettings, SampleRate, usize)>() as u64,
-    state_bytes: size_of::<(usize, f32, f32, f32, usize)>() as u64,
+    state_bytes: size_of::<(usize, f32, f32, f32)>() as u64,
 };
 fn reverse_gate_reverb_line(
     settings: crate::inserts::ReverseGateReverbSettings,
@@ -4265,19 +4289,33 @@ static GRANULAR_FX: NodeDeclaration = NodeDeclaration {
     name: "granular_fx",
     kernel: kernels::GRANULAR_FX,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::GRANULAR_FX_FREEZE,
+        name: "freeze",
+        default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+        law: ModulationLaw::ThresholdedBoolean,
+        smoothing: Smoothing::None,
+        control: kernels::GRANULAR_FX_FREEZE,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_granularfx,
     timing: timing_granularfx,
     prepared_bytes: size_of::<(crate::inserts::GranularFxSettings, SampleRate, usize)>() as u64,
-    state_bytes: size_of::<(usize, f32, crate::dsp::NoiseState)>() as u64,
+    state_bytes: size_of::<(usize, f32, crate::dsp::NoiseState, usize, bool)>() as u64,
 };
 fn shimmer_history_frames(rate: SampleRate) -> usize {
+    let sr = rate
+        .as_f32()
+        .max(1.0)
+        .min(SampleRate::MAX_SUPPORTED.as_f32());
     kernels::shimmer_bank_len(0)
-        .saturating_add(((0.5 * rate.as_f32()) as usize).max(1))
-        .max(kernels::shimmer_bank_len(1) + 4096)
+        .saturating_add(((0.5 * sr) as usize).max(1))
+        .max(kernels::shimmer_bank_len(1).saturating_add(kernels::shimmer_ring_len(rate)))
 }
 fn shimmer_reverb_line(
     _settings: crate::inserts::ShimmerReverbSettings,
@@ -4362,6 +4400,7 @@ fn timing_convolver(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let layout = crate::convolution::Layout::new(settings, rate);
     NodeTiming {
         history: FrameCount::new(layout.frames() as u64),
+        latency: FrameCount::new(crate::convolution::LATENCY_FRAMES as u64),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -4422,6 +4461,7 @@ fn timing_phasevocoder(kind: IrNodeKind, _: SampleRate) -> NodeTiming {
     };
     NodeTiming {
         history: FrameCount::new(settings.processing().history(settings.fft_size) as u64),
+        latency: FrameCount::new((settings.fft_size.size() - 1) as u64),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -4461,6 +4501,7 @@ fn timing_spectralblur(kind: IrNodeKind, _: SampleRate) -> NodeTiming {
     };
     NodeTiming {
         history: FrameCount::new(settings.processing().history(settings.fft_size) as u64),
+        latency: FrameCount::new((settings.fft_size.size() - 1) as u64),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -4489,7 +4530,17 @@ static SPECTRAL_BLUR: NodeDeclaration = NodeDeclaration {
     name: "spectral_blur",
     kernel: kernels::SPECTRAL_BLUR,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::SPECTRAL_BLUR_FREEZE,
+        name: "freeze",
+        default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+        law: ModulationLaw::ThresholdedBoolean,
+        smoothing: Smoothing::None,
+        control: kernels::SPECTRAL_BLUR_FREEZE,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -4499,7 +4550,12 @@ static SPECTRAL_BLUR: NodeDeclaration = NodeDeclaration {
     state_bytes: size_of::<[crate::spectral::StreamState; 2]>() as u64,
 };
 fn vocoder_line(settings: crate::inserts::VocoderSettings, rate: SampleRate) -> usize {
-    ((settings.window_size.as_f32() * 0.001 * rate.as_f32()) as usize).clamp(64, 2048)
+    let sr = rate
+        .as_f32()
+        .max(1.0)
+        .min(SampleRate::MAX_SUPPORTED.as_f32());
+    let max_frames = ((50.0 * 0.001 * sr).ceil() as usize).max(64);
+    ((settings.window_size.as_f32() * 0.001 * sr) as usize).clamp(64, max_frames)
 }
 fn timing_vocoder(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::Vocoder { settings } = kind else {
@@ -4548,7 +4604,7 @@ static VOCODER: NodeDeclaration = NodeDeclaration {
     prepare: prepare_vocoder,
     timing: timing_vocoder,
     prepared_bytes: size_of::<(crate::inserts::VocoderSettings, SampleRate, usize)>() as u64,
-    state_bytes: size_of::<(usize, f32, f32, f32)>() as u64,
+    state_bytes: size_of::<(usize, f32, f32, f32, [f32; 33])>() as u64,
 };
 fn prepare_bodyresonance(
     node: NodeId,
@@ -4835,7 +4891,7 @@ const VOICE_VELOCITY: ControlSpec<'static> = ControlSpec {
 };
 fn timing_additiveosc(_: IrNodeKind, _: SampleRate) -> NodeTiming {
     NodeTiming {
-        history: FrameCount::new(32),
+        history: FrameCount::new(64),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -5036,9 +5092,12 @@ fn prepare_noise(
     let IrNodeKind::Noise { settings } = kind else {
         return Err(declared_for_another_kind(node));
     };
+    let (brown_pole, brown_gain) = crate::voice::ColorNoiseState::brown_coeffs(ctx.rate.as_f32());
     Ok(PreparedNode::Noise {
         settings,
         rate: ctx.rate,
+        brown_pole,
+        brown_gain,
     })
 }
 static NOISE: NodeDeclaration = NodeDeclaration {
@@ -5046,13 +5105,13 @@ static NOISE: NodeDeclaration = NodeDeclaration {
     name: "noise",
     kernel: kernels::NOISE,
     ports: &[VOICE_CV_IN, AUDIO_OUT],
-    controls: &[VOICE_TRIGGER],
+    controls: &[],
     in_place_safe: false,
     note_control: None,
     taps: &[],
     prepare: prepare_noise,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::voice::NoiseSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(crate::voice::NoiseSettings, SampleRate, f32, f32)>() as u64,
     state_bytes: size_of::<crate::voice::ColorNoiseState>() as u64,
 };
 const fn mono_audio_input(index: u16) -> PortSpec {
@@ -5426,9 +5485,11 @@ fn prepare_padsynth(
         }
     }
     let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
+    let base_bin = crate::spectral::pad_base_bin(settings, ctx.rate);
     Ok(PreparedNode::PadSynth {
         settings,
         rate: ctx.rate,
+        base_bin,
         glide,
     })
 }
@@ -5446,6 +5507,7 @@ static PAD_SYNTH: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<(
         crate::voice::PadSynthSettings,
         SampleRate,
+        f64,
         crate::voice::PreparedPitchGlide,
     )>() as u64,
     state_bytes: size_of::<crate::voice::PadSynthState>() as u64,
@@ -5680,7 +5742,7 @@ static KEYBOARD_PANNER: NodeDeclaration = NodeDeclaration {
 };
 fn timing_fractalosc(_: IrNodeKind, _: SampleRate) -> NodeTiming {
     NodeTiming {
-        history: FrameCount::new(64),
+        history: FrameCount::new(128),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -6053,10 +6115,12 @@ fn prepare_vocaltract(
         ],
     )?;
     let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
+    let aa_stages = crate::voice::tract::prepare_anti_alias(ctx.rate);
     Ok(PreparedNode::VocalTract {
         settings,
         rate: ctx.rate,
         glide,
+        aa_stages,
     })
 }
 static VOCAL_TRACT: NodeDeclaration = NodeDeclaration {
@@ -6074,6 +6138,7 @@ static VOCAL_TRACT: NodeDeclaration = NodeDeclaration {
         crate::voice::VocalTractSettings,
         SampleRate,
         crate::voice::PreparedPitchGlide,
+        Option<[[f32; 3]; 2]>,
     )>() as u64,
     state_bytes: size_of::<crate::voice::VocalTractState>() as u64,
 };
@@ -7102,7 +7167,7 @@ const fn sampler_declaration(
         id,
         name,
         kernel: kernels::SAMPLER,
-        ports: &[AUDIO_OUT],
+        ports: &[AUDIO_OUT, SECOND_AUDIO_OUT, THIRD_AUDIO_OUT],
         controls: &[
             ControlSpec {
                 controller: false,
@@ -7185,6 +7250,9 @@ const fn sampler_declaration(
             crate::voice::PitchGlideState,
             f64,
             f64,
+            f64,
+            f32,
+            f32,
             crate::quantities::Velocity,
             kernels::Playback,
             u32,
@@ -8159,12 +8227,12 @@ static COMPRESSOR: NodeDeclaration = NodeDeclaration {
 };
 
 fn prepare_compressor(
-    _node: NodeId,
+    node: NodeId,
     kind: IrNodeKind,
     ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Compressor { settings } = kind else {
-        return Ok(PreparedNode::Silence);
+        return Err(declared_for_another_kind(node));
     };
     let rate = ctx.rate.as_f32();
     let attack = (-1.0 / (settings.attack.to_seconds().as_f32() * rate).max(1.0)).exp();
@@ -8528,6 +8596,15 @@ mod tests {
                 IrNodeKind::Latency { frames } => frames,
                 IrNodeKind::Limiter { settings } => {
                     FrameCount::new(limiter_line(settings, rate) as u64)
+                }
+                IrNodeKind::Convolver { .. } => {
+                    FrameCount::new(crate::convolution::LATENCY_FRAMES as u64)
+                }
+                IrNodeKind::PhaseVocoder { settings } => {
+                    FrameCount::new((settings.fft_size.size() - 1) as u64)
+                }
+                IrNodeKind::SpectralBlur { settings } => {
+                    FrameCount::new((settings.fft_size.size() - 1) as u64)
                 }
                 IrNodeKind::FeedbackDelay => FrameCount::QUANTUM,
                 _ => FrameCount::ZERO,
@@ -9669,7 +9746,7 @@ mod tests {
                     .as_chunks_mut::<{ crate::voice::GRAIN_RECORD_SAMPLES }>()
                     .0
                 {
-                    *slot = [0.0, 128.0, 256.0, 1.0, 1.0, 1.0];
+                    *slot = [0.0, 128.0, 256.0, 1.0, 1.0, 1.0, 0.0];
                 }
             }
             let trigger = [TimedControl::parameter(
@@ -10872,5 +10949,638 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn prepare_compressor_rejects_mismatched_kind_and_declarations_match_phase2() {
+        let ir = crate::ir::GraphIr::builder()
+            .node(
+                NodeId::new(1),
+                IrNodeKind::Output,
+                crate::ir::ExecutionScope::Global,
+            )
+            .build()
+            .expect("empty output graph");
+        let mut sampler_maps = Vec::new();
+        let mut sampler_preparation = crate::sample::preparation::NativeSamplerPreparation;
+        let mut ctx = PrepareContext {
+            base_rate: SampleRate::DVD_QUALITY,
+            rate: SampleRate::DVD_QUALITY,
+            ir: &ir,
+            samples: &[],
+            plan: crate::plan::PlanId::FILL,
+            tuning: None,
+            sampler_maps: &mut sampler_maps,
+            sampler_preparation: &mut sampler_preparation,
+        };
+        let err = prepare_compressor(NodeId::new(9), IrNodeKind::Silence, &mut ctx)
+            .expect_err("prepare_compressor must reject a mismatched IrNodeKind");
+        assert!(matches!(
+            err,
+            CompileError::DeclaredForAnotherKind { node } if node == NodeId::new(9)
+        ));
+        assert!(
+            NOISE.controls.is_empty(),
+            "NOISE must not declare unused controls"
+        );
+        assert!(
+            SPECTRAL_BLUR.controls.iter().any(|spec| {
+                spec.parameter == crate::ir::parameters::SPECTRAL_BLUR_FREEZE
+                    && spec.rate == ControlRate::Quantum
+                    && spec.smoothing == Smoothing::None
+                    && spec.law == ModulationLaw::ThresholdedBoolean
+            }),
+            "SPECTRAL_BLUR must declare quantum-rate freeze control"
+        );
+        assert!(
+            GRANULAR_FX.controls.iter().any(|spec| {
+                spec.parameter == crate::ir::parameters::GRANULAR_FX_FREEZE
+                    && spec.rate == ControlRate::Quantum
+                    && spec.smoothing == Smoothing::None
+                    && spec.law == ModulationLaw::ThresholdedBoolean
+            }),
+            "GRANULAR_FX must declare quantum-rate freeze control"
+        );
+    }
+
+    #[test]
+    fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() {
+        use crate::time::{QuantumOffset, QuantumTimeline};
+        use kernels::{InputBuffer, MAX_INPUTS, NodeIo, NodeState, TimedControl};
+
+        let rate = SampleRate::DVD_QUALITY;
+        let ir = crate::ir::GraphIr::builder()
+            .node(
+                NodeId::new(1),
+                IrNodeKind::Output,
+                crate::ir::ExecutionScope::Global,
+            )
+            .build()
+            .expect("minimal IR");
+
+        let mut cases: Vec<(&'static str, IrNodeKind, ChannelLayout, bool)> = Vec::new();
+        for mut kind in every_kind() {
+            // Force 100% wet (`mix = FULL`) on every mix-bearing kernel so recovery cannot be
+            // masked by dry passthrough if stateful wet processing latches after a fault.
+            let (name, layout, require_recovery) = match &mut kind {
+                IrNodeKind::Filter { .. } => ("Filter", ChannelLayout::Mono, true),
+                IrNodeKind::LadderFilter { .. } => ("LadderFilter", ChannelLayout::Mono, true),
+                IrNodeKind::BodyResonance { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("BodyResonance", ChannelLayout::Mono, true)
+                }
+                IrNodeKind::FormantFilter { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("FormantFilter", ChannelLayout::Mono, true)
+                }
+                IrNodeKind::EnvelopeFollower { .. } => {
+                    ("EnvelopeFollower", ChannelLayout::Mono, true)
+                }
+                IrNodeKind::Fooglers { .. } => ("Fooglers", ChannelLayout::Mono, true),
+                IrNodeKind::BeatDetector { .. } => ("BeatDetector", ChannelLayout::Mono, true),
+                IrNodeKind::PitchTracker { .. } => ("PitchTracker", ChannelLayout::Mono, false),
+                IrNodeKind::SpatialPanner { .. } => ("SpatialPanner", ChannelLayout::Mono, true),
+                IrNodeKind::Distortion { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("Distortion", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::HardClipDistortion { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("HardClipDistortion", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::TubeDistortion { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("TubeDistortion", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::FoldbackDistortion { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("FoldbackDistortion", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::BitcrushDistortion { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("BitcrushDistortion", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::VariableDistortion { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("VariableDistortion", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Delay { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("Delay", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Reverb { settings } => {
+                    settings.pre_delay = Seconds::ZERO;
+                    settings.mix = NormalizedValue::FULL;
+                    ("Reverb", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Eq { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Eq", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::TransientShaper { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("TransientShaper", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::CrossoverSplitter { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("CrossoverSplitter", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::FrequencyShifter { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("FrequencyShifter", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::ModalResonator { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("ModalResonator", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::BbdDelay { settings } => {
+                    settings.time = Seconds::new(0.01).unwrap();
+                    settings.mix = NormalizedValue::FULL;
+                    ("BbdDelay", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::ShimmerReverb { settings } => {
+                    settings.pre_delay = Seconds::ZERO;
+                    settings.mix = NormalizedValue::FULL;
+                    ("ShimmerReverb", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Vocoder { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Vocoder", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Phaser { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Phaser", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Univibe { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Univibe", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Flanger { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Flanger", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::EnsembleChorus { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("EnsembleChorus", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::TiltEq { mix, .. } => {
+                    *mix = NormalizedValue::FULL;
+                    ("TiltEq", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Compressor { .. } => ("Compressor", ChannelLayout::Stereo, true),
+                IrNodeKind::Convolver { settings } => {
+                    settings.pre_delay = crate::quantities::Milliseconds::ZERO;
+                    settings.mix = NormalizedValue::FULL;
+                    ("Convolver", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::SpectralBlur { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("SpectralBlur", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::PhaseVocoder { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("PhaseVocoder", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::GranularFx { settings } => {
+                    settings.position = NormalizedValue::ZERO;
+                    settings.mix = NormalizedValue::FULL;
+                    ("GranularFx", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Waveshaper { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Waveshaper", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Limiter { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Limiter", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::Chorus { settings } => {
+                    settings.mix = NormalizedValue::FULL;
+                    ("Chorus", ChannelLayout::Stereo, true)
+                }
+                IrNodeKind::ReverseGateReverb { settings } => {
+                    settings.window = crate::quantities::Milliseconds::new(100.0).unwrap();
+                    settings.trigger = crate::inserts::ReverseGateTrigger::Threshold;
+                    settings.threshold = crate::quantities::Decibels::new(-40.0).unwrap();
+                    settings.mix = NormalizedValue::FULL;
+                    ("ReverseGateReverb", ChannelLayout::Stereo, true)
+                }
+                _ => continue,
+            };
+            cases.push((name, kind, layout, require_recovery));
+        }
+        assert!(
+            cases.len() >= 38,
+            "expected all 25+ stateful voice/insert kernels plus distortion modes"
+        );
+
+        let frames = 64;
+        for (name, kind, layout, require_recovery) in cases {
+            let channels = layout.channels();
+            let sample_len = frames * channels;
+            let mut sampler_maps = Vec::new();
+            let mut sampler_preparation = crate::sample::preparation::NativeSamplerPreparation;
+            let mut ctx = PrepareContext {
+                base_rate: rate,
+                rate,
+                ir: &ir,
+                samples: &[],
+                plan: crate::plan::PlanId::FILL,
+                tuning: None,
+                sampler_maps: &mut sampler_maps,
+                sampler_preparation: &mut sampler_preparation,
+            };
+            let prepared = prepare(NodeId::new(1), kind, &mut ctx)
+                .unwrap_or_else(|e| panic!("prepare {name}: {e:?}"));
+            let kernel = declaration(kind)
+                .unwrap_or_else(|| panic!("declaration {name}"))
+                .kernel;
+
+            for fault in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e35_f32] {
+                let mut state = NodeState::initial(&prepared);
+                let mut history = vec![0.0_f32; kernels::history_frames(&prepared) * channels];
+                assert!(initialize_history(&prepared, &mut history));
+
+                let mut recovered_nonzero = false;
+                let blocks = if matches!(name, "ReverseGateReverb" | "ShimmerReverb") {
+                    100
+                } else {
+                    48
+                };
+                for block in 0..blocks {
+                    let mut in0 = vec![0.0_f32; sample_len];
+                    let mut in1 = vec![0.0_f32; sample_len];
+                    for f in 0..frames {
+                        let t = (block * frames + f) as f32 / rate.as_f32();
+                        let s0 = (t * std::f32::consts::TAU * 440.0).sin() * 0.5;
+                        let s1 = (t * std::f32::consts::TAU * 220.0).sin() * 0.4;
+                        for ch in 0..channels {
+                            in0[f * channels + ch] = s0;
+                            in1[f * channels + ch] = s1;
+                        }
+                    }
+                    if block == 4 {
+                        for ch in 0..channels {
+                            in0[7 * channels + ch] = fault;
+                            in1[7 * channels + ch] = fault;
+                        }
+                    }
+                    let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+                    inputs[0] = InputBuffer::Patched(&in0);
+                    inputs[1] = InputBuffer::Patched(&in1);
+
+                    let mut out = vec![0.0_f32; sample_len];
+                    let mut aux0 = vec![0.0_f32; sample_len];
+                    let mut aux1 = vec![0.0_f32; sample_len];
+                    let mut aux2 = vec![0.0_f32; sample_len];
+                    let controls = if block == 0 {
+                        vec![
+                            TimedControl::parameter(
+                                QuantumOffset::ZERO,
+                                kernels::SAMPLER_PITCH,
+                                crate::quantities::ParameterValue::new(440.0).unwrap(),
+                            ),
+                            TimedControl::parameter(
+                                QuantumOffset::ZERO,
+                                kernels::SAMPLER_TRIGGER,
+                                crate::quantities::ParameterValue::ONE,
+                            ),
+                        ]
+                    } else {
+                        Vec::new()
+                    };
+                    kernel.run(
+                        &prepared,
+                        &mut state,
+                        &mut NodeIo {
+                            assignments: Default::default(),
+                            auxiliary: [Some(&mut aux0), Some(&mut aux1), Some(&mut aux2)],
+                            out: &mut out,
+                            inputs,
+                            channels: layout,
+                            history: &mut history,
+                            timeline: QuantumTimeline::linear(None),
+                            controls: &controls,
+                            ramps: &[],
+                            samples: &[],
+                            scripts: Default::default(),
+                            sampler_maps: Default::default(),
+                        },
+                    );
+                    assert!(
+                        out.iter().all(|v| v.is_finite()),
+                        "{name} produced non-finite primary output after fault={fault:?} at block {block}"
+                    );
+                    assert!(
+                        aux0.iter().all(|v| v.is_finite())
+                            && aux1.iter().all(|v| v.is_finite())
+                            && aux2.iter().all(|v| v.is_finite()),
+                        "{name} produced non-finite auxiliary output after fault={fault:?} at block {block}"
+                    );
+                    assert!(
+                        history.iter().all(|v| v.is_finite()),
+                        "{name} retained non-finite history after fault={fault:?} at block {block}"
+                    );
+                    if block >= 8 {
+                        recovered_nonzero |= out.iter().any(|v| v.abs() > 1e-6)
+                            || aux0.iter().any(|v| v.abs() > 1e-6);
+                    }
+                }
+                if require_recovery {
+                    assert!(
+                        recovered_nonzero,
+                        "{name} failed to produce finite non-zero recovery after fault={fault:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spatial_panner_snaps_all_smoothers_on_cold_start_and_reset() {
+        use crate::controller::BipolarValue;
+        use crate::quantities::ParameterValue;
+        use crate::time::{QuantumOffset, QuantumTimeline};
+        use crate::voice::SpatialPannerSettings;
+        use kernels::{InputBuffer, MAX_INPUTS, NodeIo, NodeState, TimedControl};
+
+        let rate = SampleRate::DVD_QUALITY;
+        let silent_settings = SpatialPannerSettings {
+            x: BipolarValue::new(1.0).unwrap(),
+            y: BipolarValue::CENTER,
+            z: BipolarValue::CENTER,
+            diffusion: NormalizedValue::new(0.5).unwrap(),
+            er_level: NormalizedValue::ZERO,
+            direct_level: NormalizedValue::ZERO,
+            absorption: NormalizedValue::new(0.3).unwrap(),
+            air_absorption: NormalizedValue::new(0.1).unwrap(),
+            distance: NormalizedValue::FULL,
+        };
+        let node = PreparedNode::SpatialPanner {
+            settings: silent_settings,
+            rate,
+        };
+        let mut state = NodeState::initial(&node);
+        let mut history = vec![0.0_f32; kernels::history_frames(&node)];
+        assert!(initialize_history(&node, &mut history));
+
+        let mut impulse = [0.0_f32; 64];
+        impulse[0] = 1.0;
+        let zeros = [0.0_f32; 64];
+        for block in 0..32 {
+            let mut out = [0.0_f32; 64];
+            let mut left = [0.0_f32; 64];
+            let mut right = [0.0_f32; 64];
+            let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+            inputs[0] = InputBuffer::Patched(if block == 0 { &impulse } else { &zeros });
+            kernels::SPATIAL_PANNER.run(
+                &node,
+                &mut state,
+                &mut NodeIo {
+                    assignments: Default::default(),
+                    auxiliary: [Some(&mut left), Some(&mut right), None],
+                    out: &mut out,
+                    inputs,
+                    channels: ChannelLayout::Mono,
+                    history: &mut history,
+                    timeline: QuantumTimeline::linear(None),
+                    controls: &[],
+                    ramps: &[],
+                    samples: &[],
+                    scripts: Default::default(),
+                    sampler_maps: Default::default(),
+                },
+            );
+            assert!(
+                out.iter().all(|&v| v == 0.0)
+                    && left.iter().all(|&v| v == 0.0)
+                    && right.iter().all(|&v| v == 0.0),
+                "SpatialPanner with er_level=0 and direct_level=0 leaked audio at block {block}"
+            );
+        }
+
+        let direct_settings = SpatialPannerSettings {
+            er_level: NormalizedValue::ZERO,
+            direct_level: NormalizedValue::FULL,
+            x: BipolarValue::new(1.0).unwrap(),
+            distance: NormalizedValue::FULL,
+            ..silent_settings
+        };
+        let node_direct = PreparedNode::SpatialPanner {
+            settings: direct_settings,
+            rate,
+        };
+        let run_blocks =
+            |mut st: NodeState, mut hist: Vec<f32>, reset_first: bool| -> (Vec<f32>, Vec<f32>) {
+                let mut all_l = Vec::new();
+                let mut all_r = Vec::new();
+                for block in 0..8 {
+                    let mut out = [0.0_f32; 64];
+                    let mut right = [0.0_f32; 64];
+                    let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+                    inputs[0] = InputBuffer::Patched(if block == 0 { &impulse } else { &zeros });
+                    let reset_ev = [TimedControl::parameter(
+                        QuantumOffset::ZERO,
+                        kernels::ControlIndex::RESET,
+                        ParameterValue::ONE,
+                    )];
+                    kernels::SPATIAL_PANNER.run(
+                        &node_direct,
+                        &mut st,
+                        &mut NodeIo {
+                            assignments: Default::default(),
+                            auxiliary: [Some(&mut right), None, None],
+                            out: &mut out,
+                            inputs,
+                            channels: ChannelLayout::Mono,
+                            history: &mut hist,
+                            timeline: QuantumTimeline::linear(None),
+                            controls: if reset_first && block == 0 {
+                                &reset_ev
+                            } else {
+                                &[]
+                            },
+                            ramps: &[],
+                            samples: &[],
+                            scripts: Default::default(),
+                            sampler_maps: Default::default(),
+                        },
+                    );
+                    all_l.extend_from_slice(&out);
+                    all_r.extend_from_slice(&right);
+                }
+                (all_l, all_r)
+            };
+
+        let cold_state = NodeState::initial(&node_direct);
+        let mut cold_hist = vec![0.0_f32; kernels::history_frames(&node_direct)];
+        assert!(initialize_history(&node_direct, &mut cold_hist));
+        let (cold_l, cold_r) = run_blocks(cold_state, cold_hist, false);
+
+        let mut warm_state = NodeState::initial(&node_direct);
+        let mut warm_hist = vec![0.0_f32; kernels::history_frames(&node_direct)];
+        assert!(initialize_history(&node_direct, &mut warm_hist));
+        let loud = [0.7_f32; 64];
+        let cv_left = [-1.0_f32; 64];
+        for _ in 0..8 {
+            let mut out = [0.0_f32; 64];
+            let mut left = [0.0_f32; 64];
+            let mut right = [0.0_f32; 64];
+            let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+            inputs[0] = InputBuffer::Patched(&loud);
+            inputs[1] = InputBuffer::Patched(&cv_left);
+            kernels::SPATIAL_PANNER.run(
+                &node_direct,
+                &mut warm_state,
+                &mut NodeIo {
+                    assignments: Default::default(),
+                    auxiliary: [Some(&mut left), Some(&mut right), None],
+                    out: &mut out,
+                    inputs,
+                    channels: ChannelLayout::Mono,
+                    history: &mut warm_hist,
+                    timeline: QuantumTimeline::linear(None),
+                    controls: &[],
+                    ramps: &[],
+                    samples: &[],
+                    scripts: Default::default(),
+                    sampler_maps: Default::default(),
+                },
+            );
+        }
+        let (reset_l, reset_r) = run_blocks(warm_state, warm_hist, true);
+        assert_eq!(cold_l, reset_l, "post-RESET left must match cold start");
+        assert_eq!(cold_r, reset_r, "post-RESET right must match cold start");
+        let energy_l: f32 = cold_l.iter().map(|v| v * v).sum();
+        let energy_r: f32 = cold_r.iter().map(|v| v * v).sum();
+        assert!(
+            energy_r > energy_l * 1.5,
+            "hard-right SpatialPanner must pan immediately (L={energy_l}, R={energy_r})"
+        );
+    }
+
+    #[test]
+    fn voice_synth_updates_block_norm_on_mid_quantum_vowel_cv() {
+        use crate::quantities::ParameterValue;
+        use crate::time::{QuantumOffset, QuantumTimeline};
+        use crate::voice::VoiceSynthSettings;
+        use kernels::{InputBuffer, MAX_INPUTS, NodeIo, NodeState, TimedControl};
+
+        let rate = SampleRate::DVD_QUALITY;
+        let settings = VoiceSynthSettings {
+            vowel: NormalizedValue::ZERO,
+            formant_shift: NormalizedValue::new(0.5).unwrap(),
+            open_quotient: NormalizedValue::new(0.5).unwrap(),
+            tilt: NormalizedValue::new(0.5).unwrap(),
+            breathiness: NormalizedValue::ZERO,
+            vibrato_rate: crate::quantities::Hertz::new(5.0).unwrap(),
+            vibrato_depth: crate::quantities::PitchCents::ZERO,
+            unison_voices: NormalizedValue::ZERO,
+            unison_detune: crate::quantities::PitchCents::ZERO,
+            unison_spread: NormalizedValue::ZERO,
+            level: NormalizedValue::FULL,
+        };
+        let node = PreparedNode::VoiceSynth {
+            settings,
+            rate,
+            glide: crate::voice::PreparedPitchGlide::SNAP,
+        };
+        let trigger = [
+            TimedControl::parameter(
+                QuantumOffset::ZERO,
+                kernels::SAMPLER_PITCH,
+                ParameterValue::new(220.0).unwrap(),
+            ),
+            TimedControl::parameter(
+                QuantumOffset::ZERO,
+                kernels::SAMPLER_TRIGGER,
+                ParameterValue::ONE,
+            ),
+        ];
+
+        // Single 64-frame quantum where vowel_cv steps from 0.0 -> 1.0 at frame 32.
+        let mut state_a = NodeState::initial(&node);
+        let mut hist_a = vec![0.0_f32; kernels::history_frames(&node)];
+        assert!(initialize_history(&node, &mut hist_a));
+        let mut cv_step = [0.0_f32; 64];
+        cv_step[32..].fill(1.0);
+        let mut out_a = [0.0_f32; 64];
+        let mut inputs_a = [InputBuffer::Unpatched; MAX_INPUTS];
+        inputs_a[1] = InputBuffer::Patched(&cv_step);
+        kernels::VOICE_SYNTH.run(
+            &node,
+            &mut state_a,
+            &mut NodeIo {
+                assignments: Default::default(),
+                auxiliary: [None, None, None],
+                out: &mut out_a,
+                inputs: inputs_a,
+                channels: ChannelLayout::Mono,
+                history: &mut hist_a,
+                timeline: QuantumTimeline::linear(None),
+                controls: &trigger,
+                ramps: &[],
+                samples: &[],
+                scripts: Default::default(),
+                sampler_maps: Default::default(),
+            },
+        );
+
+        // Split one frame AFTER the CV transition (0..33 and 33..64): at frame 32 block 0
+        // updates `state.vowel` to 0.5, so block 1 enters `block_start` with `state.vowel == 0.5`
+        // and computes the exact target `block_norm`. On the old implementation (which left
+        // `block_norm` stale after frame 32 in the unsplit quantum), frames 33..64 diverge.
+        let mut state_b = NodeState::initial(&node);
+        let mut hist_b = vec![0.0_f32; kernels::history_frames(&node)];
+        assert!(initialize_history(&node, &mut hist_b));
+        let mut out_b0 = [0.0_f32; 33];
+        let mut out_b1 = [0.0_f32; 31];
+        let mut inputs_b0 = [InputBuffer::Unpatched; MAX_INPUTS];
+        inputs_b0[1] = InputBuffer::Patched(&cv_step[..33]);
+        kernels::VOICE_SYNTH.run(
+            &node,
+            &mut state_b,
+            &mut NodeIo {
+                assignments: Default::default(),
+                auxiliary: [None, None, None],
+                out: &mut out_b0,
+                inputs: inputs_b0,
+                channels: ChannelLayout::Mono,
+                history: &mut hist_b,
+                timeline: QuantumTimeline::linear(None),
+                controls: &trigger,
+                ramps: &[],
+                samples: &[],
+                scripts: Default::default(),
+                sampler_maps: Default::default(),
+            },
+        );
+        let mut inputs_b1 = [InputBuffer::Unpatched; MAX_INPUTS];
+        inputs_b1[1] = InputBuffer::Patched(&cv_step[33..]);
+        kernels::VOICE_SYNTH.run(
+            &node,
+            &mut state_b,
+            &mut NodeIo {
+                assignments: Default::default(),
+                auxiliary: [None, None, None],
+                out: &mut out_b1,
+                inputs: inputs_b1,
+                channels: ChannelLayout::Mono,
+                history: &mut hist_b,
+                timeline: QuantumTimeline::linear(None),
+                controls: &[],
+                ramps: &[],
+                samples: &[],
+                scripts: Default::default(),
+                sampler_maps: Default::default(),
+            },
+        );
+
+        assert!(out_a[33..].iter().any(|v| v.abs() > 1e-4));
+        assert_eq!(
+            &out_a[33..],
+            &out_b1[..],
+            "VoiceSynth mid-quantum vowel_cv must update block_norm immediately"
+        );
     }
 }

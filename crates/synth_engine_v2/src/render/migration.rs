@@ -88,7 +88,22 @@ fn step(plan: &CompiledPlan, node: NodeSlot) -> Option<&NodeStep> {
 //   `Fof`, `VoiceSynth`, `RingMod`, `Sampler`, `NoteSampler`). None of those voice generators
 //   are Global-migration eligible, and note-driven nodes stay fresh across stopped-session
 //   migration (`note_driven`), so glide state never leaks across unrelated plans or sessions.
-const fn eligible(prepared: &PreparedNode) -> bool {
+// Stage 9–11 global inserts (B2):
+// - Every Stage 9–11 stereo insert (`Waveshaper`, `Phaser`, `Univibe`, `Flanger`,
+//   `EnsembleChorus`, `TransientShaper`, `CrossoverSplitter`, `FrequencyShifter`,
+//   `ModalResonator`, `BbdDelay`, `Reverb`, `Chorus`, `Eq`, `Limiter`, `ReverseGateReverb`,
+//   `GranularFx`, `ShimmerReverb`, `Convolver`, `PhaseVocoder`, `SpectralBlur`, `Vocoder`,
+//   `MidSide`, `TiltEq`, and the five fixed V1 distortion variants) carries no plan-relative
+//   script/sample/sampler-map slot and no voice/note identity; its entire mutable state lives in
+//   `NodeState`, its fixed-extent `history` buffer (`history_frames(prepared) * channels`), and
+//   its `parameter_slots`.
+// - Matching by stable `NodeId` requires identical `scope`, `role`, `processing_rate`,
+//   `out_layout`, `PreparedNode` (including sample rate, history line/layout, and resolved
+//   tuning on `ModalResonator`), and parameter target descriptors (`instances == 1`). Any change
+//   to sample rate fails closed with `Geometry`; any change to buffer geometry, IR layout, or
+//   authored settings leaves that insert fresh (never transferring stale cached coefficients or
+//   IR partition banks); any damaged runtime history extent fails preflight with `Storage`.
+pub(crate) const fn eligible(prepared: &PreparedNode) -> bool {
     matches!(
         prepared,
         PreparedNode::Silence
@@ -116,6 +131,34 @@ const fn eligible(prepared: &PreparedNode) -> bool {
             | PreparedNode::Lfo { .. }
             | PreparedNode::VoiceAmplifier { .. }
             | PreparedNode::VoiceOutput { .. }
+            | PreparedNode::Waveshaper { .. }
+            | PreparedNode::Phaser { .. }
+            | PreparedNode::Univibe { .. }
+            | PreparedNode::Flanger { .. }
+            | PreparedNode::EnsembleChorus { .. }
+            | PreparedNode::TransientShaper { .. }
+            | PreparedNode::CrossoverSplitter { .. }
+            | PreparedNode::FrequencyShifter { .. }
+            | PreparedNode::ModalResonator { .. }
+            | PreparedNode::BbdDelay { .. }
+            | PreparedNode::Reverb { .. }
+            | PreparedNode::Chorus { .. }
+            | PreparedNode::Eq { .. }
+            | PreparedNode::Limiter { .. }
+            | PreparedNode::ReverseGateReverb { .. }
+            | PreparedNode::GranularFx { .. }
+            | PreparedNode::ShimmerReverb { .. }
+            | PreparedNode::Convolver { .. }
+            | PreparedNode::PhaseVocoder { .. }
+            | PreparedNode::SpectralBlur { .. }
+            | PreparedNode::Vocoder { .. }
+            | PreparedNode::MidSide { .. }
+            | PreparedNode::TiltEq { .. }
+            | PreparedNode::HardClipDistortion { .. }
+            | PreparedNode::TubeDistortion { .. }
+            | PreparedNode::FoldbackDistortion { .. }
+            | PreparedNode::BitcrushDistortion { .. }
+            | PreparedNode::VariableDistortion { .. }
     )
 }
 

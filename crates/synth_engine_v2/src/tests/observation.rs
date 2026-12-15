@@ -737,3 +737,130 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
     };
     assert_eq!(run(false), run(true));
 }
+
+#[test]
+fn oversampled_voice_output_tap_reports_true_channels_bytes_and_supports_rate_handoff() {
+    // Regression for A1.5: an oversampled `VoiceOutput` tap must report its true channel
+    // layout (2 channels for stereo, never 4 or 8), charge `channels * rate.quantum() * 4`
+    // bytes per quantum, write `rate.quantum()` frames per quantum, and hand off across rates.
+    use crate::oversampling::InstrumentRate;
+    let build_plan = |rate: InstrumentRate| {
+        let ir = GraphIr::builder()
+            .instrument_scope(
+                ExecutionScope::Voice,
+                crate::tuning::PreparedTuning::equal_temperament().unwrap(),
+                crate::quantities::Seconds::ZERO,
+                rate,
+            )
+            .node(
+                NodeId::new(1),
+                IrNodeKind::Sine {
+                    frequency: Hertz::new(440.0).unwrap(),
+                    amplitude: Amplitude::new(0.5).unwrap(),
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                NodeId::new(2),
+                IrNodeKind::VoiceOutput {
+                    master: crate::quantities::NormalizedValue::FULL,
+                    pan: crate::controller::BipolarValue::ZERO,
+                    muted: false,
+                    limiting: crate::output::OutputLimiting::SoftKnee,
+                    dither: false,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (NodeId::new(1), PortId::FIRST),
+                (NodeId::new(2), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (NodeId::new(2), PortId::FIRST),
+                (NodeId::new(3), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .expect("oversampled voice output graph");
+        let profile = HostProfile::harness(
+            SampleRate::new(48_000.0).unwrap(),
+            FrameCount::new(512),
+            ChannelLayout::Stereo,
+        )
+        .expect("profile");
+        (
+            profile,
+            compile(&ir, &RenderConfig::new(profile))
+                .into_plan()
+                .expect("plan admits"),
+        )
+    };
+
+    let (profile, plan_1x) = build_plan(InstrumentRate::Base);
+    let (_, plan_2x) = build_plan(InstrumentRate::Double);
+    let (_, plan_4x) = build_plan(InstrumentRate::Quadruple);
+
+    for (plan, rate) in [
+        (&plan_1x, InstrumentRate::Base),
+        (&plan_2x, InstrumentRate::Double),
+        (&plan_4x, InstrumentRate::Quadruple),
+    ] {
+        let slot = plan
+            .resolve_tap(NodeId::new(2), PortId::FIRST)
+            .expect("VoiceOutput declares tap");
+        let tap = plan.taps()[slot.index()];
+        assert_eq!(tap.rate, rate);
+        assert_eq!(
+            tap.bytes_per_quantum.get(),
+            (2 * rate.quantum() * size_of::<f32>()) as u64
+        );
+        let mut store = ObservationSubscriptions::prepare(&profile, plan).expect("store");
+        let id = store.subscribe(plan, slot).expect("subscribe");
+        assert_eq!(
+            store.channels(id),
+            Some(2),
+            "stereo VoiceOutput at {rate:?} must report 2 channels"
+        );
+        let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).expect("open");
+        let quiet = AdmittedCompiledStream::admit(plan, &[]).expect("stream");
+        let mut scheduler =
+            CompiledEventScheduler::prepare(&mut control, &quiet).expect("scheduler");
+        let mut arbiter = PublicationArbiter::prepare(&profile).expect("arbiter");
+        // The first 64 frames drain the renderer's initial output carry; rendering 128 frames
+        // executes exactly one quantum.
+        let mut output = [0.0_f32; 256];
+        let block = AudioBlockMut::new(&mut output, 128, ChannelLayout::Stereo).expect("block");
+        scheduler
+            .render_observed(&mut renderer, &mut arbiter, None, Some(&mut store), block)
+            .expect("render");
+        let mut captured = vec![0.0_f32; rate.quantum() * 2];
+        let read = store.read(id, &mut captured).expect("read");
+        assert_eq!(
+            read.frames.as_u64(),
+            rate.quantum() as u64,
+            "one quantum at {rate:?} delivers {} frames",
+            rate.quantum()
+        );
+        assert!(captured.iter().any(|s| s.abs() > 0.01));
+    }
+
+    // Handoff across 1x -> 2x -> 4x succeeds cleanly without Geometry error.
+    let mut store = ObservationSubscriptions::prepare(&profile, &plan_1x).expect("store");
+    let slot_1x = plan_1x
+        .resolve_tap(NodeId::new(2), PortId::FIRST)
+        .expect("tap");
+    let id = store.subscribe(&plan_1x, slot_1x).expect("subscribe");
+    let budget = crate::quantities::PreparedBytes::limit(64 * 1024).expect("budget");
+    let h12 = store
+        .prepare_handoff(&plan_1x, &plan_2x, budget)
+        .expect("1x -> 2x handoff prepares");
+    store.handoff(&h12).expect("1x -> 2x handoff applies");
+    assert_eq!(store.channels(id), Some(2));
+    let h24 = store
+        .prepare_handoff(&plan_2x, &plan_4x, budget)
+        .expect("2x -> 4x handoff prepares");
+    store.handoff(&h24).expect("2x -> 4x handoff applies");
+    assert_eq!(store.channels(id), Some(2));
+}
