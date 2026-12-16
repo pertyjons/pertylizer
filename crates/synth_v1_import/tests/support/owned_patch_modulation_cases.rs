@@ -184,7 +184,14 @@ fn matrix_hidden_slot_sixteen_and_two_slot_composition_keep_fixed_role_and_exact
     assert_eq!(audio(&source), first);
     let snapshot = captured_dsp_source(&source);
     let program = compile(&snapshot, MixPolicy::FloatHeadroom);
-    assert_eq!(program.modulations()[0].identity().position().as_u8(), 15);
+    assert_eq!(
+        program.modulations()[0]
+            .identity()
+            .matrix_position()
+            .unwrap()
+            .as_u8(),
+        15
+    );
     source.modules[6]["parameters"]["slot_1_source"] = json!("lfo-1.out");
     source.modules[6]["parameters"]["slot_1_dest"] = json!("flt-1.cutoff");
     source.modules[6]["parameters"]["slot_1_amount"] = json!(0.25);
@@ -193,11 +200,19 @@ fn matrix_hidden_slot_sixteen_and_two_slot_composition_keep_fixed_role_and_exact
     let two_program = compile(&two, MixPolicy::FloatHeadroom);
     assert_eq!(two_program.modulations().len(), 2);
     assert_eq!(
-        two_program.modulations()[0].identity().position().as_u8(),
+        two_program.modulations()[0]
+            .identity()
+            .matrix_position()
+            .unwrap()
+            .as_u8(),
         0
     );
     assert_eq!(
-        two_program.modulations()[1].identity().position().as_u8(),
+        two_program.modulations()[1]
+            .identity()
+            .matrix_position()
+            .unwrap()
+            .as_u8(),
         15
     );
     let mut doubled = source.clone();
@@ -317,10 +332,10 @@ fn saved_modulation_unqualified_fields_and_stage8_routes_behave_as_specified() {
         &stationary,
     );
 
-    // Tempo-synced LFO refuses non-empty tempo_changes while free-running LFO compiles.
+    // Tempo-synced LFO compiles under non-empty tempo_changes and tracks the tempo change.
     let tempo_change = synth_project_v2::transport::TempoChange {
-        at: synth_project_v2::automation::SongTick::new(480),
-        bpm: synth_project_v2::transport::TempoBpm::try_from(140.0).unwrap(),
+        at: synth_project_v2::automation::SongTick::new(60),
+        bpm: synth_project_v2::transport::TempoBpm::try_from(240.0).unwrap(),
         shape: synth_project_v2::transport::TempoShape::Step,
     };
     let mut free_with_changes = original.document().candidate();
@@ -353,20 +368,34 @@ fn saved_modulation_unqualified_fields_and_stage8_routes_behave_as_specified() {
         })
         .unwrap();
     lfo.tempo_sync = true;
+    // Tempo-synced LFO compiles under non-empty tempo_changes and tracks the tempo change.
     let synced_snap = capture(synced_with_changes, original.assets().clone());
-    assert!(matches!(
-        owned_patch::compile(
-            &synced_snap,
-            &requests(&synced_snap),
-            profile(),
-            limits(),
-            MixPolicy::FloatHeadroom,
-        ),
-        Err(owned_patch::Fault::Unsupported {
-            field: "tempo-changing rhythm clock",
-            ..
+    let synced_changed = owned_patch::compile(
+        &synced_snap,
+        &requests(&synced_snap),
+        profile(),
+        limits(),
+        MixPolicy::FloatHeadroom,
+    )
+    .expect("tempo-synced LFO must compile under tempo_changes");
+    let mut synced_constant = original.document().candidate();
+    let const_lfo = synced_constant.instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter_mut()
+        .find_map(|node| match &mut node.definition {
+            synth_project_v2::graph::NodeDefinition::Lfo(lfo) => Some(lfo),
+            _ => None,
         })
-    ));
+        .unwrap();
+    const_lfo.tempo_sync = true;
+    let synced_const_snap = capture(synced_constant, original.assets().clone());
+    let synced_const_prog = compile(&synced_const_snap, MixPolicy::FloatHeadroom);
+    different(
+        &render(&synced_changed, 24_000),
+        &render(&synced_const_prog, 24_000),
+    );
 }
 
 #[test]
@@ -1265,19 +1294,23 @@ fn two_saved_matrix_owners_share_source_without_aliasing_identical_slot_roles() 
     assert_eq!(program.modulations().len(), 2);
     let a = program.modulations()[0];
     let b = program.modulations()[1];
-    assert_eq!(a.identity().position(), b.identity().position());
-    assert_ne!(a.identity().owner(), b.identity().owner());
+    assert_eq!(
+        a.identity().matrix_position(),
+        b.identity().matrix_position()
+    );
+    assert_ne!(a.identity().matrix_owner(), b.identity().matrix_owner());
     assert_ne!(a.ir().id(), b.ir().id());
     assert_eq!(a.ir().source_signal(), b.ir().source_signal());
     for route in program.modulations() {
         assert_eq!(
-            route.identity().owner().namespace(),
+            route.identity().matrix_owner().unwrap().namespace(),
             CoreNamespace::from_bytes(
                 *snapshot.document().data().allocation.namespace().as_bytes()
             )
         );
         assert!(
-            route.identity().owner().ordinal() > u64::try_from(program.authored().len()).unwrap()
+            route.identity().matrix_owner().unwrap().ordinal()
+                > u64::try_from(program.authored().len()).unwrap()
         );
     }
     assert_eq!(program.authored().len(), 6);

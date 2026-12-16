@@ -1,5 +1,5 @@
 //! New projected-builder arrays; inherited projection and opaque intent behavior are separate.
-use super::{Edge, ExactNoteEventCount, ExactNoteTarget, ProjectedNoteIntent};
+use super::{Edge, ExactEventOrigin, ExactNoteEventCount, ExactNoteTarget, ProjectedNoteIntent};
 use crate::{
     plan::CompiledPlan,
     quantities::PreparedBytes,
@@ -58,17 +58,45 @@ impl ProjectedNoteStorageQuote {
         compiled: crate::quantities::HeldNoteCount,
         policy: crate::ir::StealingPolicy,
     ) -> Result<Self, ScheduleStorageError> {
-        let events = inputs
+        Self::for_capacity_with_producers_and_controls::<T>(inputs, 0, ranges, compiled, policy)
+    }
+    /// Conservative pre-plan quote including merged control events (`SetParameter`) alongside notes.
+    pub fn for_capacity_with_producers_and_controls<T: ProjectedNoteIntent>(
+        inputs: ProjectionInputCount,
+        controls: usize,
+        ranges: &[crate::quantities::HeldNoteCount],
+        compiled: crate::quantities::HeldNoteCount,
+        policy: crate::ir::StealingPolicy,
+    ) -> Result<Self, ScheduleStorageError> {
+        let note_events = inputs
             .get()
             .checked_mul(if T::ADMITS_MONOPHONIC { 4 } else { 2 })
             .ok_or(ScheduleStorageError::Layout)?;
+        let total_events = note_events
+            .checked_add(controls)
+            .ok_or(ScheduleStorageError::Layout)?;
         let inner = ExactAdmissionStorageQuote::for_producers(
-            ScheduleEventCount::new(events),
+            ScheduleEventCount::new(total_events),
             ranges,
             compiled,
             policy,
         )?;
-        Self::compose::<T::LogicalKey>(inputs.get(), events, inner, T::ADMITS_MONOPHONIC)
+        let mut quote = Self::compose::<T::LogicalKey>(
+            inputs.get(),
+            note_events,
+            total_events,
+            inner,
+            T::ADMITS_MONOPHONIC,
+        )?;
+        if controls > 0 {
+            for extra in [
+                arrays::bytes::<ExactPlanEvent>(total_events)?,
+                arrays::bytes::<ExactEventOrigin>(total_events)?,
+            ] {
+                quote.construction = arrays::add(quote.construction, extra)?;
+            }
+        }
+        Ok(quote)
     }
     fn for_shape<K: Ord + ?Sized>(
         plan: &CompiledPlan,
@@ -80,16 +108,17 @@ impl ProjectedNoteStorageQuote {
             .checked_mul(if mono { 4 } else { 2 })
             .ok_or(ScheduleStorageError::Layout)?;
         let inner = ExactAdmissionStorageQuote::for_plan(plan, ScheduleEventCount::new(events))?;
-        Self::compose::<K>(n, events, inner, mono)
+        Self::compose::<K>(n, events, events, inner, mono)
     }
     fn compose<K: Ord + ?Sized>(
         n: usize,
-        events: usize,
+        note_events: usize,
+        total_events: usize,
         inner: ExactAdmissionStorageQuote,
         mono: bool,
     ) -> Result<Self, ScheduleStorageError> {
         let reference = arrays::bytes::<Option<ExactNoteReference>>(n)?;
-        let failure = arrays::bytes::<ProjectionInputIndex>(events)?;
+        let failure = arrays::bytes::<ExactEventOrigin>(total_events)?;
         let retained = arrays::add(
             arrays::add(reference, failure)?,
             inner.retained_backing_bound(),
@@ -98,15 +127,15 @@ impl ProjectedNoteStorageQuote {
         for bytes in [
             arrays::bytes::<Option<ExactNoteTarget>>(n)?,
             arrays::bytes::<(&K, ProjectionInputIndex)>(n)?,
-            arrays::bytes::<Edge>(events)?,
-            arrays::bytes::<ExactPlanEvent>(events)?,
+            arrays::bytes::<Edge>(note_events)?,
+            arrays::bytes::<ExactPlanEvent>(note_events)?,
             inner.construction_backing_bound(),
         ] {
             construction = arrays::add(construction, bytes)?;
         }
         if mono {
             for bytes in [
-                arrays::bytes::<Edge>(events / 2)?,
+                arrays::bytes::<Edge>(note_events / 2)?,
                 arrays::bytes::<(ProjectionInputIndex, ProjectionInputIndex)>(n)?,
                 reference,
             ] {
@@ -115,7 +144,7 @@ impl ProjectedNoteStorageQuote {
         }
         Ok(Self {
             inputs: ProjectionInputCount::new(n),
-            events: ExactNoteEventCount::new(events),
+            events: ExactNoteEventCount::new(total_events),
             construction,
             retained,
             failure,

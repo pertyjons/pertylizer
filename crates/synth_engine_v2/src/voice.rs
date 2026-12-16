@@ -836,7 +836,7 @@ impl PitchOctaves {
 pub struct EuclideanState {
     pub(crate) current_step: usize,
     pub(crate) next_step: usize,
-    pub(crate) sample_counter: f32,
+    pub(crate) sample_counter: f64,
     pub(crate) gate_active: bool,
     pub(crate) previous: f32,
     pub(crate) external_elapsed: u32,
@@ -848,7 +848,7 @@ pub struct EuclideanState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RandomGatesState {
     pub(crate) initial_seed: u32,
-    pub(crate) step_counter: f32,
+    pub(crate) step_counter: f64,
     pub(crate) gate_active: bool,
     pub(crate) gate_remaining: f32,
     pub(crate) burst_remaining: u8,
@@ -872,7 +872,7 @@ impl Default for RandomGatesState {
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TuringMachineState {
-    pub(crate) step_counter: f32,
+    pub(crate) step_counter: f64,
     pub(crate) gate_active: bool,
     pub(crate) current_cv: PitchOctaves,
     pub(crate) previous: f32,

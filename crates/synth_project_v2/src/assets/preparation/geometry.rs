@@ -2,7 +2,7 @@
 use super::{PcmPreparationError, PcmPreparationProfile};
 use crate::{
     assets::{PcmShape, SourceSampleRate},
-    sampling::{SampleFrame, SampleRegion},
+    sampling::{SampleFrame, SampleFrameLength, SampleRegion},
 };
 
 /// Count of frames in a derived/prepared PCM image.
@@ -175,6 +175,19 @@ impl PcmPreparationGeometry {
         let start = self.project_boundary(region.start())?;
         let end = self.project_boundary(region.end())?;
         DerivedPcmRegion::new(start, end).map_err(|_| PcmPreparationError::CollapsedRegion)
+    }
+
+    /// Projects a source-rate frame duration (such as a loop crossfade length)
+    /// into derived-grid frames using ceiling scaling so nonzero durations do
+    /// not silently collapse to zero under downsampling.
+    pub fn project_length(
+        self,
+        length: SampleFrameLength,
+    ) -> Result<DerivedPcmFrame, PcmPreparationError> {
+        let frame = project_distance(length.as_u64(), self.source_rate, self.profile)?;
+        Ok(DerivedPcmFrame::new(
+            usize::try_from(frame).map_err(|_| PcmPreparationError::Geometry)?,
+        ))
     }
 }
 

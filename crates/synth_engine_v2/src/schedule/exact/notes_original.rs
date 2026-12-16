@@ -163,7 +163,7 @@ pub(super) fn admit_projected_notes<T: ProjectedNoteIntent>(
             },
         };
         events.push(ExactPlanEvent::new(edge.position, payload));
-        event_inputs.push(edge.input);
+        event_inputs.push(ExactEventOrigin::Note(edge.input));
     }
     let stream = match crate::schedule::exact::storage_original::admit(plan, &issuer, &events) {
         Ok(stream) => stream,

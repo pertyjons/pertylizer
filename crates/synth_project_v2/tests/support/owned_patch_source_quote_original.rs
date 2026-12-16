@@ -86,6 +86,7 @@ impl SourceAssemblyStorageQuote {
             retained,
             shape,
             stealing: StealingPolicy::None,
+            automation: automation::AutomationStorageQuote::EMPTY,
         })
     }
 }

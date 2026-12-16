@@ -63,7 +63,7 @@ pub enum LiveInputError {
     Identity,
     #[error("audition outstanding-cell capacity exceeded")]
     Capacity,
-    #[error("live audition requires one non-stealing producer with one to eight voices")]
+    #[error("live audition configuration is inconsistent with the prepared host profile")]
     Configuration,
     #[error("live audition output shape differs from preparation")]
     Shape,
@@ -89,14 +89,17 @@ struct Entry {
 #[derive(Clone, Copy)]
 struct Held {
     id: AuditionId,
+    onset_order: u64,
     channel: MidiChannel,
     key: MidiNote,
+    velocity: crate::quantities::Velocity,
     down: bool,
     identity: Option<NoteIdentity>,
 }
 #[derive(Clone, Copy)]
 struct PreviewHeld {
     id: AuditionId,
+    onset_order: u64,
     channel: MidiChannel,
     key: MidiNote,
     down: bool,
@@ -119,6 +122,8 @@ pub struct LiveInputStream {
     arbiter: PublicationArbiter,
     ingress: PerformanceIngress,
     note: NoteSlot,
+    articulation: crate::schedule::exact::notes::Articulation,
+    onset_seq: u64,
     entries: Box<[Option<Entry>]>,
     held: Box<[Option<Held>]>,
     preview: Box<[Option<PreviewHeld>]>,
@@ -164,10 +169,15 @@ impl LiveInputStream {
             return Err(LiveInputError::Configuration);
         }
         let ranges = plan.note_producer_ranges();
+        let max_voices = profile
+            .limits()
+            .voices()
+            .maximum_voices_per_instrument()
+            .get();
         if ranges.len() != 1
-            || !(1..=8).contains(&ranges[0].get())
+            || ranges[0].get() == 0
+            || ranges[0].get() > max_voices
             || plan.compiled_note_producer().is_some()
-            || plan.stealing() != crate::ir::StealingPolicy::None
             || note.plan() != plan.id()
             || sources.is_empty()
             || quota == EventCount::NONE
@@ -178,11 +188,13 @@ impl LiveInputStream {
         {
             return Err(LiveInputError::Configuration);
         }
-        if plan.note_targets().get(note.index()).is_none_or(|target| {
-            target.articulation != crate::schedule::exact::notes::Articulation::Polyphonic
-        }) {
-            return Err(IngressRefused::OccurrenceOwnerRequired { slot: note }.into());
-        }
+        let Some(articulation) = plan
+            .note_targets()
+            .get(note.index())
+            .map(|target| target.articulation)
+        else {
+            return Err(LiveInputError::Configuration);
+        };
         let quota = usize::try_from(quota.get()).map_err(|_| LiveInputError::Bytes)?;
         let table_bytes = plan.host_table_bytes().ok_or(LiveInputError::Bytes)?;
         let metadata = quota
@@ -237,6 +249,8 @@ impl LiveInputStream {
             arbiter,
             ingress,
             note,
+            articulation,
+            onset_seq: 0,
             entries: slots(quota)?,
             held: slots(quota)?,
             preview: slots(quota)?,

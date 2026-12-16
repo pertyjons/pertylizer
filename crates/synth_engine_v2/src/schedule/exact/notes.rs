@@ -97,6 +97,26 @@ pub struct ExactNoteBuildLimits {
     pub work: ProjectionWork,
 }
 
+/// Source origin of one event in an admitted exact compiled stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum ExactEventOrigin {
+    /// Event emitted from a projected note interval input at this index.
+    Note(ProjectionInputIndex),
+    /// Event emitted from the merged control slice at this index.
+    Control(usize),
+}
+impl ExactEventOrigin {
+    /// Projected note input index when this event came from a note interval.
+    #[must_use]
+    pub const fn note_input(self) -> Option<ProjectionInputIndex> {
+        match self {
+            Self::Note(index) => Some(index),
+            Self::Control(_) => None,
+        }
+    }
+}
+
 /// Retains the same map and source payloads alongside the admitted exact stream.
 /// The stream is finite; seek/loop/mixed support remains the exact API's scope.
 #[derive(Debug)]
@@ -104,7 +124,7 @@ pub struct ExactNoteBuildLimits {
 pub struct AdmittedProjectedNotes<T> {
     projection: PreparedIntervalProjection<T>,
     references: Vec<Option<ExactNoteReference>>,
-    event_inputs: Vec<ProjectionInputIndex>,
+    event_inputs: Vec<ExactEventOrigin>,
     stream: AdmittedExactCompiledStream,
     work: ProjectionWork,
 }
@@ -117,7 +137,7 @@ impl<T> AdmittedProjectedNotes<T> {
         &self.references
     }
     /// Aligned with the sorted admitted event list, for source diagnostics.
-    pub fn event_inputs(&self) -> &[ProjectionInputIndex] {
+    pub fn event_inputs(&self) -> &[ExactEventOrigin] {
         &self.event_inputs
     }
     pub const fn stream(&self) -> &AdmittedExactCompiledStream {
@@ -130,7 +150,7 @@ impl<T> AdmittedProjectedNotes<T> {
         arrays::add(
             arrays::add(
                 arrays::bytes::<Option<ExactNoteReference>>(self.references.capacity())?,
-                arrays::bytes::<ProjectionInputIndex>(self.event_inputs.capacity())?,
+                arrays::bytes::<ExactEventOrigin>(self.event_inputs.capacity())?,
             )?,
             self.stream.retained_backing_bytes()?,
         )
@@ -145,13 +165,13 @@ impl<T> AdmittedProjectedNotes<T> {
 pub struct ExactNoteAdmissionFailure {
     #[source]
     cause: ExactCompiledStreamError,
-    event_inputs: Vec<ProjectionInputIndex>,
+    event_inputs: Vec<ExactEventOrigin>,
 }
 impl ExactNoteAdmissionFailure {
     pub const fn cause(&self) -> &ExactCompiledStreamError {
         &self.cause
     }
-    pub fn event_inputs(&self) -> &[ProjectionInputIndex] {
+    pub fn event_inputs(&self) -> &[ExactEventOrigin] {
         &self.event_inputs
     }
 }
@@ -228,6 +248,19 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
     plan: &CompiledPlan,
     projection: PreparedIntervalProjection<T>,
     limits: ExactNoteBuildLimits,
+) -> Result<AdmittedProjectedNotes<T>, ExactNoteBuildError> {
+    admit_projected_notes_with_controls(plan, projection, limits, &[])
+}
+
+/// Admit projected note intervals interleaved with sorted parameter/control events.
+///
+/// Control events at the same `PlanPosition` as note edges are ordered before the
+/// note edges so parameter changes at tick `t` take effect on notes starting at `t`.
+pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
+    plan: &CompiledPlan,
+    projection: PreparedIntervalProjection<T>,
+    limits: ExactNoteBuildLimits,
+    controls: &[ExactPlanEvent],
 ) -> Result<AdmittedProjectedNotes<T>, ExactNoteBuildError> {
     if projection.sample_rate().as_f32().to_bits() != plan.sample_rate().as_f32().to_bits() {
         return Err(ExactNoteBuildError::SampleRate {
@@ -552,16 +585,84 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
             ExactPlanEvent::new(edge.position, payload),
             "projected events",
         )?;
-        arrays::push(&mut event_inputs, edge.input, "projected origins")?;
+        arrays::push(
+            &mut event_inputs,
+            ExactEventOrigin::Note(edge.input),
+            "projected origins",
+        )?;
     }
-    let stream = match AdmittedExactCompiledStream::admit(plan, &issuer, &events) {
-        Ok(stream) => stream,
-        Err(cause) => {
-            return Err(ExactNoteAdmissionFailure {
-                cause,
-                event_inputs,
+    let (stream, event_inputs) = if controls.is_empty() {
+        match AdmittedExactCompiledStream::admit(plan, &issuer, &events) {
+            Ok(stream) => (stream, event_inputs),
+            Err(cause) => {
+                return Err(ExactNoteAdmissionFailure {
+                    cause,
+                    event_inputs,
+                }
+                .into());
             }
-            .into());
+        }
+    } else {
+        let total = events
+            .len()
+            .checked_add(controls.len())
+            .ok_or(ExactNoteBuildError::EventCountOverflow)?;
+        if total > limits.events.get() {
+            return Err(ExactNoteBuildError::Events {
+                required: ExactNoteEventCount::new(total),
+                capacity: limits.events,
+            });
+        }
+        let mut merged = arrays::reserve(total, "merged exact events")?;
+        let mut merged_origins = arrays::reserve(total, "merged exact origins")?;
+        let mut ni = 0usize;
+        let mut ci = 0usize;
+        while ni < events.len() && ci < controls.len() {
+            if controls[ci].position() <= events[ni].position() {
+                arrays::push(&mut merged, controls[ci], "merged exact events")?;
+                arrays::push(
+                    &mut merged_origins,
+                    ExactEventOrigin::Control(ci),
+                    "merged exact origins",
+                )?;
+                ci += 1;
+            } else {
+                arrays::push(&mut merged, events[ni], "merged exact events")?;
+                arrays::push(
+                    &mut merged_origins,
+                    event_inputs[ni],
+                    "merged exact origins",
+                )?;
+                ni += 1;
+            }
+        }
+        while ci < controls.len() {
+            arrays::push(&mut merged, controls[ci], "merged exact events")?;
+            arrays::push(
+                &mut merged_origins,
+                ExactEventOrigin::Control(ci),
+                "merged exact origins",
+            )?;
+            ci += 1;
+        }
+        while ni < events.len() {
+            arrays::push(&mut merged, events[ni], "merged exact events")?;
+            arrays::push(
+                &mut merged_origins,
+                event_inputs[ni],
+                "merged exact origins",
+            )?;
+            ni += 1;
+        }
+        match AdmittedExactCompiledStream::admit(plan, &issuer, &merged) {
+            Ok(stream) => (stream, merged_origins),
+            Err(cause) => {
+                return Err(ExactNoteAdmissionFailure {
+                    cause,
+                    event_inputs: merged_origins,
+                }
+                .into());
+            }
         }
     };
     Ok(AdmittedProjectedNotes {

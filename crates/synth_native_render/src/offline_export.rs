@@ -48,19 +48,32 @@ pub fn arrangement_end(snapshot: &ProjectSnapshot) -> std::result::Result<SongTi
     let data = snapshot.document().data();
     let mut end = 0;
     for placement in &data.placements {
-        let Placement::Pattern(p) = placement else {
-            return Err(preparation("offline automation placements are unsupported"));
+        let (start, span) = match placement {
+            Placement::Pattern(p) => {
+                let pattern = data
+                    .patterns
+                    .iter()
+                    .find(|row| row.id == p.pattern)
+                    .ok_or_else(|| preparation("unknown placed pattern"))?;
+                let span = p
+                    .length_override
+                    .map_or(pattern.length.as_u64(), |length| length.as_u64());
+                (p.start, span)
+            }
+            Placement::Automation(a) => {
+                let clip = data
+                    .automation_clips
+                    .iter()
+                    .find(|row| row.id == a.clip)
+                    .ok_or_else(|| preparation("unknown placed automation clip"))?;
+                let span = a
+                    .length_override
+                    .map_or(clip.length.as_u64(), |length| length.as_u64());
+                (a.start, span)
+            }
         };
-        let pattern = data
-            .patterns
-            .iter()
-            .find(|row| row.id == p.pattern)
-            .ok_or_else(|| preparation("unknown placed pattern"))?;
-        let span = p
-            .length_override
-            .map_or(pattern.length.as_u64(), |length| length.as_u64());
         end = end.max(
-            p.start
+            start
                 .as_u64()
                 .checked_add(span)
                 .ok_or(JobError::Limit("placement end tick"))?,

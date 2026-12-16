@@ -593,49 +593,84 @@ pub(super) fn connect_detectors(
     if external_compressors(instance).next().is_none() {
         return Ok(builder);
     }
-    let channel = match tap.owner {
-        AudioTapOwner::Channel(channel) => channel,
+    let ns = namespace(snapshot);
+    let output = match tap.owner {
+        AudioTapOwner::Channel(channel) => {
+            let source = snapshot
+                .document()
+                .data()
+                .instruments
+                .iter()
+                .find(|other| other.channel.id == channel)
+                .ok_or_else(|| unsupported(channel, "sidechain channel source"))?;
+            let at_role = |role| -> Result<CoreNode> {
+                derived
+                    .get(&checked(DerivedNodeIdentity::new(role))?)
+                    .copied()
+                    .ok_or_else(|| {
+                        unsupported(channel, "sidechain channel outside the compiled graph")
+                    })
+            };
+            let pre_effects = || -> Result<CoreNode> {
+                at_role(DerivedNodeRole::InstanceTrim {
+                    owner: checked(LogicalInstrumentIdentity::new(ns, source.id.as_u64()))?,
+                })
+            };
+            match tap.position {
+                TapPosition::PreEffects => pre_effects()?,
+                TapPosition::PostEffects | TapPosition::PreFader => {
+                    if let Some(last) = source.channel.insert_order.last() {
+                        *authored
+                            .get(last)
+                            .ok_or_else(|| unsupported(*last, "sidechain terminal insert"))?
+                    } else {
+                        pre_effects()?
+                    }
+                }
+                TapPosition::PostFader => at_role(DerivedNodeRole::ChannelMix {
+                    owner: checked(LogicalChannelIdentity::new(ns, channel.as_u64()))?,
+                })?,
+            }
+        }
         AudioTapOwner::Bus(bus) if bus == snapshot.document().data().master.id => {
             return Err(unsupported(
                 bus,
                 "master sidechain would feed an instrument output back into its own detector",
             ));
         }
-        AudioTapOwner::Bus(bus) => return Err(unsupported(bus, "return-bus sidechain source")),
-    };
-    let source = snapshot
-        .document()
-        .data()
-        .instruments
-        .iter()
-        .find(|other| other.channel.id == channel)
-        .ok_or_else(|| unsupported(channel, "sidechain channel source"))?;
-    let ns = namespace(snapshot);
-    let at_role = |role| -> Result<CoreNode> {
-        derived
-            .get(&checked(DerivedNodeIdentity::new(role))?)
-            .copied()
-            .ok_or_else(|| unsupported(channel, "sidechain channel outside the compiled graph"))
-    };
-    let pre_effects = || -> Result<CoreNode> {
-        at_role(DerivedNodeRole::InstanceTrim {
-            owner: checked(LogicalInstrumentIdentity::new(ns, source.id.as_u64()))?,
-        })
-    };
-    let output = match tap.position {
-        TapPosition::PreEffects => pre_effects()?,
-        TapPosition::PostEffects | TapPosition::PreFader => {
-            if let Some(last) = source.channel.insert_order.last() {
-                *authored
-                    .get(last)
-                    .ok_or_else(|| unsupported(*last, "sidechain terminal insert"))?
-            } else {
-                pre_effects()?
+        AudioTapOwner::Bus(bus_id) => {
+            let bus = snapshot
+                .document()
+                .data()
+                .returns
+                .iter()
+                .find(|other| other.id == bus_id)
+                .ok_or_else(|| unsupported(bus_id, "sidechain return bus source"))?;
+            let owner = checked(LogicalBusIdentity::new(ns, bus.id.as_u64()))?;
+            let at_role = |role| -> Result<CoreNode> {
+                derived
+                    .get(&checked(DerivedNodeIdentity::new(role))?)
+                    .copied()
+                    .ok_or_else(|| {
+                        unsupported(bus_id, "sidechain return bus outside the compiled graph")
+                    })
+            };
+            let pre_effects =
+                || -> Result<CoreNode> { at_role(DerivedNodeRole::ReturnInputSum { owner }) };
+            match tap.position {
+                TapPosition::PreEffects => pre_effects()?,
+                TapPosition::PostEffects | TapPosition::PreFader => {
+                    if let Some(last) = bus.effect_order.last() {
+                        *authored
+                            .get(last)
+                            .ok_or_else(|| unsupported(*last, "sidechain return terminal effect"))?
+                    } else {
+                        pre_effects()?
+                    }
+                }
+                TapPosition::PostFader => at_role(DerivedNodeRole::ReturnMix { owner })?,
             }
         }
-        TapPosition::PostFader => at_role(DerivedNodeRole::ChannelMix {
-            owner: checked(LogicalChannelIdentity::new(ns, channel.as_u64()))?,
-        })?,
     };
     for compressor in external_compressors(instance) {
         let target = authored

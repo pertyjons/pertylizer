@@ -89,12 +89,14 @@ impl LiveInputStream {
         for (preview, held) in self.preview.iter_mut().zip(&self.held) {
             *preview = held.map(|held| PreviewHeld {
                 id: held.id,
+                onset_order: held.onset_order,
                 channel: held.channel,
                 key: held.key,
                 down: held.down,
                 identity_possible: held.identity.is_some(),
             });
         }
+        let mut preview_seq = self.onset_seq;
 
         let source_rank = self
             .sources
@@ -151,8 +153,21 @@ impl LiveInputStream {
                     let Some(index) = vacant else {
                         return Ok(false);
                     };
+                    if matches!(
+                        self.articulation,
+                        crate::schedule::exact::notes::Articulation::Mono
+                            | crate::schedule::exact::notes::Articulation::Legato
+                            | crate::schedule::exact::notes::Articulation::Unison
+                    ) {
+                        for cell in self.preview.iter_mut().flatten() {
+                            cell.identity_possible = false;
+                        }
+                    }
+                    let onset_order = preview_seq;
+                    preview_seq = preview_seq.wrapping_add(1);
                     self.preview[index] = Some(PreviewHeld {
                         id: entry.id,
+                        onset_order,
                         channel: entry.input.channel(),
                         key,
                         down: true,
@@ -202,22 +217,78 @@ impl LiveInputStream {
                         {
                             pedal_down = down;
                         }
+                        let mut released_active = false;
                         if let Some(held) = self.preview[index].as_mut() {
                             held.down = false;
-                            if !pedal_down || !held.identity_possible {
+                            if !held.identity_possible {
                                 self.preview[index] = None;
+                            } else if !pedal_down {
+                                released_active = true;
+                                self.preview[index] = None;
+                            }
+                        }
+                        if released_active
+                            && matches!(
+                                self.articulation,
+                                crate::schedule::exact::notes::Articulation::Mono
+                                    | crate::schedule::exact::notes::Articulation::Legato
+                            )
+                        {
+                            let mut recall: Option<(usize, u64)> = None;
+                            for (pos, cell) in self.preview.iter().enumerate() {
+                                if let Some(h) = cell
+                                    && h.down
+                                    && recall.is_none_or(|(_, ord)| h.onset_order > ord)
+                                {
+                                    recall = Some((pos, h.onset_order));
+                                }
+                            }
+                            if let Some((r_idx, _)) = recall
+                                && let Some(rec) = self.preview[r_idx].as_mut()
+                            {
+                                rec.identity_possible = true;
                             }
                         }
                     }
                 }
                 Midi1Event::Sustain { down: false } => {
+                    let mut released_active = false;
                     for cell in &mut self.preview {
-                        if cell.is_some_and(|held| {
-                            held.id.source == entry.id.source
-                                && held.channel == entry.input.channel()
-                                && !held.down
-                        }) {
+                        if let Some(held) = *cell
+                            && held.id.source == entry.id.source
+                            && held.channel == entry.input.channel()
+                            && !held.down
+                        {
+                            if held.identity_possible {
+                                released_active = true;
+                            }
                             *cell = None;
+                        }
+                    }
+                    if released_active
+                        && matches!(
+                            self.articulation,
+                            crate::schedule::exact::notes::Articulation::Mono
+                                | crate::schedule::exact::notes::Articulation::Legato
+                        )
+                    {
+                        let mut any_active = false;
+                        let mut recall: Option<(usize, u64)> = None;
+                        for (pos, cell) in self.preview.iter().enumerate() {
+                            if let Some(h) = cell {
+                                if h.identity_possible {
+                                    any_active = true;
+                                }
+                                if h.down && recall.is_none_or(|(_, ord)| h.onset_order > ord) {
+                                    recall = Some((pos, h.onset_order));
+                                }
+                            }
+                        }
+                        if !any_active
+                            && let Some((r_idx, _)) = recall
+                            && let Some(rec) = self.preview[r_idx].as_mut()
+                        {
+                            rec.identity_possible = true;
                         }
                     }
                 }
@@ -273,37 +344,90 @@ impl LiveInputStream {
         }
     }
 
+    fn latest_down_held(&self) -> Option<usize> {
+        let mut recall: Option<(usize, u64)> = None;
+        for (pos, h) in self.held.iter().enumerate() {
+            if let Some(h) = h
+                && h.down
+                && recall.is_none_or(|(_, order)| h.onset_order > order)
+            {
+                recall = Some((pos, h.onset_order));
+            }
+        }
+        recall.map(|(pos, _)| pos)
+    }
+
+    fn source_bend(
+        &self,
+        source: ConnectionGeneration,
+        channel: MidiChannel,
+    ) -> Result<crate::quantities::Cents, LiveInputError> {
+        let port = self
+            .sources
+            .iter()
+            .position(|s| s.generation == source)
+            .ok_or(LiveInputError::Identity)?;
+        Ok(self.sources[port].bend[channel.as_index()])
+    }
+
     fn release(
         &mut self,
         at: SampleTime,
         scope: Option<(ConnectionGeneration, MidiChannel)>,
         cause: ReleaseCause,
     ) -> Result<(), LiveInputError> {
-        let mut first = None;
-        for held in self.held.iter().flatten() {
-            if selected(held, scope) && held.identity.is_some() {
-                first = held.identity;
-                break;
+        if self.control.plan().stealing() != crate::ir::StealingPolicy::None {
+            for cell in &mut self.held {
+                if let Some(held) = cell
+                    && selected(held, scope)
+                {
+                    if let Some(identity) = held.identity {
+                        self.control
+                            .offer_held_note_off(&mut self.ingress, at, identity)?;
+                        held.identity = None;
+                    }
+                    if !held.down {
+                        *cell = None;
+                    }
+                }
             }
-        }
-        let Some(first) = first else {
             return Ok(());
-        };
-        let mut identities = [first; crate::ingress::RELEASE_GROUP_CAPACITY];
-        let mut count = 0;
-        for held in self.held.iter().flatten() {
-            if selected(held, scope)
-                && let Some(identity) = held.identity
-            {
-                let slot = identities
-                    .get_mut(count)
-                    .ok_or(LiveInputError::Configuration)?;
-                *slot = identity;
-                count += 1;
-            }
         }
-        self.control
-            .offer_release_group(&mut self.ingress, at, &identities[..count], cause)?;
+        // Chunk releases into RELEASE_GROUP_CAPACITY batches so >8 simultaneously held notes
+        // release cleanly without heap allocation.
+        let mut cursor = 0usize;
+        while cursor < self.held.len() {
+            let mut first = None;
+            let mut scan = cursor;
+            while scan < self.held.len() {
+                if let Some(held) = self.held[scan]
+                    && selected(&held, scope)
+                    && held.identity.is_some()
+                {
+                    first = held.identity;
+                    break;
+                }
+                scan += 1;
+            }
+            let Some(first) = first else {
+                break;
+            };
+            let mut identities = [first; crate::ingress::RELEASE_GROUP_CAPACITY];
+            let mut count = 0usize;
+            while scan < self.held.len() && count < crate::ingress::RELEASE_GROUP_CAPACITY {
+                if let Some(held) = self.held[scan]
+                    && selected(&held, scope)
+                    && let Some(identity) = held.identity
+                {
+                    identities[count] = identity;
+                    count += 1;
+                }
+                scan += 1;
+            }
+            self.control
+                .offer_release_group(&mut self.ingress, at, &identities[..count], cause)?;
+            cursor = scan;
+        }
         for cell in &mut self.held {
             if let Some(held) = cell
                 && selected(held, scope)
@@ -337,26 +461,106 @@ impl LiveInputStream {
                     .iter()
                     .position(Option::is_none)
                     .ok_or(LiveInputError::Capacity)?;
-                let slot = &mut self.held[index];
-                let result =
-                    self.control
-                        .offer_note_on(&mut self.ingress, at, self.note, key, velocity);
-                *slot = Some(Held {
+                let (result, legato_prev_bend) = match self.articulation {
+                    crate::schedule::exact::notes::Articulation::Mono
+                    | crate::schedule::exact::notes::Articulation::Unison => {
+                        for cell in self.held.iter_mut().flatten() {
+                            if let Some(old_id) = cell.identity.take() {
+                                self.control
+                                    .offer_held_note_off(&mut self.ingress, at, old_id)?;
+                            }
+                        }
+                        (
+                            self.control.offer_articulated_note_on(
+                                &mut self.ingress,
+                                at,
+                                self.note,
+                                key,
+                                velocity,
+                            ),
+                            None,
+                        )
+                    }
+                    crate::schedule::exact::notes::Articulation::Legato => {
+                        let mut existing = None;
+                        for cell in self.held.iter_mut().flatten() {
+                            if let Some(old_id) = cell.identity.take() {
+                                existing = Some((old_id, cell.id.source, cell.channel));
+                                break;
+                            }
+                        }
+                        if let Some((active_id, prev_source, prev_channel)) = existing {
+                            if self.control.is_note_live(&self.ingress, active_id) {
+                                let prev_bend = self.source_bend(prev_source, prev_channel)?;
+                                self.control.offer_expression(
+                                    &mut self.ingress,
+                                    at,
+                                    active_id,
+                                    crate::controller::NoteExpression::Legato { key, velocity },
+                                )?;
+                                (Ok(active_id), Some(prev_bend))
+                            } else {
+                                self.control.offer_held_note_off(
+                                    &mut self.ingress,
+                                    at,
+                                    active_id,
+                                )?;
+                                (
+                                    self.control.offer_articulated_note_on(
+                                        &mut self.ingress,
+                                        at,
+                                        self.note,
+                                        key,
+                                        velocity,
+                                    ),
+                                    None,
+                                )
+                            }
+                        } else {
+                            (
+                                self.control.offer_articulated_note_on(
+                                    &mut self.ingress,
+                                    at,
+                                    self.note,
+                                    key,
+                                    velocity,
+                                ),
+                                None,
+                            )
+                        }
+                    }
+                    crate::schedule::exact::notes::Articulation::Polyphonic => (
+                        self.control.offer_articulated_note_on(
+                            &mut self.ingress,
+                            at,
+                            self.note,
+                            key,
+                            velocity,
+                        ),
+                        None,
+                    ),
+                };
+                let onset_order = self.onset_seq;
+                self.onset_seq = self.onset_seq.wrapping_add(1);
+                self.held[index] = Some(Held {
                     id: entry.id,
+                    onset_order,
                     channel,
                     key,
+                    velocity,
                     down: true,
                     identity: result.ok(),
                 });
-                if let Ok(identity) = result
-                    && self.sources[port].bend[channel_index] != crate::quantities::Cents::ZERO
-                {
-                    self.control.offer_bend(
-                        &mut self.ingress,
-                        at,
-                        identity,
-                        self.sources[port].bend[channel_index],
-                    )?;
+                if let Ok(identity) = result {
+                    let bend = self.sources[port].bend[channel_index];
+                    let needs_bend = match legato_prev_bend {
+                        Some(prev) => bend != prev,
+                        None => bend != crate::quantities::Cents::ZERO,
+                    };
+                    if needs_bend {
+                        self.control
+                            .offer_bend(&mut self.ingress, at, identity, bend)?;
+                    }
                 }
                 Ok(match result {
                     Ok(_) => executed,
@@ -364,43 +568,209 @@ impl LiveInputStream {
                 })
             }
             Midi1Event::KeyRelease { key, .. } => {
-                let mut selected: Option<(usize, u64)> = None;
+                let mut selected_idx: Option<(usize, u64)> = None;
                 for (position, held) in self.held.iter().enumerate() {
                     if let Some(held) = held
                         && held.id.source == entry.id.source
                         && held.channel == channel
                         && held.key == key
                         && held.down
-                        && selected.is_none_or(|(_, serial)| held.id.serial < serial)
+                        && selected_idx.is_none_or(|(_, serial)| held.id.serial < serial)
                     {
-                        selected = Some((position, held.id.serial));
+                        selected_idx = Some((position, held.id.serial));
                     }
                 }
-                let Some(cell) = selected.and_then(|(index, _)| self.held.get_mut(index)) else {
+                let Some((rel_idx, _)) = selected_idx else {
                     return Ok(AuditionOutcome::UnmatchedRelease);
                 };
-                let Some(held) = cell.as_mut() else {
+                let Some(mut released) = self.held[rel_idx] else {
                     return Err(LiveInputError::Identity);
                 };
-                held.down = false;
-                let Some(identity) = held.identity else {
-                    *cell = None;
-                    return Ok(AuditionOutcome::NotSounded);
+                released.down = false;
+                let pedal_down = self.sources[port].pedal[channel_index];
+                let Some(identity) = released.identity else {
+                    // An identity-free cell has no sounding voice to sustain; always clear it
+                    // so preview and actual held-table lifetimes stay identical under sustain.
+                    self.held[rel_idx] = None;
+                    return Ok(
+                        if matches!(
+                            self.articulation,
+                            crate::schedule::exact::notes::Articulation::Mono
+                                | crate::schedule::exact::notes::Articulation::Legato
+                                | crate::schedule::exact::notes::Articulation::Unison
+                        ) {
+                            executed
+                        } else {
+                            AuditionOutcome::NotSounded
+                        },
+                    );
                 };
-                if !self.sources[port].pedal[channel_index] {
-                    self.control
-                        .offer_note_off(&mut self.ingress, at, identity)?;
-                    *cell = None;
+                if pedal_down {
+                    self.held[rel_idx] = Some(released);
+                    return Ok(executed);
+                }
+                self.held[rel_idx] = None;
+                match self.articulation {
+                    crate::schedule::exact::notes::Articulation::Mono => {
+                        self.control
+                            .offer_held_note_off(&mut self.ingress, at, identity)?;
+                        // Last-key recall: retrigger the most recently pressed still-held key.
+                        if let Some(r_idx) = self.latest_down_held() {
+                            let Some(rec) = self.held[r_idx] else {
+                                return Err(LiveInputError::Identity);
+                            };
+                            let new_id = self.control.offer_articulated_note_on(
+                                &mut self.ingress,
+                                at,
+                                self.note,
+                                rec.key,
+                                rec.velocity,
+                            )?;
+                            if let Some(cell) = self.held[r_idx].as_mut() {
+                                cell.identity = Some(new_id);
+                            }
+                            let bend = self.source_bend(rec.id.source, rec.channel)?;
+                            if bend != crate::quantities::Cents::ZERO {
+                                self.control
+                                    .offer_bend(&mut self.ingress, at, new_id, bend)?;
+                            }
+                        }
+                    }
+                    crate::schedule::exact::notes::Articulation::Legato => {
+                        if let Some(r_idx) = self.latest_down_held() {
+                            let Some(rec) = self.held[r_idx] else {
+                                return Err(LiveInputError::Identity);
+                            };
+                            if self.control.is_note_live(&self.ingress, identity) {
+                                self.control.offer_expression(
+                                    &mut self.ingress,
+                                    at,
+                                    identity,
+                                    crate::controller::NoteExpression::Legato {
+                                        key: rec.key,
+                                        velocity: rec.velocity,
+                                    },
+                                )?;
+                                if let Some(cell) = self.held[r_idx].as_mut() {
+                                    cell.identity = Some(identity);
+                                }
+                                let prev_bend =
+                                    self.source_bend(released.id.source, released.channel)?;
+                                let rec_bend = self.source_bend(rec.id.source, rec.channel)?;
+                                if rec_bend != prev_bend {
+                                    self.control.offer_bend(
+                                        &mut self.ingress,
+                                        at,
+                                        identity,
+                                        rec_bend,
+                                    )?;
+                                }
+                            } else {
+                                self.control.offer_held_note_off(
+                                    &mut self.ingress,
+                                    at,
+                                    identity,
+                                )?;
+                                let new_id = self.control.offer_articulated_note_on(
+                                    &mut self.ingress,
+                                    at,
+                                    self.note,
+                                    rec.key,
+                                    rec.velocity,
+                                )?;
+                                if let Some(cell) = self.held[r_idx].as_mut() {
+                                    cell.identity = Some(new_id);
+                                }
+                                let rec_bend = self.source_bend(rec.id.source, rec.channel)?;
+                                if rec_bend != crate::quantities::Cents::ZERO {
+                                    self.control.offer_bend(
+                                        &mut self.ingress,
+                                        at,
+                                        new_id,
+                                        rec_bend,
+                                    )?;
+                                }
+                            }
+                        } else {
+                            self.control
+                                .offer_held_note_off(&mut self.ingress, at, identity)?;
+                        }
+                    }
+                    crate::schedule::exact::notes::Articulation::Polyphonic
+                    | crate::schedule::exact::notes::Articulation::Unison => {
+                        self.control
+                            .offer_held_note_off(&mut self.ingress, at, identity)?;
+                    }
                 }
                 Ok(executed)
             }
             Midi1Event::Sustain { down } => {
                 if !down {
-                    self.release(
-                        at,
-                        Some((entry.id.source, channel)),
-                        ReleaseCause::SustainLift,
-                    )?;
+                    let scope = Some((entry.id.source, channel));
+                    if self.articulation == crate::schedule::exact::notes::Articulation::Legato {
+                        let mut sustained_active = None;
+                        for (idx, cell) in self.held.iter().enumerate() {
+                            if cell.is_some_and(|h| selected(&h, scope) && h.identity.is_some()) {
+                                sustained_active = Some(idx);
+                                break;
+                            }
+                        }
+                        if let (Some(s_idx), Some(r_idx)) =
+                            (sustained_active, self.latest_down_held())
+                            && let Some(prev) = self.held[s_idx]
+                            && let Some(identity) = prev.identity
+                            && self.control.is_note_live(&self.ingress, identity)
+                            && let Some(rec) = self.held[r_idx]
+                        {
+                            self.control.offer_expression(
+                                &mut self.ingress,
+                                at,
+                                identity,
+                                crate::controller::NoteExpression::Legato {
+                                    key: rec.key,
+                                    velocity: rec.velocity,
+                                },
+                            )?;
+                            self.held[s_idx] = None;
+                            if let Some(cell) = self.held[r_idx].as_mut() {
+                                cell.identity = Some(identity);
+                            }
+                            let prev_bend = self.source_bend(prev.id.source, prev.channel)?;
+                            let rec_bend = self.source_bend(rec.id.source, rec.channel)?;
+                            if rec_bend != prev_bend {
+                                self.control.offer_bend(
+                                    &mut self.ingress,
+                                    at,
+                                    identity,
+                                    rec_bend,
+                                )?;
+                            }
+                        }
+                    }
+                    self.release(at, scope, ReleaseCause::SustainLift)?;
+                    if self.articulation == crate::schedule::exact::notes::Articulation::Mono
+                        && !self.held.iter().flatten().any(|h| h.identity.is_some())
+                        && let Some(r_idx) = self.latest_down_held()
+                    {
+                        let Some(rec) = self.held[r_idx] else {
+                            return Err(LiveInputError::Identity);
+                        };
+                        let new_id = self.control.offer_articulated_note_on(
+                            &mut self.ingress,
+                            at,
+                            self.note,
+                            rec.key,
+                            rec.velocity,
+                        )?;
+                        if let Some(cell) = self.held[r_idx].as_mut() {
+                            cell.identity = Some(new_id);
+                        }
+                        let bend = self.source_bend(rec.id.source, rec.channel)?;
+                        if bend != crate::quantities::Cents::ZERO {
+                            self.control
+                                .offer_bend(&mut self.ingress, at, new_id, bend)?;
+                        }
+                    }
                 }
                 self.sources[port].pedal[channel_index] = down;
                 Ok(executed)
@@ -409,11 +779,14 @@ impl LiveInputStream {
                 let cents = crate::quantities::Cents::new(value.as_f32() * 200.0)
                     .map_err(|_| LiveInputError::Configuration)?;
                 // Failure silences and terminates the whole callback, never reports a
-                // partially applied channel bend as executed.
+                // partially applied channel bend as executed. Skip identities already
+                // retired by voice stealing while keeping them on `held` so physical key
+                // release still discharges their stolen-hold reservation (ADR-0058).
                 for held in self.held.iter().flatten() {
                     if held.id.source == entry.id.source
                         && held.channel == channel
                         && let Some(identity) = held.identity
+                        && self.control.is_note_live(&self.ingress, identity)
                     {
                         self.control
                             .offer_bend(&mut self.ingress, at, identity, cents)?;

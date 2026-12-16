@@ -1347,6 +1347,57 @@ impl HostProfile {
         self
     }
 
+    /// Raise `release_event_share` (and `max_events_per_quantum` by the same delta) when a
+    /// stealing live preview needs more than `release_event_share - performance_ingress_capacity`
+    /// voices, re-validating every profile invariant.
+    pub fn with_stealing_release_headroom(
+        mut self,
+        voice_range: VoiceCount,
+    ) -> Result<Self, ProfileError> {
+        let events = self.limits.events();
+        let shares = events.shares();
+        let current_release = shares.release_event_share().get();
+        let needed = events
+            .queues()
+            .performance_ingress_capacity()
+            .get()
+            .checked_add(voice_range.get())
+            .ok_or(ProfileError::EventTotalUnrepresentable {
+                total: "stealing release_event_share",
+            })?;
+        if needed <= current_release {
+            return Ok(self);
+        }
+        let delta = needed - current_release;
+        let new_cap = events
+            .max_events_per_quantum()
+            .get()
+            .checked_add(delta)
+            .ok_or(ProfileError::EventTotalUnrepresentable {
+                total: "max_events_per_quantum",
+            })?;
+        let new_hold = shares.release_hold_capacity.get().max(voice_range.get());
+        let new_shares = ProducerShares::new(
+            shares.compiled_event_share,
+            shares.authored_runtime_event_share,
+            shares.live_event_share,
+            shares.session_event_share,
+            shares.internal_event_share,
+            EventCount::limit(needed)?,
+            EventCount::limit(new_hold)?,
+        )?;
+        let new_events = EventLimits::new(
+            EventCount::limit(new_cap)?,
+            events.max_note_expansion_per_tick,
+            events.max_scheduled_events_in_flight,
+            events.forward_event_horizon,
+            events.queues,
+            new_shares,
+        )?;
+        self.limits.events = new_events;
+        Self::new(self.capabilities, self.limits)
+    }
+
     /// Validate the two halves against each other.
     ///
     /// `HOST-INV-016`: a profile whose fields are mutually inconsistent fails here,

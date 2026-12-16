@@ -513,7 +513,7 @@ pub(super) fn run_package(
                     )
                 );
                 assert_eq!(
-                    route.identity().owner(),
+                    route.identity().matrix_owner().unwrap(),
                     synth_engine_v2::logical::LogicalNodeIdentity::new(
                         synth_engine_v2::logical::ProjectNamespace::from_bytes(
                             *snapshot.document().data().allocation.namespace().as_bytes()
@@ -522,7 +522,10 @@ pub(super) fn run_package(
                     )
                     .unwrap()
                 );
-                assert_eq!(route.identity().position(), 0_u8.try_into().unwrap());
+                assert_eq!(
+                    route.identity().matrix_position().unwrap(),
+                    0_u8.try_into().unwrap()
+                );
                 let depth = 0.25 * owned_patch::CUTOFF_MOD_SEMITONES;
                 assert_eq!(
                     route.ir().depth(),

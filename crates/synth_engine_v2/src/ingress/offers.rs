@@ -1107,6 +1107,16 @@ impl PerformanceIngress {
     /// before and after that start has been published — so its timing stays consistent with
     /// the displaced onset and release. One for a note that is not this producer's open live
     /// occurrence (including one already released into its fade tail) is refused as an orphan.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn is_pending_ended(&self, identity: NoteIdentity) -> bool {
+        self.pending
+            .get(usize::from(identity.index()))
+            .copied()
+            .flatten()
+            .filter(|pending| pending.identity == identity)
+            .is_some_and(|pending| pending.ends.is_some())
+    }
+
     pub(crate) fn offer_bend(
         &mut self,
         table: &mut IdentityTable,
@@ -1240,7 +1250,7 @@ impl PerformanceIngress {
     }
 
     /// Whether an identity's index lies in this producer's admitted range.
-    fn owns(&self, identity: NoteIdentity) -> bool {
+    pub(crate) fn owns(&self, identity: NoteIdentity) -> bool {
         self.pending.get(usize::from(identity.index())).is_some()
     }
 
@@ -1345,6 +1355,64 @@ impl PerformanceIngress {
         // release, and the release now occupies one. Holding it until the drain would
         // reserve a slot for an event that is already sitting in a slot, which shrinks the
         // usable queue by one per note in flight.
+        self.holds_outstanding =
+            EventCount::measured(self.holds_outstanding.get().saturating_sub(1));
+        self.enqueue_entry(
+            time,
+            EventPayload::Note {
+                identity,
+                edge: NoteEdge::Off,
+            },
+            true,
+        );
+        Ok(())
+    }
+
+    /// Release a note occurrence tracked by a live physical-key host (such as
+    /// [`crate::host::live::LiveInputStream`]).
+    ///
+    /// Unlike [`Self::offer_note_off`], if an owned occurrence was stolen and its
+    /// transferred-hold record was evicted from the bounded `stolen_transferred` ring
+    /// after >= 4 subsequent steals, this discharges the release cleanly as a
+    /// release-after-steal rather than terminating live playback with `OrphanRelease`.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn offer_held_note_off(
+        &mut self,
+        table: &mut IdentityTable,
+        time: SampleTime,
+        identity: NoteIdentity,
+    ) -> Result<(), IngressRefused> {
+        self.admit(time)?;
+        self.sweep(table, time);
+        if let Some(held_reservation) = self.take_stolen(identity) {
+            self.count_release_after_steal();
+            if held_reservation {
+                self.holds_outstanding =
+                    EventCount::measured(self.holds_outstanding.get().saturating_sub(1));
+            }
+            return Ok(());
+        }
+        if let Some(result) = self.defer_release(time, identity, table.resolve(identity)) {
+            return result;
+        }
+        if table.resolve(identity) != Resolution::Live
+            && identity.table() == table.id()
+            && self.owns(identity)
+        {
+            // Not in `stolen_with_hold` (non-evicting) and not deferred, yet no longer live:
+            // this held occurrence was stolen with its hold already transferred and later evicted
+            // from `stolen_transferred`. Count it without failing the stream.
+            self.count_release_after_steal();
+            return Ok(());
+        }
+        if self.holds_outstanding == EventCount::NONE {
+            self.counters.orphan_releases = self.counters.orphan_releases.saturating_add(1);
+            return Err(IngressRefused::OrphanRelease { identity });
+        }
+        if table.release_for(self.producer, identity) != Resolution::Live {
+            self.counters.orphan_releases = self.counters.orphan_releases.saturating_add(1);
+            return Err(IngressRefused::OrphanRelease { identity });
+        }
         self.holds_outstanding =
             EventCount::measured(self.holds_outstanding.get().saturating_sub(1));
         self.enqueue_entry(

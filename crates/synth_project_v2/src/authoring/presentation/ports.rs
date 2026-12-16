@@ -382,6 +382,10 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
             "Modulates pitch, in octaves.";
         Out "out" Audio/Audio "Audio output" / "Out"
             "The generated signal.";
+        Out "out_l" Audio/Audio "Left output" / "Out L"
+            "Left stereo output.";
+        Out "out_r" Audio/Audio "Right output" / "Out R"
+            "Right stereo output.";
     }
     "sid_oscillator" {
         In "fm" Control/SidFrequencyRegisterOffset "Frequency register offset" / "FM"

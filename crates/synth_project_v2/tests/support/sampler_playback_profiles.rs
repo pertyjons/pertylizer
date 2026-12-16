@@ -243,22 +243,49 @@ fn unsupported_authored_profiles_reopen_unchanged_and_refuse_by_their_actual_cau
     );
     assert_eq!(node(&missing).play_mode, SamplerPlayMode::Loop);
 
-    let looping = SampleLoop::new(
+    // Valid crossfade (1 <= 3/2) on Forward Loop lowers cleanly and renders raised-cosine blend.
+    let valid_looping = SampleLoop::new(
         SampleRegion::new(SampleFrame::new(2), SampleFrame::new(5)).unwrap(),
         SampleFrameLength::new(1),
     );
-    let crossfade = snapshot(
+    let valid_crossfade = snapshot(
         PlayDirection::Forward,
         SamplerPlayMode::Loop,
         crop,
-        Some(looping),
+        Some(valid_looping),
+        UnitValue::try_from(0.0).unwrap(),
+    );
+    let (lowered_crossfade, crossfade_host) = sampler_core_bridge::lower(
+        &valid_crossfade,
+        node(&valid_crossfade),
+        &valid_crossfade.document().data().tunings[0],
+        super::host(),
+        PreparedBytes::measured(32),
+    )
+    .unwrap();
+    assert!(
+        compile(&lowered_crossfade, &RenderConfig::new(crossfade_host))
+            .plan()
+            .is_ok()
+    );
+
+    // Crossfade > loop_len / 2 (2 > 3/2) refuses explicitly without clamping.
+    let oversized_looping = SampleLoop::new(
+        SampleRegion::new(SampleFrame::new(2), SampleFrame::new(5)).unwrap(),
+        SampleFrameLength::new(2),
+    );
+    let oversized_crossfade = snapshot(
+        PlayDirection::Forward,
+        SamplerPlayMode::Loop,
+        crop,
+        Some(oversized_looping),
         UnitValue::try_from(0.0).unwrap(),
     );
     assert!(matches!(
         sampler_core_bridge::lower(
-            &crossfade,
-            node(&crossfade),
-            &crossfade.document().data().tunings[0],
+            &oversized_crossfade,
+            node(&oversized_crossfade),
+            &oversized_crossfade.document().data().tunings[0],
             super::host(),
             PreparedBytes::measured(32)
         ),
@@ -267,13 +294,34 @@ fn unsupported_authored_profiles_reopen_unchanged_and_refuse_by_their_actual_cau
         ))
     ));
     assert_eq!(
-        crossfade.document().data().sampling.maps()[0].zones()[0]
+        oversized_crossfade.document().data().sampling.maps()[0].zones()[0]
             .settings()
             .loop_region()
             .unwrap()
             .crossfade(),
-        SampleFrameLength::new(1)
+        SampleFrameLength::new(2)
     );
+
+    // Nonzero crossfade on PingPong Loop refuses explicitly instead of silently dropping crossfade.
+    let pingpong_crossfade = snapshot(
+        PlayDirection::PingPong,
+        SamplerPlayMode::Loop,
+        crop,
+        Some(valid_looping),
+        UnitValue::try_from(0.0).unwrap(),
+    );
+    assert!(matches!(
+        sampler_core_bridge::lower(
+            &pingpong_crossfade,
+            node(&pingpong_crossfade),
+            &pingpong_crossfade.document().data().tunings[0],
+            super::host(),
+            PreparedBytes::measured(32)
+        ),
+        Err(sampler_core_bridge::BridgeError::Unsupported(
+            "loop crossfade law"
+        ))
+    ));
 }
 
 #[test]

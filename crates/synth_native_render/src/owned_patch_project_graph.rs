@@ -6,10 +6,10 @@ use synth_engine_v2::{
         PreparationEntries,
     },
     identity::ProducerId,
-    ir::{IrStorageEntries, IrStorageQuote, IrStorageShape, VoiceGroup, VoiceGroupGrant},
+    ir::{BusTag, IrStorageEntries, IrStorageQuote, IrStorageShape, VoiceGroup, VoiceGroupGrant},
     sample::{SampleMap, SampleMapRef, SampleRef, SampleSelectionPolicy, SampleZone},
 };
-use synth_project_v2::authoring::recording::RuntimeBytes;
+use synth_project_v2::{authoring::recording::RuntimeBytes, identity::BusId};
 
 /// A borrowed, validated request set. Iteration uses stable canonical IDs, not
 /// document order or the order in which callers happened to collect requests.
@@ -58,20 +58,6 @@ impl<'a> ProjectBindings<'a> {
                     field: "empty note source request",
                 });
             }
-            if !data.returns.is_empty()
-                || !data.automation.is_empty()
-                || data.tracks.iter().any(|track| match track {
-                    Track::Instrument(track) => {
-                        !track.automation.is_empty() || !track.sends.is_empty()
-                    }
-                    Track::Automation(track) => !track.automation.is_empty(),
-                })
-            {
-                return Err(Fault::Project {
-                    namespace: data.allocation.namespace(),
-                    field: "returns or automation execution",
-                });
-            }
         }
         for request in requests {
             if first.is_some_and(|first| request.stop() != first.stop()) {
@@ -88,19 +74,13 @@ impl<'a> ProjectBindings<'a> {
                     "transpose outside supported keyboard-offset domain",
                 ));
             }
-            if !placed.node_bindings.is_empty() {
-                return Err(unsupported(placed.id, "relative node automation bindings"));
-            }
-            let pattern = snapshot
+            let _pattern = snapshot
                 .document()
                 .data()
                 .patterns
                 .iter()
                 .find(|p| p.id == placed.pattern)
                 .ok_or_else(|| unsupported(placed.id, "pattern"))?;
-            if !pattern.automation.is_empty() {
-                return Err(unsupported(pattern.id, "clip automation"));
-            }
         }
         let value = Self { snapshot, requests };
         for binding in value.iter() {
@@ -301,6 +281,8 @@ pub(super) struct ProjectGraphQuote {
     pub(super) shape: IrStorageShape,
     pub(super) core: NativeCompilationStorageQuote,
     pub(super) groups: SourceStorageEntries,
+    pub(super) outputs: SourceStorageEntries,
+    pub(super) returns: BindingEntries,
     pub(super) authored: BindingEntries,
     pub(super) derived: BindingEntries,
     pub(super) dispositions: SourceStorageEntries,
@@ -310,6 +292,7 @@ pub(super) struct ProjectGraphQuote {
     pub(super) pcm: RuntimeBytes,
     pub(super) voices: VoiceCount,
     pub(super) stealing: StealingPolicy,
+    mod_grids: mod_grids::ModGridQuote,
 }
 impl ProjectGraphQuote {
     pub(super) fn for_compiler(
@@ -442,6 +425,17 @@ impl ProjectGraphQuote {
                 effects::detector_edge_count(binding.instance),
                 "project sidechain edges",
             )?;
+            let track_sends = binding.track.sends.len();
+            if track_sends > 0 {
+                shape.nodes =
+                    IrStorageEntries::new(sum(shape.nodes.get(), track_sends, "track send nodes")?);
+                shape.edges = IrStorageEntries::new(sum(
+                    shape.edges.get(),
+                    sum(track_sends, track_sends, "track send edges")?,
+                    "track send edges",
+                )?);
+                derived = sum(derived, track_sends, "track send derived bindings")?;
+            }
             for node in &binding.instance.patch.graph.nodes {
                 if let NodeDefinition::Sampler(sampler) = &node.definition {
                     let zones = data
@@ -455,6 +449,66 @@ impl ProjectGraphQuote {
                 }
             }
         }
+        let return_count = data.returns.len();
+        if return_count > usize::from(u16::MAX) + 1 {
+            return Err(Fault::Overflow("project return bus grouping key"));
+        }
+        let return_limiter = usize::from(policy == MixPolicy::V1Saturation);
+        for bus in &data.returns {
+            let bus_effects = bus.effect_order.len();
+            let bus_sends = bus.sends.len();
+            shape.nodes = IrStorageEntries::new(sum(
+                shape.nodes.get(),
+                sum(
+                    sum(bus_effects, 2 + return_limiter, "return bus nodes")?,
+                    bus_sends,
+                    "return bus send nodes",
+                )?,
+                "return bus nodes",
+            )?);
+            shape.edges = IrStorageEntries::new(sum(
+                shape.edges.get(),
+                sum(
+                    sum(bus_effects, 2 + return_limiter, "return bus edges")?,
+                    sum(bus_sends, bus_sends, "return bus send edges")?,
+                    "return bus edges",
+                )?,
+                "return bus edges",
+            )?);
+            authored = sum(authored, bus_effects, "return bus authored bindings")?;
+            derived = sum(
+                derived,
+                sum(2 + return_limiter, bus_sends, "return bus derived bindings")?,
+                "return bus derived bindings",
+            )?;
+            dispositions = sum(dispositions, bus_effects, "return bus dispositions")?;
+            raw_nodes = sum(raw_nodes, bus.effects.nodes.len(), "return bus raw nodes")?;
+            raw_edges = sum(
+                raw_edges,
+                sum(
+                    bus.effects.edges.len(),
+                    bus.effects.nodes.len(),
+                    "return bus raw edges",
+                )?,
+                "return bus raw edges",
+            )?;
+            construction = add(
+                construction,
+                effects::EffectStorageQuote::for_entries(entries(bus_effects))?.backing,
+            )?;
+            construction = add(
+                construction,
+                amount::<effects::PreparedChain>(1, "prepared return bus effects")?,
+            )?;
+        }
+        let output_count = sum(count, return_count, "project mix outputs")?;
+        let mg = mod_grids::quote(input.snapshot)?;
+        raw_nodes = sum(raw_nodes, mg.nodes, "mod grid raw nodes")?;
+        raw_edges = sum(
+            raw_edges,
+            sum(mg.edges, mg.modulations, "mod grid raw edges")?,
+            "mod grid raw edges",
+        )?;
         let node_count = NodeCount::measured(
             u32::try_from(raw_nodes).map_err(|_| Fault::Overflow("project authored nodes"))?,
         );
@@ -508,6 +562,18 @@ impl ProjectGraphQuote {
                 amount::<effects::PreparedChain>(1, "empty prepared master effects")?,
             )?;
         }
+        if mg.nodes > 0 || mg.edges > 0 || mg.modulations > 0 {
+            shape.nodes =
+                IrStorageEntries::new(sum(shape.nodes.get(), mg.nodes, "project mod grid nodes")?);
+            shape.edges =
+                IrStorageEntries::new(sum(shape.edges.get(), mg.edges, "project mod grid edges")?);
+            shape.modulations = IrStorageEntries::new(sum(
+                shape.modulations.get(),
+                mg.modulations,
+                "project mod grid modulations",
+            )?);
+            construction = add(construction, mg.scratch_bytes)?;
+        }
         // Physical address domains must fit before any merged or part owner is built.
         if count > usize::from(u16::MAX) + 1 {
             return Err(Fault::Overflow("project channel grouping key"));
@@ -549,7 +615,7 @@ impl ProjectGraphQuote {
             ))?,
             NativeBindings::<InstrumentId, CoreNode>::required_heap(BindingEntries::new(count))?,
             amount::<Disposition>(dispositions, "project dispositions")?,
-            amount::<CoreNode>(count, "project channel outputs")?,
+            amount::<CoreNode>(output_count, "project channel outputs")?,
             amount::<NativeModulationIdentity>(
                 shape.modulations.get(),
                 "project modulation identities",
@@ -601,6 +667,14 @@ impl ProjectGraphQuote {
                 shape.samples.get(),
             ))?,
         )?;
+        construction = add(
+            construction,
+            NativeBindings::<BusId, CoreNode>::required_heap(BindingEntries::new(return_count))?,
+        )?;
+        construction = add(
+            construction,
+            amount::<NativeBindings<BusId, CoreNode>>(1, "return bus sum table owner")?,
+        )?;
         for _ in 0..4 {
             construction = add(construction, pcm)?;
         }
@@ -638,6 +712,8 @@ impl ProjectGraphQuote {
             shape,
             core,
             groups: entries(count),
+            outputs: entries(output_count),
+            returns: BindingEntries::new(return_count),
             stealing,
             authored: BindingEntries::new(authored),
             derived: BindingEntries::new(derived),
@@ -647,6 +723,7 @@ impl ProjectGraphQuote {
             retained,
             pcm,
             voices: VoiceCount::measured(voices),
+            mod_grids: mg,
         })
     }
 }
@@ -757,7 +834,7 @@ pub(crate) fn prepare(
     )?;
     let mut groups = source_storage::reserve(quote.groups, "project voice groups")?;
     let mut grants = source_storage::reserve(quote.groups, "project voice grants")?;
-    let mut outputs = source_storage::reserve(quote.groups, "project channel outputs")?;
+    let mut outputs = source_storage::reserve(quote.outputs, "project channel outputs")?;
     let mut samples =
         source_storage::reserve(entries(quote.shape.samples.get()), "project PCM references")?;
     let mut modulations =
@@ -1057,6 +1134,213 @@ pub(crate) fn prepare(
         }
         map_base = sum(map_base, part.ir.maps().len(), "project sampler map base")?;
     }
+    let data = snapshot.document().data();
+    let ns = namespace(snapshot);
+    let mut return_sums =
+        NativeBindings::<BusId, CoreNode>::prepare(quote.returns, "project return bus sums")?;
+    for (bus_ordinal, bus) in data.returns.iter().enumerate() {
+        let bus_tag = BusTag::new(
+            u16::try_from(bus_ordinal)
+                .map_err(|_| Fault::Overflow("project return bus grouping key"))?,
+        );
+        let owner = LogicalBusIdentity::new(ns, bus.id.as_u64())?;
+        let sum_identity = DerivedNodeIdentity::new(DerivedNodeRole::ReturnInputSum { owner })?;
+        let sum_node = CoreNode::new(next);
+        next = next
+            .checked_add(1)
+            .ok_or(Fault::Overflow("return bus sum node address"))?;
+        builder = builder.derived_node(
+            sum_node,
+            sum_identity,
+            IrNodeKind::Mix,
+            ExecutionScope::Bus(bus_tag),
+        );
+        if derived.insert(sum_identity, sum_node)?.is_some() {
+            return Err(unsupported(bus.id, "duplicate return bus sum identity"));
+        }
+        if return_sums.insert(bus.id, sum_node)?.is_some() {
+            return Err(unsupported(bus.id, "duplicate return bus identity"));
+        }
+    }
+    for (bus_ordinal, bus) in data.returns.iter().enumerate() {
+        let bus_tag = BusTag::new(
+            u16::try_from(bus_ordinal)
+                .map_err(|_| Fault::Overflow("project return bus grouping key"))?,
+        );
+        let bus_scope = ExecutionScope::Bus(bus_tag);
+        let owner = LogicalBusIdentity::new(ns, bus.id.as_u64())?;
+        let sum_node = *return_sums
+            .get(&bus.id)
+            .ok_or_else(|| unsupported(bus.id, "missing return bus sum"))?;
+        let chain =
+            effects::PreparedChain::prepare(&bus.effects, &bus.effect_order, bus_scope, ns)?;
+        let (next_builder, previous) = chain.emit(builder, sum_node, &mut next, &mut authored)?;
+        builder = next_builder;
+        for item in chain.dispositions() {
+            if !dispositions.contains(item) {
+                source_storage::push(&mut dispositions, item.clone(), "project dispositions")?;
+            }
+        }
+        let mix_identity = DerivedNodeIdentity::new(DerivedNodeRole::ReturnMix { owner })?;
+        let mix_node = CoreNode::new(next);
+        next = next
+            .checked_add(1)
+            .ok_or(Fault::Overflow("return bus mix node address"))?;
+        builder = builder
+            .derived_node(
+                mix_node,
+                mix_identity,
+                IrNodeKind::Channel {
+                    fader: amplitude(bus.mix.volume.as_normalized().as_f32())?,
+                    pan: pan(bus.mix.pan.as_f32())?,
+                    muted: bus.mix.mute,
+                },
+                bus_scope,
+            )
+            .connect(
+                (previous, PortId::FIRST),
+                (mix_node, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        if derived.insert(mix_identity, mix_node)?.is_some() {
+            return Err(unsupported(bus.id, "duplicate return bus mix identity"));
+        }
+        let terminal = if policy == MixPolicy::V1Saturation {
+            let limiter_identity =
+                DerivedNodeIdentity::new(DerivedNodeRole::ReturnLimiter { owner })?;
+            let limiter_node = CoreNode::new(next);
+            next = next
+                .checked_add(1)
+                .ok_or(Fault::Overflow("return bus limiter node address"))?;
+            builder = builder
+                .derived_node(
+                    limiter_node,
+                    limiter_identity,
+                    IrNodeKind::SoftClip,
+                    bus_scope,
+                )
+                .connect(
+                    (mix_node, PortId::FIRST),
+                    (limiter_node, PortId::FIRST),
+                    SignalDomain::Audio,
+                );
+            if derived.insert(limiter_identity, limiter_node)?.is_some() {
+                return Err(unsupported(bus.id, "duplicate return bus limiter identity"));
+            }
+            limiter_node
+        } else {
+            mix_node
+        };
+        source_storage::push(&mut outputs, terminal, "project channel outputs")?;
+        for send in &bus.sends {
+            let target_sum = *return_sums
+                .get(&send.target)
+                .ok_or_else(|| unsupported(send.target, "return send target bus"))?;
+            let target_owner = LogicalBusIdentity::new(ns, send.target.as_u64())?;
+            let send_identity = DerivedNodeIdentity::new(DerivedNodeRole::ReturnSend {
+                owner,
+                target: target_owner,
+            })?;
+            let send_node = CoreNode::new(next);
+            next = next
+                .checked_add(1)
+                .ok_or(Fault::Overflow("return send node address"))?;
+            builder = builder
+                .derived_node(
+                    send_node,
+                    send_identity,
+                    IrNodeKind::Send {
+                        level: amplitude(send.level.as_normalized().as_f32())?,
+                        muted: !send.enabled,
+                    },
+                    bus_scope,
+                )
+                .connect(
+                    (terminal, PortId::FIRST),
+                    (send_node, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (send_node, PortId::FIRST),
+                    (target_sum, PortId::FIRST),
+                    SignalDomain::Audio,
+                );
+            if derived.insert(send_identity, send_node)?.is_some() {
+                return Err(unsupported(bus.id, "duplicate return send identity"));
+            }
+        }
+    }
+    for (ordinal, binding) in input.iter().enumerate() {
+        let binding = binding?;
+        if binding.track.sends.is_empty() {
+            continue;
+        }
+        let channel = ChannelTag::new(
+            u16::try_from(ordinal).map_err(|_| Fault::Overflow("project channel grouping key"))?,
+        );
+        let pre_strip = if let Some(last) = binding.instance.channel.insert_order.last() {
+            *authored
+                .get(last)
+                .ok_or_else(|| unsupported(*last, "send pre-fader channel insert"))?
+        } else {
+            let owner = LogicalInstrumentIdentity::new(ns, binding.instance.id.as_u64())?;
+            let identity = DerivedNodeIdentity::new(DerivedNodeRole::InstanceTrim { owner })?;
+            *derived
+                .get(&identity)
+                .ok_or_else(|| unsupported(binding.instance.id, "send pre-fader instance trim"))?
+        };
+        let track_owner = LogicalTrackIdentity::new(ns, binding.track.id.as_u64())?;
+        for send in &binding.track.sends {
+            let target_sum = *return_sums
+                .get(&send.target)
+                .ok_or_else(|| unsupported(send.target, "track send target bus"))?;
+            let target_owner = LogicalBusIdentity::new(ns, send.target.as_u64())?;
+            let send_identity = DerivedNodeIdentity::new(DerivedNodeRole::TrackSend {
+                owner: track_owner,
+                target: target_owner,
+            })?;
+            let send_node = CoreNode::new(next);
+            next = next
+                .checked_add(1)
+                .ok_or(Fault::Overflow("track send node address"))?;
+            let kind = if send.pre_fader {
+                IrNodeKind::Send {
+                    level: amplitude(send.level.as_normalized().as_f32())?,
+                    muted: !send.enabled,
+                }
+            } else {
+                IrNodeKind::PostFaderSend {
+                    fader: amplitude(binding.instance.channel.mix.volume.as_normalized().as_f32())?,
+                    pan: pan(binding.instance.channel.mix.pan.as_f32())?,
+                    muted: binding.instance.channel.mix.mute || !send.enabled,
+                    level: amplitude(send.level.as_normalized().as_f32())?,
+                }
+            };
+            builder = builder
+                .derived_node(
+                    send_node,
+                    send_identity,
+                    kind,
+                    ExecutionScope::Channel(channel),
+                )
+                .connect(
+                    (pre_strip, PortId::FIRST),
+                    (send_node, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (send_node, PortId::FIRST),
+                    (target_sum, PortId::FIRST),
+                    SignalDomain::Audio,
+                );
+            if derived.insert(send_identity, send_node)?.is_some() {
+                return Err(unsupported(
+                    binding.track.id,
+                    "duplicate track send identity",
+                ));
+            }
+        }
+    }
     for binding in input.iter() {
         let instance = binding?.instance;
         if instance.performance.sidechain.as_ref().is_some_and(|tap| {
@@ -1071,6 +1355,9 @@ pub(crate) fn prepare(
     )?;
     let sum_identity = DerivedNodeIdentity::new(DerivedNodeRole::MasterInputSum { owner: master })?;
     let sum_node = CoreNode::new(next);
+    next = next
+        .checked_add(1)
+        .ok_or(Fault::Overflow("master sum node address"))?;
     builder = builder.derived_node(
         sum_node,
         sum_identity,
@@ -1091,9 +1378,6 @@ pub(crate) fn prepare(
             SignalDomain::Audio,
         );
     } else {
-        next = next
-            .checked_add(1)
-            .ok_or(Fault::Overflow("empty master address"))?;
         builder = empty_master(
             builder,
             sum_node,
@@ -1107,6 +1391,15 @@ pub(crate) fn prepare(
     if derived.insert(sum_identity, sum_node)?.is_some() {
         return Err(Fault::ProjectGraph("duplicate project master sum"));
     }
+    builder = mod_grids::emit(
+        builder,
+        &mut next,
+        snapshot,
+        &authored,
+        &derived,
+        &mut modulations,
+        quote.mod_grids,
+    )?;
     let mut producers = source_storage::reserve(entries(1), "project compiled producer")?;
     source_storage::push(
         &mut producers,
@@ -1221,7 +1514,11 @@ fn empty_master(
         let (role, kind) = match stage {
             PerformanceStage::MasterFader => (
                 DerivedNodeRole::MasterFader { owner },
-                IrNodeKind::Trim { level: gain },
+                if mod_grids::targets_master_volume_runtime(snapshot) {
+                    IrNodeKind::MasterGain { level: gain }
+                } else {
+                    IrNodeKind::Trim { level: gain }
+                },
             ),
             PerformanceStage::MasterLimiter => (
                 DerivedNodeRole::MasterLimiter { owner },

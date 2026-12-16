@@ -1727,12 +1727,21 @@ fn editor_zone_append_preserves_owned_voice_model_and_renders_new_key_or_velocit
 
 #[test]
 fn unqualified_mod_grid_execution_refuses_without_discarding_source_data() {
-    use synth_project_v2::mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope};
+    use synth_project_v2::{
+        mod_grid::{
+            ModCombine, ModGridCandidate, ModGridConfig, ModGridDefinition, ModGridEdge,
+            ModGridNode, ModGridScope, ModGridTarget, TargetRelativeDepth,
+        },
+        sampling::UnitValue,
+        timeline::RelativeTarget,
+    };
     let (mut data, assets) = fixture();
     let baseline = capture(data.clone(), assets.clone());
     let _qualified = compile(&baseline, MixPolicy::FloatHeadroom);
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
+    let macro_id = mint(&mut batch);
+    let target_id = mint(&mut batch);
     data.mod_grids.push(
         ModGridDefinition::try_from(ModGridCandidate {
             version: synth_project_v2::mod_grid::ModGridVersion,
@@ -1740,10 +1749,38 @@ fn unqualified_mod_grid_execution_refuses_without_discarding_source_data() {
             name: "Unqualified execution".into(),
             description: String::new(),
             color: None,
-            scope: ModGridScope::Global,
-            assigned_tracks: Vec::new(),
-            nodes: Vec::new(),
-            edges: Vec::new(),
+            scope: ModGridScope::Track,
+            assigned_tracks: vec![data.tracks[0].id()],
+            nodes: vec![
+                ModGridNode {
+                    id: macro_id,
+                    description: String::new(),
+                    config: ModGridConfig::Macro {
+                        name: "Pitch".into(),
+                        value: UnitValue::try_from(0.5).unwrap(),
+                    },
+                },
+                ModGridNode {
+                    id: target_id,
+                    description: String::new(),
+                    config: ModGridConfig::Target {
+                        target: ModGridTarget::Relative(RelativeTarget::ThisTrackPitch),
+                        amount: TargetRelativeDepth::try_from(0.5).unwrap(),
+                        combine: ModCombine::Add,
+                    },
+                },
+            ],
+            edges: vec![ModGridEdge {
+                id: mint(&mut batch),
+                from: synth_project_v2::graph::GraphEndpoint {
+                    node: macro_id,
+                    port: synth_project_v2::values::PortKey::try_from("out".to_owned()).unwrap(),
+                },
+                to: synth_project_v2::graph::GraphEndpoint {
+                    node: target_id,
+                    port: synth_project_v2::values::PortKey::try_from("in".to_owned()).unwrap(),
+                },
+            }],
         })
         .unwrap(),
     );
@@ -2108,22 +2145,35 @@ mod static_master_grid {
             data.mod_grids[0] = ModGridDefinition::try_from(grid).unwrap();
             let snapshot = capture(data, assets);
             let before = serde_json::to_string(snapshot.document()).unwrap();
-            assert!(
-                matches!(
-                    owned_patch::compile(
-                        &snapshot,
-                        &requests(&snapshot),
-                        profile(),
-                        limits(),
-                        MixPolicy::FloatHeadroom
-                    ),
-                    Err(owned_patch::Fault::Project {
-                        field: "Mod Grid execution",
-                        ..
-                    })
-                ),
-                "case {case}"
+            let result = owned_patch::compile(
+                &snapshot,
+                &requests(&snapshot),
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom,
             );
+            // Cases 0, 1, 2, 4, 5, 6, 8, 11, 12 are valid general Mod Grids (now supported);
+            // cases 3 (Master.pan), 7/9 (static master base > 2.0), 10 (ThisTrackPitch), and
+            // 13 (voice-only Oscillator module) still refuse explicitly.
+            let should_refuse = matches!(case, 3 | 7 | 9 | 10 | 13);
+            if should_refuse {
+                assert!(
+                    matches!(
+                        result,
+                        Err(owned_patch::Fault::Project {
+                            field: "Mod Grid execution",
+                            ..
+                        })
+                    ),
+                    "case {case} must refuse"
+                );
+            } else {
+                assert!(
+                    result.is_ok(),
+                    "case {case} should compile via general Mod Grids: {:?}",
+                    result.err()
+                );
+            }
             assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
         }
     }

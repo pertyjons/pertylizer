@@ -71,6 +71,7 @@ pub struct SourceAssemblyStorageQuote {
     retained: RuntimeBytes,
     shape: ProducerShape,
     stealing: StealingPolicy,
+    automation: automation::AutomationStorageQuote,
 }
 impl SourceAssemblyStorageQuote {
     pub(super) fn for_binding(
@@ -189,19 +190,24 @@ impl SourceAssemblyStorageQuote {
             ProjectionInputCount::new(inputs.get().min(limits.projection.inputs.get()));
         let projection = IntervalProjectionStorageQuote::for_capacity::<NativeIntent>(downstream)
             .map_err(SourceStorageError::from)?;
-        let notes = ProjectedNoteStorageQuote::for_capacity_with_producers::<NativeIntent>(
-            downstream,
-            shape.ranges(),
-            shape.compiled(),
-            stealing,
-        )
-        .map_err(SourceStorageError::from)?;
+        let automation =
+            automation::AutomationStorageQuote::for_snapshot(snapshot, requests, limits)?;
+        let notes =
+            ProjectedNoteStorageQuote::for_capacity_with_producers_and_controls::<NativeIntent>(
+                downstream,
+                automation.max_events().get(),
+                shape.ranges(),
+                shape.compiled(),
+                stealing,
+            )
+            .map_err(SourceStorageError::from)?;
         let mut construction = own;
         for backing in [
             map.construction_backing_bound().get(),
             timing.backing_bytes()?.as_u64(),
             projection.construction_backing_bound().get(),
             notes.construction_backing_bound().get(),
+            automation.construction_bytes().as_u64(),
         ] {
             construction = add(construction, RuntimeBytes::new(backing))?;
         }
@@ -244,7 +250,11 @@ impl SourceAssemblyStorageQuote {
             retained,
             shape,
             stealing,
+            automation,
         })
+    }
+    pub(super) const fn automation(self) -> automation::AutomationStorageQuote {
+        self.automation
     }
     pub const fn context_entries(self) -> SourceStorageEntries {
         self.contexts

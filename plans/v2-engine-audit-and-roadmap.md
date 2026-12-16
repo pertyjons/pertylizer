@@ -1,6 +1,6 @@
 # Core V2 Engine Correctness Audit & Remaining Capabilities Plan (Tracks A + B)
 
-- **Status:** Settled plan (repaired after Codex reviews `01a27616` and `01a2761e`; Phase 1 active)
+- **Status:** Phases 1–5 landed on `main` (`e27e8741`); Phase 6 (`synth_native_render` capability wiring) implemented on branch `phase-6-native-render`
 - **Branch / Worktree:** `v2-engine-audit` at `/home/per/github/pertylizer-v2-engine` (branched from `main` at `5962d3d0`)
 - **Review provenance:** Initial audit & plan authored by Gemini; independently reviewed read-only by OpenAI Codex (`gpt-6.3-astra`) across two passes (`01a27616`: 4 P1 + 3 P2; `01a2761e`: 2 P1 + 2 P2) — all 11 findings resolved below.
 - **Scope:**

@@ -234,7 +234,7 @@ fn stable_route_merge_preserves_equal_keys_without_allocating_and_rejects_short_
             .map(|i| {
                 let mut route = base;
                 route.identity = NativeModulationIdentity::new(
-                    base.identity.owner(),
+                    base.identity.matrix_owner().unwrap(),
                     u8::try_from((count - i) % 4).unwrap().try_into().unwrap(),
                 );
                 route.source = RouteSource::Signal {

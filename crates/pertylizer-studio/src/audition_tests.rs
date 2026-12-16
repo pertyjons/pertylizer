@@ -40,7 +40,7 @@ fn connection_lab_plays_and_releases() -> Result<(), Error> {
     lab.connect(cable)?;
     let snapshot = lab.core.snapshot();
     let mut preview = prepare(&snapshot)?;
-    assert_eq!(preview.voices().get(), 8);
+    assert_eq!(preview.voices().get(), 16);
     assert_eq!(
         snapshot.document().data().instruments[0]
             .performance
@@ -188,9 +188,6 @@ fn native_preview_matches_an_equivalent_neutral_track() -> Result<(), Error> {
 fn rejects_unsupported_instrument_settings() -> Result<(), Error> {
     let project = saw_project()?;
     for (field, value, reason) in [
-        ("max_voices", json!(1), "two voices"),
-        ("allocation_mode", json!("mono"), "polyphony"),
-        ("stealing_strategy", json!("oldest"), "stealing"),
         ("transpose", json!(70.0), "Transposed"),
         ("key_range", json!({"low":0,"high":68}), "range"),
     ] {
@@ -198,6 +195,27 @@ fn rejects_unsupported_instrument_settings() -> Result<(), Error> {
         p["instruments"][0]["performance"][field] = value;
         let err = prepare(&snapshot(p)?).err().ok_or("unexpected success")?;
         assert!(err.to_string().contains(reason), "{err}");
+    }
+    // Single-voice, mono, legato, and voice-stealing instruments are now supported in preview.
+    for (field, value) in [
+        ("max_voices", json!(1)),
+        ("allocation_mode", json!("mono")),
+        ("allocation_mode", json!("legato")),
+        ("stealing_strategy", json!("oldest")),
+        ("stealing_strategy", json!("quietest")),
+        ("stealing_strategy", json!("lowest_priority")),
+        ("stealing_strategy", json!("same_note")),
+    ] {
+        let mut p = project.clone();
+        p["instruments"][0]["performance"][field] = value;
+        let mut preview = prepare(&snapshot(p)?)?;
+        let mut pcm = [0.; 512];
+        preview.press()?;
+        preview.render(&mut pcm)?;
+        assert!(pcm.iter().any(|v| v.abs() > 0.001));
+        preview.release()?;
+        preview.render(&mut pcm)?;
+        assert!(preview.released());
     }
     Ok(())
 }

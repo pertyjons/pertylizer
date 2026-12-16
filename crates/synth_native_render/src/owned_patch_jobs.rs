@@ -212,9 +212,7 @@ fn selected_sources(
     let mut requests = Vec::new();
     for placement in &data.placements {
         let Placement::Pattern(placement) = placement else {
-            return Err(JobError::Preparation(
-                "offline automation placements are unsupported".into(),
-            ));
+            continue;
         };
         let mut ordinal = 0_u64;
         loop {

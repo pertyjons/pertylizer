@@ -130,6 +130,10 @@ impl Kernel {
 pub const SILENCE: Kernel = Kernel(silence);
 /// See [`SILENCE`].
 pub const CONSTANT: Kernel = Kernel(constant);
+/// Constant control-domain level on every sample.
+pub const CONTROL_CONSTANT: Kernel = Kernel(control_constant);
+/// Transport-derived control signal.
+pub const TRANSPORT_CLOCK: Kernel = Kernel(transport_clock);
 /// See [`SILENCE`].
 pub const IMPULSE: Kernel = Kernel(impulse);
 /// See [`SILENCE`].
@@ -169,6 +173,8 @@ pub const MIX: Kernel = Kernel(mix);
 pub const BALANCE: Kernel = Kernel(balance);
 /// The trim's kernel (`SOUND-INV-032`).
 pub const TRIM: Kernel = Kernel(trim);
+/// Linear-additive master gain clamped to `[0, 2]`.
+pub const MASTER_GAIN: Kernel = Kernel(master_gain);
 /// The send's kernel (`SOUND-INV-034`).
 pub const SEND: Kernel = Kernel(send);
 /// V1's post-fader channel send's kernel (`SOUND-INV-034`).
@@ -544,6 +550,22 @@ pub enum PreparedNode {
         /// The level.
         level: Amplitude,
     },
+    /// One control-domain level on every sample.
+    ControlConstant {
+        /// Normalized control value in `[0, 1]`.
+        value: NormalizedValue,
+    },
+    /// Transport-derived control signal.
+    TransportClock {
+        /// Which transport signal to emit.
+        source: crate::ir::TransportClockSource,
+        /// Fallback tempo in BPM when no `TempoMap` is attached.
+        fallback_bpm: f64,
+        /// Prepared stream sample rate in Hz.
+        sample_rate: f32,
+        /// Quarter-note beats per bar for `BarPhase`.
+        bar_beats: f64,
+    },
     /// One sample of `1.0` at a plan position.
     Impulse {
         /// Where in the plan the click is.
@@ -685,6 +707,11 @@ pub enum PreparedNode {
     },
     /// A trim's authored level (`SOUND-INV-032`): the base its one slot starts from.
     Trim {
+        /// The base the level slot starts from.
+        level: Amplitude,
+    },
+    /// A master gain stage's authored level under linear-additive modulation clamped to `[0, 2]`.
+    MasterGain {
         /// The base the level slot starts from.
         level: Amplitude,
     },
@@ -1347,8 +1374,12 @@ pub enum PreparedNode {
         retrigger_enabled: bool,
         /// One frame as a fraction of a second, as a sine's is.
         seconds_per_frame: f64,
-        /// Precomputed cycles per frame when `tempo_sync` is active.
+        /// Prepared stream rate in Hz (effective voice rate when oversampled).
+        sample_rate: f32,
+        /// Precomputed cycles per frame when `tempo_sync` is active (fallback without `TempoMap`).
         synced_cycles_per_frame: Option<f64>,
+        /// Beats per LFO cycle when `tempo_sync` is active (for dynamic `TempoMap` tracking).
+        sync_division: Option<f64>,
         /// The shape traced over one period.
         waveform: crate::ir::LfoWaveform,
         /// Whether the shape is folded into `[0, 1]`.
@@ -2149,6 +2180,7 @@ impl NodeState {
             },
             PreparedNode::MidSide { .. }
             | PreparedNode::Trim { .. }
+            | PreparedNode::MasterGain { .. }
             | PreparedNode::SoftClip
             | PreparedNode::HardClamp => Self::Stateless,
             PreparedNode::Send { muted, .. } => Self::Send { muted: *muted },
@@ -2179,6 +2211,8 @@ impl NodeState {
             PreparedNode::Silence
             | PreparedNode::Amplifier
             | PreparedNode::Constant { .. }
+            | PreparedNode::ControlConstant { .. }
+            | PreparedNode::TransportClock { .. }
             | PreparedNode::Impulse { .. }
             | PreparedNode::Gain { .. } => Self::Stateless,
         }
@@ -2590,7 +2624,7 @@ pub(crate) fn authored_value(
             }),
             _ => None,
         },
-        PreparedNode::Trim { level } => match control {
+        PreparedNode::Trim { level } | PreparedNode::MasterGain { level } => match control {
             TRIM_LEVEL => Some(ParameterValue::from_amplitude(*level)),
             _ => None,
         },
@@ -2765,6 +2799,8 @@ pub(crate) fn authored_value(
         },
         PreparedNode::Silence
         | PreparedNode::Constant { .. }
+        | PreparedNode::ControlConstant { .. }
+        | PreparedNode::TransportClock { .. }
         | PreparedNode::Impulse { .. }
         | PreparedNode::Gain { .. }
         | PreparedNode::Amplifier
@@ -3212,6 +3248,58 @@ pub fn constant(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo
     io.out.fill(level.as_f32());
 }
 
+/// A constant normalized value in the control domain.
+pub fn control_constant(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::ControlConstant { value } = prepared else {
+        return;
+    };
+    io.out.fill(value.as_f32());
+}
+
+/// Transport-derived control signal (beat phase, bar phase, normalized tempo, or beats).
+pub fn transport_clock(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::TransportClock {
+        source,
+        fallback_bpm,
+        sample_rate,
+        bar_beats,
+    } = prepared
+    else {
+        return;
+    };
+    let factor = io.timeline.rate.factor();
+    let mult = f64::from(io.timeline.rate.multiplier());
+    let base_rate = f64::from(*sample_rate) / mult;
+    for (frame, sample) in io.out.iter_mut().enumerate() {
+        let beats = if let Some(beats) = io.timeline.beat_position(frame, *sample_rate) {
+            beats
+        } else {
+            let pos = u16::try_from(frame / factor)
+                .ok()
+                .and_then(|o| crate::time::QuantumOffset::new(o).ok())
+                .and_then(|o| io.timeline.position_at(o))
+                .map_or(0, PlanPosition::as_u64);
+            let sub = f64::from(u16::try_from(frame % factor).unwrap_or(0)) / mult;
+            ((lfo_u64_to_f64(pos) + sub) / base_rate) * (*fallback_bpm / 60.0)
+        };
+        let value = match source {
+            crate::ir::TransportClockSource::BeatPhase => beats.rem_euclid(1.0) as f32,
+            crate::ir::TransportClockSource::BarPhase => {
+                (beats / *bar_beats).rem_euclid(1.0) as f32
+            }
+            crate::ir::TransportClockSource::Tempo => {
+                let bpm = io
+                    .timeline
+                    .beat_period(frame, *sample_rate)
+                    .map_or(*fallback_bpm, |period| 60.0 / period);
+                ((bpm - 20.0) / 280.0).clamp(0.0, 1.0) as f32
+            }
+            crate::ir::TransportClockSource::PositionBeats => beats as f32,
+        };
+        *sample = if value.is_finite() { value } else { 0.0 };
+    }
+}
+
 /// A sample of `1.0` at every frame that visits the prepared plan position.
 pub fn impulse(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Impulse { position } = prepared else {
@@ -3336,7 +3424,9 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
         assignment_scope,
         retrigger_enabled,
         seconds_per_frame,
+        sample_rate,
         synced_cycles_per_frame,
+        sync_division,
         waveform,
         polarity,
         phase_offset,
@@ -3402,12 +3492,17 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             if gate_rising
                 && let (Some(sync_step), Some(pos)) = (synced_cycles_per_frame, timeline_pos)
             {
-                let subframe = frame % io.timeline.rate.factor();
-                let offset = f64::from(u16::try_from(subframe).unwrap_or(0));
-                let raw_beats_phase = (lfo_u64_to_f64(pos.as_u64())
-                    * f64::from(io.timeline.rate.multiplier())
-                    + offset)
-                    * *sync_step;
+                let raw_beats_phase = if let Some(div) = sync_division
+                    && let Some(beats) = io.timeline.beat_position(frame, *sample_rate)
+                {
+                    beats / *div
+                } else {
+                    let subframe = frame % io.timeline.rate.factor();
+                    let offset = f64::from(u16::try_from(subframe).unwrap_or(0));
+                    (lfo_u64_to_f64(pos.as_u64()) * f64::from(io.timeline.rate.multiplier())
+                        + offset)
+                        * *sync_step
+                };
                 memory.sync_origin = if raw_beats_phase.is_finite() {
                     raw_beats_phase
                 } else {
@@ -3424,13 +3519,25 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
 
         let (position, advance_step) = match (synced_cycles_per_frame, timeline_pos) {
             (Some(sync_step), Some(pos)) if !rate_cv_patched => {
-                let subframe = frame % io.timeline.rate.factor();
-                let offset = f64::from(u16::try_from(subframe).unwrap_or(0));
-                let raw_beats_phase = (lfo_u64_to_f64(pos.as_u64())
-                    * f64::from(io.timeline.rate.multiplier())
-                    + offset)
-                    * *sync_step
-                    - memory.sync_origin;
+                let (raw_beats_phase, inst_step) = if let Some(div) = sync_division
+                    && let Some(beats) = io.timeline.beat_position(frame, *sample_rate)
+                {
+                    let step = io
+                        .timeline
+                        .beat_period(frame, *sample_rate)
+                        .map_or(*sync_step, |period| *seconds_per_frame / (period * *div));
+                    (beats / *div - memory.sync_origin, step)
+                } else {
+                    let subframe = frame % io.timeline.rate.factor();
+                    let offset = f64::from(u16::try_from(subframe).unwrap_or(0));
+                    (
+                        (lfo_u64_to_f64(pos.as_u64()) * f64::from(io.timeline.rate.multiplier())
+                            + offset)
+                            * *sync_step
+                            - memory.sync_origin,
+                        *sync_step,
+                    )
+                };
                 let raw_cycle = raw_beats_phase + *phase_offset;
                 if raw_cycle.is_finite() {
                     let cycle_floor = raw_cycle.floor();
@@ -3442,7 +3549,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                     memory.last_sync_cycle = Some(cycle_floor);
                     // Store the NEXT frame's phase so a playing-to-held transition advances
                     // cleanly without repeating the last locked sample.
-                    memory.phase = lfo_wrap_unit(raw_beats_phase + *sync_step);
+                    memory.phase = lfo_wrap_unit(raw_beats_phase + inst_step);
                     (lfo_wrap_unit(raw_cycle), None)
                 } else {
                     (lfo_wrap_unit(memory.phase + *phase_offset), None)
@@ -3450,10 +3557,17 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             }
             (Some(sync_step), _) => {
                 memory.last_sync_cycle = None;
-                let step = if rate_cv_patched {
-                    *sync_step * rate_scale
+                let base_step = if let Some(div) = sync_division
+                    && let Some(period) = io.timeline.beat_period(frame, *sample_rate)
+                {
+                    *seconds_per_frame / (period * *div)
                 } else {
                     *sync_step
+                };
+                let step = if rate_cv_patched {
+                    base_step * rate_scale
+                } else {
+                    base_step
                 };
                 (lfo_wrap_unit(memory.phase + *phase_offset), Some(step))
             }
@@ -4466,6 +4580,33 @@ pub fn balance(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
 /// callback; this is the same multiplication, at quantum grain.
 pub fn trim(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     scale_by_level(io);
+}
+
+/// Linear-additive master gain clamped to `[0, 2]`, matching static Mod Grid folding.
+pub fn master_gain(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let level = io.timeline.rate.ramp(io.ramps, 0);
+    let channels = io.channels.channels().max(1);
+    let frames = io.out.len() / channels;
+    let source = io.inputs[0];
+    for frame in 0..frames {
+        let gain = level
+            .get(frame)
+            .or(level.last())
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(0.0, 2.0);
+        for channel in 0..channels {
+            let index = frame * channels + channel;
+            let input = match source {
+                InputBuffer::Patched(source) => source.get(index).copied().unwrap_or(0.0),
+                InputBuffer::InPlace => io.out.get(index).copied().unwrap_or(0.0),
+                InputBuffer::Unpatched => 0.0,
+            };
+            if let Some(sample) = io.out.get_mut(index) {
+                *sample = input * gain;
+            }
+        }
+    }
 }
 
 /// A send (`SOUND-INV-034`): every sample times the level, read per frame from its ramp, and
@@ -9460,12 +9601,19 @@ pub fn euclidean(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
     else {
         return;
     };
-    let samples_per_step = rate.as_f32() * 60.0 / (settings.tempo.as_f64() as f32).max(20.0) / 4.0;
+    let rate_f64 = f64::from(rate.as_f32());
+    let base_samples_per_step = rate_f64 * 60.0 / settings.tempo.as_f64().max(20.0) / 4.0;
     let external = !matches!(io.inputs[0], InputBuffer::Unpatched);
     let mut next = 0;
     let steps = settings.steps.as_usize();
-    let swing_amount = settings.swing.as_f32() * 0.33;
+    let swing_amount = f64::from(settings.swing.as_f32()) * 0.33;
     for i in 0..io.out.len() {
+        let samples_per_step = io
+            .timeline
+            .beat_period(i, rate.as_f32())
+            .map_or(base_samples_per_step, |period| {
+                (rate_f64 * period / 4.0).max(1.0)
+            });
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *memory = Default::default();
@@ -9502,15 +9650,16 @@ pub fn euclidean(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
                 false
             }
         } else {
-            // Apply swing to odd steps
-            let swing_offset = if memory.next_step % 2 == 1 {
-                swing_amount * samples_per_step
+            // Integrate fractional step phase so tempo changes and ramps preserve remaining phase.
+            let swing_factor = if memory.next_step % 2 == 1 {
+                1.0 + swing_amount
             } else {
-                0.0
+                1.0
             };
-            memory.sample_counter += 1.0;
-            if memory.sample_counter >= samples_per_step + swing_offset {
-                memory.sample_counter = 0.0;
+            let step_len = (samples_per_step * swing_factor).max(1.0);
+            memory.sample_counter += 1.0 / step_len;
+            if memory.sample_counter >= 1.0 - 1e-9 {
+                memory.sample_counter = (memory.sample_counter - 1.0).max(0.0);
                 true
             } else {
                 false
@@ -9549,8 +9698,7 @@ pub fn euclidean(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
                 }
             }
         } else {
-            let gate_phase = memory.sample_counter / samples_per_step;
-            memory.gate_active && (gate_phase < 0.5)
+            memory.gate_active && (memory.sample_counter < 0.5)
         };
         memory.gate_high = gate_on;
         io.out[i] = if gate_on { 1.0 } else { 0.0 };
@@ -9578,13 +9726,20 @@ pub fn random_gates(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
     else {
         return;
     };
-    let samples_per_step = rate.as_f32() * 60.0 / (settings.tempo.as_f64() as f32).max(20.0) / 4.0;
+    let rate_f64 = f64::from(rate.as_f32());
+    let base_samples_per_step = rate_f64 * 60.0 / settings.tempo.as_f64().max(20.0) / 4.0;
     let external = !matches!(io.inputs[0], InputBuffer::Unpatched);
     let mut next = 0;
     let eff_density = settings.density.as_f32();
     let eff_burst = settings.burst.as_f32();
-    let gate_samples = settings.gate_len.as_f32() * samples_per_step * 0.9 + 10.0;
     for i in 0..io.out.len() {
+        let samples_per_step = io
+            .timeline
+            .beat_period(i, rate.as_f32())
+            .map_or(base_samples_per_step, |period| {
+                (rate_f64 * period / 4.0).max(1.0)
+            });
+        let gate_samples = settings.gate_len.as_f32() * (samples_per_step as f32) * 0.9 + 10.0;
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *memory = crate::voice::RandomGatesState {
@@ -9610,13 +9765,12 @@ pub fn random_gates(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 memory.step_counter = 0.0;
                 true
             } else {
-                memory.step_counter = (memory.step_counter + 1.0).min(samples_per_step);
                 false
             }
         } else {
-            memory.step_counter += 1.0;
-            if memory.step_counter >= samples_per_step {
-                memory.step_counter = 0.0;
+            memory.step_counter += 1.0 / samples_per_step.max(1.0);
+            if memory.step_counter >= 1.0 - 1e-9 {
+                memory.step_counter = (memory.step_counter - 1.0).max(0.0);
                 true
             } else {
                 false
@@ -9672,12 +9826,19 @@ pub fn turing_machine(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
     else {
         return;
     };
-    let samples_per_step = rate.as_f32() * 60.0 / (settings.tempo.as_f64() as f32).max(20.0) / 4.0;
+    let rate_f64 = f64::from(rate.as_f32());
+    let base_samples_per_step = rate_f64 * 60.0 / settings.tempo.as_f64().max(20.0) / 4.0;
     let external = !matches!(io.inputs[0], InputBuffer::Unpatched);
     let mut next = 0;
     let eff_mutation = settings.mutation.as_f32();
     let eff_range = settings.range.as_f32();
     for i in 0..io.out.len() {
+        let samples_per_step = io
+            .timeline
+            .beat_period(i, rate.as_f32())
+            .map_or(base_samples_per_step, |period| {
+                (rate_f64 * period / 4.0).max(1.0)
+            });
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *memory = Default::default();
@@ -9711,9 +9872,9 @@ pub fn turing_machine(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
                 false
             }
         } else {
-            memory.step_counter += 1.0;
-            if memory.step_counter >= samples_per_step {
-                memory.step_counter = 0.0;
+            memory.step_counter += 1.0 / samples_per_step.max(1.0);
+            if memory.step_counter >= 1.0 - 1e-9 {
+                memory.step_counter = (memory.step_counter - 1.0).max(0.0);
                 true
             } else {
                 false
@@ -9749,8 +9910,7 @@ pub fn turing_machine(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
                 }
             }
         } else {
-            let gate_phase = memory.step_counter / samples_per_step;
-            memory.gate_active && (gate_phase < 0.5)
+            memory.gate_active && (memory.step_counter < 0.5)
         };
         memory.gate_high = gate_on;
         if let Some(aux) = &mut io.auxiliary[0]

@@ -50,7 +50,7 @@ fn every_type_has_the_catalogues_sockets() {
                 )
             })
             .collect();
-        if module.variant == "granular_osc" {
+        if matches!(module.variant, "granular_osc" | "sampler") {
             for key in ["out_l", "out_r"] {
                 expected.insert((key.into(), "Output".into(), "Audio".into(), "Audio".into()));
             }
@@ -76,7 +76,7 @@ fn every_type_has_the_catalogues_sockets() {
         assert_eq!(found, expected, "{}", module.variant);
         compared += ports.len();
     }
-    assert_eq!(compared, 202);
+    assert_eq!(compared, 204);
     for (variant, _) in presentation::all_ports() {
         assert!(presentation::module(variant).is_some(), "{variant}");
     }
@@ -102,7 +102,7 @@ fn voice_metadata_agrees_on_names_directions_and_signals() {
                 )
             })
             .collect();
-        if module.variant == "granular_osc" {
+        if matches!(module.variant, "granular_osc" | "sampler") {
             for key in ["out_l", "out_r"] {
                 expected.insert((key.into(), "Output".into(), "Audio".into()));
             }

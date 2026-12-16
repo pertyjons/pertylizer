@@ -63,6 +63,17 @@ impl<'a> QuantumTimeline<'a> {
             rate / f32::from(self.rate.multiplier()),
         ))
     }
+    pub(crate) fn beat_position(self, frame: usize, rate: f32) -> Option<f64> {
+        let factor = self.rate.factor();
+        let offset = QuantumOffset::new(u16::try_from(frame / factor).ok()?).ok()?;
+        let subframe =
+            f64::from(u16::try_from(frame % factor).ok()?) / f64::from(self.rate.multiplier());
+        Some(self.delay_clock?.beats_at_frame(
+            self.position_at(offset)?,
+            subframe,
+            rate / f32::from(self.rate.multiplier()),
+        ))
+    }
     /// The position at a validated quantum offset, if representable.
     pub fn position_at(self, offset: QuantumOffset) -> Option<PlanPosition> {
         match self.mapping {

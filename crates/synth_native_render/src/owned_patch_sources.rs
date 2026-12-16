@@ -387,7 +387,44 @@ pub(super) fn compile(
         }
     }
     let projection = project_intervals(map, inputs, limits.projection)?;
-    let notes = admit_projected_notes(&graph.plan, projection, limits.notes)?;
+    let any_mono = snapshot.document().data().instruments.iter().any(|inst| {
+        matches!(
+            inst.performance.allocation_mode,
+            synth_project_v2::document::AllocationMode::Mono
+        )
+    });
+    let per_note_events = if any_mono { 4usize } else { 2usize };
+    let reserved_note_events = projection
+        .dispositions()
+        .iter()
+        .filter(|d| {
+            matches!(
+                d,
+                synth_engine_v2::tempo::projection::IntervalProjectionDisposition::Interval(_)
+            )
+        })
+        .count()
+        .saturating_mul(per_note_events);
+    let controls = automation::collect_events(
+        snapshot,
+        &graph.plan,
+        &graph.authored,
+        &graph.derived,
+        projection.tempo_map(),
+        requests.iter().map(|r| r.stop()).max(),
+        source_quote.automation(),
+        reserved_note_events,
+    )?;
+    let notes = if controls.is_empty() {
+        admit_projected_notes(&graph.plan, projection, limits.notes)?
+    } else {
+        synth_engine_v2::schedule::exact::notes::admit_projected_notes_with_controls(
+            &graph.plan,
+            projection,
+            limits.notes,
+            &controls,
+        )?
+    };
     source_storage::push(
         &mut dispositions,
         Disposition::NativeConfiguredNoteResources,

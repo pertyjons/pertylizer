@@ -478,6 +478,9 @@ scalar_unit!(
 pub struct GateSeed(u32);
 crate::snapshot_storage::scalar!(GateSeed);
 impl GateSeed {
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
     pub const fn as_u32(self) -> u32 {
         self.0
     }

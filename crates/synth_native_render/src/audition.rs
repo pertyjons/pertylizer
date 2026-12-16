@@ -195,6 +195,9 @@ impl Audition {
         let transpose = performance.transpose.as_semitones();
         let key = mapped_key(key, range, transpose)?;
         let (_, host, limits) = offline_export::settings(rate)?;
+        let host = host
+            .with_stealing_release_headroom(voices)
+            .map_err(preparation)?;
         let graph = compile_route(
             snapshot,
             route,

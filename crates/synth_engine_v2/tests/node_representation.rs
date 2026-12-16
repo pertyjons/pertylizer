@@ -328,7 +328,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 103] = [
+    const DECLARED: [(&str, &str); 106] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -341,6 +341,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("ControlSum", "CONTROL_SUM"),
         ("Balance { .. }", "BALANCE"),
         ("Trim { .. }", "TRIM"),
+        ("MasterGain { .. }", "MASTER_GAIN"),
         ("Send { .. }", "SEND"),
         ("PostFaderSend { .. }", "POST_FADER_SEND"),
         ("SoftClip", "SOFT_CLIP"),
@@ -422,6 +423,8 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Sine { .. }", "SINE"),
         ("Silence", "SILENCE"),
         ("Constant { .. }", "CONSTANT"),
+        ("ControlConstant { .. }", "CONTROL_CONSTANT"),
+        ("TransportClock { .. }", "TRANSPORT_CLOCK"),
         ("Impulse { .. }", "IMPULSE"),
         ("Amplifier", "AMPLIFIER"),
         ("VoiceAmplifier { .. }", "VOICE_AMPLIFIER"),
@@ -598,6 +601,14 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::Constant => IrNodeKind::Constant {
                 level: Amplitude::new(0.5).expect("finite"),
             },
+            NodeKindId::ControlConstant => IrNodeKind::ControlConstant {
+                value: synth_engine_v2::quantities::NormalizedValue::FULL,
+            },
+            NodeKindId::TransportClock => IrNodeKind::TransportClock {
+                source: synth_engine_v2::ir::TransportClockSource::BeatPhase,
+                tempo: synth_engine_v2::tempo::Bpm::DEFAULT,
+                bar_beats: synth_engine_v2::ir::BarBeats::FOUR_FOUR,
+            },
             NodeKindId::Impulse => IrNodeKind::Impulse {
                 position: PlanPosition::ZERO,
             },
@@ -627,6 +638,9 @@ fn discovery_and_validation_describe_the_same_ports() {
                 muted: false,
             },
             NodeKindId::Trim => IrNodeKind::Trim {
+                level: Amplitude::UNITY,
+            },
+            NodeKindId::MasterGain => IrNodeKind::MasterGain {
                 level: Amplitude::UNITY,
             },
             NodeKindId::Send => IrNodeKind::Send {
@@ -1352,7 +1366,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        111,
+        114,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

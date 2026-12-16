@@ -594,6 +594,38 @@ fn prepare_constant(
     Ok(PreparedNode::Constant { level })
 }
 
+fn prepare_controlconstant(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ControlConstant { value } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::ControlConstant { value })
+}
+
+fn prepare_transportclock(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::TransportClock {
+        source,
+        tempo,
+        bar_beats,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::TransportClock {
+        source,
+        fallback_bpm: tempo.as_f64(),
+        sample_rate: ctx.rate.as_f32(),
+        bar_beats: bar_beats.as_f64(),
+    })
+}
+
 fn prepare_impulse(
     node: NodeId,
     kind: IrNodeKind,
@@ -664,8 +696,9 @@ fn prepare_lfo(
         return Err(declared_for_another_kind(node));
     };
     let spf = seconds_per_frame(ctx.rate);
-    let synced_cycles_per_frame = if let Some(sync) = tempo_sync {
-        let hz = (sync.tempo().as_f64() / 60.0) / sync.division().as_f64();
+    let (synced_cycles_per_frame, sync_division) = if let Some(sync) = tempo_sync {
+        let division = sync.division().as_f64();
+        let hz = (sync.tempo().as_f64() / 60.0) / division;
         let step = hz * spf;
         if !hz.is_finite() || !step.is_finite() || step <= 0.0 {
             return Err(CompileError::NodeNotPreparable {
@@ -676,9 +709,9 @@ fn prepare_lfo(
                 },
             });
         }
-        Some(step)
+        (Some(step), Some(division))
     } else {
-        None
+        (None, None)
     };
     Ok(PreparedNode::Lfo {
         assignment_scope: ctx
@@ -687,7 +720,9 @@ fn prepare_lfo(
             .filter(|scope| restart_on_assignment && scope.is_voice()),
         retrigger_enabled: restart_on_assignment,
         seconds_per_frame: spf,
+        sample_rate: ctx.rate.as_f32(),
         synced_cycles_per_frame,
+        sync_division,
         waveform,
         polarity,
         phase_offset: f64::from(phase_offset.as_f32()),
@@ -930,6 +965,18 @@ fn prepare_trim(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::Trim { level })
+}
+
+/// Prepare a master gain stage: linear-additive modulation clamped to `[0, 2]`.
+fn prepare_mastergain(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::MasterGain { level } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::MasterGain { level })
 }
 
 /// Prepare a send: its level and mute, as authored (`SOUND-INV-034`).
@@ -1581,6 +1628,10 @@ pub enum NodeKindId {
     Silence,
     /// A constant level.
     Constant,
+    /// A constant control-domain level.
+    ControlConstant,
+    /// A transport-derived control signal.
+    TransportClock,
     /// One click at a plan position.
     Impulse,
     /// A sine.
@@ -1612,6 +1663,8 @@ pub enum NodeKindId {
     Balance,
     /// A trim: one declared level over one stereo signal (`SOUND-INV-032`).
     Trim,
+    /// A master gain stage with linear-additive modulation clamped to `[0, 2]`.
+    MasterGain,
     /// A send: one declared level and a mute over one tapped stereo signal, into a bus
     /// (`SOUND-INV-034`).
     Send,
@@ -2605,6 +2658,41 @@ pub(crate) static CONSTANT: NodeDeclaration = NodeDeclaration {
     state_bytes: 0,
 };
 
+/// A constant normalized value in the control domain.
+pub(crate) static CONTROL_CONSTANT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ControlConstant,
+    name: "control_constant",
+    kernel: kernels::CONTROL_CONSTANT,
+    ports: &[CONTROL_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_controlconstant,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::quantities::NormalizedValue>() as u64,
+    state_bytes: 0,
+};
+
+/// A transport-derived control signal (beat phase, bar phase, tempo, or beat position).
+pub(crate) static TRANSPORT_CLOCK: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::TransportClock,
+    name: "transport_clock",
+    kernel: kernels::TRANSPORT_CLOCK,
+    ports: &[CONTROL_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_transportclock,
+    timing: stateless_timing,
+    prepared_bytes: (size_of::<crate::ir::TransportClockSource>()
+        + size_of::<f64>()
+        + size_of::<f32>()
+        + size_of::<f64>()) as u64,
+    state_bytes: 0,
+};
+
 /// One click at a plan position, declared once — `P05-S003`. The position is prepared.
 pub(crate) static IMPULSE: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Impulse,
@@ -2888,7 +2976,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 111] = [
+static DECLARED: [&NodeDeclaration; 114] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2896,6 +2984,8 @@ static DECLARED: [&NodeDeclaration; 111] = [
     &CONTROL_SUM,
     &SILENCE,
     &CONSTANT,
+    &CONTROL_CONSTANT,
+    &TRANSPORT_CLOCK,
     &IMPULSE,
     &SINE,
     &SAW,
@@ -2915,6 +3005,7 @@ static DECLARED: [&NodeDeclaration; 111] = [
     &MIX,
     &BALANCE,
     &TRIM,
+    &MASTER_GAIN,
     &SEND,
     &POST_FADER_SEND,
     &SOFT_CLIP,
@@ -3277,6 +3368,32 @@ pub(crate) static TRIM: NodeDeclaration = NodeDeclaration {
     note_control: None,
     taps: &[],
     prepare: prepare_trim,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::quantities::Amplitude>() as u64,
+    state_bytes: 0,
+};
+
+/// A stereo master gain stage using linear-additive modulation clamped to `[0, 2]`.
+pub(crate) static MASTER_GAIN: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::MasterGain,
+    name: "master_gain",
+    kernel: kernels::MASTER_GAIN,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::TRIM_LEVEL,
+        name: "level",
+        default: ParameterDefault::LinearGain(crate::quantities::Gain::UNITY),
+        law: ModulationLaw::PhysicalLinearAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::TRIM_LEVEL,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_mastergain,
     timing: stateless_timing,
     prepared_bytes: size_of::<crate::quantities::Amplitude>() as u64,
     state_bytes: 0,
@@ -7411,6 +7528,8 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Sine { .. } => Some(&SINE),
         IrNodeKind::Silence => Some(&SILENCE),
         IrNodeKind::Constant { .. } => Some(&CONSTANT),
+        IrNodeKind::ControlConstant { .. } => Some(&CONTROL_CONSTANT),
+        IrNodeKind::TransportClock { .. } => Some(&TRANSPORT_CLOCK),
         IrNodeKind::Impulse { .. } => Some(&IMPULSE),
         IrNodeKind::Amplifier => Some(&AMPLIFIER),
         IrNodeKind::Monitor => Some(&MONITOR),
@@ -7427,6 +7546,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::ControlSum => Some(&CONTROL_SUM),
         IrNodeKind::Balance { .. } => Some(&BALANCE),
         IrNodeKind::Trim { .. } => Some(&TRIM),
+        IrNodeKind::MasterGain { .. } => Some(&MASTER_GAIN),
         IrNodeKind::Send { .. } => Some(&SEND),
         IrNodeKind::PostFaderSend { .. } => Some(&POST_FADER_SEND),
         IrNodeKind::SoftClip => Some(&SOFT_CLIP),
@@ -7553,6 +7673,8 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Output => None,
         IrNodeKind::Silence => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Constant { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ControlConstant { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::TransportClock { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Impulse { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Sine { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Saw { .. } => declared.map(NodeDeclaration::descriptor),
@@ -7573,6 +7695,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::ControlSum => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Balance { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Trim { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::MasterGain { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::PostFaderSend { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::SoftClip => declared.map(NodeDeclaration::descriptor),
@@ -7909,6 +8032,8 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Saw { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Silence => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Constant { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ControlConstant { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::TransportClock { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Impulse { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Sine { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Amplifier => return declared.map_or(0, |d| d.prepared_bytes),
@@ -7925,6 +8050,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::ControlSum => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Balance { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Trim { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::MasterGain { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.prepared_bytes),
@@ -8084,6 +8210,8 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Sine { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Silence => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Constant { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ControlConstant { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::TransportClock { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Impulse { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Filter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Amplifier => return declared.map_or(0, |d| d.state_bytes),
@@ -8100,6 +8228,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::ControlSum => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Balance { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Trim { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::MasterGain { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.state_bytes),
@@ -8791,6 +8920,14 @@ mod tests {
             IrNodeKind::Constant {
                 level: Amplitude::UNITY,
             },
+            IrNodeKind::ControlConstant {
+                value: NormalizedValue::FULL,
+            },
+            IrNodeKind::TransportClock {
+                source: crate::ir::TransportClockSource::BeatPhase,
+                tempo: crate::tempo::Bpm::DEFAULT,
+                bar_beats: crate::ir::BarBeats::FOUR_FOUR,
+            },
             IrNodeKind::Impulse {
                 position: PlanPosition::ZERO,
             },
@@ -8842,6 +8979,9 @@ mod tests {
                 muted: false,
             },
             IrNodeKind::Trim {
+                level: Amplitude::UNITY,
+            },
+            IrNodeKind::MasterGain {
                 level: Amplitude::UNITY,
             },
             IrNodeKind::Send {
@@ -10360,6 +10500,14 @@ mod tests {
                         PreparedNode::Script { .. }
                     )
                     | (IrNodeKind::Constant { .. }, PreparedNode::Constant { .. })
+                    | (
+                        IrNodeKind::ControlConstant { .. },
+                        PreparedNode::ControlConstant { .. }
+                    )
+                    | (
+                        IrNodeKind::TransportClock { .. },
+                        PreparedNode::TransportClock { .. }
+                    )
                     | (IrNodeKind::Impulse { .. }, PreparedNode::Impulse { .. })
                     | (IrNodeKind::Sine { .. }, PreparedNode::Sine { .. })
                     | (IrNodeKind::Saw { .. }, PreparedNode::Saw { .. })
@@ -10374,6 +10522,10 @@ mod tests {
                     | (IrNodeKind::ControlSum, PreparedNode::Mix)
                     | (IrNodeKind::Balance { .. }, PreparedNode::Balance { .. })
                     | (IrNodeKind::Trim { .. }, PreparedNode::Trim { .. })
+                    | (
+                        IrNodeKind::MasterGain { .. },
+                        PreparedNode::MasterGain { .. }
+                    )
                     | (IrNodeKind::Send { .. }, PreparedNode::Send { .. })
                     | (
                         IrNodeKind::PostFaderSend { .. },
@@ -10635,8 +10787,11 @@ mod tests {
                 | IrNodeKind::AuxEnvelope { .. } => (true, true),
                 IrNodeKind::Controller { .. }
                 | IrNodeKind::Constant { .. }
+                | IrNodeKind::ControlConstant { .. }
+                | IrNodeKind::TransportClock { .. }
                 | IrNodeKind::Impulse { .. }
                 | IrNodeKind::Trim { .. }
+                | IrNodeKind::MasterGain { .. }
                 | IrNodeKind::Gain { .. }
                 | IrNodeKind::VoiceAmplifier { .. }
                 | IrNodeKind::VectorMixer { .. }
@@ -10764,6 +10919,7 @@ mod tests {
                         | IrNodeKind::ControlSum
                         | IrNodeKind::Balance { .. }
                         | IrNodeKind::Trim { .. }
+                        | IrNodeKind::MasterGain { .. }
                         | IrNodeKind::Send { .. }
                         | IrNodeKind::PostFaderSend { .. }
                         | IrNodeKind::SoftClip

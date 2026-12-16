@@ -392,18 +392,32 @@ impl SamplerResourceBank {
                     "zone gain",
                 )?);
             if let Some(looping) = settings.loop_region() {
-                if looping.crossfade().as_u64() != 0 {
-                    return Err(BridgeError::Unsupported("loop crossfade law"));
-                }
                 let projected = geometry.project_region(looping.region())?;
-                zone = zone.looping(checked(
+                let mut loop_region = checked(
                     LoopRegion::new(
                         derived_frame(projected.start())?,
                         derived_frame(projected.end())?,
                         playback,
                     ),
                     "loop region",
-                )?);
+                )?;
+                if looping.crossfade().as_u64() != 0 {
+                    if matches!(
+                        node.play_mode,
+                        synth_project_v2::choices::SamplerPlayMode::Loop
+                    ) && matches!(
+                        node.direction,
+                        synth_project_v2::choices::PlayDirection::PingPong
+                    ) {
+                        return Err(BridgeError::Unsupported("loop crossfade law"));
+                    }
+                    let projected_crossfade = geometry.project_length(looping.crossfade())?;
+                    loop_region = checked(
+                        loop_region.with_crossfade(derived_frame(projected_crossfade)?),
+                        "loop crossfade law",
+                    )?;
+                }
+                zone = zone.looping(loop_region);
             }
             storage::push(&mut zones, zone, "sample zones")?;
         }

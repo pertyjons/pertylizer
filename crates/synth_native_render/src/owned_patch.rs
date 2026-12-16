@@ -40,12 +40,16 @@ use synth_project_v2::{
     tuning::TuningSelection,
 };
 use thiserror::Error;
+#[path = "owned_patch_automation.rs"]
+mod automation;
 #[path = "owned_patch_bindings.rs"]
 mod bindings;
 use bindings::NativeSet;
 pub use bindings::{BindingEntries, NativeBindings};
 #[path = "owned_patch_effects.rs"]
 mod effects;
+#[path = "owned_patch_mod_grids.rs"]
+mod mod_grids;
 #[path = "owned_patch_modulation.rs"]
 mod modulation;
 #[path = "owned_patch_project_graph.rs"]
@@ -54,7 +58,9 @@ pub(super) mod project_graph;
 mod sources;
 #[path = "owned_patch_timing_sites.rs"]
 mod timing_sites;
-pub use modulation::{CUTOFF_MOD_SEMITONES, LoweredModulation, NativeModulationIdentity};
+pub use modulation::{
+    CUTOFF_MOD_SEMITONES, LoweredModulation, ModGridTargetIdentity, NativeModulationIdentity,
+};
 pub use sources::{NativeIntent, VoiceFilter};
 pub use timing_sites::TimingSiteStorageQuote;
 #[path = "owned_patch_source_storage.rs"]
@@ -929,30 +935,13 @@ impl<'a> GraphRoute<'a> {
         if matches!(self, Self::Arrangement(_)) {
             return Ok(VoiceCount::measured(authored));
         }
-        // D1's independent preview budget. The native integration test prepares
-        // this full width against the actual LiveInputStream admission check.
-        const PREVIEW_LIMIT: VoiceCount = VoiceCount::measured(8);
         if !matches!(ownership, VoiceOwnership::Exclusive) {
             return Err(unsupported(
                 instance.id,
                 "preview requires exclusive ownership",
             ));
         }
-        if instance.performance.allocation_mode != AllocationMode::Polyphonic
-            || instance.performance.stealing_strategy != StealingStrategy::None
-        {
-            return Err(unsupported(
-                instance.id,
-                "preview requires polyphony without voice stealing",
-            ));
-        }
-        if authored < 2 {
-            return Err(unsupported(
-                instance.id,
-                "preview requires at least two voices",
-            ));
-        }
-        Ok(VoiceCount::measured(authored.min(PREVIEW_LIMIT.get())))
+        Ok(VoiceCount::measured(authored))
     }
 }
 
@@ -1040,23 +1029,17 @@ fn compiler_bindings<'a>(
                 "transpose outside supported keyboard-offset domain",
             ));
         }
-        if !placed.node_bindings.is_empty() {
-            return Err(unsupported(placed.id, "relative node automation bindings"));
-        }
-        let pattern = data
+        let _pattern = data
             .patterns
             .iter()
             .find(|pattern| pattern.id == placed.pattern)
             .ok_or_else(|| unsupported(placed.id, "pattern"))?;
-        if !pattern.automation.is_empty() {
-            return Err(unsupported(pattern.id, "clip automation"));
-        }
     }
     let id = instance.ok_or(Fault::Project {
         namespace: data.allocation.namespace(),
         field: "missing instance",
     })?;
-    if multiple {
+    if multiple || !data.returns.is_empty() || mod_grids::has_general_mod_grids(snapshot) {
         Ok(CompilerBindings::Project(
             project_graph::ProjectBindings::prepare(snapshot, requests, limits)?,
         ))
@@ -1093,9 +1076,6 @@ fn bind_instance(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Binding
                     candidate.id,
                     "differing shared-instance controls/sends",
                 ));
-            }
-            if !candidate.sends.is_empty() || !candidate.automation.is_empty() {
-                return Err(unsupported(candidate.id, "sends or track automation"));
             }
         }
     }
@@ -1139,31 +1119,29 @@ fn stealing_policy(
     })
 }
 fn validate_settings(
-    snapshot: &ProjectSnapshot,
+    _snapshot: &ProjectSnapshot,
     instance: &InstrumentInstance,
     host: HostProfile,
 ) -> Result<()> {
-    let data = snapshot.document().data();
     if host.capabilities().channel_layout() != ChannelLayout::Stereo {
         return Err(unsupported(instance.id, "stereo program layout"));
     }
-    if !data.returns.is_empty()
-        || !data.automation.is_empty()
-        || data
-            .placements
-            .iter()
-            .any(|value| matches!(value, Placement::Automation(_)))
-    {
-        return Err(Fault::Project {
-            namespace: data.allocation.namespace(),
-            field: "returns or automation execution",
-        });
-    }
     Ok(())
 }
-/// Constant-fold only the closed static Macro-to-master shape. Other grid intent
-/// still refuses rather than acquiring unqualified execution or being discarded.
+/// Constant-fold only the closed static Macro-to-master shape for whole-project compilation
+/// (leaving general Mod Grids for runtime emission).
 fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposition>)> {
+    master_gain_for_route(snapshot, true)
+}
+
+/// Constant-fold only the closed static Macro-to-master shape. When `allow_runtime_mod_grids`
+/// is true (whole-project compilation), general Mod Grids are left for runtime emission; when
+/// false (single-instrument audition), non-foldable Mod Grids are explicitly refused rather than
+/// silently omitted.
+fn master_gain_for_route(
+    snapshot: &ProjectSnapshot,
+    allow_runtime_mod_grids: bool,
+) -> Result<(Amplitude, Option<Disposition>)> {
     use synth_project_v2::{
         automation::TargetOwner,
         mod_grid::{ModCombine, ModGridConfig, ModGridScope, ModGridTarget},
@@ -1171,7 +1149,9 @@ fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposit
     };
     let data = snapshot.document().data();
     let base = data.master.volume.as_gain().as_f32();
-    if data.mod_grids.is_empty() {
+    if data.mod_grids.is_empty()
+        || (allow_runtime_mod_grids && mod_grids::has_general_mod_grids(snapshot))
+    {
         return Ok((amplitude(base)?, None));
     }
     let refuse = || Fault::Project {
@@ -1254,11 +1234,8 @@ fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposit
 }
 fn clock_tempo(
     transport: &synth_project_v2::transport::Transport,
-    node: NodeId,
+    _node: NodeId,
 ) -> Result<synth_engine_v2::tempo::Bpm> {
-    if !transport.tempo_changes.is_empty() {
-        return Err(unsupported(node, "tempo-changing rhythm clock"));
-    }
     checked(synth_engine_v2::tempo::Bpm::try_from(
         transport.default_tempo.as_f64(),
     ))
@@ -1304,6 +1281,8 @@ fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
         (NodeDefinition::Oscillator(_), "phase") => Some(PortId::new(3)),
         (NodeDefinition::Amplifier(_), "out_l") => Some(PortId::new(1)),
         (NodeDefinition::Amplifier(_), "out_r") => Some(PortId::new(2)),
+        (NodeDefinition::Sampler(_), "out_l") => Some(PortId::new(1)),
+        (NodeDefinition::Sampler(_), "out_r") => Some(PortId::new(2)),
         (NodeDefinition::SidOscillator(_), "msb") => Some(PortId::new(1)),
         (
             NodeDefinition::Euclidean(_)
@@ -1592,6 +1571,16 @@ fn compile_route(
     ownership: VoiceOwnership,
 ) -> Result<GraphProduct> {
     let instance = route.instance();
+    if let GraphRoute::Arrangement(binding) = &route
+        && (!snapshot.document().data().returns.is_empty()
+            || !binding.track.sends.is_empty()
+            || mod_grids::has_general_mod_grids(snapshot))
+    {
+        return Err(unsupported(
+            instance.id,
+            "returns, sends, or general Mod Grids require whole-project compilation",
+        ));
+    }
     if let Some(tap) = &instance.performance.sidechain
         && effects::detector_edge_count(instance) != 0
         && tap.owner != synth_project_v2::document::AudioTapOwner::Channel(instance.channel.id)
@@ -1651,7 +1640,9 @@ fn lower_graph_ir<'a>(
         NativeGraphArrayStorageQuote::for_binding(snapshot, route, policy, ownership)?;
     let core_quote = NativeCoreStorageQuote::for_binding(snapshot, route, graph_quote, ownership)?;
     validate_settings(snapshot, instance, host)?;
-    let (master_gain, master_disposition) = master_gain(snapshot)?;
+    let allow_runtime_mod_grids = matches!(route, GraphRoute::Arrangement(_));
+    let (master_gain, master_disposition) =
+        master_gain_for_route(snapshot, allow_runtime_mod_grids)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
     let channel_effects = effects::PreparedChain::prepare(
         &instance.channel.inserts,
@@ -2449,7 +2440,11 @@ fn lower_graph_ir<'a>(
                 DerivedNodeRole::MasterFader {
                     owner: master_owner,
                 },
-                IrNodeKind::Trim { level: master_gain },
+                if allow_runtime_mod_grids && mod_grids::targets_master_volume_runtime(snapshot) {
+                    IrNodeKind::MasterGain { level: master_gain }
+                } else {
+                    IrNodeKind::Trim { level: master_gain }
+                },
                 ExecutionScope::Global,
             ),
             PerformanceStage::MasterLimiter => (
@@ -2513,7 +2508,7 @@ fn lower_graph_ir<'a>(
                 NoteProducerDeclaration {
                     compiled: false,
                     simultaneous_notes: capacity,
-                    simultaneous_holds: EventCount::measured(1),
+                    simultaneous_holds: EventCount::measured(voices.get()),
                 },
                 "audition producer",
             )?;
@@ -2521,7 +2516,7 @@ fn lower_graph_ir<'a>(
                 note_producers: producers,
                 held_notes: capacity,
                 voices_per_instrument: voices,
-                stealing: StealingPolicy::None,
+                stealing: stealing_policy(instance, ownership)?,
                 ..PlanDeclarations::default()
             }
         }

@@ -442,6 +442,14 @@ catalog! {
     IrNodeKind::NoteSource { kind: synth_engine_v2::controller::NoteSource::Pressure } => IrNodeKind::NoteSource { .. },
     IrNodeKind::Silence => IrNodeKind::Silence,
     constant(0.5) => IrNodeKind::Constant { .. },
+    IrNodeKind::ControlConstant {
+        value: synth_engine_v2::quantities::NormalizedValue::FULL,
+    } => IrNodeKind::ControlConstant { .. },
+    IrNodeKind::TransportClock {
+        source: synth_engine_v2::ir::TransportClockSource::BeatPhase,
+        tempo: synth_engine_v2::tempo::Bpm::DEFAULT,
+        bar_beats: synth_engine_v2::ir::BarBeats::FOUR_FOUR,
+    } => IrNodeKind::TransportClock { .. },
     IrNodeKind::Sine {
         frequency: synth_engine_v2::quantities::Hertz::new(440.0).expect("finite"),
         amplitude: level(0.5),
@@ -469,6 +477,7 @@ catalog! {
         muted: false,
     } => IrNodeKind::Balance { .. },
     IrNodeKind::Trim { level: level(1.0) } => IrNodeKind::Trim { .. },
+    IrNodeKind::MasterGain { level: level(1.0) } => IrNodeKind::MasterGain { .. },
     IrNodeKind::Send { level: level(1.0), muted: false } => IrNodeKind::Send { .. },
     IrNodeKind::PostFaderSend {
         fader: level(1.0),
@@ -885,6 +894,7 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::Mix
                 | IrNodeKind::Balance { .. }
                 | IrNodeKind::Trim { .. }
+                | IrNodeKind::MasterGain { .. }
                 | IrNodeKind::Send { .. }
                 | IrNodeKind::PostFaderSend { .. }
                 | IrNodeKind::SoftClip

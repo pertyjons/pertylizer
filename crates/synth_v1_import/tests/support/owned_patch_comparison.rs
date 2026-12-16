@@ -279,7 +279,7 @@ fn write_schedule(dir: &Path, program: &owned_patch::NativeProgram) {
         let authored = |node| program.authored().iter().find(|(_, core)| **core == node).unwrap().0.as_u64();
         let ir = route.ir();
         assert_eq!(ir.target().1, synth_engine_v2::ir::parameters::FILTER_CUTOFF);
-        json!({"slot_index":route.identity().position().as_u8(), "source_node":authored(ir.source_node()), "target_node":authored(ir.target().0), "parameter":"cutoff", "semitones":ir.depth().amount()})
+        json!({"slot_index":route.identity().matrix_position().unwrap().as_u8(), "source_node":authored(ir.source_node()), "target_node":authored(ir.target().0), "parameter":"cutoff", "semitones":ir.depth().amount()})
     }).collect();
     fs::write(
         dir.join("schedule.json"),

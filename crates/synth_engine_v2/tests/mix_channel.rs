@@ -673,6 +673,7 @@ fn a_channel_and_a_sum_admit_exactly_two_channels_on_every_port() {
                 | NodeKindId::Mix
                 | NodeKindId::Balance
                 | NodeKindId::Trim
+                | NodeKindId::MasterGain
                 | NodeKindId::Send
                 | NodeKindId::PostFaderSend
                 | NodeKindId::SoftClip
@@ -692,6 +693,9 @@ fn a_channel_and_a_sum_admit_exactly_two_channels_on_every_port() {
                     muted: false,
                 },
                 NodeKindId::Trim => IrNodeKind::Trim {
+                    level: Amplitude::UNITY,
+                },
+                NodeKindId::MasterGain => IrNodeKind::MasterGain {
                     level: Amplitude::UNITY,
                 },
                 NodeKindId::Send => IrNodeKind::Send {

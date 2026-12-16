@@ -383,8 +383,8 @@ fn quantized_subframe_overlap_releases_before_an_earlier_tick_start_without_stea
         events[2].payload(),
         ExactCompiledPayload::NoteOn { .. }
     ));
-    assert_eq!(result.event_inputs()[1].get(), 0);
-    assert_eq!(result.event_inputs()[2].get(), 1);
+    assert_eq!(result.event_inputs()[1].note_input().unwrap().get(), 0);
+    assert_eq!(result.event_inputs()[2].note_input().unwrap().get(), 1);
 }
 
 #[test]
@@ -402,8 +402,8 @@ fn musical_ticks_order_quantized_starts_but_exact_tick_ties_use_declared_input_o
         result.stream().events()[0].position(),
         result.stream().events()[1].position()
     );
-    assert_eq!(result.event_inputs()[0].get(), 1);
-    assert_eq!(result.event_inputs()[1].get(), 0);
+    assert_eq!(result.event_inputs()[0].note_input().unwrap().get(), 1);
+    assert_eq!(result.event_inputs()[1].note_input().unwrap().get(), 0);
     let tied = build(
         &plan,
         vec![
@@ -412,8 +412,8 @@ fn musical_ticks_order_quantized_starts_but_exact_tick_ties_use_declared_input_o
         ],
         30000.0,
     );
-    assert_eq!(tied.event_inputs()[0].get(), 0);
-    assert_eq!(tied.event_inputs()[1].get(), 1);
+    assert_eq!(tied.event_inputs()[0].note_input().unwrap().get(), 0);
+    assert_eq!(tied.event_inputs()[1].note_input().unwrap().get(), 1);
 }
 
 #[test]
@@ -454,7 +454,7 @@ fn omitted_and_collapsed_inputs_have_no_reference_and_empty_batches_admit() {
         result
             .event_inputs()
             .iter()
-            .map(|i| i.get())
+            .map(|i| i.note_input().unwrap().get())
             .collect::<Vec<_>>(),
         [0, 0, 3, 3]
     );
@@ -628,8 +628,8 @@ fn existing_exact_admission_refusals_retain_edge_origins_and_leave_a_runtime_str
         panic!("density must refuse")
     };
     assert_eq!(failure.event_inputs().len(), 1024);
-    assert_eq!(failure.event_inputs()[0].get(), 0);
-    assert_eq!(failure.event_inputs()[512].get(), 0);
+    assert_eq!(failure.event_inputs()[0].note_input().unwrap().get(), 0);
+    assert_eq!(failure.event_inputs()[512].note_input().unwrap().get(), 0);
     let valid = build(&plan, vec![note(&plan, 1, 0, 128, Velocity::FULL)], 3000.0);
     assert!(CompiledEventScheduler::prepare_exact(&mut control, valid.stream()).is_ok());
 }

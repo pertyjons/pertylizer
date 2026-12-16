@@ -48,6 +48,26 @@ impl StreamControl {
         {
             return Err(crate::ingress::IngressRefused::OccurrenceOwnerRequired { slot: note });
         }
+        self.offer_articulated_note_on(store, time, note, key, velocity)
+    }
+
+    /// Internal offer path for callers that own physical key-occurrence tracking and recall
+    /// (such as [`crate::host::live::LiveInputStream`]).
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn offer_articulated_note_on(
+        &mut self,
+        store: &mut crate::ingress::PerformanceIngress,
+        time: crate::time::SampleTime,
+        note: crate::plan::NoteSlot,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
+    ) -> Result<NoteIdentity, crate::ingress::IngressRefused> {
+        if note.plan() != self.plan.id() {
+            return Err(crate::ingress::IngressRefused::ForeignSlot {
+                slot: note.plan(),
+                stream: self.plan.id(),
+            });
+        }
         // The authoritative minter may not move while a candidate holds a snapshot of it,
         // and a mint is exactly a move. Refused rather than allowed to rewind: ADR-0050
         // clause 8 scopes activation to a stream whose note producers are compiled, so a
@@ -110,6 +130,19 @@ impl StreamControl {
     ) -> Result<(), crate::ingress::IngressRefused> {
         self.latch_store(store)?;
         store.offer_expression(&mut self.minter, time, identity, expression)
+    }
+
+    /// Whether `identity` is still live (not released, stolen, or pending end) in `store`.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn is_note_live(
+        &self,
+        store: &crate::ingress::PerformanceIngress,
+        identity: NoteIdentity,
+    ) -> bool {
+        identity.table() == self.minter.id()
+            && store.owns(identity)
+            && self.minter.resolve(identity) == crate::identity::Resolution::Live
+            && !store.is_pending_ended(identity)
     }
 
     /// Offer a per-note bend through this stream's minter (`SOUND-INV-021`).
@@ -179,6 +212,22 @@ impl StreamControl {
     ) -> Result<(), crate::ingress::IngressRefused> {
         self.latch_store(store)?;
         store.offer_note_off(&mut self.minter, time, identity)?;
+        self.live_notes_open =
+            HeldNoteCount::measured(self.live_notes_open.get().saturating_sub(1));
+        Ok(())
+    }
+
+    /// Release a note occurrence tracked by a live physical-key host, gracefully handling
+    /// transferred steal records evicted after repeated steals on the same voice.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn offer_held_note_off(
+        &mut self,
+        store: &mut crate::ingress::PerformanceIngress,
+        time: crate::time::SampleTime,
+        identity: NoteIdentity,
+    ) -> Result<(), crate::ingress::IngressRefused> {
+        self.latch_store(store)?;
+        store.offer_held_note_off(&mut self.minter, time, identity)?;
         self.live_notes_open =
             HeldNoteCount::measured(self.live_notes_open.get().saturating_sub(1));
         Ok(())

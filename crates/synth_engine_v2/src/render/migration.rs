@@ -108,6 +108,8 @@ pub(crate) const fn eligible(prepared: &PreparedNode) -> bool {
         prepared,
         PreparedNode::Silence
             | PreparedNode::Constant { .. }
+            | PreparedNode::ControlConstant { .. }
+            | PreparedNode::TransportClock { .. }
             | PreparedNode::Impulse { .. }
             | PreparedNode::Sine { .. }
             | PreparedNode::Saw { .. }
@@ -119,6 +121,7 @@ pub(crate) const fn eligible(prepared: &PreparedNode) -> bool {
             | PreparedNode::Mix
             | PreparedNode::Balance { .. }
             | PreparedNode::Trim { .. }
+            | PreparedNode::MasterGain { .. }
             | PreparedNode::SoftClip
             | PreparedNode::HardClamp
             | PreparedNode::Distortion { .. }

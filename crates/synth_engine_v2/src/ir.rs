@@ -245,6 +245,20 @@ pub enum IrNodeKind {
         /// The level.
         level: Amplitude,
     },
+    /// A constant control-domain value (such as a Mod Grid macro) on every sample.
+    ControlConstant {
+        /// Normalized control level in `[0, 1]`.
+        value: NormalizedValue,
+    },
+    /// A transport-derived control signal (`BeatPhase`, `BarPhase`, `Tempo`, or `PositionBeats`).
+    TransportClock {
+        /// Which transport signal to emit.
+        source: TransportClockSource,
+        /// Fallback tempo when no dynamic `TempoMap` is attached.
+        tempo: crate::tempo::Bpm,
+        /// Quarter-note beats per bar for `BarPhase` (for example `4.0` in 4/4, `3.0` in 3/4).
+        bar_beats: BarBeats,
+    },
     /// A sine, from a phase accumulator.
     ///
     /// Both controls are validated types rather than raw floats. A `NaN` reaching the
@@ -458,6 +472,12 @@ pub enum IrNodeKind {
     /// volume, which V1 applies as one gain per callback.
     Trim {
         /// The authored level.
+        level: Amplitude,
+    },
+    /// A master gain stage with linear-additive modulation clamped to `[0, 2]`, matching the
+    /// static Mod Grid master-volume law at runtime.
+    MasterGain {
+        /// The authored base level.
         level: Amplitude,
     },
     /// A send (`P08-S004`, `SOUND-INV-034`): one tapped stereo signal scaled by one declared
@@ -1439,6 +1459,51 @@ pub mod parameters {
     pub const SPECTRAL_BLUR_FREEZE: ParameterId = ParameterId::new(0);
     /// A granular effect's freeze toggle (`>= 0.5` locks capture ring under `ThresholdedBoolean`). Quantum-rate.
     pub const GRANULAR_FX_FREEZE: ParameterId = ParameterId::new(0);
+}
+
+/// Quarter-note beats per bar for [`TransportClockSource::BarPhase`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct BarBeats(f64);
+impl BarBeats {
+    /// Standard 4/4 time (4 quarter-note beats per bar).
+    pub const FOUR_FOUR: Self = Self(4.0);
+
+    /// Construct a validated positive finite bar length in quarter-note beats.
+    pub fn new(beats: f64) -> Result<Self, crate::quantities::QuantityError> {
+        if !beats.is_finite() {
+            return Err(crate::quantities::QuantityError::NotFinite {
+                quantity: "BarBeats",
+                value: beats as f32,
+            });
+        }
+        if beats <= 0.0 {
+            return Err(crate::quantities::QuantityError::NotPositive {
+                quantity: "BarBeats",
+                value: beats as f32,
+            });
+        }
+        Ok(Self(beats))
+    }
+
+    /// Quarter-note beats per bar.
+    #[must_use]
+    pub const fn as_f64(self) -> f64 {
+        self.0
+    }
+}
+
+/// Transport-derived control signal emitted by [`IrNodeKind::TransportClock`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TransportClockSource {
+    /// Fractional position within the current quarter-note beat in `[0, 1)`.
+    BeatPhase,
+    /// Fractional position within one authored bar in `[0, 1)`.
+    BarPhase,
+    /// Current tempo normalized over `20..=300` BPM into `[0, 1]`.
+    Tempo,
+    /// Continuous song position in quarter-note beats.
+    PositionBeats,
 }
 
 /// One node in the IR.
@@ -3085,7 +3150,13 @@ impl GraphIrBuilder {
                 IrNodeKind::Delay {
                     sync_division: Some(_),
                     ..
-                }
+                } | IrNodeKind::Lfo {
+                    tempo_sync: Some(_),
+                    ..
+                } | IrNodeKind::TransportClock { .. }
+                    | IrNodeKind::Euclidean { .. }
+                    | IrNodeKind::RandomGates { .. }
+                    | IrNodeKind::TuringMachine { .. }
             )
         })
     }

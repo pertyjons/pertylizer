@@ -62,6 +62,55 @@ impl TempoMap {
         (initial * (1.0 - fraction).sqrt()).hypot(final_period * fraction.sqrt())
     }
 
+    /// Continuous musical beats elapsed at `position` using the map's validated sample rate.
+    /// Exact inverse of [`TempoMap::position_of`] on both step and linear-period ramp segments.
+    #[must_use]
+    pub fn beats_at(&self, position: PlanPosition) -> f64 {
+        self.beats_at_frame(position, 0.0, self.sample_rate().as_f32())
+    }
+
+    /// Continuous musical beats elapsed at an audio frame plus optional oversampled subframe
+    /// offset (`0.0 <= subframe_fraction < 1.0`). Exact inverse of [`segment_seconds`] on both
+    /// step and linear-period ramp segments (`b = 2 * dt / (p0 + p(b))`).
+    pub(crate) fn beats_at_frame(
+        &self,
+        position: PlanPosition,
+        subframe_fraction: f64,
+        rate: f32,
+    ) -> f64 {
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "plan positions are bounded within 2^53 frames"
+        )]
+        let frame = position.as_u64() as f64 + subframe_fraction;
+        let hz = f64::from(rate);
+        let seconds = frame / hz;
+        let index = self
+            .segments
+            .partition_point(|segment| (segment.start_seconds * hz).round() <= frame)
+            .saturating_sub(1);
+        let Some(segment) = self.segments.get(index) else {
+            return seconds * Bpm::DEFAULT.as_f64() / 60.0;
+        };
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "segment start_tick is bounded by EXACT_INTEGER_LIMIT"
+        )]
+        let start_beats = segment.start_tick as f64 / f64::from(TICKS_PER_QUARTER);
+        let dt = (seconds - segment.start_seconds).max(0.0);
+        let initial = 60.0 / segment.bpm.as_f64();
+        let (Some(end), Some(next)) = (segment.ramp, self.segments.get(index + 1)) else {
+            return start_beats + dt / initial;
+        };
+        let fraction = ((seconds - segment.start_seconds)
+            / (next.start_seconds - segment.start_seconds))
+            .clamp(0.0, 1.0);
+        let final_period = 60.0 / end.end_bpm.as_f64();
+        let current_period =
+            (initial * (1.0 - fraction).sqrt()).hypot(final_period * fraction.sqrt());
+        start_beats + (2.0 * dt) / (initial + current_period)
+    }
+
     /// The segment governing `tick`.
     ///
     /// Reverse linear: maps are short, and the same scan answers `tempo_at` and
