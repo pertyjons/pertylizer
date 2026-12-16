@@ -795,11 +795,10 @@ documents, listed and reasoned. What follows is what the work established.
   (`AudioPreview`, the 172nd, carries raw WAV bytes and is not `Serialize`).
   Only two needed more than the derive: `ParamKind` gained it upstream, and
   `ProjectSchemaInfo`'s raw JSON-Schema blob is described as a bare JSON value.
-- **A field that serde skips when empty needs `#[serde(default)]`, not just
-  `skip_serializing_if`.** schemars keys `required` off `default`, so
-  `skip_serializing_if` alone publishes a field the response then omits — the
-  payload violates its own `outputSchema`. `ParamTypeInfo::unit` shipped that
-  way; `output_schema.rs` now pins it.
+- **Fields omitted during serialization must be optional in the output schema.**
+  With rmcp 3.15.0, schemars uses serialization mode and recognizes
+  `skip_serializing_if` directly. The regression test in `output_schema.rs`
+  covers `ParamTypeInfo::unit`.
 - **Output schemas go through `inline_schema_refs` too.** A `Json<Vec<T>>` tool
   would otherwise publish `items: {"$ref": "#/$defs/T"}` — the `Array<unknown>`
   problem the input-schema inlining exists to prevent.
@@ -921,7 +920,7 @@ Three things worth knowing before continuing:
   * **A typed reply ships its payload twice, and that decides which tools stay
     prose.** `Json<T>` goes through `CallToolResult::structured`, which fills
     `content` with the serialized JSON *and* `structured_content` with the same
-    value (rmcp `model.rs:3964`). That is what the spec asks for — a tool
+    value (rmcp 3.15.0 `model.rs:4429`). That is what the spec asks for — a tool
     answering structured content SHOULD also serialize it into a text block, so
     clients that read only `content` still work — and for a 6 KB listing, paying
     it to make fields addressable is a fair trade.
@@ -941,10 +940,9 @@ Two things worth knowing before continuing:
     serializes to a JSON array, which `structuredContent` permits only under
     `2026-07-28` (SEP-2106 loosened it to any JSON value); `2025-06-18` and
     `2025-11-25` define it as `{[key: string]: unknown}` and require
-    `outputSchema` to be `type: "object"`. rmcp negotiates down to whatever a
-    client asks for *and echoes that version back* — verified live — so an
-    array-rooted answer over such a handshake breaks the agreement the server
-    just made, and a client validating against it rejects the whole result.
+    `outputSchema` to be `type: "object"`. Both versions remain reachable through
+    `initialize`. Even a request for `2026-07-28` via that handshake negotiates
+    `2025-11-25` in rmcp 3.15.0. An array would violate the agreed schema.
 
     `Listing<T>` wraps them under an `items` key, which makes every reply valid
     under every revision and closed the interop risk this entry used to carry.
@@ -1235,7 +1233,9 @@ behaviour that must be re-audited when `rmcp` changes.
   special cases. **M** remains credible if the first implementation is metadata
   plus enforcement/tests, without also attempting to redesign the router macro.
 
-- [ ] **Re-check these upstream-sensitive paths on the next `rmcp` bump.** Each
+- [ ] **Re-check these upstream-sensitive paths on each `rmcp` bump.**
+  [3.15.0 audit completed on 2026-12-16](mcp/sdk-compatibility.md#sdk-audit).
+  Repeat on the next upgrade. Each
   is a workaround for upstream behaviour, not a design choice of ours, and each
   is documented where it lives without saying that. Verified still present in
   **3.1.2** by diffing the 3.1.0 → 3.1.2 sources (the release notes do not mention

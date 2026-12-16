@@ -30,21 +30,26 @@ pub(super) fn panels(
         format!("Keyboard    /    {name}    ·    {mode}")
     })?;
     let latch = audition.clone();
-    let controls = Row::new([
+    let controls = Column::new([
         pert_ui::Toggle::new(latch.hold(), "Hold")
             .on_change(move |_, on| latch.hold_changed(on))
             .key("keyboard-hold"),
-        Button::new(caption, move |_| context.toggle_pin())
-            .enabled(target.map(Option::is_some)?)
-            .key("pin-instrument"),
-        Button::icon(
-            Icon::OpenInNew,
-            "Open keyboard in a separate window",
-            move |_| show(&tools, ToolWindowMode::Window),
-        )
-        .frameless()
-        .key("detach-keyboard"),
-    ]);
+        Row::new([
+            Button::new(caption, move |_| context.toggle_pin())
+                .enabled(target.map(Option::is_some)?)
+                .key("pin-instrument"),
+            Button::icon(
+                Icon::OpenInNew,
+                "Open keyboard in a separate window",
+                move |_| show(&tools, ToolWindowMode::Window),
+            )
+            .frameless()
+            .key("detach-keyboard"),
+        ])
+        .gap(0)
+        .key("keyboard-actions"),
+    ])
+    .gap(0);
     let notes = ui.signal(Vec::<MidiNote>::new());
     let history = ToolWindow::new(
         "note-history",
@@ -72,18 +77,21 @@ pub(super) fn panels(
     let keyboard = ToolWindow::new(
         "keyboard",
         instrument,
-        Element::new(
-            "piano-keys",
-            Keys {
-                keys: RefCell::default(),
-                target,
-                audition,
-                captured: false,
-                notes,
-            },
-        ),
+        pert_ui::RegionLayout::new()
+            .fixed()
+            .left(controls.key("keyboard-controls"))
+            .center(Element::new(
+                "piano-keys",
+                Keys {
+                    keys: RefCell::default(),
+                    target,
+                    audition,
+                    captured: false,
+                    notes,
+                },
+            ))
+            .key("keyboard-body"),
     )
-    .actions(controls.key("keyboard-controls"))
     .edge(ToolEdge::Bottom)
     .movable(false)
     .expanded(true)
@@ -98,6 +106,10 @@ struct Keys {
     target: ReadSignal<Option<InstrumentId>>,
     audition: Rc<Controller>,
     captured: bool,
+}
+
+fn is_black(note: MidiNote) -> bool {
+    matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10)
 }
 
 impl Component for Keys {
@@ -117,7 +129,7 @@ impl Component for Keys {
         keys.clear();
         let octaves = (1_u8..=7)
             .rev()
-            .find(|n| size.width() >= f32::from(*n) * 7. * 26.)
+            .find(|n| size.width() >= f32::from(*n) * 7. * 24.)
             .unwrap_or(1);
         let start = 60 - (octaves / 2) * 12;
         let width = size.width() / f32::from(octaves * 7);
@@ -128,7 +140,7 @@ impl Component for Keys {
                 let Ok(note) = MidiNote::new(number) else {
                     continue;
                 };
-                let sharp = matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10);
+                let sharp = is_black(note);
                 if sharp == black {
                     let rect = if black {
                         Rect::new(x - width * 0.31, 0., width * 0.62, size.height() * 0.61)?
@@ -205,6 +217,17 @@ impl Component for Keys {
             .map_or_else(String::new, |(_, note)| note.to_string());
         ComponentDetails {
             properties: [
+                (
+                    "white_keys_midi".to_owned(),
+                    pert_ui::InspectValue::List(
+                        self.keys
+                            .borrow()
+                            .iter()
+                            .filter(|(note, _)| !is_black(*note))
+                            .map(|(note, _)| pert_ui::InspectValue::Number(f64::from(note.as_u8())))
+                            .collect(),
+                    ),
+                ),
                 ("held_key".to_owned(), pert_ui::InspectValue::Text(held)),
                 (
                     "held_instrument".to_owned(),
@@ -228,7 +251,7 @@ impl Component for Keys {
         for &(note, r) in self.keys.borrow().iter() {
             let color = if held.is_some_and(|(_, key)| key == note) {
                 p.color(ColorRole::Primary)
-            } else if matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10) {
+            } else if is_black(note) {
                 dark
             } else {
                 light

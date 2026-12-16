@@ -795,13 +795,7 @@ impl Palette {
             open_reset.open(items)
         })
         .key("reset-parameter");
-        let buttons = Row::new([
-            button,
-            edges,
-            reset,
-            Label::new(palette.action_status.read_only()).key("cable-status"),
-        ])
-        .key("actions");
+        let buttons = Row::new([button, edges, reset]).key("actions");
         QuickPick::new(picker, buttons, move |cx, item| {
             if item.disabled {
                 return Ok(PickChoice::Refused(

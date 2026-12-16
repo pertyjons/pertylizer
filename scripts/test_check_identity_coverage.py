@@ -73,13 +73,17 @@ class IdentityCoverageTests(unittest.TestCase):
         self.ledger = self.ledger.replace(row, row + '\n' + row)
         self.assertIn('duplicate ledger entry: IDN-0032', self.errors())
 
+    def client_conversion_row(self):
+        section = self.ledger.split('## V1 conversion dispositions\n', 1)[1].split('\n## ', 1)[0]
+        row, = (line for line in section.splitlines() if line.startswith('| IDN-0032 |'))
+        return row
+
     def test_missing_conversion_disposition(self):
-        self.ledger = '\n'.join(line for line in self.ledger.splitlines()
-                                if not line.startswith('| IDN-0032 | Defer'))
+        self.ledger = self.ledger.replace(self.client_conversion_row() + '\n', '')
         self.assertIn('IDN-0032: expected one conversion disposition', self.errors())
 
     def test_duplicate_conversion_disposition(self):
-        row = next(line for line in self.ledger.splitlines() if line.startswith('| IDN-0032 | Defer'))
+        row = self.client_conversion_row()
         self.ledger = self.ledger.replace(row, row + '\n' + row)
         self.assertIn('IDN-0032: expected one conversion disposition', self.errors())
 
@@ -105,7 +109,7 @@ class IdentityCoverageTests(unittest.TestCase):
         self.assertIn('undefined ledger entry: IDN-0032', self.errors())
 
     def test_conversion_row_outside_its_table_does_not_count(self):
-        row = next(line for line in self.ledger.splitlines() if line.startswith('| IDN-0032 | Defer'))
+        row = self.client_conversion_row()
         self.ledger = self.ledger.replace(row, '')
         self.ledger += '\n' + row
         self.assertIn('IDN-0032: expected one conversion disposition', self.errors())
@@ -130,7 +134,7 @@ class IdentityCoverageTests(unittest.TestCase):
         self.assertIn('IDN-0032: unknown entry status', self.errors())
 
     def test_blank_conversion_rule_is_rejected(self):
-        row = next(line for line in self.ledger.splitlines() if line.startswith('| IDN-0032 | Defer'))
+        row = self.client_conversion_row()
         cells = row.split('|')
         cells[2] = ' '
         self.ledger = self.ledger.replace(row, '|'.join(cells))

@@ -19,6 +19,15 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
+#[derive(Clone, Copy)]
+enum Startup {
+    Initialize {
+        requested: &'static str,
+        expected: &'static str,
+    },
+    Discover,
+}
+
 /// One JSON-RPC exchange with a freshly-spawned headless server.
 ///
 /// **One request at a time, each answered before the next is sent.** The server
@@ -27,12 +36,16 @@ use serde_json::{Value, json};
 /// depend on order: they create a pattern and then address it by id. Waiting for
 /// each reply is what makes the sequence a sequence.
 fn talk(requests: &[Value]) -> Vec<Value> {
-    talk_with_protocol("2025-06-18", requests)
+    exchange(
+        Startup::Initialize {
+            requested: "2025-06-18",
+            expected: "2025-06-18",
+        },
+        requests,
+    )
 }
 
-/// [`talk`], negotiating a specific protocol revision — some fields exist only in
-/// the newer ones.
-fn talk_with_protocol(protocol_version: &str, requests: &[Value]) -> Vec<Value> {
+fn exchange(startup: Startup, requests: &[Value]) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_pertylizer"))
         .arg("--headless")
         .stdin(Stdio::piped())
@@ -64,23 +77,46 @@ fn talk_with_protocol(protocol_version: &str, requests: &[Value]) -> Vec<Value> 
         }
     };
 
-    writeln!(
-        stdin,
-        "{}",
-        json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{
-            "protocolVersion":protocol_version,"capabilities":{},
-            "clientInfo":{"name":"wire-contract","version":"1.0"}}})
-    )
-    .expect("write initialize");
-    read_reply(&mut stdout, &json!(0)).expect("the server answers initialize");
-    writeln!(
-        stdin,
-        "{}",
-        json!({"jsonrpc":"2.0","method":"notifications/initialized"})
-    )
-    .expect("write initialized");
+    let client = json!({"name":"wire-contract","version":"1.0"});
+    let metadata = json!({
+        "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+        "io.modelcontextprotocol/clientInfo":client,
+        "io.modelcontextprotocol/clientCapabilities":{}
+    });
+    let first = match startup {
+        Startup::Initialize { requested, .. } => {
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{
+            "protocolVersion":requested,"capabilities":{},"clientInfo":client}})
+        }
+        Startup::Discover => {
+            json!({"jsonrpc":"2.0","id":0,"method":"server/discover","params":{"_meta":metadata}})
+        }
+    };
+    writeln!(stdin, "{first}").expect("write startup");
+    let response = read_reply(&mut stdout, &json!(0)).expect("startup reply");
+    match startup {
+        Startup::Initialize { expected, .. } => {
+            assert_eq!(response["result"]["protocolVersion"], expected);
+            writeln!(
+                stdin,
+                "{}",
+                json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+            )
+            .expect("write initialized");
+        }
+        Startup::Discover => assert!(
+            response["result"]["supportedVersions"]
+                .as_array()
+                .expect("discovered versions")
+                .contains(&json!("2026-07-28"))
+        ),
+    }
 
     for request in requests {
+        let mut request = request.clone();
+        if matches!(startup, Startup::Discover) {
+            request["params"]["_meta"].clone_from(&metadata);
+        }
         writeln!(stdin, "{request}").expect("write request");
         let id = request["id"].clone();
         match read_reply(&mut stdout, &id) {
@@ -90,7 +126,7 @@ fn talk_with_protocol(protocol_version: &str, requests: &[Value]) -> Vec<Value> 
     }
 
     drop(stdin);
-    let _ = child.wait();
+    assert!(child.wait().expect("headless server exit").success());
     replies
 }
 
@@ -144,16 +180,15 @@ fn assert_payload_matches_schema(catalog: &Value, tool: &str, result: &Value) {
 /// is the one in effect, in both directions.
 #[test]
 fn the_catalog_advertises_a_cache_lifetime() {
-    // A revision that has the fields.
-    let modern = talk_with_protocol(
-        "2026-07-28",
+    let modern = exchange(
+        Startup::Discover,
         &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}})],
     );
     let catalog = reply(&modern, 1);
     assert_eq!(
         catalog["ttlMs"],
         json!(600_000),
-        "a fixed catalog is worth keeping, and 0 would mean the opposite: {catalog:?}"
+        "a fixed catalog is worth keeping, and 0 would mean the opposite"
     );
     assert_eq!(
         catalog["cacheScope"],
@@ -166,8 +201,62 @@ fn the_catalog_advertises_a_cache_lifetime() {
     let catalog = reply(&older, 1);
     assert!(
         catalog.get("ttlMs").is_none() && catalog.get("cacheScope").is_none(),
-        "2025-06-18 has no cache hints to send: {catalog:?}"
+        "2025-06-18 has no cache hints to send"
     );
+}
+
+#[test]
+fn initialize_falls_back_to_the_latest_handshake_without_cache_hints() {
+    let replies = exchange(
+        Startup::Initialize {
+            requested: "2026-07-28",
+            expected: "2025-11-25",
+        },
+        &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}})],
+    );
+    let catalog = reply(&replies, 1);
+    assert!(
+        !catalog["tools"]
+            .as_array()
+            .expect("tool catalog")
+            .is_empty()
+    );
+    assert!(catalog.get("ttlMs").is_none());
+    assert!(catalog.get("cacheScope").is_none());
+}
+
+#[test]
+fn nullable_batch_fields_must_be_present_even_when_null() {
+    let replies = exchange(
+        Startup::Discover,
+        &[
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+               "params":{"name":"create_pattern","arguments":{
+                   "patterns":[{"name":"Schema","length_beats":4}]}}}),
+        ],
+    );
+    let catalog = reply(&replies, 1);
+    let result = reply(&replies, 2);
+    assert_payload_matches_schema(catalog, "create_pattern", result);
+    let schema = output_schema(catalog, "create_pattern").expect("batch schema");
+    let validator = jsonschema::validator_for(&schema).expect("valid batch schema");
+    let payload = &result["structuredContent"];
+    assert!(payload["items"][0]["id"].is_number());
+    assert_eq!(payload["items"][0].get("error"), Some(&Value::Null));
+
+    for key in ["id", "error"] {
+        let mut changed = payload.clone();
+        let item = &mut changed["items"][0];
+        item[key] = Value::Null;
+        assert!(validator.is_valid(&changed), "{key} permits null");
+        changed["items"][0]
+            .as_object_mut()
+            .expect("batch item")
+            .remove(key)
+            .expect("serialized field");
+        assert!(!validator.is_valid(&changed), "{key} cannot be omitted");
+    }
 }
 
 /// A batched op never carries its payload twice.

@@ -13,7 +13,14 @@ Update that inventory on dependency changes. Record framework gaps below.
 
 ## pert-ui wishlist
 
-Record concrete pert-ui bugs, missing capabilities and improvements in
+For the [UI tooling plan](../../plans/ui-tooling/README.md#repository-ownership),
+pert-ui handles framework development independently. The only permitted change
+in its checkout is an update to `plans/ui-tooling/README.md`. Record findings
+for that plan there, using the known development checkout when working from
+a temporary clone. If the plan is unavailable or read-only, report the finding
+to the user. Skip the wishlist instructions below.
+
+For other Studio work, record concrete pert-ui bugs, missing capabilities and improvements in
 `WISHLIST.md` at the root of the pert-ui checkout used by Studio (normally
 `../pert-ui` beside the Pertylizer checkout). This file is local to that
 checkout and ignored by Git. If working in a temporary clone, use the known

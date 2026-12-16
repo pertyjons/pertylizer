@@ -232,7 +232,7 @@ impl SynthMcpServer {
     // the number is what settles it.
     //
     // `Json<T>` fills `content` *and* `structuredContent` from one value
-    // (`CallToolResult::structured`, rmcp `model.rs:3964`), which the MCP spec
+    // (`CallToolResult::structured`, rmcp 3.15.0 `src/model.rs:4429`), which the MCP spec
     // asks for: a tool answering structured content SHOULD also serialize it into
     // a text block for clients that read only `content`. Doubling a 6 KB listing
     // to buy addressable fields is a fair trade. This tool's payload is one

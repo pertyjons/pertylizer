@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-13
+Last updated: 2026-12-16
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -461,8 +461,8 @@ representative production-live endurance and width selection remain open.
   revision-pinned service and concrete development-host workers. Legacy host
   capture and product adapters still block their first real consumer under
   P04-R004/JOB. Product project conversion is 10D work.
-- Phase 10E owns any successor client-delivery policy; accepted ADR-0039 omits
-  the V1 hub and classifies LIMIT-0017 as removed under the approved API scope.
+- [ADR-0109](decisions/ADR-0109-local-mcp-delivery.md) resolves the 10E
+  local delivery choice. Actual host qualification remains open.
 - Accepted REV-P10A satisfies the canonical-model prerequisite; later phases
   retain their own work and selection gates.
 

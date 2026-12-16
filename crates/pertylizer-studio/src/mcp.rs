@@ -6,7 +6,7 @@ use rmcp::{RoleServer, service::RequestContext};
 use rmcp::{
     ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
-    model::{CallToolResult, Implementation, ServerCapabilities, ServerInfo},
+    model::{CallToolResult, Implementation, ServerCapabilities, ServerConfig},
     tool, tool_handler, tool_router,
 };
 use schemars::JsonSchema;
@@ -190,8 +190,8 @@ impl Server {
 
 #[tool_handler(router = self.tools)]
 impl ServerHandler for Server {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
             Implementation::new("pertylizer-studio-v2", env!("CARGO_PKG_VERSION")),
         )
     }
@@ -341,6 +341,9 @@ pub(crate) fn write_for_test(
     .run(&OpenDocument::new(owner))
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) mod local;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,6 +434,7 @@ mod tests {
         Ok(())
     }
 
+    mod delivery_checks;
     mod window_delivery;
 
     #[test]

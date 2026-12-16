@@ -280,6 +280,7 @@ pub(crate) fn capture(file: &std::path::Path) -> Result<(), Box<dyn std::error::
 mod tests {
     mod audition_ui;
     mod navigation;
+    mod ui_pilot;
     mod wishlist;
     use super::*;
     use pert_ui::host::HostIntegration;
@@ -437,6 +438,13 @@ mod tests {
             target,
             PointerKind::Release(PointerButton::Primary),
         )?;
+        let heading = ui.find_descendant(&root, "instrument")?.ok_or("heading")?;
+        assert!(
+            Driver::new(&mut ui)
+                .semantics(&heading)?
+                .name
+                .is_some_and(|name| name.contains(&bass.name))
+        );
         let status = ui.find_descendant(&root, "cable-status")?.ok_or("status")?;
         assert_eq!(
             Driver::new(&mut ui).semantics(&status)?.name.as_deref(),
@@ -486,6 +494,9 @@ mod tests {
             target,
             PointerKind::Release(PointerButton::Primary),
         )?;
+        let status = ui
+            .find_descendant(&root, "cable-status")?
+            .ok_or("refusal")?;
         assert!(
             Driver::new(&mut ui)
                 .semantics(&status)?
@@ -539,13 +550,7 @@ mod tests {
             let mut driver = Driver::new(&mut ui);
             driver.chord(chord, KeyCode::KeyZ)?;
             driver.settle()?;
-            let status = ui
-                .find_descendant(&root, "cable-status")?
-                .ok_or("feedback")?;
-            assert_ne!(
-                Driver::new(&mut ui).semantics(&status)?.name.as_deref(),
-                Some("Connected")
-            );
+            assert!(ui.find_descendant(&root, "cable-status")?.is_none());
             assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n==count)), "expected {count} cables");
         }
         Ok(())

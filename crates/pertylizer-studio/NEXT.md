@@ -1,5 +1,22 @@
 # Studio work
 
+## UI tooling alongside audio work
+
+The [oscillator pilot](../../plans/ui-tooling/README.md) runs locally on
+the locked framework. The generated checks cover all 16 oscillator
+fields. The [component gallery](README.md#component-gallery) uses the
+reproducible V2 fixtures. The [visual check](README.md#visual-regression-check)
+covers four cards and the resize matrix. Run the [UI review](README.md#ui-review)
+for replay, geometry and visual evidence. The separate
+[parameter checks](README.md#parameter-coverage) exercise all 558 native
+fields on isolated outline rows and 557 on cards. The compact layout check covers transport
+overflow, keyboard actions and a round trip through 640 × 480 at 125%
+zoom. On 2026-12-16 Modules reopened after closing it with Mixer
+active and Keyboard reopened with a working Hold toggle after closing it
+with the main window minimized (GNOME Wayland, `649352f3`). Next check
+manually adjusted panel splits when the workspace design stabilizes. Keep
+[MCP service design](../../plans/mcp/README.md) separate from the local tests.
+
 ## Step 1 — play a patch
 
 D1.1 renders a selected instrument to PCM without a device or arrangement.
@@ -67,7 +84,7 @@ D starts with the [audible patch demonstration](audition-plan.md).
 
 ## Workspace integration — 2026-12-13
 
-Studio uses the root workspace and pinned pert-ui and extras 0.3.176 at `3129aeb`. Run the checks
+Studio uses the root workspace and pinned pert-ui and extras 0.3.179 at `201266c`. Run the checks
 below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
 and the pinned public API before introducing any generic widget.
 
@@ -222,7 +239,7 @@ a format change and needs approval.
 ## Checks
 
 `cargo test --locked` runs Studio's tests. `cargo test --locked contact_sheet --
---ignored` with `STUDIO_SHEET` set to a directory writes an image of every card;
+--ignored` with `STUDIO_SHEET` set to a directory writes the legacy card sheets except the sampler;
 set `STUDIO_LIGHT` for the light theme. Regenerate the preview with
-`cargo run --locked -- --capture preview.png`. Concrete pert-ui findings go in
-the sibling checkout's `WISHLIST.md`.
+`cargo run --locked -- --capture preview.png`. Follow the [Studio handoff rules](CLAUDE.md#pert-ui-wishlist)
+for pert-ui findings, including the UI tooling plan exception.

@@ -1,10 +1,31 @@
 # Studio and pert-ui
 
-Studio targets the public facade and extras at the same Git commit, `3129aeb`
-(0.3.176). The commit matters because two source trees can report the same
+Studio targets the public facade and extras at the same Git commit, `201266c`
+(0.3.179). The commit matters because two source trees can report the same
 version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
 The sibling checkout may also have experimental document editing on a feature
 branch. Its working tree does not define the available API.
+
+The Linux [read-only MCP host](README.md#read-a-v2-archive-over-mcp-on-linux)
+uses rustix for pipe handling and starts without mounting pert-ui.
+
+## UI tooling handoff
+
+The [pilot](../../plans/ui-tooling/README.md) uses scoped queries, exposed
+parts, driver input and CPU capture. Keep UI handles local. Resolve project
+fields independently of presentation and keep MCP transport in the application.
+
+The global layout reserves 144 logical pixels for the editor. Without
+the scrollable EditorSpace, `resized_workspace` still reports an empty
+module tree hit area. Keep both mechanisms. The `compact_actions_and_resize`
+test checks both trees, the canvas and the two bottom tools after resizing
+back to 1280 × 820 at 125% zoom.
+
+Keep deferred expansion synchronization for now. The controller's
+`expanded_binding` returns a read-only signal and `InlineToggle` takes
+a writable one. Recheck a restored collapsed keyboard, first toggle and
+reset in `replacement_switches_commands_only_after_the_original_closes`
+when revisiting that binding.
 
 ## Before adding a component
 

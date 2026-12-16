@@ -234,7 +234,7 @@ impl Part {
     }
 
     /// The control with its caption and unit on one line, for a tree.
-    fn row(&self, links: Option<&Links>) -> Element {
+    fn row(&self, links: Option<&Links>, row_key: &str) -> Element {
         let mut items = Vec::new();
         match &self.control {
             Control::Switch(_) => items.push(self.compact(&self.label)),
@@ -253,7 +253,11 @@ impl Part {
         if let Some(links) = links.and_then(|links| links.of(&self.key)) {
             items.push(links.element());
         }
-        Tooltip::new(Row::new(items).gap(4).key("row"), self.help.clone()).key("parameter")
+        Tooltip::new(
+            Row::new(items).gap(4).key(row_key).slot("row"),
+            self.help.clone(),
+        )
+        .key("parameter")
     }
 }
 
@@ -532,6 +536,10 @@ pub(in crate::views) fn panel(
     live: &mut Live,
 ) -> Result<ModulePanel, Error> {
     let status = ui.signal(String::new());
+    // A history rebuild supplies new parameter bindings. Remount the inner
+    // controls even when the tree retains its keyed rows. The "row" slot
+    // keeps the workspace path independent of this local mount key.
+    let revision = owner.borrow().core.snapshot().revision().ordinal();
     let links = Rc::new(links);
     let mut content = Vec::new();
     let mut tree = Vec::new();
@@ -667,11 +675,12 @@ pub(in crate::views) fn panel(
             );
         }
         for (key, part) in keys.into_iter().zip(parts) {
+            let row_key = format!("row-{}", revision.as_u64());
             let links = links.clone();
             let part = Rc::new(part);
             tree.push((
                 format!("{}{key}", group.prefix),
-                OutlineContent::Control(Rc::new(move || part.row(Some(&links)))),
+                OutlineContent::Control(Rc::new(move || part.row(Some(&links), &row_key))),
             ));
         }
     }
@@ -771,7 +780,7 @@ pub(crate) fn project_parameters(
             tree.add_content(
                 &node,
                 &key,
-                OutlineContent::Control(Rc::new(move || part.row(None))),
+                OutlineContent::Control(Rc::new(move || part.row(None, "row"))),
             );
         }
     }

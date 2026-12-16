@@ -863,7 +863,6 @@ checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
  "num-traits",
- "serde",
  "windows-link 0.2.1",
 ]
 
@@ -2536,6 +2535,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3812,8 +3846,8 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pert-ui"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "arboard",
  "pert-ui-cpu",
@@ -3826,8 +3860,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-core"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "loom",
  "thiserror 2.0.21",
@@ -3835,8 +3869,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-cpu"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "pert-ui-scene",
  "thiserror 2.0.21",
@@ -3844,16 +3878,16 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-extras"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "pert-ui",
 ]
 
 [[package]]
 name = "pert-ui-runtime"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "parley",
  "pert-ui-core",
@@ -3866,8 +3900,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-scene"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "miniz_oxide 0.9.1",
  "thiserror 2.0.21",
@@ -3875,8 +3909,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-wgpu"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "pert-ui-scene",
  "pollster",
@@ -3886,8 +3920,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-widgets"
-version = "0.3.176"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=3129aebaaee3f143f20adfd2bc4bfa2acada38f7#3129aebaaee3f143f20adfd2bc4bfa2acada38f7"
+version = "0.3.179"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=201266c499f72854675e26ddfbf1387cb6b86cba#201266c499f72854675e26ddfbf1387cb6b86cba"
 dependencies = [
  "pert-ui-core",
  "pert-ui-runtime",
@@ -3962,6 +3996,7 @@ dependencies = [
  "pert-ui-extras",
  "ringbuf",
  "rmcp",
+ "rustix 1.1.6",
  "schemars",
  "serde",
  "serde_json",
@@ -4526,9 +4561,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.1.4"
+version = "3.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a15bc53261a9dc37e105df006e4656c598379a8f9581f8950debb130f27a7cf"
+checksum = "1bc956cc52c2f4e749a22e0f8f88749ced0622a9743ea897dedc1ecf182c5036"
 dependencies = [
  "async-trait",
  "base64",
@@ -4539,13 +4574,17 @@ dependencies = [
  "http-body",
  "http-body-util",
  "indexmap",
+ "jiff",
+ "libc",
  "pastey",
+ "percent-encoding",
  "pin-project-lite",
  "rand 0.10.2",
  "rmcp-macros",
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "sse-stream",
  "thiserror 2.0.21",
  "tokio",
@@ -4553,14 +4592,16 @@ dependencies = [
  "tokio-util",
  "tower-service",
  "tracing",
+ "unicode-general-category",
+ "unicode-normalization",
  "uuid",
 ]
 
 [[package]]
 name = "rmcp-macros"
-version = "3.1.4"
+version = "3.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a85d45508e9b4ba024fe996c2638799635d75b6dd0ba8f32ccf08f8026f0c780"
+checksum = "2db4246be2b9c4c8bfd529716053cdd6de80d682c3b0a9bd5624d74022d05d7b"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -5614,6 +5655,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5903,6 +5950,15 @@ name = "unicode-ident"
 version = "1.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-properties"

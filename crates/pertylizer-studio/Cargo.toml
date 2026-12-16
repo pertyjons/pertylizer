@@ -12,19 +12,22 @@ ringbuf.workspace = true
 synth_native_files = { path = "../synth_native_files" }
 synth_native_render = { path = "../synth_native_render" }
 tempfile.workspace = true
-rmcp = { version = "~3.1.4", features = ["transport-io"] }
+rmcp = { workspace = true }
 schemars.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 tokio-util = "0.7"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }
 serde_json.workspace = true
-pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "3129aebaaee3f143f20adfd2bc4bfa2acada38f7", features = ["cpu"] }
-pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "3129aebaaee3f143f20adfd2bc4bfa2acada38f7" }
+pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "201266c499f72854675e26ddfbf1387cb6b86cba", features = ["cpu"] }
+pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "201266c499f72854675e26ddfbf1387cb6b86cba" }
 synth_core_v2 = { path = "../synth_core_v2" }
 synth_project_v2 = { path = "../synth_project_v2" }
 synth_v1_import = { path = "../synth_v1_import" }
 synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }
 synth_script_v2 = { path = "../synth_script_v2" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["event", "fs", "pipe"] }
 
 [lints]
 workspace = true

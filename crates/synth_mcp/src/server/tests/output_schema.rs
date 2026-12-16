@@ -108,8 +108,7 @@ fn a_published_output_schema_describes_its_payload() {
 /// **Every** payload roots at an object, lists included.
 ///
 /// A bare `Vec<T>` would root at an array, which `structuredContent` permits
-/// only under spec `2026-07-28`. rmcp negotiates down to whatever version a
-/// client asks for and echoes it back, so answering an array over a
+/// only under spec `2026-07-28`. Answering an array over a
 /// `2025-06-18` handshake breaks the agreement the server just made — and a
 /// client validating against it rejects the whole result. `Listing<T>` wraps
 /// them, and this holds the rule for the whole catalog rather than for the one
@@ -216,11 +215,8 @@ fn a_published_output_schema_has_its_refs_inlined() {
 }
 
 /// A field that serde skips when empty must not be `required` in the published
-/// schema. schemars only drops a field from `required` when it sees a serde
-/// `default`; `skip_serializing_if` alone leaves it required, and the response
-/// then violates the very schema the tool advertises — which a client that
-/// validates `structuredContent` rejects. `ParamTypeInfo::unit` is the case that
-/// actually shipped broken (most parameters have no unit).
+/// schema. Check the published serialization schema directly, including
+/// `ParamTypeInfo::unit`, which is absent for most parameters.
 #[test]
 fn a_skipped_when_empty_field_is_not_required() {
     let tools = all_tools();

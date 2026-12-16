@@ -396,8 +396,9 @@ in `widgets/frame.rs` and call small controls helpers.
 
 ### pert-ui wishlist
 
-Work on Studio records pert-ui findings in the pert-ui checkout's
-`WISHLIST.md`, as
+For the [UI tooling plan](plans/ui-tooling/README.md#repository-ownership),
+only the corresponding plan may be edited in pert-ui. Other Studio work
+records pert-ui findings in the pert-ui checkout's `WISHLIST.md`, as
 [`crates/pertylizer-studio/CLAUDE.md`](crates/pertylizer-studio/CLAUDE.md)
 describes.
 

@@ -12,6 +12,11 @@ boundary, and a compiled audio engine. It is a coordination space rather than a 
 ownership, save/load, the engine, or the mutation path should be checked against
 its current specifications before it is designed twice.
 
+## Studio and service planning
+
+- [Studio UI tooling](ui-tooling/README.md) covers the oscillator pilot, diagnostics and framework handoff.
+- [V2 MCP](mcp/README.md) coordinates development tools and future headless music and analysis workflows.
+
 ## Backlog
 
 | Document           | What it is                                                                     |
@@ -22,7 +27,7 @@ its current specifications before it is designed twice.
 
 | Document                                                 | Status                                                  |
 |----------------------------------------------------------|---------------------------------------------------------|
-| [mcp-agent-api-redesign.md](mcp-agent-api-redesign.md)   | Proposed; Phase 0 merged. Aligns with Core V2           |
+| [mcp-agent-api-redesign.md](mcp-agent-api-redesign.md)   | Phase 0 merged. See [V2 MCP](mcp/README.md) for current planning           |
 | [game-runtime-library.md](game-runtime-library.md)       | Proposed. Assumes V1 `SynthEngine`; see Core V2 Part VI |
 | [sample-view-expansion.md](sample-view-expansion.md)     | Draft. Sample workstation view                          |
 | [egui-theme-architecture.md](egui-theme-architecture.md) | Planned. Unified GUI theming                            |

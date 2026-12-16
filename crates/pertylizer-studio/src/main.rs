@@ -21,6 +21,10 @@ use std::path::{Path, PathBuf};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
+        #[cfg(target_os = "linux")]
+        [flag, rest @ ..] if flag == "--mcp-v2" => {
+            mcp::local::run(rest).map_err(|error| error as Box<dyn std::error::Error>)?;
+        }
         [flag, file] if flag == "--conversion-report" => {
             let song = song::load().map_err(|e| e as Box<dyn std::error::Error>)?;
             song::write_conversion_report(Path::new(file), song.report())

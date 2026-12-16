@@ -1,3 +1,11 @@
+mod coverage;
+mod gallery;
+mod sweep;
+
+#[path = "../../../../synth_project_v2/tests/support/note_rack_fixture.rs"]
+mod canonical_fixture;
+#[path = "../../../../synth_project_v2/tests/support/sample_map_fixture.rs"]
+mod sample_map_fixture;
 use super::{
     binding::{Live, Target, bind},
     build::{Links, ModulePanel, panel},
@@ -115,8 +123,11 @@ impl Mounted {
     }
     fn enter(&mut self, side: &str, field: &str, text: &str) -> Result<(), Error> {
         let value = self.part(side, field, "value")?;
+        self.enter_value(&value, text)
+    }
+    fn enter_value(&mut self, value: &WidgetId, text: &str) -> Result<(), Error> {
         self.ui
-            .text_command(&value, pert_ui::TextCommand::BeginEdit)?;
+            .text_command(value, pert_ui::TextCommand::BeginEdit)?;
         let mut driver = Driver::new(&mut self.ui);
         driver.settle().map_err(|e| e.to_string())?;
         driver.type_text(text).map_err(|e| e.to_string())?;
@@ -913,14 +924,32 @@ fn authored_text_reaches_the_card_the_tree_and_the_dropdown() -> Result<(), Erro
         .find_descendant(&mounted.root, "cycle-source")?
         .ok_or("cycle")?;
     let toggle = mounted.part("content", "tempo_sync", "toggle")?;
-    let mut shown = BTreeSet::new();
+    let rate = read_back(&song, &node, "/rate")?;
+    let division = read_back(&song, &node, "/sync_division")?;
     for _ in 0..2 {
+        let synced = read_back(&song, &node, "/tempo_sync")?
+            .as_bool()
+            .ok_or("tempo sync")?;
+        let expected = if synced {
+            "Authored cycle: Div"
+        } else {
+            "Authored cycle: Rate"
+        };
         let mut driver = Driver::new(&mut mounted.ui);
-        shown.insert(driver.semantics(&cycle).map_err(|e| e.to_string())?.name);
+        assert_eq!(
+            driver
+                .semantics(&cycle)
+                .map_err(|e| e.to_string())?
+                .name
+                .as_deref(),
+            Some(expected)
+        );
         driver.click(&toggle).map_err(|e| e.to_string())?;
         driver.settle().map_err(|e| e.to_string())?;
+        assert_eq!(read_back(&song, &node, "/tempo_sync")?, !synced);
+        assert_eq!(read_back(&song, &node, "/rate")?, rate);
+        assert_eq!(read_back(&song, &node, "/sync_division")?, division);
     }
-    assert_eq!(shown.len(), 2);
     Ok(())
 }
 
@@ -1100,6 +1129,26 @@ fn sockets(variant: &str) -> Result<Vec<crate::views::module_frame::Socket>, Err
     Ok(shown)
 }
 
+fn mount_frame(
+    ui: &mut Runtime,
+    variant: &str,
+    title: &str,
+    content: Element,
+) -> Result<WidgetId, Error> {
+    let module = synth_project_v2::authoring::presentation::module(variant);
+    let selection = pert_ui::ListSelection::new(ui, pert_ui::SelectionMode::Single);
+    let frame = crate::views::module_frame::ModuleFrame::new(
+        ui,
+        (selection, "card".into()),
+        crate::views::module_frame::Chrome::of(title, module, variant),
+        content,
+        &sockets(variant)?,
+    )?;
+    let row = Row::new([Element::new("card", frame)]).align(pert_ui::Align::Start);
+    let root = ui.mount_tree(Column::new([row.key("row")]).key("root"))?;
+    Ok(root)
+}
+
 /// Writes every type's card to the directory named by STUDIO_SHEET.
 #[test]
 #[ignore = "writes images; run with STUDIO_SHEET set"]
@@ -1127,20 +1176,8 @@ fn contact_sheet() -> Result<(), Error> {
             None,
             &mut live,
         )?;
-        let selection = pert_ui::ListSelection::new(&ui, pert_ui::SelectionMode::Single);
-        let frame = crate::views::module_frame::ModuleFrame::new(
-            &ui,
-            (selection, "card".into()),
-            crate::views::module_frame::Chrome::of(
-                module.map_or(variant, |module| module.short_name),
-                module,
-                variant,
-            ),
-            shown.content,
-            &sockets(variant)?,
-        )?;
-        let row = Row::new([Element::new("card", frame)]).align(pert_ui::Align::Start);
-        let root = ui.mount_tree(Column::new([row.key("row")]).key("root"))?;
+        let title = module.map_or(variant, |module| module.short_name);
+        let root = mount_frame(&mut ui, variant, title, shown.content)?;
         Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
         let card = ui.find_descendant(&root, "card")?.ok_or("card")?;
         let bounds = ui.bounds(&card)?.ok_or("bounds")?;
@@ -2546,12 +2583,8 @@ fn route_status_follows_cables_at_both_ends() -> Result<(), Error> {
     Ok(())
 }
 
-/// The matrix card within its graph, with a playable route, a route outside
-/// the owned-patch path and the next free slot. Run with `contact_sheet`.
-#[test]
-#[ignore = "writes an image to STUDIO_SHEET"]
-fn contact_sheet_matrix() -> Result<(), Error> {
-    let directory = std::env::var("STUDIO_SHEET")?;
+/// Two routes with distinct playback outcomes. Read the updated node after both edits.
+fn routed_matrix() -> Result<(Rc<RefCell<Song>>, GraphNode), Error> {
     let (song, node) = matrix_document()?;
     route_write(
         &song,
@@ -2580,15 +2613,27 @@ fn contact_sheet_matrix() -> Result<(), Error> {
             ("/slots/1/amount", "-0.25"),
         ],
     )?;
+    let snapshot = song.borrow().core.snapshot();
+    let current = snapshot.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|candidate| candidate.id == node.id)
+        .ok_or("matrix")?
+        .clone();
+    Ok((song, current))
+}
+
+/// The matrix card with two routes and the next free slot.
+#[test]
+#[ignore = "writes an image to STUDIO_SHEET"]
+fn contact_sheet_matrix() -> Result<(), Error> {
+    let directory = std::env::var("STUDIO_SHEET")?;
+    let (song, node) = routed_matrix()?;
     let graph = song.borrow().core.snapshot().document().data().instruments[0]
         .patch
         .graph
-        .clone();
-    let node = graph
-        .nodes
-        .iter()
-        .find(|n| n.id == node.id)
-        .ok_or("matrix")?
         .clone();
     let names = crate::views::patch::PatchNames::new(&graph.nodes)?;
     let scope = super::Scope {
@@ -2603,7 +2648,6 @@ fn contact_sheet_matrix() -> Result<(), Error> {
         ui.theme().set_mode(pert_ui::ThemeMode::Light)?;
     }
     let mut live = Live::default();
-    let module = synth_project_v2::authoring::presentation::module("mod_matrix");
     let shown = panel(
         &mut ui,
         &song,
@@ -2613,16 +2657,7 @@ fn contact_sheet_matrix() -> Result<(), Error> {
         Some(&scope),
         &mut live,
     )?;
-    let selection = pert_ui::ListSelection::new(&ui, pert_ui::SelectionMode::Single);
-    let frame = crate::views::module_frame::ModuleFrame::new(
-        &ui,
-        (selection, "card".into()),
-        crate::views::module_frame::Chrome::of("Mod matrix 1", module, "mod_matrix"),
-        shown.content,
-        &sockets("mod_matrix")?,
-    )?;
-    let row = Row::new([Element::new("card", frame)]).align(pert_ui::Align::Start);
-    ui.mount_tree(Column::new([row.key("row")]).key("root"))?;
+    mount_frame(&mut ui, "mod_matrix", "Mod matrix 1", shown.content)?;
     Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
     ui.set_capture_support(true);
     let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::window(

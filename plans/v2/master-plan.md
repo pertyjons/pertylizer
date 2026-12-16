@@ -64,7 +64,7 @@ order, status, or implementation. Use the roadmap, current specifications, and
     - [Phase 10B: Application operations and transactions](#phase-10b-application-operations-and-transactions)
     - [Phase 10C: History, dirty state, save, and recovery](#phase-10c-history-dirty-state-save-and-recovery)
     - [Phase 10D: Project Format V2, assets, and conversion](#phase-10d-project-format-v2-assets-and-conversion)
-    - [Phase 10E: MCP, CLI, import, and service migration](#phase-10e-mcp-cli-import-and-service-migration)
+    - [Phase 10E: V2 MCP design and service integration](#phase-10e-v2-mcp-design-and-service-integration)
   - [Phase 11: GUI and workflow migration](#phase-11-gui-and-workflow-migration)
   - [Phase 12: Default cutover and V1 retirement](#phase-12-default-cutover-and-v1-retirement)
 - [Part II: Target Architecture](#part-ii-target-architecture)
@@ -2335,13 +2335,18 @@ supported Studio file workflow on each platform.
       active plans, and jobs, and provenance redaction follows package policy.
 - [x] `LegacyProjectLowerer` is no longer needed for newly saved projects.
 
-### Phase 10E: MCP, CLI, import, and service migration
+### Phase 10E: V2 MCP design and service integration
 
-An ADR-0039 successor must be `Accepted` before Phase 10E implementation begins. It decides whether the public V1
-multi-client hub remains an intentional removal under a tested local-only/public-facade policy or is replaced by a
-service-level delivery contract. A replacement must classify payload custody and define capacity, exhaustion, client
-lifecycle, diagnostics, ordering, and transport backpressure; it may not inherit V1's 1,024-entry drop-on-full ring
-implicitly.
+Design MCP around [V2 workflows](../mcp/README.md). Use V1 as a reference
+for useful behavior, algorithms and tests. The ledger accounts for prior
+capabilities without requiring tool parity, code migration or protocol reuse.
+Keep approved retention and external contracts in force until explicitly revised.
+CLI, import, OSC, jobs and public facade work remain in this phase.
+
+[ADR-0109](decisions/ADR-0109-local-mcp-delivery.md) satisfies the
+ADR-0039 successor condition for the local-only path. Follow the
+[delivery specification](specs/spec-mcp-delivery.md). The host must pass
+the transport and authorization checks before exposing new operations.
 
 #### Work
 
@@ -2359,7 +2364,7 @@ implicitly.
   codec/order/asset qualification is a mandatory 10D delivery, not a later GUI
   implementation detail. No recovery support is inferred from test fixtures.
 
-- Move MCP mutating tools onto Application Core operations. MCP input/output
+- Design V2 MCP edits as adapters to Application Core operations. MCP input/output
   schemas adapt the domain API but do not duplicate its validation or mutation
   rules.
 - Move project reads, discovery, lint, analysis setup, and save onto immutable
@@ -3866,7 +3871,8 @@ Controls:
 
 ## MCP agent API redesign
 
-The application-operation and canonical-project work in
+The [V2 MCP plan](../mcp/README.md) coordinates Studio and headless workflows.
+The earlier application-operation and canonical-project proposal in
 [`plans/mcp-agent-api-redesign.md`](../mcp-agent-api-redesign.md) aligns with
 Sound Core V2. It should not recreate V1 engine commands as the new application
 abstraction. Operations

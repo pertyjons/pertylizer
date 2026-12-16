@@ -1,3 +1,4 @@
+mod music;
 use super::*;
 use crate::{document::app_error, song::Song};
 use std::time::{Duration, Instant};
@@ -56,12 +57,19 @@ impl Lab {
             .find_descendant(&self.root, "piano-keys")?
             .ok_or("keyboard")?;
         let r = self.ui.bounds(&keys)?.ok_or("bounds")?;
-        let octaves = (r.width() / 182.).floor().clamp(1., 7.);
-        let white = (octaves / 2.).floor() * 7. + 5.5;
-        let point = Point::new(
-            r.x() + white * r.width() / (7. * octaves),
-            r.y() + r.height() * 0.8,
-        )?;
+        let keyboard = ui_pilot::inspect(&self.ui, &keys)?;
+        let Some(pert_ui::InspectValue::List(notes)) =
+            keyboard.details.properties.get("white_keys_midi")
+        else {
+            return Err("Missing keyboard notes".into());
+        };
+        let index = notes
+            .iter()
+            .position(|note| *note == pert_ui::InspectValue::Number(69.))
+            .ok_or("A4 is off screen")?;
+        let fraction =
+            (f32::from(u16::try_from(index)?) + 0.5) / f32::from(u16::try_from(notes.len())?);
+        let point = Point::new(r.x() + fraction * r.width(), r.y() + r.height() * 0.8)?;
         pointer(
             &mut self.ui,
             point,
@@ -961,6 +969,10 @@ fn arranged_audio(lab: &Lab) -> Result<Vec<u8>, crate::document::Error> {
         synth_project_v2::automation::SongTick::new(4 * crate::app::phrase::BAR.as_u64()),
     )?;
     let bytes = std::fs::read(output)?;
+    wav_pcm(&bytes)
+}
+
+fn wav_pcm(bytes: &[u8]) -> Result<Vec<u8>, crate::document::Error> {
     // The Studio export uses a 40-byte WAVEFORMATEXTENSIBLE fmt chunk.
     let (header, pcm) = bytes.split_at_checked(68).ok_or("short WAV")?;
     assert_eq!(&header[..4], b"RIFF");

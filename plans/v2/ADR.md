@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0108`.
+Next free identifier: `ADR-0110`.
 
 ## Status vocabulary
 
@@ -88,7 +88,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0036 | Audio device and input lifecycle | Accepted | 0B/9 | [ADR](decisions/ADR-0036-audio-device-and-input-lifecycle.md) | Accepted 2026-09-11 for Phase 9 entry; IO specification owns per-generation lifecycle, stopped-only reconfiguration and explicit recovery; production timing remains gated |
 | ADR-0037 | Render quantum frame count                  | Accepted | 0A/1                  | [ADR](decisions/ADR-0037-render-quantum-value.md)                  | `Q` = 64, final after EVD-0012's escalation |
 | ADR-0038 | Engine-egress queue classification          | Accepted | 0A/1                  | [ADR](decisions/ADR-0038-engine-egress-queue-classification.md)    | —                                        |
-| ADR-0039 | Initial multi-client hub omission           | Accepted | 0A/10E                | [ADR](decisions/ADR-0039-multi-client-hub-delivery-contract.md)    | Initial hub omission approved in 0B-09; future service delivery remains a 10E gate; ADR-0101 owns current scope |
+| ADR-0039 | Initial multi-client hub omission           | Accepted | 0A/10E                | [ADR](decisions/ADR-0039-multi-client-hub-delivery-contract.md)    | Initial hub omission approved in 0B-09; ADR-0109 resolves the 10E deferral; ADR-0101 owns current scope |
 | ADR-0040 | V2 owns its DSP                             | Accepted | 2                     | [ADR](decisions/ADR-0040-v2-owns-its-dsp.md)                       | Accepted with ADR-0041 as its clause 7 requires; clause 1 dependency allowance withdrawn and open catalog follow-up answered by ADR-0104 |
 | ADR-0041 | Interleaved internal channel layout         | Accepted | 2                     | [ADR](decisions/ADR-0041-interleaved-internal-channel-layout.md)   | Supersedes ADR-0002 in full; P02-T013 converts the crate |
 | ADR-0042 | Envelope segment shape                      | Accepted | 2                     | [ADR](decisions/ADR-0042-envelope-segment-shape.md)                | EVD-0013's envelope shape difference; `CORPUS-0001-C2` added 2026-08-20. CORPUS-0001-P2 untouched; clause 1 amended by ADR-0105 for nonzero curves and `time_scale` |
@@ -158,6 +158,8 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0105 | Envelope segment curve shaping and time scale | Accepted | 10D/11/12 | [ADR](decisions/ADR-0105-envelope-curves-and-time-scale.md) | Amends ADR-0042 clause 1: keeps exact frame counts and linear fast path at `curve == 0`, adds normalized power-curve shaping `t^(1+4c)` / `1-(1-t)^(1+4|c|)` and `time_scale` on resolved slot durations |
 | ADR-0106 | Instrument oversampling in Sound Core | Accepted | 10D/11/12 | [ADR](decisions/ADR-0106-instrument-oversampling.md) | Per-instrument rate boundary and qualification for P08-R001 |
 | ADR-0107 | Instrument velocity sensitivity for filter cutoff | Accepted | 10D/11/12 | [ADR](decisions/ADR-0107-instrument-velocity-filter.md) | Native velocity-to-cutoff law |
+| ADR-0108 | MCP startup negotiation and output schemas | Accepted | 10E | [ADR](decisions/ADR-0108-mcp-startup.md) | Use discovery for 2026-07-28, negotiate legacy handshakes and describe serialized output. |
+| ADR-0109 | Local MCP delivery and client lifetime | Accepted | 10E | [ADR](decisions/ADR-0109-local-mcp-delivery.md) | One opt-in local client per process under the MCP specification |
 
 ### Reversible decisions
 

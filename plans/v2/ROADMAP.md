@@ -78,7 +78,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Complete | 10A |
 | [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Complete | 10B |
 | [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Complete for Studio on Linux x86_64 | 10A–10C |
-| [10E](master-plan.md#phase-10e-mcp-cli-import-and-service-migration) | MCP, CLI, import, service, and public-facade migration | Not started | 10A–10D |
+| [10E](master-plan.md#phase-10e-v2-mcp-design-and-service-integration) | V2 MCP design, CLI, import, services and public facade | Not started | 10A–10D |
 | [11](master-plan.md#phase-11-gui-and-workflow-migration) | GUI and workflow migration | Not started | 9A, 10E |
 | [12](master-plan.md#phase-12-default-cutover-and-v1-retirement) | Default cutover and V1 retirement | Not started | 9, 11 |
 
@@ -312,6 +312,9 @@ and restart controls. The [December exit evidence](phase-10d-exit-audit.md#decem
 records the ten master-plan criteria and platform follow-ups.
 
 ### Phase 10E — services and external surfaces
+
+Design [MCP for V2 workflows](../mcp/README.md) using the V1 inventory to check
+retained behavior and explicit dispositions. No one-to-one tool port is required.
 
 Outcome: MCP, CLI, importers, jobs, OSC, configuration, authorization, and the
 public facade adapt the same Project/Application/telemetry contracts.

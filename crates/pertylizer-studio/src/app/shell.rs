@@ -60,7 +60,7 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
                 ],
             )
             .essential(),
-            ToolGroup::new("navigation", [nav.navigator(ui)?]).essential(),
+            ToolGroup::new("navigation", [nav.navigator(ui)?]),
             ToolGroup::new(
                 "tempo",
                 [InlineReadout::new(tempo.read_only())
@@ -186,16 +186,23 @@ pub(super) fn build(
     let message = Label::new(status.clone())
         .overflow(pert_ui::TextOverflow::Ellipsis)
         .key("status");
-    let footer = RegionLayout::new()
-        .fixed()
-        .left(footer.key("tools"))
-        .center(pert_ui::Tooltip::new(message, status).key("status-help"));
+    let footer = pert_ui::Grid::new(
+        [pert_ui::Track::CONTENT, pert_ui::Track::weighted(1.)?],
+        [
+            footer.key("tools"),
+            Column::new([pert_ui::Tooltip::new(message, status).key("status-help")])
+                .justify(pert_ui::Justify::Center)
+                .align(pert_ui::Align::Stretch)
+                .key("status-row"),
+        ],
+    )?;
     let viewport = ScrollArea::new(Element::new(
         "editor-space",
         super::layout::EditorSpace(vec![tabs.key("views")]),
     ));
     let audition = session.audition.clone();
     let tools = ToolWindowLayout::new(viewport.key("editor-viewport"))
+        .center_min_height(Length::new(144.)?)
         .controller(&global)
         .on_change(move |_, change| match change.key.as_str() {
             "keyboard" => {

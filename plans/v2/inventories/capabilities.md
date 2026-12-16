@@ -8,6 +8,10 @@
 
 This ledger covers every shipped or externally consumed capability and assigns it a deliberate V2 disposition.
 
+For [V2 MCP planning](../../mcp/README.md), use these rows to find retained
+musical behavior, useful examples and explicit breaks. A row does not prescribe
+a V2 tool name, implementation or one-to-one mapping. Existing decisions still apply.
+
 ## Known baseline seeds
 
 These counts come from the architecture audit recorded in the master plan. They are discovery seeds, not completeness
@@ -1413,7 +1417,7 @@ the [preceding inspection](#mcp-discovery-2026-09-12) classified, and they inclu
 asked to be verified before any claim of complete parameter coverage. The existing
 [source-inspection method](#method-and-acceptance-boundary) applies: follow registered dispatch to the actual source
 of each answer, inspect failure branches, and assign owners under the [roadmap](../ROADMAP.md). The
-[master plan](../master-plan.md#phase-10e-mcp-cli-import-and-service-migration) moves project reads onto immutable
+[master plan](../master-plan.md#phase-10e-v2-mcp-design-and-service-integration) moves project reads onto immutable
 canonical snapshots in 10E; [10A](../master-plan.md#phase-10a-canonical-project-model-and-stable-identity) owns the
 patch definition, instrument instance and channel strip those snapshots contain; Phase 5 owns port and parameter
 declarations. A false behavioral claim, missing route, inconsistent owner or untestable criterion blocks

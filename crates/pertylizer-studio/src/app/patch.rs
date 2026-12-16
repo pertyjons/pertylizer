@@ -237,13 +237,35 @@ pub(super) fn build(
                 .icon(Icon::Edit)
                 .extent(Length::new(420.0)?),
         );
-    let header = vec![
-        pert_ui::Tooltip::new(
-            Label::new(heading).key("instrument"),
-            PATCH_HELP.join(" · "),
+    let help = heading.map(|name| format!("{name} · {}", PATCH_HELP.join(" · ")))?;
+    let share = pert_ui::Track::weighted(1.)?;
+    let summary = pert_ui::Dynamic::new(projection.action_status.read_only(), move |_, message| {
+        let title = pert_ui::Tooltip::new(
+            Label::new(heading.clone())
+                .overflow(pert_ui::TextOverflow::Ellipsis)
+                .key("instrument"),
+            help.clone(),
         )
-        .key("patch-help"),
-        Button::new("Show both panels", move |_| {
+        .key("patch-help");
+        if message.is_empty() {
+            return title;
+        }
+        let status = pert_ui::Tooltip::new(
+            Label::new(message.clone())
+                .overflow(pert_ui::TextOverflow::Ellipsis)
+                .key("cable-status"),
+            message.clone(),
+        )
+        .key("cable-help");
+        match pert_ui::Grid::new([share, share], [title, status]) {
+            Ok(grid) => grid.key("feedback"),
+            Err(error) => Label::new(error.to_string()).key("layout-error"),
+        }
+    });
+    let show = Button::icon(
+        ui.fonts().material_icon("view_sidebar")?,
+        "Show both panels",
+        move |_| {
             for (key, group) in [
                 ("instruments", pert_ui::StripeGroup::Start),
                 ("modules", pert_ui::StripeGroup::End),
@@ -254,13 +276,31 @@ pub(super) fn build(
                 panels.expand(key)?;
             }
             Ok(())
-        })
-        .frameless()
-        .key("show-both-panels"),
-    ];
+        },
+    )
+    .frameless()
+    .key("show-both-panels");
+    let actions = Row::new(
+        std::iter::once(pert_ui::Tooltip::new(show, "Show both panels").key("panel-help"))
+            .chain(palette),
+    );
+    let header = pert_ui::Grid::new(
+        [pert_ui::Track::weighted(1.)?, pert_ui::Track::CONTENT],
+        [
+            Container::new(
+                Column::new([summary.key("summary")])
+                    .justify(pert_ui::Justify::Center)
+                    .align(pert_ui::Align::Stretch)
+                    .key("title-row"),
+            )
+            .padding(5)
+            .key("inset"),
+            actions.key("patch-actions"),
+        ],
+    )?;
     let patch = RegionLayout::new()
         .fixed()
-        .top(Row::new(header.into_iter().chain(palette).collect::<Vec<_>>()).key("patch-heading"))
+        .top(header.key("patch-heading"))
         .center(editor.key("editor"));
 
     Ok(Patch {

@@ -9,7 +9,7 @@
 | Last reviewed | 2026-10-21 |
 | Related | ADR-0030, ADR-0038, CAP-0017, LIMIT-0017, Phase 10E, EVD-0005 |
 | Supersedes | ADR-0038's `LIMIT-0017`-specific applications: the part 1 seven-entry table row; part 4's paragraphs assigning `Lossy retention/presentation budget`, `Protocol contract`, and `Investigating`; and the matching consequences and follow-up clauses saying no decision owns the row. ADR-0038's general condition 4 remains unchanged |
-| Superseded by | — |
+| Superseded by | [ADR-0109](ADR-0109-local-mcp-delivery.md) resolves the Phase 10E deferral only |
 
 ## Context
 

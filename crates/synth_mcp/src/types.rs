@@ -505,9 +505,8 @@ pub struct ParamTypeInfo {
     /// Parameter name (use with set_parameter).
     pub name: String,
     /// Description of what this parameter does.
-    // `default` is what tells schemars the field is optional; without it the
-    // published `outputSchema` lists a skipped field as `required` and the
-    // response no longer conforms to its own schema.
+    // rmcp generates the output schema in serialization mode, where
+    // skip_serializing_if makes this field optional.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     /// Minimum value.
@@ -4296,10 +4295,8 @@ impl<T> MutationResult<T> {
 /// `structuredContent` only under spec `2026-07-28` — SEP-2106 loosened it to
 /// any JSON value there. `2025-06-18` and `2025-11-25` define it as
 /// `{[key: string]: unknown}` and require `outputSchema` to be
-/// `type: "object"`, and rmcp negotiates down to whatever version a client
-/// asks for, echoing it back. Answering an array over a handshake that agreed
-/// to one of those revisions is a promise the server does not keep, and a
-/// client validating against what was agreed rejects the whole result.
+/// `type: "object"`. Both revisions remain reachable through `initialize`,
+/// so a client validating against the agreed revision can reject a bare array.
 ///
 /// Wrapping costs one key and makes every reply valid under every revision.
 /// One generic type rather than 23 named envelopes: the key carries no

@@ -168,6 +168,8 @@ impl Workspace {
     fn document(&self, id: NativeDocumentId) -> Result<Document, Error> {
         let snapshot = self.files.borrow().snapshot(&id)?;
         Ok(Document {
+            #[cfg(test)]
+            last_operation: None,
             workspace: self.clone(),
             id,
             snapshot,
@@ -229,6 +231,8 @@ pub(crate) type SnapshotObserver = Box<dyn Fn(&ProjectSnapshot) -> Result<(), Ru
 /// A mounted document holds an immutable observation of its current revision.
 /// The workspace retains the sole mutable application and file authority.
 pub(crate) struct Document {
+    #[cfg(test)]
+    pub(crate) last_operation: Option<OperationResult>,
     pub projection: Option<SnapshotObserver>,
     pub workspace: Workspace,
     pub(crate) id: NativeDocumentId,
@@ -407,6 +411,8 @@ impl Document {
             // The edit is already committed. Keep its outcome independent of UI feedback.
             self.report_status(format!("Could not refresh project selections. {error}"));
         }
+        #[cfg(test)]
+        let result = self.last_operation.insert(result);
         if !result.diagnostics().is_empty() {
             return Err(format!("Project edit: {:?}", result.diagnostics()).into());
         }

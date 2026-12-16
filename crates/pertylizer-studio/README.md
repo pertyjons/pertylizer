@@ -11,6 +11,127 @@ See [NEXT.md](NEXT.md) for the keyboard and editing workflows and current implem
 The [UI foundation](ui-foundation.md) describes the shell, editor
 registry, project replacement and audition selection.
 
+## UI review
+
+From the repository root, run the local review with Python 3.9+ and Pillow.
+
+```sh
+python3 -B crates/pertylizer-studio/check_ui.py
+```
+
+Open the printed `index.html`. Keep its whole directory when moving it.
+The report links the gallery, test log, parameter inventory, layout measurements,
+revision, lockfile and obstruction evidence. A failed test or comparison exits
+nonzero. For changed images, inspect the reference, actual and difference
+links. See [visual review](#visual-regression-check) for the update procedure.
+Run the report and comparator unit tests with
+`python3 -B -m unittest discover -s crates/pertylizer-studio -p 'test_check_*.py'`.
+
+The report uses a synthetic Connection Lab. For a focused replay run
+`cargo test --locked -p pertylizer-studio ui_pilot::replay:: -- --nocapture`.
+The [gesture sequences](src/app/tests/ui_pilot/replay.rs) require the primary
+window and resolve targets from the mounted controls before each action.
+The [input helpers](src/app/tests/ui_pilot/input.rs) reject stale geometry
+and a blocking command palette. Each of three workflows runs twice. The
+report links the planned and executed steps, target geometry and a snapshot
+for each interruption. The blocked edit and interrupted drag must stop
+before the next step. A separate edit must then reach 512.5 Hz. Replay
+uses built-in actions and values only.
+
+[Layout checks](src/app/tests/ui_pilot/layout.rs) cover both themes, three sizes
+and two zoom levels. Each view checks the oscillator dial row, selected
+controls and framework validation. Reported text shortening appears as a note.
+These layout checks do not measure every wrapped label.
+
+### Parameter coverage
+
+Choose **Field results** and filter by module, label or path. The checkbox
+shows failed or skipped checks, fixed values and controls present on only
+one surface. The links to Parameters and Interaction data separate the
+descriptor inventory from this run's observations. The inventory's
+`pilot_scope` refers to the oscillator in the full workspace.
+
+Run the [isolated field tests](src/views/module/tests/sweep.rs) directly with
+`cargo test --locked -p pertylizer-studio tests::sweep:: -- --nocapture`.
+Set `STUDIO_UI_EVIDENCE` to an existing directory to keep the result JSON.
+Each test fixture mounts a module card and its outline rows. Each editable
+field gets a change through the row and through the card where available.
+Both edits start at the initial value. The controls may choose different
+valid values, for example stepping a waveform versus choosing from a list.
+The test checks the native value, both presentations, sibling parameters
+and the project after undo, redo and a final undo. It explicitly refreshes
+the isolated controls after history changes.
+
+The Mod Matrix grid size has only an outline row. Script results cover two
+editable root declarations and one fixed declaration. Hosted scripts,
+exhaustive combinations, physical pointer reachability and application
+history shortcuts across every module remain outside this check. The
+oscillator pilot separately tests application history shortcuts.
+
+## Component gallery
+
+Browse isolated module cards and compare Connection Lab captures without a
+running Studio process. Generate the offline gallery from the workspace root.
+
+```sh
+mkdir -p target
+STUDIO_GALLERY="$PWD/target" cargo test --locked -p pertylizer-studio --bin pertylizer-studio tests::gallery::export -- --ignored --nocapture
+```
+
+Open `index.html` in the printed directory. Keep the PNG files beside it.
+Search by module, label or field path, filter by category and choose Compare
+for light and dark screenshots. Use Workspace to compare 100% and 125% zoom.
+Open a capture at its original size to judge pixels. The adjacent
+`gallery.json` contains the synthetic fixture values and image dimensions.
+No project files, audio device, MCP connection or web server are needed.
+
+The controls in the pictures are static. Isolated cards use illustrative
+socket indicators. Their native values and defaults can differ. The fixture
+for the sampler includes a generated asset. The modulation matrix has two
+authored routes, and the Script card shows two declared parameters. See
+[UI tooling](../../plans/ui-tooling/README.md) for coverage and limitations.
+
+## Visual regression check
+
+Run from the repository root with Python 3.9+ and Pillow. This local check
+uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
+Review the [references](visual/) on Linux x86-64 with the locked
+pert-ui revision `201266c`.
+
+```sh
+python3 -B crates/pertylizer-studio/check_visual.py
+python3 -B -m unittest discover -s crates/pertylizer-studio -p test_check_visual.py
+```
+
+The first command runs the gallery tests and exports a new gallery under
+`target/studio-visual-*`. It compares the oscillator, sampler, modulation
+matrix and Script cards and all six window configurations in both themes.
+A failed capture, missing reference, size change or single changed RGBA
+channel fails the run. The ordinary Rust suite checks scroll geometry
+without Pillow. The second command tests the comparison itself.
+
+Read `capture.log` for render failures or `report.txt` for differences.
+Open the generated gallery and compare the affected image with its
+`expected-*.png`. For equal sizes, white in `diff-*.png` marks changed
+pixels. Bounds exclude the right and bottom edges. The run also saves
+the lockfile and Git revision. For local changes to Rust sources, Cargo
+manifests, Studio sources, reference images and the checker, it records
+paths and SHA-256 digests or deletion markers. Keep the worktree stable
+during the run.
+
+For an intended change, inspect both themes at original size, explain
+the change in review, copy only the affected PNGs into `visual/` and
+rerun the check. The checker never updates references. Matching images
+can preserve known defects. The current window references include
+joined tabs, a single-row footer, a flexible patch
+heading and keyboard actions beside the keys. The card references are unchanged.
+
+At 640 × 480 and 125% zoom, use the transport overflow for navigation,
+meter, position and audio. Action feedback shares the heading with the instrument.
+Hover over either label for its full text and over the title for patch
+shortcuts. The sidebar icon restores both panels. Scroll the editor to
+reach the lower tree.
+
 ## Workspace trial
 
 The [workspace plan](workspace-plan.md) maps the V1 inventory to Studio
@@ -173,7 +294,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui
-and pert-ui-extras 0.3.176 at Git revision `3129aeb`. A clean build needs
+and pert-ui-extras 0.3.179 at Git revision `201266c`. A clean build needs
 access to that commit, either on the remote or in Cargo's Git cache.
 The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
@@ -193,6 +314,48 @@ and omissions and can be exported from the File menu. On Linux x86_64 the
 File menu also offers surviving autosaves after a restart. Canvas layout
 gestures remain local to Studio.
 
+### Read a V2 archive over MCP on Linux
+
+Build with `cargo build --locked -p pertylizer-studio`. Configure a trusted
+local client to launch the binary with distinct anonymous stdin and stdout
+pipes. For example, from the repository root use this server entry.
+
+```json
+{
+  "command": "target/debug/pertylizer-studio",
+  "args": [
+    "--mcp-v2", "--project", "corpus/v2-reference/native-projects/subtractive-voice.ptz.zip",
+    "--allow-project", "--allow-analysis"
+  ]
+}
+```
+
+This process reads one immutable snapshot without opening a GUI or audio
+device. Use absolute paths if the client starts elsewhere. No tools are
+granted by default. Keep the arguments in the order shown. Use only
+`--allow-project` for the overview. Adding `--allow-analysis` also grants
+authored note analysis. Close the pipes or stop the process to revoke all
+access. Relaunch to change grants or load later file edits. No write, UI,
+audio, job or network capability is available in this mode.
+
+1. Call `v2_project` with `{}`. Its counts cover tracks, instruments and
+   patterns. The first page contains up to 32 pattern IDs. Pass the returned
+   `next` object as `after` until `next` is null.
+2. Call `v2_analyze_pattern` with `revision` from the overview and one
+   `pattern` string from that page. The example's pattern `"11"` has four
+   authored notes and an A minor candidate. The MIDI range, pitch class
+   counts (C = 0) and chord candidates describe the written notes before
+   arrangement or playback transformations. The limit is 4,096 notes.
+3. On `invalid_cursor` or `invalid_selection`, restart with a fresh overview.
+   `analysis_unavailable` means the pattern is absent or cannot be analyzed
+   under the limit. Unknown or unauthorized tools are absent from discovery
+   and fail direct calls.
+
+The read-only process has its own tool catalog. In the existing graphical
+`--mcp` session, `v2_project` still describes parameter nodes.
+
+### Connect to a visible Studio window
+
 To connect an MCP client to the same document as the visible Studio window,
 build Studio and configure a stdio server whose command is the
 `pertylizer-studio` executable and whose arguments include `--mcp`. Add
@@ -206,6 +369,12 @@ fresh document token. Tools remain available while tabs are detached or Studio
 windows are minimized. After an edit is restored because its view could not
 be updated, read the current revision before retrying. The V1 server retains
 its own endpoint.
+
+For MCP `2026-07-28`, use `server/discover` and attach the protocol version,
+client info and capabilities to each request. An `initialize` request for
+that version negotiates `2025-11-25` without catalog cache hints. Clients
+using that handshake must honor the returned version. On Linux, pass the
+desktop display environment to the Studio subprocess so its window can open.
 
 For a static numeric field, `native_bounds` and its inclusion flags describe the
 serialized domain in `native_unit`. `minimum`, `maximum`, `scale` and
