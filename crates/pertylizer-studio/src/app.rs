@@ -4,6 +4,7 @@ mod audition;
 mod commands;
 mod context;
 mod files;
+mod inspector;
 mod keyboard;
 mod layout;
 mod objects;
@@ -134,7 +135,7 @@ fn mount_with_commands(
         recovery_status.clone(),
         mcp_document.clone(),
     )?;
-    let mut file_items = files.menu();
+    let mut file_items = files.menu(&session.instruments)?;
     if owner.borrow().core.workspace.has_recovery() {
         file_items.push(recovery::menu(
             &owner,
@@ -194,15 +195,22 @@ fn mount_with_commands(
             None => detail,
         });
     }
+    let revision = patch.revision;
     let selections = session.nav.objects.observer(session.nav.status.clone());
     let audition = Rc::downgrade(&session.audition);
+    let projection = Rc::downgrade(&session.projection);
     owner.borrow_mut().core.projection = Some(Box::new(move |snapshot| {
         let cancelled = audition
             .upgrade()
             .map(|controller| controller.changed(snapshot))
             .transpose();
         let refreshed = selections(snapshot);
+        let followed = projection
+            .upgrade()
+            .map_or(Ok(()), |palette| palette.follow(snapshot));
+        revision.set(snapshot.revision().ordinal())?;
         cancelled?;
+        followed?;
         refreshed
     }));
     commands.attach(&session);
@@ -312,8 +320,16 @@ mod tests {
     }
 
     fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) -> TestResult {
-        ui.pointer_input(PointerEvent::new(point, kind))?;
-        Driver::new(ui).settle()?;
+        Driver::new(ui).pointer(point, kind)?;
+        Ok(())
+    }
+
+    // Saved cards may overlap. Expose both sockets before testing a cable gesture.
+    fn move_card(ui: &mut Runtime, root: &WidgetId, key: &str, dx: f32, dy: f32) -> TestResult {
+        let card = ui.find_descendant(root, key)?.ok_or("card")?;
+        let bounds = ui.bounds(&card)?.ok_or("card bounds")?;
+        let title = Point::new(bounds.x() + 28., bounds.y() + 10.)?;
+        Driver::new(ui).drag(title, title.offset(dx, dy)?)?;
         Ok(())
     }
 
@@ -421,23 +437,18 @@ mod tests {
         let osc = selected(&ui).ok_or("new oscillator")?;
         choose(&mut ui, "add-module", "Filter")?;
         let filter = selected(&ui).ok_or("new filter")?;
+        move_card(&mut ui, &root, &filter, 0., 180.)?;
         let socket = |card: &str, key: &str| -> Result<Point, Box<dyn std::error::Error>> {
             let card = ui.find_descendant(&root, card)?.ok_or("card")?;
             let port = ui.find_descendant(&card, key)?.ok_or("socket")?;
             let r = ui.bounds(&port)?.ok_or("socket bounds")?;
-            Ok(Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?)
+            Ok(r.center())
         };
         let origin = socket(&osc, "out-out")?;
         let target = socket(&filter, "in-in")?;
         let filter_out = socket(&filter, "out-out")?;
         let amplifier_in = socket(&format!("node-{}", amp.as_u64()), "in-in")?;
-        pointer(&mut ui, origin, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, target, PointerKind::Move)?;
-        pointer(
-            &mut ui,
-            target,
-            PointerKind::Release(PointerButton::Primary),
-        )?;
+        Driver::new(&mut ui).drag(origin, target)?;
         let heading = ui.find_descendant(&root, "instrument")?.ok_or("heading")?;
         assert!(
             Driver::new(&mut ui)
@@ -474,26 +485,10 @@ mod tests {
             }
         };
         assert_eq!(count(&ui)?, base_count);
-        pointer(
-            &mut ui,
-            filter_out,
-            PointerKind::Press(PointerButton::Primary),
-        )?;
-        pointer(&mut ui, amplifier_in, PointerKind::Move)?;
-        pointer(
-            &mut ui,
-            amplifier_in,
-            PointerKind::Release(PointerButton::Primary),
-        )?;
+        Driver::new(&mut ui).drag(filter_out, amplifier_in)?;
         assert_eq!(count(&ui)?, base_count + 1);
         // A second drag to the filter input must now be refused without replacing the cable.
-        pointer(&mut ui, origin, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, target, PointerKind::Move)?;
-        pointer(
-            &mut ui,
-            target,
-            PointerKind::Release(PointerButton::Primary),
-        )?;
+        Driver::new(&mut ui).drag(origin, target)?;
         let status = ui
             .find_descendant(&root, "cable-status")?
             .ok_or("refusal")?;
@@ -519,19 +514,18 @@ mod tests {
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
+        move_card(&mut ui, &root, &target, 50., 0.)?;
         let socket = |module: &str, port: &str| -> Result<Point, Box<dyn std::error::Error>> {
             let card = ui.find_descendant(&root, module)?.ok_or("card")?;
             let socket = ui.find_descendant(&card, port)?.ok_or("port")?;
             let r = ui.bounds(&socket)?.ok_or("port bounds")?;
-            Ok(Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?)
+            Ok(r.center())
         };
         let start = socket(&source, "out-out")?;
         let stop = socket(&target, "in-in")?;
         let cv = socket(&target, "in-cutoff_cv")?;
         for (end, expected) in [(cv, "3"), (stop, "4")] {
-            pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
-            pointer(&mut ui, end, PointerKind::Move)?;
-            pointer(&mut ui, end, PointerKind::Release(PointerButton::Primary))?;
+            Driver::new(&mut ui).drag(start, end)?;
             let status = ui
                 .find_descendant(&root, "cable-status")?
                 .ok_or("feedback")?;
@@ -815,12 +809,13 @@ mod tests {
             })
         };
         let lfo = selected(&ui).ok_or("new LFO")?;
+        move_card(&mut ui, &root, &lfo, 320., 255.)?;
         let socket =
             |ui: &Runtime, module: &str, port: &str| -> Result<Point, Box<dyn std::error::Error>> {
                 let card = ui.find_descendant(&root, module)?.ok_or("card")?;
                 let socket = ui.find_descendant(&card, port)?.ok_or("port")?;
                 let r = ui.bounds(&socket)?.ok_or("port bounds")?;
-                Ok(Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?)
+                Ok(r.center())
             };
         let status = |ui: &mut Runtime| -> Result<String, Box<dyn std::error::Error>> {
             let status = ui
@@ -844,10 +839,11 @@ mod tests {
                        port: &str|
          -> Result<Option<String>, Box<dyn std::error::Error>> {
             let (start, end) = (socket(ui, from, "out-out")?, socket(ui, to, port)?);
-            pointer(ui, start, PointerKind::Press(PointerButton::Primary))?;
-            pointer(ui, end, PointerKind::Move)?;
-            let shown = hint(ui);
-            pointer(ui, end, PointerKind::Release(PointerButton::Primary))?;
+            let mut driver = Driver::new(ui);
+            let mut drag = driver.begin_drag(start)?;
+            drag.move_to(end)?;
+            let shown = hint(drag.runtime());
+            drag.release()?;
             Ok(shown)
         };
         // Under Stage 8, LFO out → Filter cutoff_cv connects directly as a cable.
@@ -1016,6 +1012,10 @@ mod tests {
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
+        let reset = ui
+            .find_descendant(&root, "reset-parameter")?
+            .ok_or("reset")?;
+        assert!(Driver::new(&mut ui).semantics(&reset)?.disabled);
         for (button, query, count) in [
             (
                 "connections",
@@ -1041,7 +1041,7 @@ mod tests {
         }
         let tree = ui
             .find_descendant(&root, "module-tree")?
-            .ok_or("module tree")?;
+            .ok_or("module list")?;
         let selected = ui
             .inspect()
             .components
@@ -1095,18 +1095,15 @@ mod tests {
             );
         }
 
-        // The card draws the shapes; the tree's list describes each one.
-        for key in [
-            format!("module-{selected}"),
-            format!("module-{selected}/parameters"),
-        ] {
-            let row = ui.find(&tree, &[&key])?.ok_or("LFO tree row")?;
-            Driver::new(&mut ui).click(&row)?;
-            ui.focus(&tree)?;
-            Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
-        }
+        // Enter activates the newly created module even though it is already selected.
+        ui.focus(&tree)?;
+        Driver::new(&mut ui).key(KeyCode::Enter)?;
+        Driver::new(&mut ui).settle()?;
         let wave = ui
-            .find(&tree, &[&format!("module-{selected}/parameters/waveform")])?
+            .find_descendant(
+                &root,
+                &format!("inspect-module-{selected}/parameters/waveform"),
+            )?
             .ok_or("waveform row")?;
         ui.reveal(&wave)?;
         Driver::new(&mut ui).settle()?;
@@ -1134,6 +1131,7 @@ mod tests {
             .find_descendant(&root, "reset-parameter")?
             .ok_or("reset")?;
         let mut driver = Driver::new(&mut ui);
+        assert!(!driver.semantics(&reset)?.disabled);
         driver.click(&reset)?;
         driver.type_text("Modulation rate")?;
         driver.key(KeyCode::Enter)?;
@@ -1183,7 +1181,6 @@ mod tests {
             .ok_or("bass canvas")?;
         let module = format!("node-{}", filter.id.as_u64());
         let frame = ui.find(&canvas, &[&module])?.ok_or("filter frame")?;
-        let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
         let readout = within(&ui, &frame, "cutoff", "value")?.ok_or("cutoff")?;
         let badge = within(&ui, &frame, "cutoff", "port-links")?.ok_or("link count")?;
         let dial = within(&ui, &frame, "cutoff", "knob")?.ok_or("cutoff knob")?;
@@ -1217,7 +1214,7 @@ mod tests {
         trace(&ui, "0", &module)?;
         Driver::new(&mut ui).click(&badge)?;
         trace(&ui, "2", &module)?;
-        let group = format!("module-{module}/connections/in-cutoff_cv");
+
         let edges: Vec<_> = bass
             .patch
             .graph
@@ -1227,31 +1224,22 @@ mod tests {
             .collect();
         assert_eq!(edges.len(), 2);
         for e in edges {
-            let key = format!("{group}/{}", e.id.as_u64());
-            let row = ui.find(&modules, &[&key])?.ok_or("cutoff source row")?;
+            let key = format!("edge-{}", e.id.as_u64());
+            let row = ui
+                .find_descendant(&root, &key)?
+                .ok_or("cutoff source row")?;
             ui.reveal(&row)?;
             Driver::new(&mut ui).settle()?;
             Driver::new(&mut ui).click(&row)?;
             trace(&ui, "1", &format!("node-{}", e.from.node.as_u64()))?;
+            let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
+            let filter = ui
+                .find(&modules, &[&format!("module-{module}")])?
+                .ok_or("filter")?;
+            Driver::new(&mut ui).click(&filter)?;
+            Driver::new(&mut ui).click(&badge)?;
+            trace(&ui, "2", &module)?;
         }
-        let params = ui
-            .find(&modules, &[&format!("module-{module}/parameters")])?
-            .ok_or("parameters")?;
-        ui.reveal(&params)?;
-        Driver::new(&mut ui).settle()?;
-        Driver::new(&mut ui).click(&params)?;
-        ui.focus(&modules)?;
-        Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
-        let cutoff_row = ui
-            .find(&modules, &[&format!("module-{module}/parameters/cutoff")])?
-            .ok_or("cutoff row")?;
-        let tree_badge = ui
-            .find_descendant(&cutoff_row, "port-links")?
-            .ok_or("tree link count")?;
-        ui.reveal(&tree_badge)?;
-        Driver::new(&mut ui).settle()?;
-        Driver::new(&mut ui).click(&tree_badge)?;
-        trace(&ui, "2", &module)?;
         assert!(matches!(
             Driver::new(&mut ui).semantics(&readout)?.value,
             Some(pert_ui::SemanticValue::Text(value)) if value=="860"
@@ -1288,7 +1276,7 @@ mod tests {
             })
             .ok_or("envelope cable")?;
         let row = ui
-            .find(&modules, &[&format!("{group}/{}", remaining.id.as_u64())])?
+            .find_descendant(&root, &format!("edge-{}", remaining.id.as_u64()))?
             .ok_or("surviving edge identity")?;
         ui.reveal(&row)?;
         Driver::new(&mut ui).settle()?;
@@ -1334,8 +1322,7 @@ mod tests {
                     bounds.y() + bounds.height() - 12.0
                 },
             )?;
-            pointer(&mut ui, point, PointerKind::Press(PointerButton::Primary))?;
-            pointer(&mut ui, point, PointerKind::Release(PointerButton::Primary))?;
+            Driver::new(&mut ui).click_at(point)?;
             assert_eq!(
                 (visible(&ui, "instrument-tree"), visible(&ui, "module-tree")),
                 (instruments, modules)
@@ -1348,14 +1335,14 @@ mod tests {
         }
         assert!(!visible(&ui, "instrument-tree") && !visible(&ui, "module-tree"));
         let restore = ui
-            .find_descendant(&root, "show-both-panels")?
+            .find_descendant(&root, "toggle-patch-panels")?
             .ok_or("restore")?;
         Driver::new(&mut ui).click(&restore)?;
         assert!(visible(&ui, "instrument-tree") && visible(&ui, "module-tree"));
         Ok(())
     }
     #[test]
-    fn stockholm_cards_fit_their_rows_and_ports_without_overlapping() -> TestResult {
+    fn stockholm_cards_contain_their_rows_and_ports() -> TestResult {
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let song = crate::song::Song::open().map_err(|e| e as Box<dyn std::error::Error>)?;
@@ -1376,18 +1363,22 @@ mod tests {
             Driver::new(&mut ui).settle()?;
             Driver::new(&mut ui).click(&row)?;
             let patch = ui.find_descendant(&canvas, &key)?.ok_or("missing patch")?;
-            let mut placed: Vec<Rect> = Vec::new();
             for card in ui.children(&patch)? {
                 let frame = ui.bounds(&card)?.ok_or("missing card bounds")?;
                 let footer = ui.find(&card, &["footer"])?.ok_or("missing footer")?;
                 let footer = ui.bounds(&footer)?.ok_or("missing footer bounds")?;
                 let body = ui.find(&card, &["content"])?.ok_or("missing controls")?;
+                // Keep subpixel tolerance at the card and footer edges.
+                let content = Rect::new(
+                    frame.x() - 0.01,
+                    frame.y() - 0.01,
+                    frame.width() + 0.02,
+                    footer.y() - frame.y() + 0.02,
+                )?;
                 for row in ui.children(&body)? {
                     let r = ui.bounds(&row)?.ok_or("missing row bounds")?;
                     assert!(
-                        r.x() >= frame.x() - 0.01
-                            && r.x() + r.width() <= frame.x() + frame.width() + 0.01
-                            && r.y() + r.height() <= footer.y() + 0.01,
+                        content.contains_rect(r),
                         "{} row {}",
                         ui.key(&card)?,
                         ui.key(&row)?
@@ -1400,17 +1391,6 @@ mod tests {
                         assert!(port.y() + port.height() <= footer.y());
                     }
                 }
-                for other in &placed {
-                    assert!(
-                        frame.x() >= other.x() + other.width()
-                            || other.x() >= frame.x() + frame.width()
-                            || frame.y() >= other.y() + other.height()
-                            || other.y() >= frame.y() + frame.height(),
-                        "overlap in {}",
-                        instrument.name
-                    );
-                }
-                placed.push(frame);
                 checked += 1;
             }
         }
@@ -1468,18 +1448,15 @@ mod tests {
         driver.type_text("812")?;
         driver.key(KeyCode::Enter)?;
         let second_row = format!("module-{second}");
-        for key in [second_row.clone(), format!("{second_row}/parameters")] {
-            let row = ui.find(&modules, &[&key])?.ok_or("oscillator tree row")?;
-            Driver::new(&mut ui).click(&row)?;
-            ui.focus(&modules)?;
-            Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
-        }
+        let row = ui.find(&modules, &[&second_row])?.ok_or("oscillator row")?;
+        Driver::new(&mut ui).click(&row)?;
+        Driver::new(&mut ui).settle()?;
         let waveform = ui
-            .find(&modules, &[&format!("{second_row}/parameters/waveform")])?
-            .ok_or("tree waveform")?;
+            .find_descendant(&root, &format!("inspect-{second_row}/parameters/waveform"))?
+            .ok_or("inspector waveform")?;
         let anchor = ui
             .find_descendant(&waveform, "select")?
-            .ok_or("tree selector anchor")?;
+            .ok_or("inspector selector anchor")?;
         ui.reveal(&anchor)?;
         Driver::new(&mut ui).settle()?;
         let mut driver = Driver::new(&mut ui);
@@ -1498,17 +1475,20 @@ mod tests {
             Some(pert_ui::SemanticValue::Text("Triangle".into()))
         );
         for (field, text) in [("frequency", "512.5"), ("pulse_width", "37.5")] {
-            let tree_editor = ui
+            let inspector_editor = ui
                 .find_descendant(
-                    &ui.find(&modules, &[&format!("{second_row}/parameters/{field}")])?
-                        .ok_or("numeric tree row")?,
+                    &ui.find_descendant(
+                        &root,
+                        &format!("inspect-{second_row}/parameters/{field}"),
+                    )?
+                    .ok_or("numeric inspector row")?,
                     "value",
                 )?
-                .ok_or("numeric tree editor")?;
-            ui.reveal(&tree_editor)?;
+                .ok_or("numeric inspector editor")?;
+            ui.reveal(&inspector_editor)?;
             Driver::new(&mut ui).settle()?;
             let mut driver = Driver::new(&mut ui);
-            driver.click(&tree_editor)?;
+            driver.click(&inspector_editor)?;
             driver.type_text(text)?;
             driver.key(KeyCode::Enter)?;
             let canvas_editor =
@@ -1541,10 +1521,9 @@ mod tests {
             }));
             ui.focus(&modules)?;
             Driver::new(&mut ui).key(KeyCode::End)?;
-            assert_eq!(
-                ui.find(&modules, &["Inserts"])?.is_some(),
-                instrument == &strings
-            );
+            let last = ui.children(&patch)?.last().cloned().ok_or("last module")?;
+            let key = format!("module-{}", ui.key(&last)?);
+            assert!(ui.find(&modules, &[&key])?.is_some(), "{key}");
         }
         for (key, expected) in [(first, "Pulse"), (second, "Triangle")] {
             let osc = ui.find(&target, &[key])?.ok_or("oscillator")?;
@@ -1647,10 +1626,9 @@ mod tests {
                     else {
                         return None;
                     };
-                    let x = rect.x() + rect.width() / 2.0;
-                    let y = rect.y() + rect.height() / 2.0;
-                    (rect.width() == rect.height() && hit.contains(Point::new(x, y).ok()?))
-                        .then_some((x, y))
+                    let center = rect.center();
+                    (rect.width() == rect.height() && hit.contains(center))
+                        .then_some((center.x(), center.y()))
                 })
             };
             let incoming = socket_center(left).ok_or("painted input ring")?;
@@ -1687,7 +1665,7 @@ mod tests {
         verify(&mut ui)?;
         let frame = ui.bounds(&amplifier)?.ok_or("frame")?;
         let start = Point::new(frame.x() + 40.0, frame.y() + 18.0)?;
-        let end = Point::new(start.x() + 24.0, start.y() + 30.0)?;
+        let end = start.offset(24.0, 30.0)?;
         pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
         pointer(&mut ui, end, PointerKind::Move)?;
         verify(&mut ui)?;
@@ -2120,10 +2098,8 @@ mod tests {
         Driver::new(&mut ui).settle()?;
         assert!(!populated(&ui));
         let start = Point::new((left.x() + left.width() + right.x()) / 2., left.y() + 20.)?;
-        let end = Point::new(start.x() + 100., start.y())?;
-        pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, end, PointerKind::Move)?;
-        pointer(&mut ui, end, PointerKind::Release(PointerButton::Primary))?;
+        let end = start.offset(100., 0.)?;
+        Driver::new(&mut ui).drag(start, end)?;
         assert!(ui.bounds(&keys)?.ok_or("resized keys")?.width() > left.width());
         assert!(ui.bounds(&plot)?.ok_or("resized history")?.width() < right.width());
         let toggle = find(&ui, "toggle-note-history")?;
@@ -2318,10 +2294,8 @@ mod tests {
         let oscillator = ui.find_descendant(&canvas, "node-42")?.ok_or("node-42")?;
         let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let start = Point::new(before.x() + 50.0, before.y() + 20.0)?;
-        let end = Point::new(start.x() + 60.0, start.y() + 35.0)?;
-        pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, end, PointerKind::Move)?;
-        pointer(&mut ui, end, PointerKind::Release(PointerButton::Primary))?;
+        let end = start.offset(60.0, 35.0)?;
+        Driver::new(&mut ui).drag(start, end)?;
         let moved = ui.bounds(&oscillator)?.ok_or("moved")?;
         assert!((moved.x() - before.x() - 60.0).abs() < 0.01);
         assert!((moved.y() - before.y() - 35.0).abs() < 0.01);
@@ -2358,11 +2332,7 @@ mod tests {
         let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let start = Point::new(before.x() + 40.0, before.y() + 20.0)?;
         pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
-        pointer(
-            &mut ui,
-            Point::new(start.x() + 70.0, start.y())?,
-            PointerKind::Move,
-        )?;
+        pointer(&mut ui, start.offset(70.0, 0.)?, PointerKind::Move)?;
         ui.command_key_input(CommandKeyInput::new(
             KeyCode::Escape,
             KeyAction::Press,
@@ -2407,7 +2377,7 @@ mod tests {
         let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let bounds = ui.bounds(&canvas)?.ok_or("canvas bounds")?;
         let anchor = Point::new(bounds.x() + 10.0, bounds.y() + 10.0)?;
-        let pan_end = Point::new(anchor.x() + 30.0, anchor.y() + 20.0)?;
+        let pan_end = anchor.offset(30.0, 20.0)?;
         pointer(&mut ui, anchor, PointerKind::Press(PointerButton::Middle))?;
         pointer(&mut ui, pan_end, PointerKind::Move)?;
         pointer(
@@ -2425,10 +2395,8 @@ mod tests {
         let zoomed = ui.bounds(&oscillator)?.ok_or("zoomed")?;
         assert!((zoomed.width() - before.width() * 1.5).abs() < 0.01);
         let from = Point::new(zoomed.x() + 40.0, zoomed.y() + 20.0)?;
-        let to = Point::new(from.x() + 60.0, from.y())?;
-        pointer(&mut ui, from, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, to, PointerKind::Move)?;
-        pointer(&mut ui, to, PointerKind::Release(PointerButton::Primary))?;
+        let to = from.offset(60.0, 0.)?;
+        Driver::new(&mut ui).drag(from, to)?;
         let moved = ui.bounds(&oscillator)?.ok_or("moved")?;
         assert!((moved.x() - zoomed.x() - 60.0).abs() < 0.01);
         ui.command_key_input(CommandKeyInput::new(
@@ -2458,10 +2426,8 @@ mod tests {
         let filter = ui.find_descendant(&root, "node-43")?.ok_or("filter")?;
         let bounds = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let from = Point::new(bounds.x() + 30.0, bounds.y() + 20.0)?;
-        let to = Point::new(from.x() + 150.0, from.y())?;
-        pointer(&mut ui, from, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, to, PointerKind::Move)?;
-        pointer(&mut ui, to, PointerKind::Release(PointerButton::Primary))?;
+        let to = from.offset(150.0, 0.)?;
+        Driver::new(&mut ui).drag(from, to)?;
         let oscillator_before = ui.bounds(&oscillator)?.ok_or("oscillator bounds")?;
         let filter_before = ui.bounds(&filter)?.ok_or("filter bounds")?;
         // Inspect actual painted heading glyph order, not the canvas's own
@@ -2487,16 +2453,16 @@ mod tests {
             .find(&modules, &["module-node-43"])?
             .ok_or("filter row")?;
         Driver::new(&mut ui).click(&row)?;
+        let oscillator_before = ui.bounds(&oscillator)?.ok_or("centered oscillator")?;
+        let filter_before = ui.bounds(&filter)?.ok_or("centered filter")?;
         let scene = ui.paint()?;
         assert!(
             heading(scene.commands(), oscillator_before).ok_or("oscillator heading")?
                 < heading(scene.commands(), filter_before).ok_or("filter heading")?
         );
         let overlap = Point::new(filter_before.x() + 30.0, filter_before.y() + 20.0)?;
-        let end = Point::new(overlap.x() + 30.0, overlap.y() + 20.0)?;
-        pointer(&mut ui, overlap, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, end, PointerKind::Move)?;
-        pointer(&mut ui, end, PointerKind::Release(PointerButton::Primary))?;
+        let end = overlap.offset(30.0, 20.0)?;
+        Driver::new(&mut ui).drag(overlap, end)?;
         assert_eq!(ui.bounds(&oscillator)?, Some(oscillator_before));
         let filter_after = ui.bounds(&filter)?.ok_or("moved filter")?;
         assert!((filter_after.x() - filter_before.x() - 30.0).abs() < 0.01);
@@ -2510,10 +2476,8 @@ mod tests {
         let module = ui.find_descendant(&root, "node-42")?.ok_or("module")?;
         let before = ui.bounds(&module)?.ok_or("bounds")?;
         let from = Point::new(before.x() + 40.0, before.y() + 80.0)?;
-        let to = Point::new(from.x() + 50.0, from.y() + 20.0)?;
-        pointer(&mut ui, from, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, to, PointerKind::Move)?;
-        pointer(&mut ui, to, PointerKind::Release(PointerButton::Primary))?;
+        let to = from.offset(50.0, 20.0)?;
+        Driver::new(&mut ui).drag(from, to)?;
         assert_eq!(ui.bounds(&module)?, Some(before));
         let menu = ui.find(&module, &["options"])?.ok_or("options")?;
         let footer = ui.find_descendant(&module, "footer")?.ok_or("footer")?;
@@ -2568,7 +2532,7 @@ mod tests {
         for branch in ["parameters", "connections", "properties"] {
             assert!(
                 ui.find(&modules, &[&format!("module-node-43/{branch}")])?
-                    .is_some(),
+                    .is_none(),
                 "{branch}"
             );
         }
@@ -2662,9 +2626,9 @@ mod tests {
         assert!(within(&ui, &card, "pan", "port-links")?.is_none());
         Driver::new(&mut ui).click(&badge)?;
         assert_eq!(canvas_trace(&ui)?, ("1".into(), amplifier.clone()));
-        let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
-        let row = format!("module-{amplifier}/connections/in-cv/{}", edge.id.as_u64());
-        let row = ui.find(&modules, &[&row])?.ok_or("cable row")?;
+        let row = ui
+            .find_descendant(&root, &format!("edge-{}", edge.id.as_u64()))?
+            .ok_or("cable row")?;
         ui.reveal(&row)?;
         Driver::new(&mut ui).settle()?;
         Driver::new(&mut ui).click(&row)?;
@@ -2754,7 +2718,7 @@ mod tests {
                 .children(&modules)?
                 .into_iter()
                 .next()
-                .ok_or("module tree row")?;
+                .ok_or("module list row")?;
             let height = ui.bounds(&row)?.ok_or("row bounds")?.height();
             assert!(
                 (height - expected).abs() < 0.01,

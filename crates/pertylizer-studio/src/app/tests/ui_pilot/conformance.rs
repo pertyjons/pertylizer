@@ -59,12 +59,12 @@ fn history(song: &mut Song, direction: HistoryDirection) -> TestResult {
 #[derive(Clone, Copy)]
 enum Route {
     Card,
-    Tree,
+    Inspector,
     Direct,
 }
 
 #[test]
-fn same_edit_from_card_tree_studio_and_windowless_owner() -> TestResult {
+fn same_edit_from_card_inspector_studio_and_windowless_owner() -> TestResult {
     let mut music = checked(Song::connection_lab())?;
     let (_, node, _) = checked(music.parameter_nodes())?
         .into_iter()
@@ -89,9 +89,9 @@ fn same_edit_from_card_tree_studio_and_windowless_owner() -> TestResult {
     history(&mut music, HistoryDirection::Redo)?;
     assert_eq!(content(&music)?, changed);
 
-    for route in [Route::Card, Route::Tree, Route::Direct] {
+    for route in [Route::Card, Route::Inspector, Route::Direct] {
         let mut lab = Lab::new()?;
-        lab.expand()?;
+        lab.inspect_module()?;
         let before = lab.owner.borrow().core.snapshot().revision();
         assert_eq!(content(&lab.owner.borrow())?, initial);
         match route {
@@ -105,8 +105,8 @@ fn same_edit_from_card_tree_studio_and_windowless_owner() -> TestResult {
                 Driver::new(&mut lab.ui).settle()?;
             }
             _ => {
-                let widget = if matches!(route, Route::Tree) {
-                    lab.tree_frequency()?
+                let widget = if matches!(route, Route::Inspector) {
+                    lab.inspector_frequency()?
                 } else {
                     lab.frequency()?
                 };
@@ -137,7 +137,7 @@ fn same_edit_from_card_tree_studio_and_windowless_owner() -> TestResult {
             assert_eq!(checked(song.core.history_position())?.get(), position);
             assert_eq!(&content(&song)?, canonical);
         }
-        if matches!(route, Route::Tree) {
+        if matches!(route, Route::Inspector) {
             checked(crate::mcp::write_for_test(
                 lab.owner.clone(),
                 node,

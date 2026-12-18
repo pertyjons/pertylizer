@@ -193,10 +193,7 @@ fn resized_workspace() -> TestResult {
                 let click_row = |ui: &mut Runtime, row: &WidgetId| -> TestResult {
                     assert!(ui.reveal(row)?.is_revealed());
                     let bounds = ui.bounds(row)?.ok_or("row")?;
-                    let center = Point::new(
-                        bounds.x() + bounds.width() / 2.,
-                        bounds.y() + bounds.height() / 2.,
-                    )?;
+                    let center = bounds.center();
                     assert!(
                         viewport.contains(center),
                         "{w} {zoom} {bounds:?} {viewport:?}"
@@ -220,8 +217,10 @@ fn resized_workspace() -> TestResult {
                     .ok_or("oscillator")?;
                 click_row(&mut ui, &oscillator)?;
                 assert_eq!(canvas_trace(&ui)?.1, "node-42");
-                let restore = find(&ui, "show-both-panels")?;
-                click_row(&mut ui, &restore)?;
+                let sidebar = find(&ui, "toggle-patch-panels")?;
+                click_row(&mut ui, &sidebar)?;
+                click_row(&mut ui, &sidebar)?;
+                assert_eq!(canvas_trace(&ui)?.1, "node-42");
                 for key in [
                     "toggle-keyboard",
                     "toggle-note-history",

@@ -12,8 +12,10 @@ use synth_project_v2::{
     },
 };
 
-/// The most fields one edit may set together.
-pub(crate) const OPERATIONS: usize = 4;
+/// The most operations one edit may hold. Saving a canvas layout for the first
+/// time takes one for each module of an instrument. The same application-wide
+/// budget bounds multi-note and multi-clip edits in a single undo step.
+pub(crate) const OPERATIONS: usize = 1024;
 const RETAINED_HISTORY: usize = 32;
 
 pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -34,8 +36,6 @@ pub(crate) fn application_limits() -> Result<ApplicationLimits, Error> {
     let envelope_bytes = u64::try_from(format.json.bytes.get())?;
     let snapshot_budget = snapshot_budget()?.as_u64();
     Ok(ApplicationLimits {
-        // One gesture of a composite editor sets at most an MSEG node's
-        // time, level and following time.
         operations: OperationCount::new(OPERATIONS),
         document_bytes: DocumentByteCount::new(format.json.bytes.get()),
         history_units: HistoryUnitCount::new(RETAINED_HISTORY + 1),

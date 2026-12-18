@@ -84,7 +84,7 @@ D starts with the [audible patch demonstration](audition-plan.md).
 
 ## Workspace integration — 2026-12-13
 
-Studio uses the root workspace and pinned pert-ui and extras 0.3.179 at `201266c`. Run the checks
+Studio uses the root workspace and pinned pert-ui and extras 0.3.183 at `8687861`. Run the checks
 below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
 and the pinned public API before introducing any generic widget.
 
@@ -226,7 +226,7 @@ a format change and needs approval.
 ## User's chosen UI direction
 
 - Follow the [workspace specification](workspace-spec.md) for the Studio trial.
-  Patterns hosts the one-bar Piano Roll. The specialist tab list remains experimental.
+  Patterns hosts the Piano Roll. The specialist tab list remains experimental.
 - The first row contains File, Edit, View, Settings and Help without branding.
 - Second row: inline Play, Stop and Record buttons, navigation history, inline BPM,
   time signature, song position and audio status. Keep those extra readouts.

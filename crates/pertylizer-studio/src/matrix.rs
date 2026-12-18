@@ -7,7 +7,7 @@ use synth_project_v2::authoring::presentation::{PortDirection, PortType};
 use synth_project_v2::{
     authoring::{
         operations::{
-            DeleteEntity, GraphConnection, GraphTarget, NativeNodeFactory, NodeDraft,
+            AtomicEdit, GraphConnection, GraphTarget, NativeNodeFactory, NodeDraft,
             ProjectOperation,
         },
         parameter_fields::ParameterOwner,
@@ -234,10 +234,14 @@ fn eligible(graph: &GraphDefinition, cable: &GraphConnection) -> Result<Paramete
 }
 
 /// Writes the route, adding a matrix first when the plan has no slot. A
-/// matrix added for a route the document then refuses is deleted again, so
-/// the patch ends as it began.
+/// matrix added for a route the document then refuses is taken back, so
+/// the patch ends as it began. `placement` is part of adding a matrix.
 /// Returns the matrix that holds the route.
-pub(crate) fn apply(song: &mut Song, plan: RoutePlan) -> Result<NodeId, Error> {
+pub(crate) fn apply(
+    song: &mut Song,
+    plan: RoutePlan,
+    placement: Vec<ProjectOperation>,
+) -> Result<NodeId, Error> {
     let voice = |song: &Song| -> Result<GraphDefinition, Error> {
         song.core
             .snapshot()
@@ -254,13 +258,15 @@ pub(crate) fn apply(song: &mut Song, plan: RoutePlan) -> Result<NodeId, Error> {
         Some((matrix, slot)) => (matrix, slot, false),
         None => {
             let before = voice(song)?;
-            song.apply(ProjectOperation::AddNode {
+            let add = ProjectOperation::AddNode {
                 graph: GraphTarget::Existing(plan.graph),
                 draft: NodeDraft {
                     description: String::new(),
                     factory: NativeNodeFactory::ModMatrix(Default::default()),
                 },
-            })?;
+            };
+            let edit = std::iter::once(add).chain(placement).collect();
+            crate::document::apply_all(song, AtomicEdit::new(edit))?;
             let matrix = voice(song)?
                 .nodes
                 .iter()
@@ -283,16 +289,14 @@ pub(crate) fn apply(song: &mut Song, plan: RoutePlan) -> Result<NodeId, Error> {
     ];
     let expected = song.core.snapshot().revision().expected();
     if let Err(error) = song.write_fields_json(expected, matrix, &fields) {
-        if added
-            && let Err(undo) = song.apply(ProjectOperation::Delete(DeleteEntity::Node {
-                graph: plan.graph,
-                node: matrix,
-            }))
-        {
-            return Err(format!(
-                "{error}. Deleting the matrix added for the route also failed: {undo}"
-            )
-            .into());
+        if added {
+            let revision = song.core.snapshot().revision();
+            if let Err(undo) = crate::song::restore(song, revision) {
+                return Err(format!(
+                    "{error}. Removing the matrix added for the route also failed: {undo}"
+                )
+                .into());
+            }
         }
         return Err(error);
     }
@@ -328,7 +332,7 @@ mod tests {
                 parameter: ParameterSelector::Native(ParameterKey::try_from("cutoff".to_owned())?),
             },
         };
-        assert!(apply(&mut song, plan).is_err());
+        assert!(apply(&mut song, plan, Vec::new()).is_err());
         let after = song.core.snapshot();
         let ids = |graph: &GraphDefinition| graph.nodes.iter().map(|n| n.id).collect::<Vec<_>>();
         assert_eq!(

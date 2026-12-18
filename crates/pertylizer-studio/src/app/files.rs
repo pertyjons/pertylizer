@@ -102,7 +102,10 @@ impl Files {
             status,
         })
     }
-    pub(super) fn menu(&self) -> Vec<MenuItem> {
+    pub(super) fn menu(
+        &self,
+        instruments: &context::Instruments,
+    ) -> Result<Vec<MenuItem>, RuntimeError> {
         let mut items = vec![
             ("open", "Open…", Action::Open),
             ("import-v1", "Import V1 project…", Action::Import),
@@ -123,29 +126,33 @@ impl Files {
         }
         let snapshot = self.owner.borrow().core.snapshot();
         let data = snapshot.document().data();
-        let packages = data
-            .instruments
-            .iter()
-            .map(|instrument| {
+        let names = instruments.names();
+        let mut packages = Vec::new();
+        for instrument in &data.instruments {
+            let id = instrument.id;
+            let label = names.map(move |names| match names.get(&id) {
+                Some(name) => format!("Export preset {name}…"),
+                None => format!("Export preset {id}…"),
+            })?;
+            packages.push((
+                format!("preset-{id}"),
+                pert_ui::TextSource::from(label),
+                Action::Package(Selection::Instrument(id)),
+            ));
+        }
+        packages.extend(data.editor.layouts.iter().flat_map(|layout| {
+            layout.groups.iter().map(move |group| {
                 (
-                    format!("preset-{}", instrument.id),
-                    format!("Export preset {}…", instrument.name),
-                    Action::Package(Selection::Instrument(instrument.id)),
+                    format!("template-{}", group.id),
+                    format!("Export template {}…", group.name).into(),
+                    Action::Package(Selection::Group(layout.id, group.id)),
                 )
             })
-            .chain(data.editor.layouts.iter().flat_map(|layout| {
-                layout.groups.iter().map(move |group| {
-                    (
-                        format!("template-{}", group.id),
-                        format!("Export template {}…", group.name),
-                        Action::Package(Selection::Group(layout.id, group.id)),
-                    )
-                })
-            }));
+        }));
         let basic = items.len();
         let mut menu: Vec<_> = items
             .into_iter()
-            .map(|(key, label, action)| (key.to_owned(), label.to_owned(), action))
+            .map(|(key, label, action)| (key.to_owned(), pert_ui::TextSource::from(label), action))
             .chain(packages)
             .map(|(key, label, action)| {
                 let (dialog, selected, path) =
@@ -309,7 +316,7 @@ impl Files {
                 status.set(result.unwrap_or_else(|error| error.to_string()))
             }));
         }
-        menu
+        Ok(menu)
     }
     pub(super) fn wrap(
         self,

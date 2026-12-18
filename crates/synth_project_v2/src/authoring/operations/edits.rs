@@ -2,12 +2,19 @@
 use super::*;
 use crate::{
     automation::{AbsoluteTarget, AutomationPoint, TargetOwner, TrackLaneTarget},
-    document::{AudioTap, ChannelMix, ReturnSend},
+    document::{
+        AllocationMode, AudioTap, ChannelMix, InstrumentCategory, MidiChannelSelection,
+        Oversampling, PatchMetadata, ReturnSend, StealingStrategy,
+    },
     graph::{GraphDefinition, GraphEndpoint},
+    sampling::{KeyRange, UnitValue},
     timeline::{ClipPoint, RelativeTarget},
+    tuning::TuningSelection,
+    values::{AuthoredCents, GlideTime, PreviewOctave, ProjectColor, VoiceLimit},
 };
 
 mod automation;
+mod instruments;
 mod probes;
 mod routing;
 
@@ -96,6 +103,44 @@ pub enum TrackEdit {
     SetAutomationEnabled {
         track: TrackId,
         enabled: bool,
+    },
+}
+/// One authored instrument setting. Each edit leaves every sibling unchanged.
+/// Mix, trim and sidechain belong to [`RoutingEdit`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum InstrumentProperty {
+    Name(String),
+    Description(String),
+    Category(InstrumentCategory),
+    /// `None` removes the authored color.
+    Color(Option<ProjectColor>),
+    MidiChannel(MidiChannelSelection),
+    KeyRange(KeyRange),
+    Transpose(Transpose),
+    MaxVoices(VoiceLimit),
+    AllocationMode(AllocationMode),
+    StealingStrategy(StealingStrategy),
+    Oversampling(Oversampling),
+    UnisonDetune(AuthoredCents),
+    UnisonSpread(UnitValue),
+    VelocityAmpSensitivity(UnitValue),
+    VelocityFilterSensitivity(UnitValue),
+    Tuning(TuningSelection),
+    PreviewOctave(PreviewOctave),
+    /// `None` follows the project's default glide.
+    GlideOverride(Option<GlideTime>),
+}
+#[derive(Debug, Clone, PartialEq)]
+pub enum InstrumentEdit {
+    SetProperty {
+        instrument: InstrumentId,
+        property: InstrumentProperty,
+    },
+    /// Replace the credit and notes that travel with the instrument's patch.
+    SetPatchMetadata {
+        instrument: InstrumentId,
+        patch: PatchId,
+        metadata: PatchMetadata,
     },
 }
 #[derive(Debug, Clone, PartialEq)]
@@ -363,6 +408,14 @@ pub(super) fn routing(
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
     routing::apply(candidate, base, edit, touched)
+}
+pub(super) fn instrument(
+    candidate: &mut ProjectCandidate,
+    base: &ProjectDocument,
+    edit: InstrumentEdit,
+    touched: &mut BTreeSet<EditedEntity>,
+) -> Result<(), EditError> {
+    instruments::apply(candidate, base, edit, touched)
 }
 pub(super) fn automation(
     candidate: &mut ProjectCandidate,

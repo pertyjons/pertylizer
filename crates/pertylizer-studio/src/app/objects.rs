@@ -277,6 +277,11 @@ impl Browser {
                 _ => None,
             })
     }
+    pub(super) fn clear_placement(&self) -> Result<(), RuntimeError> {
+        self.selection(Workspace::Arrangement)
+            .ok_or(RuntimeError::Unmounted)?
+            .set(None)
+    }
     pub(super) fn placement(&self) -> Result<ReadSignal<Option<PlacementId>>, RuntimeError> {
         self.selection(Workspace::Arrangement)
             .ok_or(RuntimeError::Unmounted)?

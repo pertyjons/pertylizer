@@ -12,7 +12,7 @@ use crate::{
     components::{LogScale, ProgressiveKnob},
     document::{Error, app_error},
     song::Song,
-    views::outline::{Outline, OutlineContent, PortLinks},
+    views::outline::{Outline, OutlineContent, PortLinks, RowStyle},
 };
 use pert_ui::{
     Collapsible, ColumnMinimum, Dynamic, Grid, TextSource, Toggle, Tooltip, Track,
@@ -233,8 +233,53 @@ impl Part {
         }
     }
 
-    /// The control with its caption and unit on one line, for a tree.
-    fn row(&self, links: Option<&Links>, row_key: &str) -> Element {
+    fn outline(self: Rc<Self>, links: Option<Rc<Links>>, row_key: String) -> OutlineContent {
+        OutlineContent::Control {
+            label: self.label.clone(),
+            build: Rc::new(move |style| self.row(links.as_deref(), &row_key, style)),
+        }
+    }
+
+    fn decimal(&self, parameter: &Parameter<f32>) -> Element {
+        match pert_ui::InlineDecimal::for_parameter(parameter.clone())
+            .step(self.readout.inspector_step())
+        {
+            Ok(field) => field
+                .format(self.readout.inspector_format())
+                .unit(self.readout.unit.to_string())
+                .key("value"),
+            Err(error) => Label::new(error.to_string()).key("step-error"),
+        }
+    }
+
+    fn property(&self) -> Element {
+        match &self.control {
+            Control::Dial(bound) => self.decimal(&bound.parameter),
+            Control::Step(bound) => pert_ui::InlineInteger::for_parameter(bound.parameter.clone())
+                .unit(self.readout.unit.to_string())
+                .key("value"),
+            Control::Choice { choice, exact } => {
+                let shown = choice.parameter.clone();
+                let select = Dynamic::new(shown.snapshot(), move |cx, _| {
+                    pert_ui::Select::for_parameter(cx, shown.clone()).key("selector")
+                })
+                .key("choice");
+                match exact {
+                    Some(bound) => Column::new([select, self.decimal(&bound.parameter)])
+                        .align(pert_ui::Align::Stretch)
+                        .gap(4)
+                        .key("options"),
+                    None => select,
+                }
+            }
+            Control::Switch(_) | Control::Reference(_) => self.compact(""),
+        }
+    }
+
+    fn row(&self, links: Option<&Links>, row_key: &str, style: RowStyle) -> Element {
+        if style == RowStyle::Property {
+            return Tooltip::new(self.property(), self.help.clone()).key(row_key);
+        }
         let mut items = Vec::new();
         match &self.control {
             Control::Switch(_) => items.push(self.compact(&self.label)),
@@ -485,6 +530,59 @@ fn sections(
     Ok(shown)
 }
 
+/// Keep the same authored ordering and hosted Script identities as the card.
+pub(crate) fn field_details(node: &GraphNode) -> Vec<Element> {
+    let mut details = Vec::new();
+    for group in groups(node.id, &node.definition) {
+        let fields = match field::read(group.owner) {
+            Ok(fields) => fields,
+            Err(error) => {
+                details.push(
+                    Label::new(format!("Field metadata unavailable. {error}"))
+                        .key(format!("error-{}", group.node.as_u64())),
+                );
+                continue;
+            }
+        };
+        for field in fields {
+            let name = format!("{}{}", group.prefix, field.label);
+            let item = |key: &str, label: &str, value: String| {
+                Property::new(key, label.to_owned(), Label::new(value).key("value"))
+            };
+            let descriptor = PropertyGrid::new([
+                item("base", "Base", field.shown(&field.value)),
+                item("reset", "Reset", field.shown(&field.reset)),
+                item("native", "Native", field.value.to_string()),
+                item("node", "Node ID", group.node.as_u64().to_string()),
+                item("path", "Path", field.path.clone()),
+            ]);
+            let key = format!("field-{}{}", group.node.as_u64(), field.path);
+            let changed = if field.value == field.reset {
+                ""
+            } else {
+                " •"
+            };
+            details.push(
+                Collapsible::new(
+                    format!("{name}{changed}"),
+                    Column::new([
+                        descriptor.key("descriptor"),
+                        Label::new(field.help)
+                            .style(pert_ui::TextStyle::Caption)
+                            .key("help"),
+                    ])
+                    .gap(6)
+                    .align(pert_ui::Align::Stretch)
+                    .key("detail"),
+                )
+                .expanded(false)
+                .key(key),
+            );
+        }
+    }
+    details
+}
+
 /// A node's own fields, and those of the Scripts it hosts.
 struct Group<'a> {
     node: NodeId,
@@ -680,7 +778,7 @@ pub(in crate::views) fn panel(
             let part = Rc::new(part);
             tree.push((
                 format!("{}{key}", group.prefix),
-                OutlineContent::Control(Rc::new(move || part.row(Some(&links), &row_key))),
+                part.outline(Some(links), row_key),
             ));
         }
     }
@@ -777,11 +875,7 @@ pub(crate) fn project_parameters(
             };
             let key = format!("{node}{}", field.path);
             let part = Rc::new(Part::new(ui, target, field, live).map_err(app_error)?);
-            tree.add_content(
-                &node,
-                &key,
-                OutlineContent::Control(Rc::new(move || part.row(None, "row"))),
-            );
+            tree.add_content(&node, &key, part.outline(None, "row".to_owned()));
         }
     }
     let selection = pert_ui::ListSelection::new(ui, pert_ui::SelectionMode::Single);

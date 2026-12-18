@@ -10,11 +10,8 @@ use std::{cell::RefCell, rc::Rc};
 #[must_use]
 #[derive(Clone)]
 pub(super) struct Defaults {
-    sync_tools: Signal<bool>,
     layout: Rc<RefCell<Option<Workspace>>>,
     pub(super) global: pert_ui::ToolWindowController,
-    pub(super) keyboard_open: Signal<bool>,
-    pub(super) history_open: Signal<bool>,
 }
 
 pub(super) fn capture(ui: &Runtime, root: &WidgetId) -> Result<Workspace, Error> {
@@ -60,21 +57,11 @@ fn restore(ui: &mut Runtime, root: &WidgetId, layout: &Workspace) -> Result<(), 
 }
 
 impl Defaults {
-    pub(super) fn new(ui: &Runtime) -> Self {
+    pub(super) fn new() -> Self {
         Self {
-            sync_tools: ui.signal(false),
             layout: Default::default(),
             global: pert_ui::ToolWindowController::new(),
-            keyboard_open: ui.signal(true),
-            history_open: ui.signal(true),
         }
-    }
-
-    fn apply(&self, ui: &mut Runtime, root: &WidgetId, layout: &Workspace) -> Result<(), Error> {
-        let result = restore(ui, root, layout);
-        // A partial restore can change either tool before the controller attaches.
-        self.sync_tools.set(true)?;
-        result
     }
 
     pub(super) fn mount(
@@ -85,13 +72,13 @@ impl Defaults {
     ) -> Result<(), Error> {
         self.layout.replace(Some(capture(ui, root)?));
         if let Some(layout) = prior {
-            self.apply(ui, root, &layout?)?;
+            restore(ui, root, &layout?)?;
         }
         Ok(())
     }
     pub(super) fn reset(&self, ui: &mut Runtime, root: &WidgetId) -> Result<(), Error> {
         let layout = self.layout.borrow();
-        self.apply(
+        restore(
             ui,
             root,
             layout.as_ref().ok_or("Default layout unavailable.")?,
@@ -138,7 +125,6 @@ pub(super) fn menu(nav: &Navigation) -> Vec<MenuItem> {
 
 pub(super) type Requests = Signal<Vec<(Option<&'static str>, PresentationReceipt)>>;
 pub(super) struct WindowFeedback {
-    pub(super) defaults: Defaults,
     pub(super) children: Vec<Element>,
     pub(super) requests: Requests,
     pub(super) status: Signal<String>,
@@ -156,7 +142,12 @@ impl Navigation {
             .ok_or(RuntimeError::Unmounted)?;
         let owner = ui.window_of(&patch)?;
         let mut panels = Vec::new();
-        for key in ["module-tree", "instrument-tree", "session"] {
+        for key in [
+            "module-tree",
+            "instrument-tree",
+            "session",
+            "inspector-body",
+        ] {
             let content = ui
                 .find_descendant(&patch, key)?
                 .ok_or(RuntimeError::Unmounted)?;
@@ -226,9 +217,6 @@ impl Component for WindowFeedback {
         cx.place(0, pert_ui::Rect::from_size(size))
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if cx.read(&self.defaults.sync_tools.read_only())? {
-            cx.notifier().request();
-        }
         for (_, receipt) in cx.read(&self.requests.read_only())? {
             if cx.read(&receipt.status_binding())? != PresentationStatus::Pending {
                 cx.notifier().request();
@@ -238,16 +226,6 @@ impl Component for WindowFeedback {
         Ok(())
     }
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
-        let tools = &self.defaults;
-        if tools.sync_tools.get()? {
-            tools
-                .keyboard_open
-                .set(tools.global.is_expanded("keyboard")?)?;
-            tools
-                .history_open
-                .set(tools.global.is_expanded("note-history")?)?;
-            tools.sync_tools.set(false)?;
-        }
         let mut pending = Vec::new();
         let mut messages = Vec::<String>::new();
         for (title, receipt) in self.requests.get()? {

@@ -105,7 +105,7 @@ pub(super) struct Navigation {
 impl Navigation {
     pub(super) fn new(ui: &Runtime, owner: &SongOwner) -> Result<Self, RuntimeError> {
         let nav = Self {
-            defaults: super::layout::Defaults::new(ui),
+            defaults: super::layout::Defaults::new(),
             requests: ui.signal(Vec::new()),
             objects: Browser::new(ui, owner),
             root: Default::default(),

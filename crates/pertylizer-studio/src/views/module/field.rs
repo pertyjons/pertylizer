@@ -174,6 +174,36 @@ impl Readout {
         }
     }
 
+    /// Module parameters store f32 values, while InlineDecimal formats f64.
+    pub fn inspector_format(&self) -> pert_ui::NumberFormat<f64> {
+        let display = self.clone();
+        let parse = self.clone();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "The bound parameter supplies finite f32 values"
+        )]
+        pert_ui::NumberFormat::new(
+            "-000000000.0000",
+            move |value| display.exact(value as f32),
+            move |text| {
+                parse
+                    .native_token(text.trim())
+                    .and_then(|token| token.parse().ok())
+                    .ok_or(pert_ui::NumberInputError::InvalidNumber)
+            },
+        )
+    }
+
+    /// One display step in native units. Shift gives a tenth of this.
+    pub fn inspector_step(&self) -> f64 {
+        match self.scale {
+            Scale::Percent => 0.01,
+            Scale::Register(domain) if domain.display_unit == "s" => 0.01,
+            Scale::Register(domain) => domain.to_native(1.0),
+            Scale::Native => 0.01,
+        }
+    }
+
     /// Every authored digit.
     pub fn exact(&self, native: f32) -> String {
         match self.scale {

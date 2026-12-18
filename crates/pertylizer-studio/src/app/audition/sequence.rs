@@ -14,16 +14,22 @@ use synth_project_v2::{
 
 pub(super) struct Sequence {
     id: PatternId,
+    seek: Mutex<Option<synth_project_v2::notes::ClipTick>>,
     next: Mutex<(Arc<Bar>, ProjectRevision)>,
 }
 impl Sequence {
     pub fn new(bar: Bar, revision: ProjectRevision) -> Self {
         Self {
             id: bar.id,
+            seek: Default::default(),
             next: Mutex::new((Arc::new(bar), revision)),
         }
     }
 
+    pub fn seek(&self, at: synth_project_v2::notes::ClipTick) -> Result<(), JobError> {
+        *self.seek.lock().map_err(|_| JobError::Poisoned)? = Some(at);
+        Ok(())
+    }
     pub fn id(&self) -> PatternId {
         self.id
     }
@@ -55,6 +61,7 @@ impl Sequence {
         let Some(new) = data.patterns.iter().find(|p| p.id == self.id) else {
             return Err("Playing pattern removed");
         };
+        old.length = new.length;
         old.notes.clone_from(&new.notes);
         old.note_order.clone_from(&new.note_order);
         prior.allocation.clone_from(&data.allocation);
@@ -73,7 +80,11 @@ pub(super) struct Cursor {
     current: Option<Arc<Bar>>,
     position: FrameCount,
     index: usize,
-    held: bool,
+    events: Vec<(
+        FrameCount,
+        synth_core_v2::MidiNote,
+        Option<synth_project_v2::notes::NoteVelocity>,
+    )>,
     pub(super) triggered: bool,
 }
 
@@ -83,9 +94,21 @@ impl Cursor {
             current: None,
             position: FrameCount::ZERO,
             index: 0,
-            held: false,
+            events: Vec::new(),
             triggered: false,
         }
+    }
+    pub fn tick(
+        &self,
+        rate: DeviceSampleRate,
+        queued: FrameCount,
+    ) -> synth_project_v2::notes::ClipTick {
+        let frames = u64::from(rate.as_u32()) * 2;
+        let ticks = |frame: u64| frame * BAR.as_u64() / frames;
+        let now = ticks(self.position.as_u64());
+        let delay = ticks(queued.as_u64());
+        let length = self.current.as_ref().map_or(BAR, |b| b.length).as_u64();
+        synth_project_v2::notes::ClipTick::new((now + length - delay % length) % length)
     }
     // At 120 BPM a 4/4 bar lasts two seconds. Round absolute boundaries so
     // fractional sixteenths at 44.1 kHz never accumulate drift.
@@ -105,44 +128,81 @@ impl Cursor {
         let at = |tick: synth_project_v2::notes::ClipTick| {
             (tick.as_u64() * frames.as_u64() + BAR.as_u64() / 2) / BAR.as_u64()
         };
+        let mut request = source.seek.lock().map_err(|_| JobError::Poisoned)?.take();
         let mut started = None;
         while !samples.is_empty() {
-            let pos = self.position.as_u64();
             if self.current.is_none() {
                 let (bar, revision) = source.next.lock().map_err(|_| JobError::Poisoned)?.clone();
+                self.events.clear();
+                let mut next = [None; 128];
+                for (_, tone) in bar.notes.iter().rev() {
+                    if tone.velocity.as_unit() == synth_project_v2::sampling::UnitValue::MIN {
+                        continue;
+                    }
+                    let pitch = usize::from(tone.pitch.as_u8());
+                    let on = at(tone.start);
+                    let mut off = at(tone.end());
+                    // Leave the engine one quantum to retire a key before a retrigger.
+                    let next_on = at(next[pitch]
+                        .unwrap_or(synth_project_v2::notes::ClipTick::new(bar.length.as_u64())));
+                    off = off.min(next_on.saturating_sub(u64::from(QUANTUM_FRAMES)));
+                    if off <= on {
+                        return Err(JobError::Limit("Note too short to retrigger"));
+                    }
+                    next[pitch] = Some(tone.start);
+                    self.events
+                        .push((FrameCount::new(on), tone.pitch, Some(tone.velocity)));
+                    self.events.push((FrameCount::new(off), tone.pitch, None));
+                }
+                self.events.sort_by_key(|e| (e.0, e.2.is_some()));
                 self.current = Some(bar);
                 self.index = 0;
                 started = Some(revision);
             }
             let bar = self.current.as_ref().ok_or(JobError::State)?;
-            let mut end = frames.as_u64();
-            if let Some((_, tone)) = bar.notes.get(self.index) {
-                if pos == at(tone.start) && !self.held {
-                    plan.press_key(tone.pitch)?;
-                    self.held = true;
+            let cycle = at(synth_project_v2::notes::ClipTick::new(bar.length.as_u64()));
+            if let Some(tick) = request
+                .take()
+                .filter(|tick| tick.as_u64() < bar.length.as_u64())
+            {
+                let destination = at(tick);
+                // Rebuild gates after the discontinuity, including edges exactly at the
+                // destination. Retire the old gates before any new onset. This discarded
+                // quantum belongs to the old position, never to the device queue.
+                let next = self
+                    .events
+                    .partition_point(|edge| edge.0.as_u64() <= destination);
+                let gates = |count: usize| {
+                    let mut keys = [None; 128];
+                    for &(_, key, value) in self.events.iter().take(count) {
+                        keys[usize::from(key.as_u8())] = value.map(|velocity| (key, velocity));
+                    }
+                    keys
+                };
+                for (key, _) in gates(self.index).into_iter().flatten() {
+                    plan.sequence_edge(key, None)?;
+                }
+                if !plan.released() {
+                    let mut discard = [0.; QUANTUM_FRAMES as usize * 2];
+                    plan.render(&mut discard)?;
+                }
+                for (key, velocity) in gates(next).into_iter().flatten() {
+                    plan.sequence_edge(key, Some(velocity))?;
                     self.triggered = true;
                 }
-                // Settle note-off before a possible retrigger, including wrap.
-                let boundary = at(tone.end());
-                let adjacent = boundary == frames.as_u64()
-                    || bar
-                        .notes
-                        .get(self.index + 1)
-                        .is_some_and(|(_, next)| next.start == tone.end());
-                let off = if adjacent {
-                    boundary
-                        .checked_sub(u64::from(QUANTUM_FRAMES))
-                        .ok_or(JobError::State)?
-                } else {
-                    boundary
-                };
-                if self.held && pos == off {
-                    plan.release()?;
-                    self.held = false;
-                    self.index += 1;
-                    continue;
+                self.position = FrameCount::new(destination);
+                self.index = next;
+            }
+            let pos = self.position.as_u64();
+            let mut end = cycle;
+            while let Some(&(time, key, velocity)) = self.events.get(self.index) {
+                if time.as_u64() != pos {
+                    end = time.as_u64();
+                    break;
                 }
-                end = if self.held { off } else { at(tone.start) };
+                plan.sequence_edge(key, velocity)?;
+                self.triggered |= velocity.is_some();
+                self.index += 1;
             }
             let available = usize::try_from(end.checked_sub(pos).ok_or(JobError::State)?)
                 .map_err(|_| JobError::State)?;
@@ -154,7 +214,7 @@ impl Cursor {
             plan.render(block)?;
             samples = rest;
             let next = pos + u64::try_from(count).map_err(|_| JobError::State)?;
-            if next == frames.as_u64() {
+            if next == cycle {
                 self.current = None;
                 self.position = FrameCount::ZERO;
             } else {
@@ -186,6 +246,9 @@ mod tests {
         let mut song = Song::phrase_lab()?;
         let mut draft = phrase::empty()?;
         let first = Tone {
+            velocity: synth_project_v2::notes::NoteVelocity::new(
+                synth_project_v2::sampling::UnitValue::MAX,
+            ),
             pitch: MidiNote::new(69)?,
             start: ClipTick::new(960),
             length: TickSpan::new(480),
@@ -257,6 +320,9 @@ mod tests {
         for step in 0..16 {
             draft.notes.push(
                 Tone {
+                    velocity: synth_project_v2::notes::NoteVelocity::new(
+                        synth_project_v2::sampling::UnitValue::MAX,
+                    ),
                     start: ClipTick::new(step * phrase::STEP.as_u64()),
                     length: phrase::STEP,
                     pitch: key,
@@ -289,6 +355,102 @@ mod tests {
             }
         }
         assert_eq!(starts, 3);
+        Ok(())
+    }
+    #[test]
+    fn piano_roll_chord_releases_and_wraps_at_pattern_length() -> Result<(), Error> {
+        let mut song = Song::phrase_lab()?;
+        let mut draft = phrase::empty()?;
+        draft.length = synth_project_v2::patterns::ClipLength::try_from(1920)?;
+        for pitch in [60, 67] {
+            draft.notes.push(
+                Tone {
+                    velocity: synth_project_v2::notes::NoteVelocity::new(
+                        synth_project_v2::sampling::UnitValue::try_from(0.5)?,
+                    ),
+                    pitch: MidiNote::new(pitch)?,
+                    start: ClipTick::new(0),
+                    length: TickSpan::new(960),
+                }
+                .draft(),
+            );
+        }
+        song.apply(Op::CreatePattern(draft))?;
+        let snapshot = song.core.snapshot();
+        let data = snapshot.document().data();
+        let source = Sequence::new(
+            Bar::read(&snapshot, data.patterns[0].id)?,
+            snapshot.revision(),
+        );
+        let mut cursor = Cursor::new();
+        let rate = DeviceSampleRate::DVD_QUALITY;
+        let mut voice = Audition::prepare(
+            &snapshot,
+            data.instruments[0].id,
+            MidiNote::C4,
+            rate,
+            CutoffControls::Disabled,
+        )?;
+        let mut starts = 0;
+        for i in 0..210 {
+            let mut pcm = [0.; 480];
+            if cursor
+                .render(&source, rate, &mut voice, &mut pcm)?
+                .is_some()
+            {
+                starts += 1;
+            }
+            if i == 10 {
+                assert!(pcm.iter().any(|v| v.abs() > 0.001));
+            }
+            if i == 190 {
+                assert!(voice.released());
+            }
+        }
+        assert_eq!(starts, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn piano_roll_seek_retires_same_pitch_before_retrigger() -> Result<(), Error> {
+        let mut song = Song::phrase_lab()?;
+        let mut draft = phrase::empty()?;
+        for (start, level) in [(0, 1.0), (961, 0.25)] {
+            draft.notes.push(
+                Tone {
+                    start: ClipTick::new(start),
+                    length: TickSpan::new(960),
+                    pitch: MidiNote::C4,
+                    velocity: synth_project_v2::notes::NoteVelocity::new(
+                        synth_project_v2::sampling::UnitValue::try_from(level)?,
+                    ),
+                }
+                .draft(),
+            );
+        }
+        song.apply(Op::CreatePattern(draft))?;
+        let snapshot = song.core.snapshot();
+        let data = snapshot.document().data();
+        let source = Sequence::new(
+            Bar::read(&snapshot, data.patterns[0].id)?,
+            snapshot.revision(),
+        );
+        let rate = DeviceSampleRate::DVD_QUALITY;
+        let mut voice = Audition::prepare(
+            &snapshot,
+            data.instruments[0].id,
+            MidiNote::C4,
+            rate,
+            CutoffControls::Disabled,
+        )?;
+        let mut cursor = Cursor::new();
+        for tick in [100, 1200, 0, 961, 1921] {
+            source.seek(ClipTick::new(tick))?;
+            let mut pcm = [0.; 480];
+            cursor.render(&source, rate, &mut voice, &mut pcm)?;
+            assert_eq!(voice.released(), tick == 1921);
+            assert!(cursor.tick(rate, FrameCount::ZERO).as_u64() >= tick);
+        }
         Ok(())
     }
 }

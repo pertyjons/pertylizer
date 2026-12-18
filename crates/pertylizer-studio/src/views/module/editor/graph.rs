@@ -130,7 +130,7 @@ pub(super) fn nearest(points: &[Point], at: Point) -> Option<usize> {
     points
         .iter()
         .enumerate()
-        .map(|(index, point)| (index, (point.x() - at.x()).hypot(point.y() - at.y())))
+        .map(|(index, point)| (index, point.distance(at)))
         .filter(|(_, distance)| *distance <= REACH)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(index, _)| index)

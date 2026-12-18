@@ -21,7 +21,7 @@ use synth_project_v2::{
     identity::{InstrumentId, PatternId, PlacementId, TrackId},
     notes::{ClipTick, TickSpan},
     sampling::UnitValue,
-    timeline::{LoopMode, Placement},
+    timeline::{LoopMode, PatternPlacement, Placement},
     values::{LinearGain, Pan, ProjectColor, Transpose},
 };
 
@@ -74,15 +74,15 @@ pub(super) struct Slot {
 #[derive(Clone, Copy)]
 pub(super) enum Occupancy {
     Free,
-    Clip(PlacementId, PatternId),
+    Clip(PlacementId),
     Complex,
 }
 
 impl Slot {
-    pub fn occupancy(self, s: &ProjectSnapshot) -> Occupancy {
+    pub fn occupancy(self, s: &ProjectSnapshot, span: TickSpan) -> Occupancy {
         let data = s.document().data();
         let mut state = Occupancy::Free;
-        let Some(end) = self.start.as_u64().checked_add(BAR.as_u64()) else {
+        let Some(end) = self.start.as_u64().checked_add(span.as_u64()) else {
             return Occupancy::Complex;
         };
         for placement in data.placements.iter().filter(|p| p.track() == self.track) {
@@ -105,11 +105,11 @@ impl Slot {
             {
                 continue;
             }
-            if !matches!(state, Occupancy::Free) || p.start != self.start || length != BAR.as_u64()
+            if !matches!(state, Occupancy::Free) || p.start != self.start || length != span.as_u64()
             {
                 return Occupancy::Complex;
             }
-            state = Occupancy::Clip(p.id, p.pattern);
+            state = Occupancy::Clip(p.id);
         }
         state
     }
@@ -134,67 +134,16 @@ pub(super) fn place(
     {
         return Err("Choose a bar on a bound 4/4 instrument track".into());
     }
-    if !matches!(slot.occupancy(&before), Occupancy::Free) {
+    let span = Bar::read(&before, pattern)?.length;
+    if !matches!(slot.occupancy(&before, span), Occupancy::Free) {
         return Err("Bar already occupied".into());
     }
-    let bar = Bar::read(&before, pattern)?;
-    let transpose = Transpose::try_from(Semitones::ZERO)?;
-    let gain = LinearGain::try_from(Gain::UNITY)?;
+
     let mut ops = Vec::new();
-    let source = match mode {
-        Mode::Link => ClipSource::Pattern {
-            pattern,
-            transpose,
-            gain,
-        },
-        Mode::Copy => {
-            let data = before.document().data();
-            let original = data
-                .patterns
-                .iter()
-                .find(|p| p.id == pattern)
-                .ok_or("Pattern removed")?;
-            if data
-                .editor
-                .note_lanes
-                .iter()
-                .any(|lane| original.note_order.contains(&lane.note))
-            {
-                return Err(
-                    "Independent copies require notes without editor lane assignments".into(),
-                );
-            }
-            let mut draft = phrase::empty()?;
-            draft.name = format!("Copy of {}", original.name);
-            draft.description = original.description.clone();
-            for id in &original.note_order {
-                let (_, tone) = bar
-                    .notes
-                    .iter()
-                    .find(|(note, _)| note == id)
-                    .ok_or("Missing source note")?;
-                draft.notes.push(tone.draft());
-            }
-            let pattern = OperationPosition::new(ops.len());
-            ops.push(Op::CreatePattern(draft));
-            ClipSource::LocalPattern {
-                pattern,
-                transpose,
-                gain,
-            }
-        }
-    };
-    ops.push(Op::PlaceClip(PlaceClip {
-        source,
-        track: TrackTarget::Existing(slot.track),
-        start: slot.start,
-        length_override: None,
-        loop_mode: LoopMode::Clip,
-        node_bindings: Vec::new(),
-    }));
+    append_clip(&before, slot, pattern, mode, None, &mut ops)?;
     apply_all(song, AtomicEdit::new(ops))?;
-    match slot.occupancy(&song.core.snapshot()) {
-        Occupancy::Clip(id, _) => Ok(id),
+    match slot.occupancy(&song.core.snapshot(), span) {
+        Occupancy::Clip(id) => Ok(id),
         _ => Err("Placement committed but could not be located".into()),
     }
 }
@@ -293,6 +242,9 @@ pub(crate) fn lab() -> Result<Song, Error> {
         for (step, key) in (0..).zip(keys) {
             draft.notes.push(
                 Tone {
+                    velocity: synth_project_v2::notes::NoteVelocity::new(
+                        synth_project_v2::sampling::UnitValue::MAX,
+                    ),
                     start: ClipTick::new(step * 4 * phrase::STEP.as_u64()),
                     length: TickSpan::new(2 * phrase::STEP.as_u64()),
                     pitch: MidiNote::new(key)?,
@@ -304,4 +256,88 @@ pub(crate) fn lab() -> Result<Song, Error> {
     }
     apply_all(&mut song, AtomicEdit::new(ops))?;
     Song::of(song.core.snapshot().document().candidate())
+}
+
+pub(super) fn append(
+    before: &ProjectSnapshot,
+    p: &PatternPlacement,
+    mode: Mode,
+    ops: &mut Vec<Op>,
+) -> Result<(), Error> {
+    append_clip(
+        before,
+        Slot {
+            track: p.track,
+            start: p.start,
+        },
+        p.pattern,
+        mode,
+        Some(p),
+        ops,
+    )
+}
+fn append_clip(
+    before: &ProjectSnapshot,
+    slot: Slot,
+    pattern: PatternId,
+    mode: Mode,
+    original: Option<&PatternPlacement>,
+    ops: &mut Vec<Op>,
+) -> Result<(), Error> {
+    let transpose = original.map_or(Transpose::try_from(Semitones::ZERO)?, |p| p.transpose);
+    let gain = original.map_or(LinearGain::try_from(Gain::UNITY)?, |p| p.gain);
+    let source = match mode {
+        Mode::Link => ClipSource::Pattern {
+            pattern,
+            transpose,
+            gain,
+        },
+        Mode::Copy => {
+            let bar = Bar::read(before, pattern)?;
+            let data = before.document().data();
+            let original = data
+                .patterns
+                .iter()
+                .find(|p| p.id == pattern)
+                .ok_or("Pattern removed")?;
+            if data
+                .editor
+                .note_lanes
+                .iter()
+                .any(|lane| original.note_order.contains(&lane.note))
+            {
+                return Err(
+                    "Independent copies require notes without editor lane assignments".into(),
+                );
+            }
+            let mut draft = phrase::empty()?;
+            draft.length = original.length;
+            draft.name = format!("Copy of {}", original.name);
+            draft.description = original.description.clone();
+            for id in &original.note_order {
+                let (_, tone) = bar
+                    .notes
+                    .iter()
+                    .find(|(note, _)| note == id)
+                    .ok_or("Missing source note")?;
+                draft.notes.push(tone.draft());
+            }
+            let pattern = OperationPosition::new(ops.len());
+            ops.push(Op::CreatePattern(draft));
+            ClipSource::LocalPattern {
+                pattern,
+                transpose,
+                gain,
+            }
+        }
+    };
+    ops.push(Op::PlaceClip(PlaceClip {
+        source,
+        track: TrackTarget::Existing(slot.track),
+        start: slot.start,
+        length_override: original.and_then(|p| p.length_override),
+        loop_mode: original.map_or(LoopMode::Clip, |p| p.loop_mode),
+        node_bindings: original.map_or_else(Vec::new, |p| p.node_bindings.clone()),
+    }));
+    Ok(())
 }

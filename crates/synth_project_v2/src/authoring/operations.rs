@@ -20,7 +20,7 @@ pub use audio_import::{
 };
 mod editing;
 mod edits;
-pub use editing::{EditorEdit, MusicalEdit, PatternProperties, ScriptValue};
+pub use editing::{EditorEdit, GroupProperty, MusicalEdit, PatternProperties, ScriptValue};
 mod factories;
 mod fork;
 mod locals;
@@ -48,7 +48,7 @@ pub use replacement::SongReset;
 mod samples;
 pub use edits::{
     AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, ConnectionPreview, DeleteEntity,
-    GraphConnection, GraphEdit, RoutingEdit, TrackEdit,
+    GraphConnection, GraphEdit, InstrumentEdit, InstrumentProperty, RoutingEdit, TrackEdit,
 };
 pub use fork::ForkInstrument;
 pub use preparation::{OperationReservation, PreparedOperation, ReservedOperation};
@@ -324,6 +324,7 @@ pub enum ProjectOperation {
     Graph(GraphEdit),
     Track(TrackEdit),
     Routing(RoutingEdit),
+    Instrument(InstrumentEdit),
     Automation(AutomationEdit),
     Delete(DeleteEntity),
     ImportPcmSample(PcmSampleImport),
@@ -1033,7 +1034,7 @@ fn apply_operation(
             Ok(None)
         }
         ProjectOperation::Editor(edit) => {
-            editing::editor(candidate, base, factories, edit, touched)?;
+            editing::editor(candidate, base, factories, batch, edit, created, touched)?;
             Ok(None)
         }
         ProjectOperation::Musical(edit) => {
@@ -1252,6 +1253,10 @@ fn apply_operation(
         }
         ProjectOperation::Routing(edit) => {
             edits::routing(candidate, base, edit, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::Instrument(edit) => {
+            edits::instrument(candidate, base, edit, touched)?;
             Ok(None)
         }
         ProjectOperation::Automation(edit) => {

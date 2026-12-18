@@ -62,7 +62,7 @@ fn intervene(
 }
 
 pub(in crate::app::tests::ui_pilot) fn enter(lab: &mut Lab, widget: WidgetId) -> TestResult {
-    if widget != lab.frequency()? && widget != lab.tree_frequency()? {
+    if widget != lab.frequency()? && widget != lab.inspector_frequency()? {
         return Err("Not a frequency control".into());
     }
     exercise_edit(lab, widget, Scenario::Unchanged)

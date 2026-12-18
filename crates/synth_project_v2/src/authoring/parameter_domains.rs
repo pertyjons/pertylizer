@@ -19,7 +19,7 @@ pub struct NativeRange {
 }
 
 impl NativeRange {
-    const fn new(
+    pub(super) const fn new(
         minimum: f64,
         maximum: f64,
         minimum_inclusive: bool,

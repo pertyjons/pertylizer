@@ -102,7 +102,7 @@ fn hidden_owner_close() -> TestResult {
             if global {
                 "toggle-keyboard"
             } else {
-                "show-both-panels"
+                "toggle-patch-panels"
             },
         )?;
         Driver::new(&mut ui).click(&restore)?;

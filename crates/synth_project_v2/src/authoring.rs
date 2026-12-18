@@ -17,6 +17,7 @@ use crate::identity::{
     AllocationError, AllocationHighWater, AllocationState, PersistentId, ProjectNamespace,
 };
 
+pub mod instrument_ranges;
 pub mod parameter_domains;
 pub mod parameter_fields;
 pub mod presentation;

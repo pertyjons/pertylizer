@@ -1,4 +1,4 @@
-//! Compose the same authoritative parameters used by the module tree.
+//! Compose the same authoritative parameters used by the module Inspector.
 use super::Fields;
 use crate::document::Error;
 use pert_ui::{Align, Dynamic, NumberFormat, NumberInputError, Parameter, TextStyle, prelude::*};

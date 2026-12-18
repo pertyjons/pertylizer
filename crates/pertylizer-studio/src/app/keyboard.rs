@@ -23,9 +23,11 @@ pub(super) fn panels(
     let target = context.target()?;
     let pinned = context.pin();
     let caption = pinned.map(|pin| if pin.is_some() { "Unpin" } else { "Pin" }.to_owned())?;
-    let labels = context.clone();
-    let instrument = ReadSignal::combine((&target, &pinned), move |(id, pin)| {
-        let name = id.and_then(|id| labels.name(id)).unwrap_or("No instrument");
+    let names = context.names();
+    let instrument = ReadSignal::combine((&target, &pinned, &names), |(id, pin, names)| {
+        let name = id
+            .and_then(|id| names.get(&id))
+            .map_or("No instrument", String::as_str);
         let mode = if pin.is_some() { "Pinned" } else { "Following" };
         format!("Keyboard    /    {name}    ·    {mode}")
     })?;

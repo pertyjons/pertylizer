@@ -1,4 +1,4 @@
-//! A single monophonic bar. Both the grid and the preview use this admission check.
+//! Plain MIDI patterns shared by the grid and the cold preview worker.
 use synth_core_v2::MidiNote;
 use synth_project_v2::{
     authoring::{
@@ -9,7 +9,6 @@ use synth_project_v2::{
     identity::{NoteId, PatternId},
     notes::{ClipTick, NoteVelocity, TickSpan},
     patterns::{ClipLength, Pattern},
-    sampling::UnitValue,
 };
 
 pub(super) const TEMPO: synth_core_v2::Bpm = synth_core_v2::Bpm::DEFAULT;
@@ -33,11 +32,12 @@ pub(super) fn empty() -> Result<PatternDraft, crate::document::Error> {
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct Tone {
     pub start: ClipTick,
     pub length: TickSpan,
     pub pitch: MidiNote,
+    pub velocity: NoteVelocity,
 }
 impl Tone {
     pub fn end(self) -> ClipTick {
@@ -48,7 +48,7 @@ impl Tone {
             start: self.start,
             duration: Some(self.length),
             pitch: self.pitch,
-            velocity: NoteVelocity::new(UnitValue::MAX),
+            velocity: self.velocity,
             legato: false,
             glide: None,
             expression: None,
@@ -61,6 +61,8 @@ impl Tone {
 #[derive(Clone, Debug)]
 pub(super) struct Bar {
     pub id: PatternId,
+    pub length: TickSpan,
+    pub poly: bool,
     pub notes: Vec<(NoteId, Tone)>,
 }
 impl Bar {
@@ -75,55 +77,92 @@ impl Bar {
         Self::from_pattern(pattern)
     }
     fn from_pattern(p: &Pattern) -> Result<Self, &'static str> {
-        if p.length.as_u64() != BAR.as_u64()
+        if p.length.as_u64() == 0
+            || p.length.as_u64() > BAR.as_u64() * 4096
             || p.note_graph.is_some()
             || !p.automation.is_empty()
             || !p.node_slots.is_empty()
-            || p.notes.len() > usize::from(STEPS)
         {
-            return Err("Choose a plain 4/4 bar or use Patterns → New bar");
+            return Err("Choose a plain pattern of up to 4096 bars");
         }
         let mut bar = Self {
             id: p.id,
+            length: TickSpan::new(p.length.as_u64()),
+            poly: true,
             notes: Vec::new(),
         };
         for n in &p.notes {
-            if n.velocity.as_unit() != UnitValue::MAX
-                || n.legato
+            if n.legato
                 || n.glide.is_some()
                 || n.expression.is_some()
                 || n.ornament.is_some()
                 || n.note_graph.is_some()
             {
-                return Err("This preview needs plain full-velocity notes. Try Patterns → New bar");
+                return Err("This preview needs plain notes. Try Patterns → New bar");
             }
             let tone = Tone {
                 start: n.start,
                 length: n.duration.ok_or("Explicit note lengths required")?,
                 pitch: n.pitch,
+                velocity: n.velocity,
             };
-            bar.check(tone, None)?;
+            if tone.length.as_u64() == 0 || tone.end().as_u64() > bar.length.as_u64() {
+                return Err("Note outside pattern");
+            }
+
             bar.notes.push((n.id, tone));
         }
         bar.notes.sort_by_key(|(_, n)| n.start);
+        let mut ends = [ClipTick::new(0); 128];
+        let mut last = ClipTick::new(0);
+        bar.poly = false;
+        for (_, n) in &bar.notes {
+            let end = &mut ends[usize::from(n.pitch.as_u8())];
+            if *end > n.start {
+                return Err("Overlapping notes at the same pitch require separate lanes");
+            }
+            *end = n.end();
+            bar.poly |= last > n.start;
+            last = last.max(*end);
+        }
         Ok(bar)
     }
     pub fn check(&self, tone: Tone, replacing: Option<NoteId>) -> Result<(), &'static str> {
-        if !(LOW..=HIGH).contains(&tone.pitch)
-            || !tone.start.as_u64().is_multiple_of(STEP.as_u64())
-            || tone.length.as_u64() == 0
-            || !tone.length.as_u64().is_multiple_of(STEP.as_u64())
-            || tone.end().as_u64() > BAR.as_u64()
-        {
-            return Err("Use C4–C5 and whole sixteenths inside the bar");
+        if tone.length.as_u64() == 0 || tone.end().as_u64() > self.length.as_u64() {
+            return Err("Keep notes inside the pattern");
         }
-        if self
-            .notes
-            .iter()
-            .any(|(id, n)| Some(*id) != replacing && tone.start < n.end() && n.start < tone.end())
-        {
-            return Err("Notes cannot overlap in this monophonic preview");
+        if self.notes.iter().any(|(id, n)| {
+            Some(*id) != replacing
+                && (!self.poly || n.pitch == tone.pitch)
+                && tone.start < n.end()
+                && n.start < tone.end()
+        }) {
+            return Err("Enable Poly for chords. Overlaps at the same pitch are unavailable");
         }
         Ok(())
     }
+}
+
+/// Both editors display one-based bars and beats with a zero-based tick offset.
+pub(super) fn interval_label(start: TickSpan, length: TickSpan) -> String {
+    let beat = SongTick::TICKS_PER_QUARTER;
+    let position = |ticks: u64| {
+        format!(
+            "{}.{}.{:03}",
+            ticks / BAR.as_u64() + 1,
+            ticks % BAR.as_u64() / beat + 1,
+            ticks % beat
+        )
+    };
+    let duration = if length.as_u64().is_multiple_of(BAR.as_u64()) {
+        let bars = length.as_u64() / BAR.as_u64();
+        format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
+    } else {
+        format!("{} ticks", length.as_u64())
+    };
+    format!(
+        "{} → {}  ·  {duration}",
+        position(start.as_u64()),
+        position(start.as_u64().saturating_add(length.as_u64()))
+    )
 }

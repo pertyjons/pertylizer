@@ -14,6 +14,7 @@ pub(super) const PATCH_HELP: [&str; 4] = [
 ];
 
 pub(super) struct Patch {
+    pub(super) revision: Signal<synth_project_v2::authoring::revision::RevisionOrdinal>,
     pub(super) view: Element,
     pub(super) projection: Rc<palette::Palette>,
     pub(super) instruments: Instruments,
@@ -29,14 +30,16 @@ pub(super) fn build(
     let data = snapshot.document().data();
     let selection = ListSelection::new(ui, SelectionMode::Single);
     let instrument_selection = ListSelection::new(ui, SelectionMode::Single);
-    let modules = std::rc::Rc::new(TreeController::new(
-        ui,
-        selection.clone(),
-        TreeSource::new(outline::Outline::default()),
-    )?);
     let panels = pert_ui::ToolWindowController::new();
+    let navigation = outline::ModuleNavigation {
+        selection: selection.clone(),
+        locate: ui.signal(None),
+        trace: ui.signal(None),
+        panels: panels.clone(),
+    };
     // The Script the Script editor shows, by instrument and node.
     let editing = ui.signal(None::<palette::Editing>);
+    let action_status = ui.signal(String::new());
     let mut inventory = Vec::new();
     let mut canvases = Vec::new();
     let mut editors = std::collections::BTreeMap::new();
@@ -63,20 +66,7 @@ pub(super) fn build(
     let default = default.map(Instruments::key);
     for instrument in &data.instruments {
         let key = Instruments::key(instrument.id);
-        let layouts: Vec<_> = data
-            .editor
-            .layouts
-            .iter()
-            .filter(|layout| match layout.scope {
-                synth_project_v2::editor::EditorLayoutScope::Instrument { instrument: id } => {
-                    id == instrument.id
-                }
-                synth_project_v2::editor::EditorLayoutScope::Graph { graph } => {
-                    graph == instrument.patch.graph.id || graph == instrument.channel.inserts.id
-                }
-            })
-            .flat_map(|l| l.nodes.iter().cloned())
-            .collect();
+        let layouts = crate::views::patch::saved_positions(data, instrument);
         let edit: crate::views::module::EditScript = {
             let (editing, panels, key) = (editing.clone(), panels.clone(), key.clone());
             std::rc::Rc::new(move |node| {
@@ -97,25 +87,30 @@ pub(super) fn build(
         };
         let canvas = PatchCanvas::instrument(
             ui,
-            selection.clone(),
             owner.clone(),
             instrument,
             &layouts,
             crate::views::patch::Surroundings {
-                browser: &modules,
-                panels: &panels,
+                navigation: &navigation,
                 edit: Some(edit.clone()),
+                origin: crate::views::patch::Origin::of(&layouts),
             },
         )
         .map_err(pert_ui::ApplicationError::from)?;
-        let tree = std::rc::Rc::new(std::cell::RefCell::new(canvas.module_tree()));
+        let modules = Rc::new(std::cell::RefCell::new(canvas.modules()));
         editors.insert(
             key.clone(),
             palette::InstrumentEditor {
                 song: owner.clone(),
                 id: instrument.id,
-                layouts,
-                tree: tree.clone(),
+                settings: super::inspector::instrument::Settings::new(
+                    ui,
+                    owner,
+                    &action_status,
+                    instrument,
+                )
+                .map_err(pert_ui::ApplicationError::from)?,
+                modules: modules.clone(),
                 memory: canvas.session(),
                 edit,
             },
@@ -124,7 +119,7 @@ pub(super) fn build(
             key: key.clone(),
             name: instrument.name.clone(),
             category: instrument.category,
-            modules: tree,
+            modules,
         });
         canvases.push(
             pert_ui::Container::new(Element::new(key.clone(), canvas)).key(format!("slot-{key}")),
@@ -133,44 +128,49 @@ pub(super) fn build(
     let patch_modules = inventory
         .iter()
         .find(|i| Some(&i.key) == default.as_ref())
-        .map(|item| item.modules.borrow().clone())
-        .unwrap_or_else(|| TreeSource::new(outline::Outline::default()));
+        .map(|item| pert_ui::ListSource::new(item.modules.borrow().clone()))
+        .unwrap_or_else(|| pert_ui::ListSource::new(outline::Modules::default()));
     let instrument_tree = outline::instruments(&inventory);
     let groups = pert_ui::TreeItems::roots(&instrument_tree);
     let instruments = TreeController::new(
         ui,
         instrument_selection.clone(),
-        TreeSource::new(instrument_tree),
+        TreeSource::new(instrument_tree.clone()),
     )?;
     for group in groups {
         instruments.set_expanded(&group, true)?;
     }
     instrument_selection.set_active(default.clone())?;
-    modules.set_source(patch_modules)?;
-    for group in [
-        "Generators",
-        "Processors",
-        "Modulators",
-        "Outputs",
-        "Inserts",
-    ] {
-        modules.set_expanded(group, true)?;
-    }
+    let modules = ui.signal(patch_modules);
     let browser = modules.clone();
     let labels = context.clone();
-    let heading = instrument_selection.active().map(move |key| {
-        labels
-            .resolve(key.as_deref())
-            .and_then(|id| labels.name(id))
-            .map_or_else(
-                || project_title.to_owned(),
-                |name| format!("{project_title}  /  {name}"),
-            )
-    })?;
+    let fallback = if inventory.is_empty() {
+        "No instruments"
+    } else {
+        "Select an instrument"
+    };
+    let heading = ReadSignal::combine(
+        (&instrument_selection.active(), &context.names()),
+        move |(key, names)| {
+            labels
+                .resolve(key.as_deref())
+                .and_then(|id| names.get(&id))
+                .map_or(fallback, String::as_str)
+                .to_owned()
+        },
+    )?;
+    let inventory = Rc::new(std::cell::RefCell::new(inventory));
     let projection = Rc::new(palette::Palette {
+        navigation: navigation.clone(),
         editing,
         feedback: ui.signal(None),
-        action_status: ui.signal(String::new()),
+        action_status,
+        roster: palette::Roster {
+            context: context.clone(),
+            tree: instruments.clone(),
+            items: inventory.clone(),
+            shown: std::cell::RefCell::new(instrument_tree),
+        },
         catalogue: palette::catalogue(data.sampling.maps()),
         instruments: editors,
         root: nav.root.clone(),
@@ -180,25 +180,49 @@ pub(super) fn build(
         panels: panels.clone(),
     });
     let status = projection.action_status.clone();
-    let palette = (!projection.instruments.is_empty()).then(|| projection.clone().element(ui));
+    let palette = (!projection.instruments.is_empty())
+        .then(|| projection.clone().element(ui))
+        .transpose()?;
     let script_editor = projection.clone().script_editor();
     let choices = context.clone();
+    let revision = ui.signal(snapshot.revision().ordinal());
+    let (inspector, follow) =
+        super::inspector::panel(ui, &projection, &context, revision.read_only())?;
     let canvas = InstrumentViews {
+        follow,
         children: canvases,
         active: instrument_selection.active(),
         selected: default,
     };
-    let instrument_tree = Tree::new(&instruments, 26.0)?.on_selection_change(move |_, change| {
-        choices.choose(change.active.as_deref())?;
-        status.set(String::new())?;
-        selection.clear()?;
-        let source = inventory
-            .iter()
-            .find(|item| Some(item.key.as_str()) == change.active.as_deref())
-            .map(|item| item.modules.borrow().clone())
-            .unwrap_or_else(|| TreeSource::new(outline::Outline::default()));
-        browser.set_source(source)
-    });
+    let activate = navigation.clone();
+    let module_list = pert_ui::VirtualList::new(modules.read_only(), MetricRole::ControlHeight)?
+        .selection(selection.clone())
+        .on_selection_change(move |_, change| {
+            if change.origin == pert_ui::ChangeOrigin::User
+                && let Some(key) = &change.active
+            {
+                activate.activate(key)?;
+            }
+            Ok(())
+        })
+        .on_activate(move |_, key| navigation.activate(key));
+    let requests = projection.navigation.clone();
+    let instrument_tree = Tree::new(&instruments, MetricRole::ControlHeight)?.on_selection_change(
+        move |_, change| {
+            choices.choose(change.active.as_deref())?;
+            status.set(String::new())?;
+            selection.clear()?;
+            requests.trace.set(None)?;
+            requests.locate.set(None)?;
+            let source = inventory
+                .borrow()
+                .iter()
+                .find(|item| Some(item.key.as_str()) == change.active.as_deref())
+                .map(|item| pert_ui::ListSource::new(item.modules.borrow().clone()))
+                .unwrap_or_else(|| pert_ui::ListSource::new(outline::Modules::default()));
+            browser.set(source)
+        },
+    );
     let canvas = Element::new("canvas", canvas);
     let canvas = if projection.instruments.is_empty() {
         canvas
@@ -220,24 +244,22 @@ pub(super) fn build(
             .expanded(true),
         )
         .window(
-            ToolWindow::new(
-                "modules",
-                "Modules",
-                Tree::new(&modules, MetricRole::ControlHeight)?.key("module-tree"),
-            )
-            .group(pert_ui::StripeGroup::End)
-            .icon(Icon::Folder)
-            .extent(Length::new(224.0)?)
-            .expanded(true),
+            ToolWindow::new("modules", "Modules", module_list.key("module-tree"))
+                .group(pert_ui::StripeGroup::End)
+                .icon(Icon::Folder)
+                .extent(Length::new(224.0)?)
+                .expanded(true),
         )
         .edge(ToolEdge::Right, EdgeMode::Stripe)
+        .window(inspector)
         .window(
             ToolWindow::new("script", "Script", script_editor)
                 .edge(ToolEdge::Right)
                 .icon(Icon::Edit)
                 .extent(Length::new(420.0)?),
         );
-    let help = heading.map(|name| format!("{name} · {}", PATCH_HELP.join(" · ")))?;
+    let help = heading
+        .map(move |name| format!("{project_title}  /  {name} · {}", PATCH_HELP.join(" · ")))?;
     let share = pert_ui::Track::weighted(1.)?;
     let summary = pert_ui::Dynamic::new(projection.action_status.read_only(), move |_, message| {
         let title = pert_ui::Tooltip::new(
@@ -262,14 +284,29 @@ pub(super) fn build(
             Err(error) => Label::new(error.to_string()).key("layout-error"),
         }
     });
-    let show = Button::icon(
+    let panel_label = "Hide or restore Instruments and Modules";
+    let toggle = Button::icon(
         ui.fonts().material_icon("view_sidebar")?,
-        "Show both panels",
+        panel_label,
         move |_| {
-            for (key, group) in [
+            let pair = [
                 ("instruments", pert_ui::StripeGroup::Start),
                 ("modules", pert_ui::StripeGroup::End),
-            ] {
+            ];
+            // Preserve the recovery path for moved, floating and detached panels.
+            let mut hide = true;
+            for (key, group) in pair {
+                let (edge, current, _) = panels.placement(key)?;
+                hide &= (edge, current) == (ToolEdge::Left, group)
+                    && panels.mode(key)? == pert_ui::ToolWindowMode::Docked
+                    && !panels.is_overlay(key)?
+                    && panels.is_expanded(key)?;
+            }
+            for (key, group) in pair {
+                if hide {
+                    panels.collapse(key)?;
+                    continue;
+                }
                 panels.move_to(key, ToolEdge::Left, group)?;
                 panels.set_mode(key, pert_ui::ToolWindowMode::Docked)?;
                 panels.set_overlay(key, false)?;
@@ -279,14 +316,11 @@ pub(super) fn build(
         },
     )
     .frameless()
-    .key("show-both-panels");
-    let actions = Row::new(
-        std::iter::once(pert_ui::Tooltip::new(show, "Show both panels").key("panel-help"))
-            .chain(palette),
-    );
+    .key("toggle-patch-panels");
     let header = pert_ui::Grid::new(
-        [pert_ui::Track::weighted(1.)?, pert_ui::Track::CONTENT],
+        [pert_ui::Track::CONTENT, share, pert_ui::Track::CONTENT],
         [
+            pert_ui::Tooltip::new(toggle, panel_label).key("panel-help"),
             Container::new(
                 Column::new([summary.key("summary")])
                     .justify(pert_ui::Justify::Center)
@@ -295,7 +329,7 @@ pub(super) fn build(
             )
             .padding(5)
             .key("inset"),
-            actions.key("patch-actions"),
+            Row::new(palette).key("patch-actions"),
         ],
     )?;
     let patch = RegionLayout::new()
@@ -304,12 +338,14 @@ pub(super) fn build(
         .center(editor.key("editor"));
 
     Ok(Patch {
+        revision,
         view: patch.key("patch-view"),
         projection,
         instruments: context,
     })
 }
 struct InstrumentViews {
+    follow: super::inspector::Follow,
     children: Vec<Element>,
     active: ReadSignal<Option<String>>,
     selected: Option<String>,
@@ -320,7 +356,13 @@ impl pert_ui::component::Component for InstrumentViews {
     }
     fn update(&mut self, cx: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
         self.selected = cx.read(&self.active)?;
-        Ok(())
+        self.follow.update(cx)
+    }
+    fn deliver_notifications(
+        &mut self,
+        _: &mut pert_ui::component::EventContext,
+    ) -> Result<(), RuntimeError> {
+        self.follow.open()
     }
     fn child_visible(&self, key: &str) -> bool {
         self.selected.as_deref() == Some(key.strip_prefix("slot-").unwrap_or(key))

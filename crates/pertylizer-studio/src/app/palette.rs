@@ -15,10 +15,13 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use synth_project_v2::{
     authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
     authoring::{
-        operations::{GraphEdit, GraphTarget, NodeDraft, ProjectOperation},
+        operations::{
+            EditorEdit, GraphEdit, GraphTarget, NodeDraft, NodeTarget, OperationPosition,
+            ProjectOperation,
+        },
         presentation,
     },
-    editor::NodeLayout,
+    document::{InstrumentInstance, ProjectCandidate},
     graph::NodeDefinition,
     identity::{InstrumentId, NodeId},
 };
@@ -26,21 +29,31 @@ use synth_project_v2::{
 pub(super) struct InstrumentEditor {
     pub song: Rc<RefCell<Song>>,
     pub id: InstrumentId,
-    pub layouts: Vec<NodeLayout>,
-    pub tree: Rc<RefCell<TreeSource>>,
+    pub settings: super::inspector::instrument::Settings,
+    pub modules: Rc<RefCell<crate::views::outline::Modules>>,
     pub memory: CanvasMemory,
     /// Opens one of the instrument's Scripts in the Script editor.
     pub edit: crate::views::module::EditScript,
 }
 
+/// The instrument tree, which follows names and categories.
+pub(super) struct Roster {
+    pub context: super::context::Instruments,
+    pub tree: TreeController,
+    pub items: Rc<RefCell<Vec<crate::views::outline::BrowserInstrument>>>,
+    pub shown: RefCell<crate::views::outline::Outline>,
+}
+
 pub(crate) struct Palette {
+    pub navigation: crate::views::outline::ModuleNavigation,
+    pub(super) roster: Roster,
     pub(super) action_status: Signal<String>,
     pub(super) catalogue: Vec<PickItem>,
     pub(super) instruments: BTreeMap<String, InstrumentEditor>,
     pub root: Rc<RefCell<Option<WidgetId>>>,
     pub active: ReadSignal<Option<String>>,
     pub selection: ListSelection,
-    pub browser: Rc<TreeController>,
+    pub browser: Signal<pert_ui::ListSource>,
     pub panels: ToolWindowController,
     pub(super) editing: Signal<Option<Editing>>,
     pub(super) feedback: Signal<Feedback>,
@@ -99,7 +112,97 @@ pub(super) fn catalogue(maps: &[synth_project_v2::sampling::SampleMap]) -> Vec<P
     items
 }
 
+/// The edits that save an instrument's module positions as the canvas shows
+/// them. `added` is a module that an earlier operation of the same edit adds.
+fn placement(
+    editor: &InstrumentEditor,
+    data: &ProjectCandidate,
+    instance: &InstrumentInstance,
+    added: Option<(GraphTarget, Point)>,
+) -> Result<Vec<ProjectOperation>, Error> {
+    let saved = crate::views::patch::saved_positions(data, instance);
+    let mut edits = Vec::new();
+    for (node, position) in editor.memory.unsaved(&saved)? {
+        let graph = [&instance.patch.graph, &instance.channel.inserts]
+            .into_iter()
+            .find(|graph| graph.nodes.iter().any(|n| n.id == node));
+        if let Some(graph) = graph {
+            edits.push(ProjectOperation::Editor(EditorEdit::SetNodePosition {
+                graph: GraphTarget::Existing(graph.id),
+                node: NodeTarget::Existing(node),
+                position,
+            }));
+        }
+    }
+    if let Some((graph, point)) = added {
+        edits.push(ProjectOperation::Editor(EditorEdit::SetNodePosition {
+            graph,
+            node: NodeTarget::AddedBy(OperationPosition::new(0)),
+            position: editor.memory.saved_at(point)?,
+        }));
+    }
+    Ok(edits)
+}
+
 impl Palette {
+    /// Brings instrument names and settings to the project's values.
+    pub(super) fn follow(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
+        let instruments = &snapshot.document().data().instruments;
+        self.roster
+            .context
+            .rename(instruments.iter().map(|i| (i.id, i.name.clone())).collect())?;
+        let mut regrouped = false;
+        // Refresh every editor even if a control fails. Report the first
+        // failure to the caller, just as each instrument does for its controls.
+        let mut outcome = Ok(());
+        for instance in instruments {
+            let key = super::context::Instruments::key(instance.id);
+            if let Some(editor) = self.instruments.get(&key) {
+                outcome = outcome.and(editor.settings.follow(instance));
+            }
+            let mut items = self.roster.items.borrow_mut();
+            if let Some(item) = items.iter_mut().find(|item| item.key == key)
+                && (item.name != instance.name || item.category != instance.category)
+            {
+                item.name.clone_from(&instance.name);
+                item.category = instance.category;
+                regrouped = true;
+            }
+        }
+        if regrouped {
+            let outline = crate::views::outline::instruments(&self.roster.items.borrow());
+            let groups = pert_ui::TreeItems::roots(&outline);
+            let present = pert_ui::TreeItems::roots(&*self.roster.shown.borrow());
+            self.roster.shown.replace(outline.clone());
+            self.roster.tree.set_source(TreeSource::new(outline))?;
+            // A category that a move created opens, so its instrument shows.
+            for group in groups.iter().filter(|group| !present.contains(group)) {
+                self.roster.tree.set_expanded(group, true)?;
+            }
+        }
+        outcome
+    }
+
+    /// Saves where the canvas shows an instrument's modules.
+    fn save_positions(&self, instrument: &str) -> Result<(), Error> {
+        let editor = self
+            .instruments
+            .get(instrument)
+            .ok_or("Instrument closed")?;
+        let snapshot = editor.song.borrow().core.snapshot();
+        let data = snapshot.document().data();
+        let instance = data
+            .instruments
+            .iter()
+            .find(|i| i.id == editor.id)
+            .ok_or("Instrument removed")?;
+        let edits = placement(editor, data, instance, None)?;
+        if edits.is_empty() {
+            return Ok(());
+        }
+        crate::document::apply_all(&mut editor.song.borrow_mut(), AtomicEdit::new(edits))
+    }
+
     fn apply_action(
         &self,
         ui: &mut Runtime,
@@ -129,6 +232,8 @@ impl Palette {
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
         let voice = &instance.patch.graph;
+        let data = initial.document().data();
+        let mut spot = None;
         if let Some(address) = kind.strip_prefix("reset/") {
             let (key, path) = address.split_once('/').ok_or("Unknown reset address")?;
             let node = key.parse::<u64>()?.try_into()?;
@@ -143,7 +248,7 @@ impl Palette {
             drop(song);
             crate::song::follow_node(&editor.song, node)?;
             self.selection
-                .set_active(Some(format!("module-node-{key}/parameters/{path}")))?;
+                .set_active(Some(format!("module-node-{key}")))?;
             return Ok(());
         } else if kind == "connect" || kind.starts_with("connect/") {
             let cable = match proposal {
@@ -162,7 +267,12 @@ impl Palette {
             };
             // A cable the patch does not take may be a matrix route instead.
             match (song.check_connection(&cable), song.route_plan(&cable)) {
-                (Err(_), Ok(plan)) => routed = Some(crate::matrix::apply(&mut song, plan)?),
+                (Err(_), Ok(plan)) => {
+                    spot = position.or(editor.memory.free_spot()?);
+                    let added = spot.map(|spot| (GraphTarget::Existing(voice.id), spot));
+                    let edits = placement(editor, data, instance, added)?;
+                    routed = Some(crate::matrix::apply(&mut song, plan, edits)?);
+                }
                 (Err(reason), Err(crate::matrix::NoRoute::Ineligible)) => {
                     return Err(reason.into());
                 }
@@ -192,13 +302,17 @@ impl Palette {
             } else {
                 voice.id
             };
-            song.apply(ProjectOperation::AddNode {
+            spot = position.or(editor.memory.free_spot()?);
+            let mut edits = vec![ProjectOperation::AddNode {
                 graph: GraphTarget::Existing(graph),
                 draft: NodeDraft {
                     description: String::new(),
                     factory,
                 },
-            })?;
+            }];
+            let added = spot.map(|spot| (GraphTarget::Existing(graph), spot));
+            edits.extend(placement(editor, data, instance, added)?);
+            crate::document::apply_all(&mut song, AtomicEdit::new(edits))?;
         }
         let updated = song.core.snapshot();
         drop(song);
@@ -226,16 +340,16 @@ impl Palette {
                             .any(|old| old.id == n.id)
                     })
             })
-            .map(|n| n.id)
-            .or(routed);
-        if let (Some(node), Some(point)) = (added, position) {
+            .map(|n| n.id);
+        if let (Some(node), Some(point)) = (added, spot) {
             editor.memory.place_at(node, point);
         }
+        let added = added.or(routed);
         self.settle(ui, instrument, editor, &updated, added, &host)
     }
 
     /// Projects the instrument again after a structural edit committed, and
-    /// selects the module it concerns. On failure the previous tree and
+    /// selects the module it concerns. On failure the previous list and
     /// selection stay.
     fn settle(
         &self,
@@ -249,30 +363,17 @@ impl Palette {
         // An edit leaves the selection as it was; only projecting moves it.
         let previous_selection = self.selection.active().get()?;
         let projected = (|| -> Result<(), Error> {
-            let instance = updated
-                .document()
-                .data()
-                .instruments
-                .iter()
-                .find(|i| i.id == editor.id)
-                .ok_or("Instrument removed")?;
-            self.rebuild(
-                ui,
-                instrument,
-                editor,
-                instance,
-                updated.revision().ordinal(),
-                host,
-            )?;
+            self.rebuild(ui, instrument, editor, updated, host)?;
             self.selection
                 .set_active(focus.map(|id| format!("module-node-{}", id.as_u64())))?;
             Ok(())
         })();
         if let Err(error) = projected {
             // A structural edit has just committed. Reconciliation keeps the old
-            // tree on failure. Restore that revision's content and browser.
+            // list on failure. Restore that revision's content and browser.
             crate::song::restore(&mut editor.song.borrow_mut(), updated.revision())?;
-            self.browser.set_source(editor.tree.borrow().clone())?;
+            self.browser
+                .set(pert_ui::ListSource::new(editor.modules.borrow().clone()))?;
             self.selection.set_active(previous_selection)?;
             return Err(error);
         }
@@ -515,28 +616,34 @@ impl Palette {
         let new = owner.borrow().core.snapshot();
         let root = self.root.borrow().clone().ok_or("Studio is closed")?;
         for (key, editor) in &self.instruments {
-            let current = new
-                .document()
-                .data()
-                .instruments
-                .iter()
-                .find(|i| i.id == editor.id)
-                .ok_or("Missing instrument")?;
-            if old
-                .document()
-                .data()
-                .instruments
-                .iter()
-                .find(|i| i.id == editor.id)
-                == Some(current)
-            {
+            let instance = |snapshot: &ProjectSnapshot| {
+                let data = snapshot.document().data();
+                let instance = data.instruments.iter().find(|i| i.id == editor.id)?;
+                let saved = crate::views::patch::saved_positions(data, instance);
+                Some((instance.clone(), saved))
+            };
+            let (current, positions) = instance(&new).ok_or("Missing instrument")?;
+            let (graphs, moved) = match instance(old) {
+                Some((prior, saved)) => (
+                    prior.patch.graph != current.patch.graph
+                        || prior.channel.inserts != current.channel.inserts
+                        || prior.channel.insert_order != current.channel.insert_order,
+                    editor.memory.follow(&saved, &positions)?,
+                ),
+                None => (true, false),
+            };
+            if !graphs && !moved {
                 continue;
             }
             let host = ui
                 .find_descendant(&root, &format!("slot-{key}"))?
                 .ok_or("Missing canvas")?;
-            self.rebuild(ui, key, editor, current, new.revision().ordinal(), &host)?;
-            if self.active.get()?.as_ref() == Some(key) {
+            self.rebuild(ui, key, editor, &new, &host)?;
+            if graphs
+                && self.active.get()?.as_ref() == Some(key)
+                && let Some(active) = self.selection.active().get()?
+                && !editor.modules.borrow().contains(&active)
+            {
                 self.selection.clear()?;
             }
         }
@@ -568,38 +675,45 @@ impl Palette {
         ui: &mut Runtime,
         key: &str,
         editor: &InstrumentEditor,
-        instance: &synth_project_v2::document::InstrumentInstance,
-        revision: synth_project_v2::authoring::revision::RevisionOrdinal,
+        snapshot: &ProjectSnapshot,
         host: &WidgetId,
     ) -> Result<(), Error> {
+        let data = snapshot.document().data();
+        let instance = data
+            .instruments
+            .iter()
+            .find(|i| i.id == editor.id)
+            .ok_or("Instrument removed")?;
+        let revision = snapshot.revision().ordinal();
         let mut canvas = PatchCanvas::instrument(
             ui,
-            self.selection.clone(),
             editor.song.clone(),
             instance,
-            &editor.layouts,
+            &crate::views::patch::saved_positions(data, instance),
             crate::views::patch::Surroundings {
-                browser: &self.browser,
-                panels: &self.panels,
+                navigation: &self.navigation,
                 edit: Some(editor.edit.clone()),
+                origin: editor.memory.origin(),
             },
         )?;
         canvas.restore_session(editor.memory.clone())?;
-        let tree = canvas.module_tree();
+        let modules = canvas.modules();
         let visible = self.active.get()?.as_deref() == Some(key);
         if visible {
-            self.browser.set_source(tree.clone())?;
+            self.browser
+                .set(pert_ui::ListSource::new(modules.clone()))?;
         }
         if let Err(error) = ui.reconcile_children(
             host,
             vec![Element::new(format!("patch-{}", revision.as_u64()), canvas)],
         ) {
             if visible {
-                self.browser.set_source(editor.tree.borrow().clone())?;
+                self.browser
+                    .set(pert_ui::ListSource::new(editor.modules.borrow().clone()))?;
             }
             return Err(error.into());
         }
-        editor.tree.replace(tree);
+        editor.modules.replace(modules);
         Ok(())
     }
 
@@ -653,12 +767,23 @@ impl Palette {
         ))
     }
 
-    pub fn element(self: Rc<Self>, ui: &Runtime) -> Element {
+    pub fn element(self: Rc<Self>, ui: &Runtime) -> Result<Element, RuntimeError> {
         let picker = QuickPickController::new(ui);
         let open = picker.clone();
         let active = self.active.clone();
         let palette = self;
         for (key, instrument) in &palette.instruments {
+            let owner = Rc::downgrade(&palette);
+            let instrument_key = key.clone();
+            instrument.memory.on_move(move |_| {
+                let owner = owner.upgrade().ok_or(RuntimeError::Unmounted)?;
+                match owner.save_positions(&instrument_key) {
+                    Ok(()) => Ok(()),
+                    Err(error) => owner
+                        .action_status
+                        .set(format!("Could not save module positions. {error}")),
+                }
+            });
             let owner = Rc::downgrade(&palette);
             let instrument_key = key.clone();
             instrument.memory.on_connect(move |ui, cable| {
@@ -752,7 +877,12 @@ impl Palette {
         .key("connections");
         let state = palette.clone();
         let open_reset = picker.clone();
-        let reset = Button::new("Reset parameter", move |_| {
+        let icon = ui.fonts().material_icon("restart_alt")?;
+        let selected_module = state.selection.active().map(|key| {
+            key.as_deref()
+                .is_some_and(|path| path.starts_with("module-node-"))
+        })?;
+        let reset = Button::icon(icon, "Reset parameter", move |_| {
             let Some(instrument) = state
                 .active
                 .get()?
@@ -794,9 +924,13 @@ impl Palette {
             }
             open_reset.open(items)
         })
+        .enabled(selected_module)
+        .frameless()
         .key("reset-parameter");
+        let reset =
+            Tooltip::new(reset, "Reset a parameter on the selected module").key("reset-help");
         let buttons = Row::new([button, edges, reset]).key("actions");
-        QuickPick::new(picker, buttons, move |cx, item| {
+        Ok(QuickPick::new(picker, buttons, move |cx, item| {
             if item.disabled {
                 return Ok(PickChoice::Refused(
                     item.detail.clone().unwrap_or_else(|| item.label.clone()),
@@ -838,6 +972,6 @@ impl Palette {
                 .filter_map(|word| PickMatcher::fuzzy_score(query, word))
                 .max()
         }))
-        .key("module-palette")
+        .key("module-palette"))
     }
 }

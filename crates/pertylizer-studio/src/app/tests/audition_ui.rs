@@ -1,4 +1,6 @@
+mod interval_grid;
 mod music;
+mod settings;
 use super::*;
 use crate::{document::app_error, song::Song};
 use std::time::{Duration, Instant};
@@ -380,8 +382,8 @@ impl Lab {
             .ok_or("filter")?;
         let knob = within(&self.ui, &card, "cutoff", "knob")?.ok_or("knob")?;
         let r = self.ui.bounds(&knob)?.ok_or("bounds")?;
-        let start = Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?;
-        let end = Point::new(start.x(), start.y() + offset)?;
+        let start = r.center();
+        let end = start.offset(0., offset)?;
         pointer(
             &mut self.ui,
             start,
@@ -407,11 +409,7 @@ fn cutoff_drag_reports_an_inaudible_value_and_recovers() -> TestResult {
     lab.session
         .audition
         .simulate_preview_rate(synth_core_v2::DeviceSampleRate::new(32_000)?);
-    pointer(
-        &mut lab.ui,
-        Point::new(end.x(), end.y() - 800.)?,
-        PointerKind::Move,
-    )?;
+    pointer(&mut lab.ui, end.offset(0., -800.)?, PointerKind::Move)?;
     lab.wait("At or above Nyquist")?;
     pointer(&mut lab.ui, end, PointerKind::Move)?;
     assert!(!lab.session.audition.status().get()?.contains("Nyquist"));
@@ -509,7 +507,7 @@ fn cutoff_drag_preview_continues_across_an_unrelated_filter_edit() -> TestResult
         .map_err(app_error)?;
     lab.wait("Cutoff 850 Hz applied")?;
     let latest = lab.revision();
-    let end = Point::new(end.x(), end.y() + 5.)?;
+    let end = end.offset(0., 5.)?;
     pointer(&mut lab.ui, end, PointerKind::Move)?;
     lab.wait("Hz preview")?;
     pointer(
@@ -563,7 +561,7 @@ fn cutoff_drag_preview_commits_one_undo_step() -> TestResult {
     let before = lab.revision();
     let first = lab.drag_cutoff(-12.)?;
     let initial = lab.session.audition.status().get()?;
-    let end = Point::new(first.x(), first.y() - 20.)?;
+    let end = first.offset(0., -20.)?;
     pointer(&mut lab.ui, end, PointerKind::Move)?;
     let deadline = Instant::now() + Duration::from_secs(5);
     while lab.session.audition.status().get()? == initial {
@@ -789,7 +787,7 @@ fn edit_with_confidence() -> TestResult {
     let initial_audio = lab.audio()?;
     lab.latch()?;
     let first = lab.drag_cutoff(-12.)?;
-    let end = Point::new(first.x(), first.y() - 20.)?;
+    let end = first.offset(0., -20.)?;
     pointer(&mut lab.ui, end, PointerKind::Move)?;
     pointer(
         &mut lab.ui,
@@ -1242,5 +1240,187 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
     lab.session = lab.commands.session()?;
     assert_ne!(lab.revision().instance(), after.revision().instance());
     assert_eq!(lab.snapshot().document(), after.document());
+    Ok(())
+}
+
+#[test]
+fn module_list_reveals_the_card_without_moving_it_in_the_project() -> TestResult {
+    let mut lab = Lab::open(false)?;
+    let before = lab.revision();
+    let list = lab
+        .ui
+        .find_descendant(&lab.root, "module-tree")?
+        .ok_or("list")?;
+    let row = lab.ui.find(&list, &["module-node-46"])?.ok_or("output")?;
+    let views = lab
+        .ui
+        .find_descendant(&lab.root, "canvas")?
+        .ok_or("views")?;
+    let canvas = lab
+        .ui
+        .find_descendant(&views, "instrument-23")?
+        .ok_or("canvas")?;
+    let card = lab.ui.find(&canvas, &["node-46"])?.ok_or("card")?;
+    let panels = lab.session.projection.panels.clone();
+    for _ in 0..2 {
+        Driver::new(&mut lab.ui).click(&row)?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert!(panels.is_expanded("inspector")?);
+        assert_eq!(canvas_trace(&lab.ui)?.1, "node-46");
+        let view = lab.ui.bounds(&canvas)?.ok_or("canvas bounds")?;
+        let bounds = lab.ui.bounds(&card)?.ok_or("card bounds")?;
+        assert!(
+            (view.x() + (view.width() - bounds.width()).max(0.) / 2. - bounds.x()).abs() < 1.,
+            "{view:?} {bounds:?}"
+        );
+        assert_eq!(lab.revision(), before);
+        panels.collapse("inspector")?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn inspector_follows_pins_and_edits_the_selected_module() -> TestResult {
+    let mut lab = Lab::open(false)?;
+    let panels = lab.session.projection.panels.clone();
+    let select = |lab: &mut Lab, key: &str| -> TestResult {
+        let tree = lab
+            .ui
+            .find_descendant(&lab.root, "module-tree")?
+            .ok_or("tree")?;
+        let row = lab.ui.find(&tree, &[key])?.ok_or("row")?;
+        Driver::new(&mut lab.ui).click(&row)?;
+        Driver::new(&mut lab.ui).settle()?;
+        Ok(())
+    };
+    let title = |lab: &mut Lab| -> Result<String, Box<dyn std::error::Error>> {
+        let id = lab
+            .ui
+            .find_descendant(&lab.root, "inspect-title")?
+            .ok_or("title")?;
+        Ok(Driver::new(&mut lab.ui)
+            .semantics(&id)?
+            .name
+            .ok_or("title text")?)
+    };
+    select(&mut lab, "module-node-42")?;
+    assert!(panels.is_expanded("inspector")?);
+    assert!(title(&mut lab)?.contains("Oscillator"));
+    let choose_mode = |lab: &mut Lab, index| -> TestResult {
+        let menu = lab
+            .ui
+            .find_descendant(&lab.root, "inspector-mode")?
+            .ok_or("mode menu")?;
+        let mut driver = Driver::new(&mut lab.ui);
+        let trigger = driver.exposed_part(&menu, "trigger")?;
+        let items = driver.exposed_part(&menu, "items")?;
+        driver.click(&trigger)?;
+        driver.click_item(&items, index)?;
+        driver.settle()?;
+        Ok(())
+    };
+    choose_mode(&mut lab, 1)?;
+    panels.collapse("inspector")?;
+    Driver::new(&mut lab.ui).settle()?;
+    let card = lab
+        .ui
+        .find_descendant(&lab.root, "node-43")?
+        .ok_or("card")?;
+    let rect = lab.ui.bounds(&card)?.ok_or("card bounds")?;
+    let point = Point::new(rect.x() + 28., rect.y() + 10.)?;
+    pointer(
+        &mut lab.ui,
+        point,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut lab.ui,
+        point,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert!(panels.is_expanded("inspector")?);
+    assert!(title(&mut lab)?.contains("Filter"));
+    choose_mode(&mut lab, 2)?;
+    select(&mut lab, "module-node-42")?;
+    assert!(title(&mut lab)?.contains("Filter"));
+    check_inspector_pages(&mut lab)?;
+    let body = lab
+        .ui
+        .find_descendant(&lab.root, "inspector-body")?
+        .ok_or("inspector")?;
+    let row = lab
+        .ui
+        .find_descendant(&body, "inspect-module-node-43/parameters/cutoff")?
+        .ok_or("cutoff")?;
+    let value = lab.ui.find_descendant(&row, "value")?.ok_or("value")?;
+    // Inspector numbers and selectors share a full-width value column.
+    let mode = lab
+        .ui
+        .find_descendant(&body, "inspect-module-node-43/parameters/mode")?
+        .ok_or("mode")?;
+    let selector = lab
+        .ui
+        .find_descendant(&mode, "selector")?
+        .ok_or("selector")?;
+    let number = lab.ui.bounds(&value)?.ok_or("number bounds")?;
+    let choice = lab.ui.bounds(&selector)?.ok_or("selector bounds")?;
+    assert!((number.x() - choice.x()).abs() < 1.);
+    assert!((number.width() - choice.width()).abs() < 1.);
+    assert!((number.height() - choice.height()).abs() < 1.);
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.click(&value)?;
+    driver.type_text("825")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    let filter = synth_project_v2::identity::NodeId::try_from(43)?;
+    assert_eq!(
+        lab.session
+            .owner
+            .borrow()
+            .read_field(filter, "/cutoff")
+            .map_err(app_error)?["native_value"],
+        825.
+    );
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(
+        lab.session
+            .owner
+            .borrow()
+            .read_field(filter, "/cutoff")
+            .map_err(app_error)?["native_value"],
+        1200.
+    );
+    assert!(title(&mut lab)?.contains("Filter"));
+    choose_mode(&mut lab, 0)?;
+    select(&mut lab, "module-node-42")?;
+    assert!(title(&mut lab)?.contains("Oscillator"));
+    Ok(())
+}
+
+fn check_inspector_pages(lab: &mut Lab) -> TestResult {
+    let tabs = lab
+        .ui
+        .find_descendant(&lab.root, "inspect-tabs")?
+        .ok_or("tabs")?;
+    for (page, item) in [
+        ("routing", "edge-49"),
+        ("metadata", "identity"),
+        ("details", "field-43/cutoff"),
+        ("values", "inspect-fields"),
+    ] {
+        lab.ui.reveal_child(&tabs, page)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let content = lab
+            .ui
+            .find_descendant(&tabs, item)?
+            .ok_or("missing inspector section")?;
+        assert!(ui_pilot::inspect(&lab.ui, &content)?.visible);
+        assert!(
+            lab.ui.validation_report().issues.is_empty(),
+            "{page} {:?}",
+            lab.ui.validation_report().issues
+        );
+    }
     Ok(())
 }

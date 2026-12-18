@@ -5,7 +5,7 @@ mod device;
 mod output;
 mod sequence;
 mod worker;
-use synth_project_v2::automation::SongTick;
+use synth_project_v2::{automation::SongTick, identity::PatternId, notes::ClipTick};
 
 #[cfg(test)]
 pub(super) static DEVICE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -30,7 +30,10 @@ use synth_project_v2::{
 enum Source {
     Key(InstrumentId, MidiNote),
     Pattern(InstrumentId, MidiNote, sequence::Sequence),
-    Arrangement { repeat: AtomicBool },
+    Arrangement {
+        repeat: AtomicBool,
+        seek: std::sync::Mutex<Option<SongTick>>,
+    },
 }
 
 impl Source {
@@ -112,6 +115,7 @@ struct Report {
 }
 enum Event {
     Position(SongTick),
+    PatternPosition(PatternId, ClipTick),
     Playing(synth_core_v2::DeviceSampleRate),
     Bar(ProjectRevision),
     Applied,
@@ -140,6 +144,7 @@ struct State {
     audio: Signal<bool>,
     repeat: Signal<bool>,
     position: Signal<Option<SongTick>>,
+    loop_at: Signal<Option<(PatternId, ClipTick)>>,
     status: Signal<String>,
     live: Signal<String>,
     warning: Signal<String>,
@@ -170,6 +175,7 @@ impl State {
 
     fn end_controls(&self) -> Result<(), RuntimeError> {
         self.position.set(None)?;
+        self.loop_at.set(None)?;
         self.rejected.borrow_mut().clear();
         self.rejection.set(String::new())?;
         self.drafts.borrow_mut().clear();
@@ -206,6 +212,9 @@ impl State {
         {
             return Ok(());
         }
+        if let Event::PatternPosition(id, at) = report.event {
+            return self.loop_at.set(Some((id, at)));
+        }
         if let Event::Position(at) = report.event {
             return self.position.set(Some(at));
         }
@@ -233,7 +242,7 @@ impl State {
         let note = press.source.label();
         let id = instrument.as_u64();
         let text = match report.event {
-            Event::Playing(_) | Event::Position(_) => return Ok(()),
+            Event::Playing(_) | Event::Position(_) | Event::PatternPosition(..) => return Ok(()),
             Event::Bar(revision) => {
                 let Source::Pattern(_, _, sequence) = &press.source else {
                     return Ok(());
@@ -393,6 +402,7 @@ impl Controller {
             hold: ui.signal(false),
             repeat: ui.signal(false),
             position: ui.signal(None),
+            loop_at: ui.signal(None),
             audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
             status: ui.signal(String::new()),
             live: ui.signal(String::new()),
@@ -617,6 +627,30 @@ impl Controller {
         ))
     }
 
+    pub(super) fn loop_position(&self) -> ReadSignal<Option<(PatternId, ClipTick)>> {
+        self.state.loop_at.read_only()
+    }
+    pub(super) fn seek_song(&self, at: SongTick) -> Result<bool, RuntimeError> {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Arrangement { seek, .. } = &press.source
+        {
+            *seek.lock().map_err(|_| {
+                pert_ui::ApplicationError::new(std::io::Error::other("Playback seek unavailable"))
+            })? = Some(at);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    pub(super) fn seek_loop(&self, id: PatternId, at: ClipTick) -> Result<bool, RuntimeError> {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Pattern(_, _, sequence) = &press.source
+            && sequence.id() == id
+        {
+            sequence.seek(at).map_err(pert_ui::ApplicationError::new)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
     pub(super) fn position(&self) -> ReadSignal<Option<SongTick>> {
         self.state.position.read_only()
     }
@@ -625,7 +659,7 @@ impl Controller {
     }
     pub(super) fn repeat_changed(&self, on: bool) {
         if let Some(press) = self.state.current.borrow().as_ref()
-            && let Source::Arrangement { repeat } = &press.source
+            && let Source::Arrangement { repeat, .. } = &press.source
         {
             repeat.store(on, Ordering::Release);
         }
@@ -645,6 +679,7 @@ impl Controller {
         drop(snapshot);
         self.start(Source::Arrangement {
             repeat: AtomicBool::new(self.state.repeat.get()?),
+            seek: Default::default(),
         })
         .map(|_| ())
     }
@@ -867,6 +902,10 @@ impl Controller {
             self.state.end_controls()?;
             return self.state.status.set(String::new());
         };
+        // Moving a module or renaming an instrument leaves the sound playing.
+        if sounds_the_same(&before, snapshot) {
+            return Ok(());
+        }
         let mut reason = "Project changed".to_owned();
         if let Source::Pattern(_, _, sequence) = &press.source {
             match sequence.update(&before, snapshot) {
@@ -923,6 +962,43 @@ impl Controller {
             .status
             .set(press.diagnostic(format!("Preview stopped · {reason}")))
     }
+}
+
+/// Whether two revisions differ only in names, notes, colors and editor layout.
+/// Comparing the rest whole also covers project fields added later.
+fn sounds_the_same(before: &ProjectSnapshot, after: &ProjectSnapshot) -> bool {
+    let assets = |snapshot: &ProjectSnapshot| -> Vec<_> {
+        let assets = snapshot.assets().iter();
+        assets.map(|asset| (asset.id(), asset.encoding())).collect()
+    };
+    if before.revision().instance() != after.revision().instance()
+        || assets(before) != assets(after)
+    {
+        return false;
+    }
+    let mut prior = before.document().candidate();
+    let data = after.document().data();
+    if prior.instruments.len() != data.instruments.len() {
+        return false;
+    }
+    prior.allocation.clone_from(&data.allocation);
+    prior.editor.clone_from(&data.editor);
+    for (old, new) in prior.instruments.iter_mut().zip(&data.instruments) {
+        old.name.clone_from(&new.name);
+        old.description.clone_from(&new.description);
+        old.category = new.category;
+        old.color = new.color;
+        old.patch.metadata.clone_from(&new.patch.metadata);
+        let nodes = old.patch.graph.nodes.iter_mut();
+        for (old, new) in nodes.zip(&new.patch.graph.nodes) {
+            old.description.clone_from(&new.description);
+        }
+        let inserts = old.channel.inserts.nodes.iter_mut();
+        for (old, new) in inserts.zip(&new.channel.inserts.nodes) {
+            old.description.clone_from(&new.description);
+        }
+    }
+    &prior == data
 }
 impl Drop for Controller {
     fn drop(&mut self) {

@@ -6,7 +6,7 @@ use crate::{
     views::{
         module,
         module_frame::Socket as Shown,
-        outline::{Outline, PortLinks},
+        outline::{Modules, OutlineContent, PortLinks},
         ports::{Signal, socket_key},
     },
 };
@@ -31,25 +31,12 @@ fn direction(side: synth_project_v2::authoring::presentation::PortDirection) -> 
 }
 
 /// The browser branch of a node's type.
-fn branch(variant: &str) -> &'static str {
-    presentation::module(variant).map_or("Processors", |module| module.category.branch())
-}
-
 /// A socket a card draws: one its type declares, or one kept from a cable
 /// whose name the type does not declare.
 struct Socket {
     name: String,
     port: Port,
     text: Option<&'static PortPresentation>,
-}
-
-/// The tree key of a socket's row, `module-node-4/connections/in-cutoff_cv`.
-fn socket_row(node: NodeId, side: PortDirection, name: &str) -> String {
-    format!(
-        "module-{}/connections/{}",
-        card_key(node),
-        socket_key(side, name)
-    )
 }
 
 /// What each cable carries: what its source declares, else what its target
@@ -183,28 +170,28 @@ fn count_cables(count: usize) -> String {
     }
 }
 
-/// What a canvas reaches outside itself: the module browser and tool
-/// windows its cards reveal rows in, and the Script editor.
+/// The shared module navigation and Script editor.
 pub(crate) struct Surroundings<'a> {
-    pub browser: &'a Rc<pert_ui::TreeController>,
-    pub panels: &'a pert_ui::ToolWindowController,
+    pub navigation: &'a crate::views::outline::ModuleNavigation,
     pub edit: Option<module::EditScript>,
+    /// Where the document's saved positions lie on this canvas.
+    pub origin: Origin,
 }
 
 impl PatchCanvas {
     pub(crate) fn instrument(
         ui: &mut Runtime,
-        selection: ListSelection,
         owner: Rc<RefCell<Song>>,
         instrument: &InstrumentInstance,
         layouts: &[NodeLayout],
         around: Surroundings<'_>,
     ) -> Result<Self, Error> {
         let Surroundings {
-            browser,
-            panels,
+            navigation,
             edit,
+            origin,
         } = around;
+        let selection = navigation.selection.clone();
         let voice = &instrument.patch.graph;
         let inserts = &instrument.channel.inserts;
         let ordered_inserts = instrument
@@ -241,26 +228,16 @@ impl PatchCanvas {
             };
             let from = end(&edge.from, PortDirection::Output)?;
             let to = end(&edge.to, PortDirection::Input)?;
-            let from_socket = socket_row(
-                edge.from.node,
-                PortDirection::Output,
-                edge.from.port.as_str(),
-            );
-            let to_socket = socket_row(edge.to.node, PortDirection::Input, edge.to.port.as_str());
             cables.push(Cable {
                 from,
                 to,
-                trace: Trace {
-                    from_row: format!("{from_socket}/{}", edge.id.as_u64()),
-                    to_row: format!("{to_socket}/{}", edge.id.as_u64()),
-                    from_socket,
-                    to_socket,
-                },
+                id: edge.id,
             });
         }
 
         let mut addresses = Vec::new();
         let mut nodes = Vec::new();
+        let mut unplaced = Vec::new();
         let mut children = Vec::new();
         let mut live = module::Live::default();
         // The matrices' routes follow their slot fields, so marks on other
@@ -293,18 +270,7 @@ impl PatchCanvas {
             }
         }
         let shown_route = ui.signal(None);
-        let mut tree = Outline::default();
-        let mut seen = std::collections::BTreeSet::new();
-        let min_x = layouts
-            .iter()
-            .map(|l| l.position.x.as_f32())
-            .reduce(f32::min)
-            .unwrap_or_default();
-        let min_y = layouts
-            .iter()
-            .map(|l| l.position.y.as_f32())
-            .reduce(f32::min)
-            .unwrap_or_default();
+        let mut modules = Modules::default();
         for node in all_nodes.clone() {
             let id = node.id;
             let name = names.module(node.id)?;
@@ -314,14 +280,6 @@ impl PatchCanvas {
                 .iter()
                 .position(|id| *id == node.id);
             let variant = variants.get(&id).ok_or("Missing node variant")?;
-            let category = if order.is_some() {
-                "Inserts"
-            } else {
-                branch(variant)
-            };
-            if seen.insert(category) {
-                tree.add("", category, category);
-            }
             let key = format!("module-{}", card_key(id));
             let connections = format!("{key}/connections");
             let node_sockets = sockets.remove(&id).unwrap_or_default();
@@ -361,17 +319,11 @@ impl PatchCanvas {
                 links.cables.push((
                     field.trim_start_matches('/').to_owned(),
                     PortLinks {
-                        count: incoming.len(),
+                        edges: incoming.iter().map(|(_, edge)| edge.id).collect(),
                         from_envelope: sources(Category::Envelope),
                         from_modulator: sources(Category::Modulator),
-                        path: vec![
-                            category.to_owned(),
-                            key.clone(),
-                            connections.clone(),
-                            socket_row(id, socket.port.direction, &socket.name),
-                        ],
-                        tree: Rc::downgrade(browser),
-                        panels: panels.clone(),
+                        node: id,
+                        navigation: navigation.clone(),
                     },
                 ));
             }
@@ -399,73 +351,32 @@ impl PatchCanvas {
                 edit: edit.clone(),
             };
             let panel = module::panel(ui, &owner, node, name, links, Some(&scope), &mut live)?;
-            tree.add(category, &key, panel.title.clone());
+            modules.add(&key, panel.title, navigation);
 
             let params = format!("{key}/parameters");
-            let properties = format!("{key}/properties");
-            tree.add(&key, &params, "Parameters");
-            tree.add(&key, &connections, "Connections");
-            tree.add(&key, &properties, "Properties");
-            tree.add(
-                &properties,
-                &format!("{properties}/id"),
-                format!("Node ID: {}", node.id.as_u64()),
-            );
             let module = presentation::module(variant);
-            if let Some(module) = module {
-                tree.add(
-                    &properties,
-                    &format!("{properties}/type"),
-                    format!("{} — {}", module.name, module.description),
-                );
-            }
-            if !node.description.is_empty() {
-                tree.add(
-                    &properties,
-                    &format!("{properties}/description"),
-                    node.description.clone(),
-                );
-            }
-            if let Some(index) = order {
-                tree.add(
-                    &properties,
-                    &format!("{properties}/order"),
-                    format!("Insert position: {}", index + 1),
-                );
-            }
             let mut shown = Vec::new();
             for socket in &node_sockets {
-                let row = socket_row(id, socket.port.direction, &socket.name);
+                let row = format!(
+                    "{connections}/{}",
+                    socket_key(socket.port.direction, &socket.name)
+                );
                 let here = attached(socket);
                 let label = socket
                     .text
                     .map_or(socket.name.as_str(), |text| text.short_name);
-                tree.add(
+                modules.detail(
                     &connections,
                     &row,
-                    match (here.len(), socket.port.direction) {
-                        (0, _) => format!("{label} · free"),
-                        (n, PortDirection::Input) => format!("{label} ← {}", count_cables(n)),
-                        (n, PortDirection::Output) => format!("{label} → {}", count_cables(n)),
+                    OutlineContent::Socket {
+                        label: socket.text.map_or(label, |text| text.name).to_owned(),
+                        status: if here.is_empty() {
+                            "Free".into()
+                        } else {
+                            count_cables(here.len())
+                        },
                     },
                 );
-                for (_, edge) in &here {
-                    let fixture = owner.borrow().case.as_ref().is_some_and(|c| {
-                        c.cable.graph == graph.id
-                            && c.cable.from == edge.from
-                            && c.cable.to == edge.to
-                    });
-                    let status = if fixture {
-                        "Reference fixture rendered this route. Current patch execution is unverified."
-                    } else {
-                        "Execution support unverified for this patch"
-                    };
-                    tree.add(
-                        &row,
-                        &format!("{row}/{}", edge.id.as_u64()),
-                        format!("{} — {status}", names.connection(&edge.from, &edge.to)?),
-                    );
-                }
                 let help = socket.text.map_or_else(
                     || {
                         format!(
@@ -500,20 +411,7 @@ impl PatchCanvas {
                 ));
             }
             for (field, content) in panel.fields {
-                tree.add_content(&params, &format!("{params}/{field}"), content);
-            }
-            let playback_group = format!("{properties}/playback");
-            tree.add(&properties, &playback_group, "Playback limits");
-            for domain in synth_project_v2::authoring::parameter_domains::fields(variant) {
-                let note = domain.playback_note();
-                if !note.is_empty() {
-                    let caption = domain.path.trim_start_matches('/').replace('_', " ");
-                    tree.add(
-                        &playback_group,
-                        &format!("{playback_group}{}", domain.path),
-                        format!("{caption} — {note}"),
-                    );
-                }
+                modules.detail(&params, &format!("{params}/{field}"), content);
             }
             let ports: Vec<_> = node_sockets.iter().map(|s| s.port).collect();
             let outputs = routes.read_only().map(move |list| {
@@ -532,13 +430,12 @@ impl PatchCanvas {
             )?
             .routed(outputs);
             children.push(Element::new(card_key(id), frame));
-            let position = if let Some(layout) = layouts.iter().find(|l| l.node == node.id) {
-                Point::new(
-                    24.0 + (layout.position.x.as_f32() - min_x) * 1.08,
-                    24.0 + layout.position.y.as_f32() - min_y,
-                )?
-            } else {
-                Point::new(24.0, 24.0)?
+            let position = match layouts.iter().find(|l| l.node == node.id) {
+                Some(layout) => origin.shown(layout.position)?,
+                None => {
+                    unplaced.push(id);
+                    Point::new(24.0, 24.0)?
+                }
             };
             nodes.push(Node {
                 id,
@@ -548,7 +445,7 @@ impl PatchCanvas {
             });
         }
         Ok(Self {
-            memory: CanvasMemory::default(),
+            memory: CanvasMemory::new(origin, layouts),
             sockets: addresses,
             song: owner,
             _live: live,
@@ -556,15 +453,16 @@ impl PatchCanvas {
             children,
             selection,
             selected: None,
-            module_tree: TreeSource::new(tree),
+            modules,
             cables,
-            active_row: None,
+            navigation: navigation.clone(),
+            highlighted: Vec::new(),
             routes: routes.read_only(),
             shown_route,
             related: Vec::new(),
             view: ViewTransform::new(ViewScale::new(0.68)?, Point::new(0.0, 0.0)?),
             gesture: Gesture::Idle,
-            place_project_cards: Cell::new(true),
+            unplaced: RefCell::new(unplaced),
             added: RefCell::default(),
             title_height: Cell::new(TITLE_HEIGHT),
             title_actions_width: Cell::new(TITLE_ACTIONS_WIDTH),

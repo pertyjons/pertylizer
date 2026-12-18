@@ -1,22 +1,60 @@
-//! Retained tree rows for the Studio instrument and module browsers.
-use pert_ui::{Label, RowItem, TextSource, TreeItems, prelude::*};
+//! Retained rows for the Studio instrument and module browsers.
+use pert_ui::{Label, RowItem, TextSource, TreeItems, component::*, prelude::*};
 
-/// The cables on one socket, linked from the field the socket modulates.
+use synth_project_v2::identity::{EdgeId, NodeId};
+
+/// Navigation requests are independent of project edits and card coordinates.
+#[derive(Clone)]
+pub(crate) struct ModuleNavigation {
+    pub selection: pert_ui::ListSelection,
+    pub locate: Signal<Option<NodeId>>,
+    pub trace: Signal<Option<(NodeId, Vec<EdgeId>)>>,
+    pub panels: pert_ui::ToolWindowController,
+}
+
+impl ModuleNavigation {
+    pub fn activate(&self, key: &str) -> Result<(), RuntimeError> {
+        if let Some(node) = key
+            .strip_prefix("module-node-")
+            .and_then(|id| id.parse().ok())
+        {
+            self.trace.set(None)?;
+            self.panels.expand("inspector")?;
+            self.locate.set(Some(node))?;
+        }
+        Ok(())
+    }
+
+    pub fn follow_cable(&self, node: NodeId, edge: EdgeId) -> Result<(), RuntimeError> {
+        self.selection
+            .set_active(Some(format!("module-node-{}", node.as_u64())))?;
+        self.trace.set(Some((node, vec![edge])))?;
+        self.locate.set(Some(node))
+    }
+}
+
+/// A card's modulation badge opens its cables in the Inspector.
 #[derive(Clone)]
 pub(super) struct PortLinks {
-    pub count: usize,
+    pub edges: Vec<EdgeId>,
     pub from_envelope: bool,
     pub from_modulator: bool,
-    /// Tree keys from a root branch down to the socket's row.
-    pub path: Vec<String>,
-    pub tree: std::rc::Weak<pert_ui::TreeController>,
-    pub panels: pert_ui::ToolWindowController,
+    pub node: NodeId,
+    pub navigation: ModuleNavigation,
 }
 impl PortLinks {
     pub fn element(&self) -> Element {
         let links = self.clone();
-        pert_ui::Link::new(self.count.to_string(), move |_| {
-            reveal(&links.tree, &links.panels, &links.path)
+        pert_ui::Link::new(self.edges.len().to_string(), move |_| {
+            let navigation = &links.navigation;
+            navigation
+                .selection
+                .set_active(Some(format!("module-node-{}", links.node.as_u64())))?;
+            navigation
+                .trace
+                .set(Some((links.node, links.edges.clone())))?;
+            navigation.panels.expand("inspector")?;
+            Ok(())
         })
         .leading_icon(pert_ui::Icon::Link)
         .style(pert_ui::TextStyle::Caption)
@@ -24,34 +62,141 @@ impl PortLinks {
     }
 }
 
-/// Opens the module browser down a tree path and selects its last row, which
-/// the canvas traces.
-pub(super) fn reveal(
-    tree: &std::rc::Weak<pert_ui::TreeController>,
-    panels: &pert_ui::ToolWindowController,
-    path: &[String],
-) -> Result<(), RuntimeError> {
-    let tree = tree.upgrade().ok_or(RuntimeError::Unmounted)?;
-    let row = path.last().ok_or(RuntimeError::Unmounted)?;
-    panels.expand("modules")?;
-    for key in path {
-        tree.set_expanded(key, true)?;
-    }
-    tree.selection().set_active(Some(row.clone()))?;
-    // Scrolling is best effort. Selection and highlighting already took effect.
-    let _ = tree.reveal(row.clone())?;
-    Ok(())
-}
-
 #[derive(Clone)]
 pub(super) enum OutlineContent {
     Text(TextSource),
-    Control(std::rc::Rc<dyn Fn() -> Element>),
+    Socket {
+        label: String,
+        status: String,
+    },
+    Control {
+        label: String,
+        build: std::rc::Rc<dyn Fn(RowStyle) -> Element>,
+    },
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RowStyle {
+    Tree,
+    Property,
+}
+
+type Entry = (String, String, OutlineContent);
+
+#[derive(Clone, Default)]
 pub(crate) struct Outline {
-    rows: Vec<(String, String, OutlineContent)>,
+    rows: std::rc::Rc<Vec<Entry>>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Modules {
+    rows: std::rc::Rc<Vec<(String, TextSource, ModuleNavigation)>>,
+    details: std::rc::Rc<Vec<Entry>>,
+}
+
+impl pert_ui::ListItems for Modules {
+    fn len(&self) -> usize {
+        self.rows.len()
+    }
+    fn key(&self, index: usize) -> Option<String> {
+        self.rows.get(index).map(|row| row.0.clone())
+    }
+    fn build(&self, index: usize) -> Option<RowItem> {
+        let (key, title, navigation) = self.rows.get(index)?;
+        let label = Label::new(title.clone())
+            .overflow(pert_ui::TextOverflow::Ellipsis)
+            .key("label");
+        Some(
+            ModuleRow {
+                key: key.clone(),
+                navigation: navigation.clone(),
+                label: Some(label),
+            }
+            .into(),
+        )
+    }
+}
+
+/// VirtualList reports changes but not a second click on the active row.
+/// Let the list own selection, focus, scrolling and keyboard navigation.
+struct ModuleRow {
+    key: String,
+    navigation: ModuleNavigation,
+    label: Option<Element>,
+}
+
+impl Component for ModuleRow {
+    fn take_children(&mut self) -> Vec<Element> {
+        self.label.take().into_iter().collect()
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        cx.measure(0, space)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let inset = 6.0_f32.min(size.width() / 2.);
+        let width = size.width() - 2. * inset;
+        let label = cx.measure(0, Constraints::new(Some(width), Some(size.height()))?)?;
+        let height = label.height().min(size.height());
+        cx.place(
+            0,
+            Rect::new(inset, (size.height() - height) / 2., width, height)?,
+        )
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if event.kind() == PointerKind::Press(PointerButton::Primary)
+            && !event.is_outside()
+            && cx.pointer_inside()
+            && self.navigation.selection.active().get()?.as_ref() == Some(&self.key)
+        {
+            self.navigation.activate(&self.key)?;
+        }
+        Ok(InputOutcome::Ignored)
+    }
+}
+
+impl Modules {
+    pub(super) fn add(&mut self, key: &str, title: TextSource, navigation: &ModuleNavigation) {
+        std::rc::Rc::make_mut(&mut self.rows).push((key.to_owned(), title, navigation.clone()));
+    }
+    pub fn contains(&self, key: &str) -> bool {
+        self.rows.iter().any(|row| row.0 == key)
+    }
+    pub(super) fn detail(&mut self, parent: &str, key: &str, content: OutlineContent) {
+        std::rc::Rc::make_mut(&mut self.details).push((parent.to_owned(), key.to_owned(), content));
+    }
+
+    /// Reuse live bindings, but give each editor its own focus and draft.
+    pub(crate) fn controls(&self, parent: &str, grid_key: &str) -> Vec<Element> {
+        let mut items = Vec::new();
+        let mut properties = Vec::new();
+        for (_, key, content) in self.details.iter().filter(|(p, _, _)| p == parent) {
+            let key = format!("inspect-{key}");
+            match content {
+                OutlineContent::Text(text) => items.push(Label::new(text.clone()).key(key)),
+                OutlineContent::Socket { label, status, .. } => {
+                    properties.push(Property::new(
+                        key,
+                        label.clone(),
+                        Label::new(status.clone()).key("status"),
+                    ));
+                }
+                OutlineContent::Control { label, build } => {
+                    properties.push(Property::new(key, label.clone(), build(RowStyle::Property)));
+                }
+            }
+        }
+        if !properties.is_empty() {
+            items.push(PropertyGrid::new(properties).key(grid_key));
+        }
+        items
+    }
 }
 
 impl Outline {
@@ -60,7 +205,7 @@ impl Outline {
     }
 
     pub(super) fn add_content(&mut self, parent: &str, key: &str, content: OutlineContent) {
-        self.rows.push((parent.to_owned(), key.to_owned(), content));
+        std::rc::Rc::make_mut(&mut self.rows).push((parent.to_owned(), key.to_owned(), content));
     }
 }
 
@@ -85,7 +230,8 @@ impl TreeItems for Outline {
 impl OutlineContent {
     pub(super) fn element(&self) -> Element {
         match self {
-            Self::Control(make) => make(),
+            Self::Control { build, .. } => build(RowStyle::Tree),
+            Self::Socket { label, .. } => Label::new(label.clone()).key("label"),
             Self::Text(label) => Label::new(label.clone())
                 .overflow(pert_ui::TextOverflow::Ellipsis)
                 .key("label"),
@@ -97,7 +243,7 @@ pub(crate) struct BrowserInstrument {
     pub key: String,
     pub name: String,
     pub category: synth_project_v2::document::InstrumentCategory,
-    pub modules: std::rc::Rc<std::cell::RefCell<pert_ui::TreeSource>>,
+    pub modules: std::rc::Rc<std::cell::RefCell<Modules>>,
 }
 
 pub(crate) fn instruments(items: &[BrowserInstrument]) -> Outline {

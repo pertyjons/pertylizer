@@ -1,0 +1,199 @@
+//! Clip gestures propose edits locally. Release publishes one native transaction.
+use super::*;
+use crate::{
+    components::interval::Geometry,
+    document::{Error, apply_all},
+};
+use synth_project_v2::authoring::operations::{AtomicEdit, MusicalEdit};
+
+pub(super) struct Drag {
+    pub pointer: Point,
+    pub held: PlacementId,
+    pub grid: Geometry,
+    pub anchor: (u32, u32),
+    pub target: Option<(u32, u32)>,
+    pub resize: Option<PlacementId>,
+    pub copy: Option<Mode>,
+    pub revision: ProjectRevision,
+}
+
+pub(super) fn replace(p: &PatternPlacement) -> Op {
+    Op::Musical(MusicalEdit::SetPlacement {
+        placement: p.id,
+        track: p.track,
+        start: p.start,
+        length_override: p.length_override,
+        loop_mode: p.loop_mode,
+        transpose: p.transpose,
+        gain: p.gain,
+    })
+}
+
+pub(super) fn adjust(owner: &SongOwner, id: PlacementId, action: &str) -> Result<(), Error> {
+    use synth_core_v2::{Gain, Semitones};
+    use synth_project_v2::values::{LinearGain, Transpose};
+    let snapshot = owner.borrow().core.snapshot();
+    let mut p = snapshot
+        .document()
+        .data()
+        .placements
+        .iter()
+        .find_map(|p| match p {
+            Placement::Pattern(p) if p.id == id => Some(p.clone()),
+            _ => None,
+        })
+        .ok_or("Select a pattern placement")?;
+    match action {
+        "repeat" => {
+            p.loop_mode = if p.loop_mode == LoopMode::Clip {
+                LoopMode::Repeat
+            } else {
+                LoopMode::Clip
+            }
+        }
+        "up" | "down" => {
+            p.transpose = Transpose::try_from(Semitones::new(
+                p.transpose.as_semitones().as_f32() + if action == "up" { 1. } else { -1. },
+            )?)?
+        }
+        "louder" | "softer" => {
+            p.gain = LinearGain::try_from(Gain::new(
+                p.gain.as_gain().as_f32() + if action == "louder" { 0.1 } else { -0.1 },
+            )?)?
+        }
+        "natural" => p.length_override = None,
+        _ => return Err("Unknown clip action".into()),
+    }
+    owner.borrow_mut().apply(replace(&p))
+}
+
+impl Timeline {
+    fn proposal(&self, d: &Drag) -> Result<Vec<(usize, PatternPlacement, TickSpan)>, Error> {
+        let (x, y) = d.target.ok_or("Drop inside the timeline")?;
+        let delta = (i64::from(x) - i64::from(d.anchor.0)) * i64::try_from(BAR.as_u64())?;
+        let mut edits = Vec::new();
+        for (i, row) in self.rows.iter().enumerate() {
+            for c in &row.cells {
+                let mut p = c.placement.clone();
+                if let Some(id) = d.resize {
+                    if p.id != id {
+                        continue;
+                    }
+                    let end = (u64::from(x) + 1) * BAR.as_u64();
+                    let length = TickSpan::new(
+                        end.checked_sub(p.start.as_u64())
+                            .filter(|n| *n > 0)
+                            .ok_or("Drag past the clip start")?,
+                    );
+                    p.length_override = Some(length);
+                    edits.push((i, p, length));
+                } else if self.marked.contains(&p.id) {
+                    let row_index =
+                        usize::try_from(i64::try_from(i)? + i64::from(y) - i64::from(d.anchor.1))
+                            .map_err(|_| "Keep all clips on tracks")?;
+                    p.track = self
+                        .rows
+                        .get(row_index)
+                        .ok_or("Keep all clips on tracks")?
+                        .id;
+                    p.start = SongTick::new(
+                        p.start
+                            .as_u64()
+                            .checked_add_signed(delta)
+                            .ok_or("Keep all clips inside the song")?,
+                    );
+                    edits.push((row_index, p, c.length));
+                }
+            }
+        }
+        Ok(edits)
+    }
+    pub(super) fn commit_drag(&self, d: &Drag) -> Result<(), Error> {
+        if self.grid.get() != Some(d.grid)
+            || self.owner.borrow().core.snapshot().revision() != d.revision
+        {
+            return Err("Timeline changed during drag".into());
+        }
+        if d.target == Some(d.anchor) {
+            return Ok(());
+        }
+        let edits = self.proposal(d)?;
+        let mut ops = Vec::new();
+        let snapshot = self.owner.borrow().core.snapshot();
+        for (row, p, length) in &edits {
+            let end = p
+                .start
+                .as_u64()
+                .checked_add(length.as_u64())
+                .ok_or("Clip extends past song range")?;
+            for other in &self.rows[*row].cells {
+                if d.copy.is_none()
+                    && edits
+                        .iter()
+                        .any(|(_, item, _)| item.id == other.placement.id)
+                {
+                    continue;
+                }
+                if other.placement.start.as_u64() < end
+                    && p.start.as_u64()
+                        < other
+                            .placement
+                            .start
+                            .as_u64()
+                            .saturating_add(other.length.as_u64())
+                {
+                    return Err("Destination occupied".into());
+                }
+            }
+            if let Some(mode) = d.copy {
+                edit::append(&snapshot, p, mode, &mut ops)?;
+            } else {
+                ops.push(replace(p));
+            }
+        }
+        if ops.is_empty() {
+            return Ok(());
+        }
+        apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops))
+    }
+    pub(super) fn draw_drag(&self, p: &mut Painter) -> Result<(), DrawError> {
+        use crate::components::interval::drag_tip;
+        let Some(d) = &self.drag else { return Ok(()) };
+        let items = match self.proposal(d) {
+            Ok(items) => items,
+            Err(e) => return drag_tip(p, d.pointer, "Cannot place selection", &e.to_string()),
+        };
+        let g = d.grid;
+        let color = p.color(ColorRole::Primary);
+        p.with_clip(g.body, |p| -> Result<(), DrawError> {
+            for (row, item, length) in &items {
+                let x = g.x(bars(item.start.as_u64()));
+                let width = g.width() * bars(length.as_u64()) as f32;
+                p.draw_shape(
+                    Rect::new(x, g.y(*row as u32), width, g.height)?,
+                    Shape::RECTANGLE,
+                    ShapeStyle::fill(color.scale_alpha(0.25)?).with_border(Length::from(2), color),
+                )?;
+            }
+            Ok(())
+        })?;
+        if let Some((_, item, length)) = items.iter().find(|(_, item, _)| item.id == d.held) {
+            let action = match d.copy {
+                Some(Mode::Copy) => "Copy",
+                Some(Mode::Link) => "Link",
+                None if d.resize.is_some() => "Resize",
+                None => "Move",
+            };
+            let title = format!(
+                "{action} P{}  ·  Track {}  ·  {:?}",
+                item.pattern.as_u64(),
+                item.track.as_u64(),
+                item.loop_mode
+            );
+            let detail =
+                super::super::phrase::interval_label(TickSpan::new(item.start.as_u64()), *length);
+            drag_tip(p, d.pointer, &title, &detail)?;
+        }
+        Ok(())
+    }
+}

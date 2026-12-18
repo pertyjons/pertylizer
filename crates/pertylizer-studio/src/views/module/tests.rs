@@ -424,10 +424,7 @@ fn integers_keep_their_travel_and_every_digit() -> Result<(), Error> {
     assert_eq!(read_back(&song, &node, "/unison_voices")?, 6);
     // A drag visits whole values only, and Backspace restores the default.
     let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
-    let centre = pert_ui::Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
+    let centre = bounds.center();
     pointer(
         &mut mounted.ui,
         centre,
@@ -435,14 +432,14 @@ fn integers_keep_their_travel_and_every_digit() -> Result<(), Error> {
     )?;
     let mut seen = BTreeSet::new();
     for step in 1..=12 {
-        let at = pert_ui::Point::new(centre.x(), centre.y() + 6.0 * step as f32)?;
+        let at = centre.offset(0., 6.0 * step as f32)?;
         pointer(&mut mounted.ui, at, PointerKind::Move)?;
         let Some(SemanticValue::Text(shown)) = mounted.text("content", "unison_voices")? else {
             return Err("unison readout".into());
         };
         seen.insert(shown.parse::<i64>()?);
     }
-    let end = pert_ui::Point::new(centre.x(), centre.y() + 72.0)?;
+    let end = centre.offset(0., 72.0)?;
     pointer(
         &mut mounted.ui,
         end,
@@ -955,27 +952,16 @@ fn authored_text_reaches_the_card_the_tree_and_the_dropdown() -> Result<(), Erro
 
 #[test]
 fn dragging_a_dial_commits_and_escape_abandons_a_draft() -> Result<(), Error> {
-    use pert_ui::{Point, PointerButton, PointerEvent, PointerKind};
     let (song, node) = document("filter", &configuration("filter")?)?;
     let mut mounted = mount(&song, &node)?;
     let before = read_back(&song, &node, "/cutoff")?;
     let knob = mounted.part("content", "cutoff", "knob")?;
     let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
-    let start = Point::new(
-        bounds.x() + bounds.width() / 2.,
-        bounds.y() + bounds.height() / 2.,
-    )?;
-    let end = Point::new(start.x(), start.y() - 12.)?;
-    for (point, kind) in [
-        (start, PointerKind::Press(PointerButton::Primary)),
-        (end, PointerKind::Move),
-        (end, PointerKind::Release(PointerButton::Primary)),
-    ] {
-        mounted.ui.pointer_input(PointerEvent::new(point, kind))?;
-        Driver::new(&mut mounted.ui)
-            .settle()
-            .map_err(|e| e.to_string())?;
-    }
+    let start = bounds.center();
+    let end = start.offset(0., -12.)?;
+    Driver::new(&mut mounted.ui)
+        .drag(start, end)
+        .map_err(|e| e.to_string())?;
     let dragged = read_back(&song, &node, "/cutoff")?;
     assert!(dragged.as_f64() > before.as_f64(), "{before} {dragged}");
     let value = mounted.part("tree", "cutoff", "value")?;
@@ -1292,8 +1278,9 @@ fn on_screen(text: &str, bounds: pert_ui::Rect) -> Result<Vec<pert_ui::Point>, E
 }
 
 fn pointer(ui: &mut Runtime, at: pert_ui::Point, kind: PointerKind) -> Result<(), Error> {
-    ui.pointer_input(PointerEvent::new(at, kind))?;
-    Driver::new(ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(ui)
+        .pointer(at, kind)
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1317,7 +1304,7 @@ fn an_envelope_drag_is_one_edit_and_follows_the_pointer() -> Result<(), Error> {
     let handles = on_screen(&reported(&mounted, "handles")?, bounds)?;
     let decay = handles[1];
     let before = revision(&song);
-    let to = pert_ui::Point::new(decay.x() + 24.0, decay.y() + 20.0)?;
+    let to = decay.offset(24.0, 20.0)?;
     pointer(
         &mut mounted.ui,
         decay,
@@ -1374,7 +1361,7 @@ fn an_envelope_bend_handle_shapes_its_curve() -> Result<(), Error> {
 
     // Drag Attack's bend handle down -> convex rise (positive curve > 0).
     let before = revision(&song);
-    let down = pert_ui::Point::new(bends[0].x(), bends[0].y() + 18.0)?;
+    let down = bends[0].offset(0., 18.0)?;
     pointer(
         &mut mounted.ui,
         bends[0],
@@ -1392,7 +1379,7 @@ fn an_envelope_bend_handle_shapes_its_curve() -> Result<(), Error> {
 
     // Drag Decay's bend handle down -> fast-start fall (negative curve < 0).
     let bends = on_screen(&reported(&mounted, "bends")?, bounds)?;
-    let decay_down = pert_ui::Point::new(bends[1].x(), bends[1].y() + 18.0)?;
+    let decay_down = bends[1].offset(0., 18.0)?;
     pointer(
         &mut mounted.ui,
         bends[1],
@@ -1427,7 +1414,7 @@ fn an_mseg_node_moves_its_boundary_in_one_edit() -> Result<(), Error> {
     let nodes = on_screen(&reported(&mounted, "nodes")?, bounds)?;
     assert_eq!(nodes.len(), 4);
     let before = revision(&song);
-    let to = pert_ui::Point::new(nodes[1].x() + 15.0, nodes[1].y() - 10.0)?;
+    let to = nodes[1].offset(15.0, -10.0)?;
     pointer(
         &mut mounted.ui,
         nodes[1],
@@ -1455,7 +1442,7 @@ fn an_mseg_node_moves_its_boundary_in_one_edit() -> Result<(), Error> {
 
     let bend = on_screen(&reported(&mounted, "bends")?, bounds)?[3];
     let curve = number(&song, &node, "/segments/3/curve")?;
-    let up = pert_ui::Point::new(bend.x(), bend.y() - 20.0)?;
+    let up = bend.offset(0., -20.0)?;
     pointer(
         &mut mounted.ui,
         bend,
@@ -1482,10 +1469,7 @@ fn mixer_handles(mounted: &Mounted) -> Result<Vec<pert_ui::Point>, Error> {
                 .find(&bank, &[&format!("strip-{i}"), "scale", "level"])?
                 .ok_or("missing fader")?;
             let rect = mounted.ui.bounds(&control)?.ok_or("fader bounds")?;
-            Ok(pert_ui::Point::new(
-                rect.x() + rect.width() / 2.,
-                rect.y() + rect.height() / 2.,
-            )?)
+            Ok(rect.center())
         })
         .collect()
 }
@@ -1519,14 +1503,14 @@ fn a_fader_sets_its_level_and_the_tree_keeps_every_row() -> Result<(), Error> {
     assert_eq!(thumbs.len(), 9);
     let before = revision(&song);
     let level = number(&song, &node, "/input_levels/2")?;
-    let up = pert_ui::Point::new(thumbs[2].x(), thumbs[2].y() - 30.0)?;
+    let up = thumbs[2].offset(0., -30.0)?;
     pointer(
         &mut mounted.ui,
         thumbs[2],
         PointerKind::Press(PointerButton::Primary),
     )?;
     for offset in [4., 9., 16., 21.] {
-        let next = pert_ui::Point::new(thumbs[2].x(), thumbs[2].y() - offset)?;
+        let next = thumbs[2].offset(0., -offset)?;
         pointer(&mut mounted.ui, next, PointerKind::Move)?;
         assert_eq!(revision(&song), before);
     }
@@ -1601,7 +1585,7 @@ fn a_drag_does_not_overwrite_an_edit_made_meanwhile() -> Result<(), Error> {
     let mut mounted = mount(&song, &node)?;
     let (_, bounds) = editor(&mounted, "envelope-editor")?;
     let decay = on_screen(&reported(&mounted, "handles")?, bounds)?[1];
-    let to = pert_ui::Point::new(decay.x() + 24.0, decay.y() + 20.0)?;
+    let to = decay.offset(24.0, 20.0)?;
     pointer(
         &mut mounted.ui,
         decay,
@@ -1706,8 +1690,8 @@ fn an_off_centre_grab_moves_only_what_the_pointer_moves() -> Result<(), Error> {
     let mut mounted = mount(&song, &node)?;
     let (_, bounds) = editor(&mounted, "envelope-editor")?;
     let decay = on_screen(&reported(&mounted, "handles")?, bounds)?[1];
-    let grab = pert_ui::Point::new(decay.x(), decay.y() + 8.0)?;
-    let to = pert_ui::Point::new(grab.x() + 20.0, grab.y())?;
+    let grab = decay.offset(0., 8.0)?;
+    let to = grab.offset(20.0, 0.)?;
     pointer(
         &mut mounted.ui,
         grab,
@@ -1761,8 +1745,8 @@ fn an_mseg_node_keeps_its_own_time_range() -> Result<(), Error> {
     let drag = |mounted: &mut Mounted, next: f64, seconds: f32, rise: f32, below: f32| {
         let nodes = on_screen(&reported(mounted, "nodes")?, bounds)?;
         let per_second = (nodes[2].x() - nodes[1].x()) / next as f32;
-        let grab = pert_ui::Point::new(nodes[1].x(), nodes[1].y() + below)?;
-        let to = pert_ui::Point::new(grab.x() + seconds * per_second, grab.y() - rise)?;
+        let grab = nodes[1].offset(0., below)?;
+        let to = grab.offset(seconds * per_second, -rise)?;
         pointer(
             &mut mounted.ui,
             grab,
@@ -1849,7 +1833,7 @@ fn an_envelope_stage_keeps_its_own_time_range() -> Result<(), Error> {
     let (_, bounds) = editor(&mounted, "envelope-editor")?;
     let fling = |mounted: &mut Mounted| -> Result<(), Error> {
         let release = on_screen(&reported(mounted, "handles")?, bounds)?[3];
-        let far = pert_ui::Point::new(release.x() + 4000.0, release.y())?;
+        let far = release.offset(4000.0, 0.)?;
         pointer(
             &mut mounted.ui,
             release,
@@ -1939,10 +1923,7 @@ fn tooltip_sheet() -> Result<(), Error> {
                 .find_descendant(&card, anchor)?
                 .ok_or_else(|| format!("{variant} {anchor}"))?;
             let bounds = ui.bounds(&target)?.ok_or("bounds")?;
-            let at = pert_ui::Point::new(
-                bounds.x() + bounds.width() * 0.5,
-                bounds.y() + bounds.height() * 0.5,
-            )?;
+            let at = bounds.center();
             ui.pointer_input(PointerEvent::new(at, PointerKind::Move))?;
             let mut driver = Driver::new(&mut ui);
             if *anchor == "show-info" {
@@ -2037,10 +2018,7 @@ fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
     let mut mounted = mount(&song, &node)?;
     let knob = mounted.part("content", "rate", "knob")?;
     let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
-    let centre = pert_ui::Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
+    let centre = bounds.center();
     let rate = |song: &Rc<RefCell<Song>>| -> Result<f64, Error> {
         read_back(song, &node, "/rate")?
             .as_f64()
@@ -2050,8 +2028,8 @@ fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
     // from the centre keeps a drag right after a click from being its second
     // click, which would restore the default.
     let drag = |mounted: &mut Mounted| -> Result<(), Error> {
-        let from = pert_ui::Point::new(centre.x(), centre.y() + 8.0)?;
-        let up = pert_ui::Point::new(centre.x(), centre.y() - 4.0)?;
+        let from = centre.offset(0., 8.0)?;
+        let up = centre.offset(0., -4.0)?;
         pointer(
             &mut mounted.ui,
             from,

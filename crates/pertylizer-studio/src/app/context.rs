@@ -1,25 +1,28 @@
 //! Document-local audition follows explicit instrument choices, independent of editor focus.
 use pert_ui::prelude::*;
-use std::{collections::BTreeMap, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 use synth_project_v2::identity::InstrumentId;
+
+pub(super) type Names = BTreeMap<InstrumentId, String>;
 
 #[derive(Clone)]
 pub(super) struct Instruments {
-    names: Rc<BTreeMap<InstrumentId, String>>,
+    ids: Rc<BTreeSet<InstrumentId>>,
+    names: Signal<Names>,
     following: Signal<Option<InstrumentId>>,
     pinned: Signal<Option<InstrumentId>>,
 }
 
 impl Instruments {
-    pub(super) fn new(
-        ui: &Runtime,
-        names: BTreeMap<InstrumentId, String>,
-        initial: Option<InstrumentId>,
-    ) -> Self {
+    pub(super) fn new(ui: &Runtime, names: Names, initial: Option<InstrumentId>) -> Self {
         Self {
             following: ui.signal(initial.filter(|id| names.contains_key(id))),
             pinned: ui.signal(None),
-            names: Rc::new(names),
+            ids: Rc::new(names.keys().copied().collect()),
+            names: ui.signal(names),
         }
     }
 
@@ -29,11 +32,19 @@ impl Instruments {
 
     pub(super) fn resolve(&self, key: Option<&str>) -> Option<InstrumentId> {
         let id = key?.strip_prefix("instrument-")?.parse().ok()?;
-        self.names.contains_key(&id).then_some(id)
+        self.ids.contains(&id).then_some(id)
     }
 
-    pub(super) fn name(&self, id: InstrumentId) -> Option<&str> {
-        self.names.get(&id).map(String::as_str)
+    /// The project's instrument names, which follow renaming and history.
+    pub(super) fn names(&self) -> ReadSignal<Names> {
+        self.names.read_only()
+    }
+
+    pub(super) fn rename(&self, names: Names) -> Result<(), RuntimeError> {
+        if self.names.get()? != names {
+            self.names.set(names)?;
+        }
+        Ok(())
     }
 
     pub(super) fn choose(&self, key: Option<&str>) -> Result<(), RuntimeError> {

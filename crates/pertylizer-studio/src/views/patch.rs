@@ -1,10 +1,10 @@
-//! Patch canvas with session-local layout and project-backed editing panels.
+//! Patch canvas with project-backed module positions and editing panels.
 use super::module_frame::{
     Chrome, ModuleFrame, TITLE_ACTIONS_WIDTH, TITLE_HEIGHT, title_actions_width, title_height,
 };
 use super::ports::{self, Port};
 use pert_ui::component::*;
-use pert_ui::{GeometryError, ListSelection, Runtime, TreeSource, ViewScale};
+use pert_ui::{GeometryError, ListSelection, Runtime, ViewScale};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -13,8 +13,12 @@ use synth_engine_v2::validate::PortDirection;
 use synth_project_v2::{
     authoring::operations::GraphConnection,
     graph::GraphEndpoint,
-    identity::{GraphId, NodeId},
+    identity::{EdgeId, GraphId, NodeId},
 };
+
+mod positions;
+use positions::{CanvasLayout, Card, beside};
+pub(crate) use positions::{CanvasMemory, Origin, saved_positions};
 
 /// The element key of a node's card.
 fn card_key(node: NodeId) -> String {
@@ -40,6 +44,16 @@ struct Node {
     ports: Vec<Port>,
 }
 
+impl Node {
+    fn card(&self) -> Card {
+        Card {
+            id: self.id,
+            position: self.position.get(),
+            size: self.size.get(),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Gesture {
     Idle,
@@ -50,6 +64,7 @@ enum Gesture {
         hint: Option<Result<&'static str, &'static str>>,
     },
     Move {
+        tracker: DragTracker,
         id: NodeId,
         start: Point,
         current: Point,
@@ -60,75 +75,13 @@ enum Gesture {
     },
 }
 
-/// The tree rows that trace a cable: each end's socket group and the cable's
-/// own row beneath it.
-struct Trace {
-    from_socket: String,
-    from_row: String,
-    to_socket: String,
-    to_row: String,
-}
-
 struct Cable {
     from: Endpoint,
     to: Endpoint,
-    trace: Trace,
-}
-impl Cable {
-    fn highlighted(&self, active: Option<&str>) -> bool {
-        let t = &self.trace;
-        active.is_some_and(|active| {
-            [&t.from_socket, &t.from_row, &t.to_socket, &t.to_row]
-                .into_iter()
-                .any(|row| row == active)
-        })
-    }
-
-    /// The module at the far end of a cable row: following a cable from one
-    /// card leads to the other.
-    fn far_end(&self, active: Option<&str>) -> Option<NodeId> {
-        let active = active?;
-        if active == self.trace.to_row {
-            Some(self.from.module)
-        } else if active == self.trace.from_row {
-            Some(self.to.module)
-        } else {
-            None
-        }
-    }
+    id: EdgeId,
 }
 
 type CableProposal = Result<GraphConnection, &'static str>;
-type SubmitCable = Rc<dyn Fn(&mut Runtime, CableProposal) -> Result<(), RuntimeError>>;
-#[derive(Clone, Default)]
-pub(crate) struct CanvasMemory {
-    pub(crate) menu_position: Rc<Cell<Option<Point>>>,
-    layout: Rc<RefCell<Option<CanvasLayout>>>,
-    submit: Rc<RefCell<Option<SubmitCable>>>,
-}
-impl CanvasMemory {
-    pub fn place_at(&self, node: NodeId, point: Point) {
-        if let Some(layout) = self.layout.borrow_mut().as_mut() {
-            layout.positions.push((node, point));
-        }
-    }
-
-    pub fn on_connect(
-        &self,
-        submit: impl Fn(&mut Runtime, CableProposal) -> Result<(), RuntimeError> + 'static,
-    ) {
-        self.submit.replace(Some(Rc::new(submit)));
-    }
-}
-
-/// Cards whose authored left edges are this close share a column.
-const COLUMN_REACH: f32 = 80.0;
-
-struct CanvasLayout {
-    view: ViewTransform,
-    positions: Vec<(NodeId, Point)>,
-}
-
 pub(crate) struct PatchCanvas {
     memory: CanvasMemory,
     song: Rc<RefCell<crate::song::Song>>,
@@ -137,9 +90,10 @@ pub(crate) struct PatchCanvas {
     nodes: Vec<Node>,
     children: Vec<Element>,
     selection: ListSelection,
-    module_tree: TreeSource,
+    modules: super::outline::Modules,
     cables: Vec<Cable>,
-    active_row: Option<String>,
+    navigation: super::outline::ModuleNavigation,
+    highlighted: Vec<EdgeId>,
     selected: Option<NodeId>,
     /// The Mod Matrix routes of the patch, as their fields change.
     routes: ReadSignal<Vec<crate::matrix::RouteEnds>>,
@@ -149,7 +103,7 @@ pub(crate) struct PatchCanvas {
     related: Vec<NodeId>,
     view: ViewTransform,
     gesture: Gesture,
-    place_project_cards: Cell<bool>,
+    unplaced: RefCell<Vec<NodeId>>,
     /// Cards to place once their size is known.
     added: RefCell<Vec<NodeId>>,
     title_height: Cell<f32>,
@@ -162,42 +116,34 @@ impl PatchCanvas {
     }
 
     pub(crate) fn restore_session(&mut self, memory: CanvasMemory) -> Result<(), GeometryError> {
-        if let Some(CanvasLayout { view, positions }) = &*memory.layout.borrow() {
+        if let Some(CanvasLayout { view, cards }) = &*memory.layout.borrow() {
             self.view = *view;
             self.nodes.sort_by_key(|n| {
-                positions
+                cards
                     .iter()
-                    .position(|(id, _)| *id == n.id)
+                    .position(|card| card.id == n.id)
                     .unwrap_or(usize::MAX)
             });
             for node in &self.nodes {
-                if let Some((_, point)) = positions.iter().find(|(id, _)| *id == node.id) {
-                    node.position.set(*point);
+                if let Some(card) = cards.iter().find(|card| card.id == node.id) {
+                    node.position.set(card.position);
                 } else {
                     self.added.borrow_mut().push(node.id);
                 }
             }
-            self.place_project_cards.set(false);
+            self.unplaced.borrow_mut().clear();
         }
         self.memory = memory;
         Ok(())
     }
 
     fn remember_session(&self) {
-        let mut saved = self.memory.layout.borrow_mut();
-        let layout = saved.get_or_insert_with(|| CanvasLayout {
-            view: self.view,
-            positions: Vec::new(),
-        });
-        layout.view = self.view;
-        layout.positions.clear();
-        layout
-            .positions
-            .extend(self.nodes.iter().map(|n| (n.id, n.position.get())));
+        self.memory
+            .remember(self.view, self.nodes.iter().map(Node::card));
     }
 
-    pub(crate) fn module_tree(&self) -> TreeSource {
-        self.module_tree.clone()
+    pub(crate) fn modules(&self) -> super::outline::Modules {
+        self.modules.clone()
     }
 
     fn transform(&self) -> ViewTransform {
@@ -209,48 +155,32 @@ impl PatchCanvas {
 
     fn rect(&self, node: &Node) -> Result<Rect, GeometryError> {
         let mut position = node.position.get();
-        if let Gesture::Move { id, start, current } = self.gesture
+        if let Gesture::Move {
+            id, start, current, ..
+        } = self.gesture
             && id == node.id
         {
-            position = Point::new(
-                position.x() + current.x() - start.x(),
-                position.y() + current.y() - start.y(),
-            )?;
+            position = position.offset(current.x() - start.x(), current.y() - start.y())?;
         }
         let size = node.size.get();
         Rect::new(position.x(), position.y(), size.width(), size.height())
     }
 
-    /// Keeps authored columns and their vertical order when cards need more
-    /// room than the layout gave them: columns move right, then cards move down.
-    /// Only done on first placement, so dragging remains free.
-    fn space_project_cards(&self) -> Result<(), GeometryError> {
-        const GAP: f32 = 24.0;
-        let mut order: Vec<_> = self.nodes.iter().collect();
-        order.sort_by(|a, b| a.position.get().x().total_cmp(&b.position.get().x()));
-        let mut columns: Vec<Vec<&Node>> = Vec::new();
-        for node in order {
-            let x = node.position.get().x();
-            match columns.last_mut() {
-                Some(column) if x - column[0].position.get().x() < COLUMN_REACH => {
-                    column.push(node);
-                }
-                _ => columns.push(vec![node]),
-            }
+    /// Stack only cards without saved positions below the authored layout.
+    fn place_missing_cards(&self) -> Result<(), GeometryError> {
+        let missing = std::mem::take(&mut *self.unplaced.borrow_mut());
+        if missing.is_empty() {
+            return Ok(());
         }
-        let mut free = f32::MIN;
-        for column in columns {
-            let left = column[0].position.get().x().max(free);
-            let mut rows = column;
-            rows.sort_by(|a, b| a.position.get().y().total_cmp(&b.position.get().y()));
-            let mut top = f32::MIN;
-            for node in rows {
-                let y = node.position.get().y().max(top);
-                let size = node.size.get();
-                node.position.set(Point::new(left, y)?);
-                top = y + size.height() + GAP / 2.0;
-                free = free.max(left + size.width() + GAP);
-            }
+        let mut top = self
+            .nodes
+            .iter()
+            .filter(|node| !missing.contains(&node.id))
+            .map(|node| node.position.get().y() + node.size.get().height() + 12.)
+            .fold(24., f32::max);
+        for node in self.nodes.iter().filter(|node| missing.contains(&node.id)) {
+            node.position.set(Point::new(24., top)?);
+            top += node.size.get().height() + 12.;
         }
         Ok(())
     }
@@ -258,18 +188,12 @@ impl PatchCanvas {
     /// Puts new cards at the top left of the view, each beside the one before
     /// it so that their sockets stay accessible. Cards already there stay put.
     fn place_added_cards(&self) -> Result<(), GeometryError> {
-        let origin = self.view.invert(Point::new(40., 40.)?)?;
         let added = std::mem::take(&mut *self.added.borrow_mut());
         for id in &added {
-            let mut x = origin.x();
-            for other in self.nodes.iter().filter(|n| !added.contains(&n.id)) {
-                let rect = self.rect(other)?;
-                if (rect.y() - origin.y()).abs() < 1. && rect.x() >= origin.x() - 1. {
-                    x = x.max(rect.x() + rect.width() + 12.);
-                }
-            }
+            let others = self.nodes.iter().filter(|n| !added.contains(&n.id));
+            let spot = beside(self.view, others.map(Node::card))?;
             if let Some(node) = self.nodes.iter().find(|n| n.id == *id) {
-                node.position.set(Point::new(x, origin.y())?);
+                node.position.set(spot);
             }
         }
         Ok(())
@@ -287,7 +211,7 @@ impl PatchCanvas {
             self.title_height.get(),
         )?;
         self.transform()
-            .apply(Point::new(rect.x() + socket.x(), rect.y() + socket.y())?)
+            .apply(socket.offset(rect.x(), rect.y())?)
             .map(Some)
     }
 
@@ -298,7 +222,7 @@ impl PatchCanvas {
                 for &(ep, _, _) in self.sockets.iter().filter(|(e, _, _)| e.module == node.id) {
                     if let Some(center) = self.endpoint_position(ep)? {
                         let radius = (ports::SOCKET_RADIUS + 4.) * self.view.scale().get();
-                        if (center.x() - local.x()).hypot(center.y() - local.y()) <= radius {
+                        if center.distance(local) <= radius {
                             return Ok(Some(ep));
                         }
                     }
@@ -368,12 +292,15 @@ impl Component for PatchCanvas {
                     .find(|n| card_key(n.id) == key)
                     .map(|n| n.id)
             });
-        if let Some(far) = self
-            .cables
-            .iter()
-            .find_map(|cable| cable.far_end(active.as_deref()))
+        let trace = cx.read_paint(&self.navigation.trace.read_only())?;
+        self.highlighted = trace
+            .filter(|(node, _)| Some(*node) == self.selected)
+            .map(|(_, edges)| edges)
+            .unwrap_or_default();
+        if let Some(node) = cx.read(&self.navigation.locate.read_only())?
+            && self.selected == Some(node)
         {
-            self.selected = Some(far);
+            cx.notifier().request();
         }
         // Keep the session's paint and hit-test order together, including after deselection.
         if let Some(selected) = self.selected
@@ -383,7 +310,6 @@ impl Component for PatchCanvas {
             self.nodes[index..].rotate_left(1);
             cx.request_layout();
         }
-        self.active_row = active;
         let routes = cx.read_paint(&self.routes)?;
         self.related = match cx.read_paint(&self.shown_route.read_only())? {
             Some((matrix, slot)) if self.selected == Some(matrix) => routes
@@ -393,6 +319,33 @@ impl Component for PatchCanvas {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
+        Ok(())
+    }
+
+    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        let Some(id) = self.navigation.locate.get()? else {
+            return Ok(());
+        };
+        let Some(node) = self.nodes.iter().find(|node| node.id == id) else {
+            return Ok(());
+        };
+        self.navigation.locate.set(None)?;
+        if let Some(size) = cx.size() {
+            let card = self.rect(node)?;
+            let scale = self.view.scale();
+            // Keep the heading accessible even for a card taller than the viewport.
+            let offset = |span: f32, start: f32, extent: f32| {
+                ((span - extent * scale.get()) / 2.).max(0.) - start * scale.get()
+            };
+            self.view = ViewTransform::new(
+                scale,
+                Point::new(
+                    offset(size.width(), card.x(), card.width()),
+                    offset(size.height(), card.y(), card.height()),
+                )?,
+            );
+            cx.invalidate(Invalidation::Layout);
+        }
         Ok(())
     }
 
@@ -440,10 +393,7 @@ impl Component for PatchCanvas {
                 node.size.set(cx.measure(index, Constraints::default())?);
             }
         }
-        if self.place_project_cards.get() {
-            self.space_project_cards()?;
-            self.place_project_cards.set(false);
-        }
+        self.place_missing_cards()?;
         self.place_added_cards()?;
         self.remember_session();
         for index in 0..cx.len() {
@@ -490,6 +440,7 @@ impl Component for PatchCanvas {
                         break;
                     }
                 }
+                self.navigation.trace.set(None)?;
                 self.selection
                     .set_active(hit.map(|id| format!("module-{}", card_key(id))))?;
                 cx.request_focus();
@@ -503,6 +454,7 @@ impl Component for PatchCanvas {
                 } else if let Some(id) = hit.filter(|_| title_hit) {
                     cx.capture_pointer()?;
                     self.gesture = Gesture::Move {
+                        tracker: DragTracker::new(event.position()),
                         id,
                         start: point,
                         current: point,
@@ -527,19 +479,29 @@ impl Component for PatchCanvas {
                                 .and_then(|cable| self.song.borrow().cable_hint(&cable))
                         }),
                     },
-                    Gesture::Move { id, start, .. } => Gesture::Move {
+                    Gesture::Move {
                         id,
                         start,
-                        current: self.view.invert(local)?,
-                    },
+                        mut tracker,
+                        ..
+                    } => {
+                        if tracker.advance(event.position()) == DragStep::Pending {
+                            return Ok(InputOutcome::Handled);
+                        }
+                        Gesture::Move {
+                            id,
+                            start,
+                            tracker,
+                            current: self.view.invert(local)?,
+                        }
+                    }
                     Gesture::Pan { start, .. } => Gesture::Pan {
                         start,
                         preview: ViewTransform::new(
                             self.view.scale(),
-                            Point::new(
-                                self.view.offset().x() + local.x() - start.x(),
-                                self.view.offset().y() + local.y() - start.y(),
-                            )?,
+                            self.view
+                                .offset()
+                                .offset(local.x() - start.x(), local.y() - start.y())?,
                         ),
                     },
                     Gesture::Idle => return Ok(InputOutcome::Ignored),
@@ -555,11 +517,19 @@ impl Component for PatchCanvas {
                             cx.defer(move |ui| submit(ui, proposal))?;
                         }
                     }
-                    Gesture::Move { id, .. } if button == PointerButton::Primary => {
-                        if let Some(node) = self.nodes.iter().find(|node| node.id == id) {
+                    Gesture::Move {
+                        id, start, current, ..
+                    } if button == PointerButton::Primary => {
+                        if start != current
+                            && let Some(node) = self.nodes.iter().find(|node| node.id == id)
+                        {
                             let rect = self.rect(node)?;
                             let position = Point::new(rect.x(), rect.y())?;
                             node.position.set(position);
+                            self.remember_session();
+                            if let Some(moved) = self.memory.moved.borrow().clone() {
+                                cx.defer(move |ui| moved(ui))?;
+                            }
                         }
                     }
                     Gesture::Pan { .. } if button == PointerButton::Middle => {
@@ -577,7 +547,7 @@ impl Component for PatchCanvas {
                     let offset = self.view.offset();
                     self.view = ViewTransform::new(
                         self.view.scale(),
-                        Point::new(offset.x() - delta.x(), offset.y() - delta.y())?,
+                        offset.offset(-delta.x(), -delta.y())?,
                     );
                 }
             }
@@ -644,16 +614,16 @@ impl Component for PatchCanvas {
             }
             x += spacing;
         }
-        let active = self.active_row.as_deref();
+        let highlighted = |c: &Cable| self.highlighted.contains(&c.id);
         // Paint traced cables last so a shared route stays visible.
         for cable in self
             .cables
             .iter()
-            .filter(|c| !c.highlighted(active))
-            .chain(self.cables.iter().filter(|c| c.highlighted(active)))
+            .filter(|c| !highlighted(c))
+            .chain(self.cables.iter().filter(|c| highlighted(c)))
         {
             let (from, to) = (cable.from, cable.to);
-            let traced = cable.highlighted(active);
+            let traced = highlighted(cable);
             let Some(start) = self.endpoint_position(from)? else {
                 continue;
             };
@@ -789,7 +759,7 @@ impl Component for PatchCanvas {
                     InspectValue::Text(
                         self.cables
                             .iter()
-                            .filter(|c| c.highlighted(self.active_row.as_deref()))
+                            .filter(|c| self.highlighted.contains(&c.id))
                             .count()
                             .to_string(),
                     ),

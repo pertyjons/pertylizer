@@ -18,7 +18,7 @@ pub(super) fn play(
     rate: DeviceSampleRate,
     ui: &UiSender<Report>,
 ) -> Result<(), JobError> {
-    let Source::Arrangement { repeat } = &press.source else {
+    let Source::Arrangement { repeat, seek } = &press.source else {
         return Err(JobError::State);
     };
     let stopped = || press.stopped() || ui.is_closed();
@@ -47,6 +47,25 @@ pub(super) fn play(
         .ok_or(JobError::State)?;
     let mut end = None;
     while !stopped() {
+        if let Some(target) = seek.lock().map_err(|_| JobError::Poisoned)?.take() {
+            let (mut lo, mut hi) = (0, length);
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if song.position(FrameCount::new(
+                    u64::try_from(mid).map_err(|_| JobError::State)?,
+                ))? < target
+                {
+                    lo = mid + 1
+                } else {
+                    hi = mid
+                }
+            }
+            if lo < length {
+                submitted = lo;
+                end = None;
+                update = Instant::now();
+            }
+        }
         let mut block = [0.; BLOCK * 2];
         for frame in block.as_chunks_mut::<2>().0 {
             if end.is_none() {

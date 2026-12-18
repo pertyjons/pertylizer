@@ -1,4 +1,4 @@
-//! Display names shared by patch cards, the connection tree and the cable picker.
+//! Display names shared by patch cards, Inspector routing and the cable picker.
 use crate::document::Error;
 use std::collections::BTreeMap;
 use synth_project_v2::{

@@ -104,28 +104,20 @@ impl Lab {
     fn tree(&self) -> Checked<WidgetId> {
         child(&self.ui, &self.root, "module-tree")
     }
-    fn expand(&mut self) -> TestResult {
+    fn inspect_module(&mut self) -> TestResult {
         let tree = self.tree()?;
         let key = format!("module-node-{}", self.node.as_u64());
-        for row in [key.clone(), format!("{key}/parameters")] {
-            let item = self.ui.find(&tree, &[&row])?.ok_or("tree row")?;
-            Driver::new(&mut self.ui).click(&item)?;
-            self.ui.focus(&tree)?;
-            Driver::new(&mut self.ui).key(KeyCode::ArrowRight)?;
-        }
+        let item = self.ui.find(&tree, &[&key])?.ok_or("module row")?;
+        Driver::new(&mut self.ui).click(&item)?;
         Driver::new(&mut self.ui).settle()?;
         Ok(())
     }
-    fn tree_frequency(&self) -> Checked<WidgetId> {
-        let key = format!("module-node-{}/parameters/frequency", self.node.as_u64());
-        child(
-            &self.ui,
-            &self
-                .ui
-                .find(&self.tree()?, &[&key])?
-                .ok_or("frequency row")?,
-            "value",
-        )
+    fn inspector_frequency(&self) -> Checked<WidgetId> {
+        let key = format!(
+            "inspect-module-node-{}/parameters/frequency",
+            self.node.as_u64()
+        );
+        child(&self.ui, &child(&self.ui, &self.root, &key)?, "value")
     }
     fn field(&self) -> Checked<serde_json::Value> {
         self.owner
@@ -258,13 +250,16 @@ impl Lab {
         assert_eq!(field["display_unit"], "Hz");
         assert_eq!(field["native_unit"], "Hz");
         assert_eq!(field["native_value"].as_f64(), Some(text.parse()?));
-        for id in [self.frequency()?, self.tree_frequency()?] {
-            let semantics = inspect(&self.ui, &id)?
-                .details
-                .semantics
-                .ok_or("No semantics")?;
-            assert_eq!(semantics.value, Some(SemanticValue::Text(text.into())));
-        }
+        let card = inspect(&self.ui, &self.frequency()?)?;
+        assert_eq!(
+            card.details.semantics.ok_or("No semantics")?.value,
+            Some(SemanticValue::Text(text.into()))
+        );
+        let inspector = inspect(&self.ui, &self.inspector_frequency()?)?;
+        assert_eq!(
+            inspector.details.properties.get("display_value"),
+            Some(&InspectValue::Text(text.into()))
+        );
         Ok(())
     }
 }
@@ -272,13 +267,13 @@ impl Lab {
 #[test]
 fn frequency_edit() -> TestResult {
     let mut lab = Lab::new()?;
-    lab.expand()?;
+    lab.inspect_module()?;
     lab.check("440")?;
     let target = lab.target(lab.frequency()?)?;
     edit(&mut lab.ui, &target, "512.5")?;
     lab.check("512.5")?;
-    let target = lab.target(lab.tree_frequency()?)?;
-    let tree_path = target.record.path.clone().ok_or("Missing editor path")?;
+    let target = lab.target(lab.inspector_frequency()?)?;
+    let inspector_path = target.record.path.clone().ok_or("Missing editor path")?;
     edit(&mut lab.ui, &target, "375")?;
     lab.check("375")?;
     for (chord, value) in [
@@ -291,9 +286,19 @@ fn frequency_edit() -> TestResult {
         driver.settle()?;
         lab.check(value)?;
         assert!(ready(&lab.ui, &target).is_err());
-        let current = lab.target(lab.tree_frequency()?)?;
+        let current = lab.target(lab.inspector_frequency()?)?;
         assert_ne!(target.record.id, current.record.id);
-        assert_eq!(current.record.path.as_ref(), Some(&tree_path));
+        // The binding's revision key changes, the owning property stays the same.
+        let property = |path: &[String]| {
+            path.iter()
+                .take_while(|key| !key.starts_with("row-"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            property(&current.record.path.ok_or("Missing path")?),
+            property(&inspector_path)
+        );
     }
     let before = lab.owner.borrow().core.snapshot().revision();
     let target = lab.target(lab.frequency()?)?;

@@ -136,7 +136,7 @@ pub(super) fn apply(
     }
     Ok(())
 }
-fn require_instrument(
+pub(super) fn require_instrument(
     data: &ProjectCandidate,
     instrument: InstrumentId,
 ) -> Result<&InstrumentInstance, EditError> {
@@ -145,7 +145,7 @@ fn require_instrument(
         .find(|i| i.id == instrument)
         .ok_or(EditError::Missing(EntityIdentity::of(instrument)))
 }
-fn instrument_mut(
+pub(super) fn instrument_mut(
     data: &mut ProjectCandidate,
     instrument: InstrumentId,
 ) -> Result<&mut InstrumentInstance, EditError> {

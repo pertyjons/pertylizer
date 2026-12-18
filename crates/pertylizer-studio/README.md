@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `201266c`.
+pert-ui revision `8687861`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -128,9 +128,65 @@ heading and keyboard actions beside the keys. The card references are unchanged.
 
 At 640 × 480 and 125% zoom, use the transport overflow for navigation,
 meter, position and audio. Action feedback shares the heading with the instrument.
-Hover over either label for its full text and over the title for patch
-shortcuts. The sidebar icon restores both panels. Scroll the editor to
-reach the lower tree.
+The heading shows the active instrument. Hover for the project name and
+patch shortcuts, or hover over feedback for the full message. The sidebar
+button above the left stripe hides Instruments and Modules together when
+both are docked there in their default groups. Otherwise it restores both
+to the left. Scroll the editor to reach the module list. Add module and
+Connections stay on the right. The reset icon opens a parameter picker
+when a module is selected.
+
+**Modules** lists one row per module, followed by the channel inserts in
+signal order. Click a row to bring the card to the front, center the view
+on it and open Inspector. Arrow keys move the selection. Press Enter or click
+the same row again to return to the card after panning. Navigation preserves
+zoom, saved module positions and any pinned Inspector selection.
+
+## Patch Inspector
+
+Open **Inspector** with the information icon on the right of Patch Editor.
+Select a module on the canvas or in Modules to inspect it. With no module
+selected the panel shows the instrument. Click the canvas background to
+return to it. The icon in the Inspector
+header shows the current mode. Hover for an explanation or click to choose
+one of three modes for this document session.
+
+- **Follow selection** is the default. The open panel tracks the selection.
+- **Auto-open on selection** also reopens the panel when another module or instrument is selected.
+- **Pin this selection** holds the displayed module or instrument while you select others.
+  Edits still apply to it. Choose either following mode to release it.
+
+Inspector and Script share the right edge. Use the pencil to return to Script.
+An instrument has four tabs.
+
+- **General** holds its name, category, color and description. **Patch info**
+  holds the credit and notes that travel with the patch.
+- **Voice** holds allocation, voice count, stealing and glide. Unison settings
+  appear in Unison. An own glide replaces the project's glide.
+- **Play** holds transpose, key range, tuning, velocity response, MIDI channel
+  and preview octave.
+- **Output** holds volume, pan, mute, trims, oversampling and sidechain.
+
+Drag a number or type a value. A drag is one undo step. A text field saves
+on Enter or when you leave it. While a text field has focus, Undo belongs to
+that field. Imported values outside a control's usual travel are kept.
+Settings that playback does not use fully yet say so below the control.
+The color is saved, but no other view shows it yet.
+
+A module has four tabs.
+
+- **Parameters** edits the same base values as the card.
+  Drag a number horizontally, hold Shift for finer decimal steps, or click
+  the value to type. To extend a control's current range, type the value on
+  the card.
+- **Routing** shows socket usage and connected cables. Expand **Port details**
+  for socket descriptions.
+- **Metadata** edits the module's description and shows its instrument, type,
+  category and tags. Expand **Project details** for IDs and saved coordinates
+  or **Native node** for the underlying data.
+- **Fields** expands each parameter's path, authored value, native token,
+  reset value and available range and playback notes. A dot marks a value
+  that differs from its reset value.
 
 ## Workspace trial
 
@@ -196,6 +252,26 @@ leaves the project unchanged. A disconnected Connection Lab oscillator needs
 a cable from oscillator output to filter input. Try MIDI 69 (A4) with Connection Lab’s reference
 tuning. See the [D1 plan](audition-plan.md) for the automated cutoff test.
 
+## Navigate Patterns and Arrangement
+
+The **Overview** above each ruler shows the whole pattern or arrangement.
+Each row represents a pitch or a track. The frame marks the visible time
+range. Drag the frame from any point or click outside it to center the view
+without seeking. Escape restores the previous window during a drag.
+Selected intervals also have a stripe under the scale. The red line shows
+the playback position even when the main grid has scrolled past it.
+
+Use Ctrl/Cmd + wheel or pinch to zoom around the pointer. Ctrl/Cmd with
+the equals or minus key zooms around the center. Click **Fit** for the
+whole time range or press Home for the initial zoom. Pan with the middle
+button, Shift + wheel or horizontal scroll. Scroll vertically when the rows
+do not fit. Each editor keeps its own view.
+
+During a drag, the floating readout shows the proposed start, exclusive
+end and duration. Positions use bar.beat.tick with bars and beats starting
+at one. A note shows pitch and velocity. A clip shows the pattern, target
+track and playback mode. Release to commit or press Escape to cancel.
+
 ## Write a phrase
 
 Run `cargo run --locked -- --phrase-lab` for a chromatic saw patch. The
@@ -204,21 +280,44 @@ renderer. Start at low volume and check **Audio** for Linux ALSA playback.
 
 1. Open **Patterns → New bar**. Click A4 under beat 1 and C4 under beat 3.
 2. Click **Loop**. Drag the first note up or down and move it one cell right.
-   Drag the right edge to extend it. Listen on the next pass. The footer
+   Drag either edge to resize it. Listen on the next pass. The footer
    shows the playing pattern ID and rendered revision. Changes made after
-   the worker has begun rendering a bar wait for the following bar.
+   the worker starts a pass take effect on the next pass.
 3. Press Escape during a drag to cancel. Right-click a note to remove it.
    Use Undo and Redo, then **Stop** or **Panic**. Save and reopen the project
    and select the pattern in the Project row to play it again.
 
-This local preview uses the keyboard instrument at Loop start and a fixed
-4/4 bar at 120 BPM. It accepts plain full-velocity C4–C5 notes on sixteenths,
-one at a time. Overlaps, note processing and automation are unsupported.
-Before adjacent notes and at the end of the bar the preview sends note-off
-one engine quantum (64 frames) early to allow retriggering. The authored
-length stays exact. Stop the loop before starting another preview. Replacing
-the project or editing anything outside the playing notes stops the loop.
-This includes creating a new bar or editing another pattern.
+Drag across empty cells to draw a longer note in either direction. The note
+keeps the pitch where the drag began. Click an existing note to select it,
+then press Delete to remove it or Escape to clear the selection. A completed
+edit takes one undo step. The embedded piano roll uses the same controls.
+
+Shift-click to toggle notes, Shift-drag from empty space to add a rectangle
+or press Ctrl/Cmd+A to select all. Drag a selection or nudge it with the
+arrow keys. Left and right move by the current snap, up and down by a
+semitone. **Snap** includes triplets and **Off** uses single ticks. Click
+the piano keys to audition the keyboard instrument. **All keys** opens
+the full MIDI range, which opens automatically for notes outside C4–C5.
+
+Select one note and enable **Note** to edit MIDI pitch, start and length
+in ticks and velocity on the MIDI scale. Drag a value or type the number.
+Changing another field preserves the original velocity precision.
+
+Enable **Poly** to draw chords. Notes of the same pitch cannot overlap.
+**Velocity** opens the lane below the grid. Select a chord member first
+to edit its velocity separately. Drag vertically beneath the note.
+**Ghosts** shows up to 8192 reference notes from other tracks aligned to
+the selected placement. These read-only notes are absent for an unplaced
+pattern. Use **+ bar** and **− bar** to change the source length. A shorter
+length must still contain every note.
+
+The local preview uses the keyboard instrument at Loop start and 120 BPM.
+The grid accepts plain patterns up to 4096 bars with explicit note lengths,
+without automation, note processing or node slots. Velocity zero is silent.
+The worker reserves one engine quantum before a same-key retrigger and
+the loop boundary. Extremely short gates can be refused. Stored lengths
+remain exact. Stop the loop before starting another preview. Replacing
+the project or applying unrelated edits stops the loop.
 Patterns are reusable project objects. Edits affect all placements of that
 pattern. New bar creates an unplaced pattern.
 
@@ -237,7 +336,7 @@ and two unplaced patterns (Rise and Answer).
 4. Click bar 1 and move the first note. Bars 1 and 2 change together.
    Bars 3 and 4 retain their notes.
 5. Start at low volume with **Audio** enabled on Linux. Click **▶ Play
-   arrangement** in the top toolbar. Watch the line cross the current page
+   arrangement** in the top toolbar. Watch the line cross the timeline
    and the bar and beat advance. Turn on **Loop song** to repeat the whole
    arrangement. Turn it off to finish the current pass or press **Stop**.
 6. Compare with **File → Export arrangement as WAV (48 kHz)…**.
@@ -254,18 +353,29 @@ Panic stops playback. Press Play again to hear the new version.
 
 **Next pattern** changes the source for subsequent clicks. Placing a copy
 keeps the original as source until you click the copy. **Remove placement**
-removes the selected one-bar clip on the visible page and keeps its pattern.
-**Modified** flags placement settings such as gain, transposition or a length
-override. These clips omit the note miniature. Their editor shows source notes
-before placement processing. **Earlier** and **Later** page by four bars and **More
-tracks** cycles through groups of four bound instrument tracks. **Add track**
-uses the current keyboard instrument. The Project row navigates placements
-independently of the source. **Open pattern** follows its selected placement.
+removes the selected visible clip and keeps its pattern. Double-click a clip
+or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four bars at a time.
+**More tracks** cycles through bound tracks. **Add track** uses the keyboard
+instrument. Click **M** to mute a track or click its level strip to set
+the track volume. Click a track name to select its clips. The timeline extends beyond the last placement.
 
-Placement requires constant 4/4 and the one-bar patterns supported by the
-Piano Roll. Copying a pattern with editor lane assignments is refused.
-Partial, overlapping and multi-bar clips show as **Other clips** and cannot
-be replaced by clicking the grid. The Project row still navigates them.
+Drag a clip between bars or tracks. Shift-click to toggle group membership.
+Delete removes the visible selection in one edit. Ctrl/Cmd-drag creates a
+linked copy. Add Shift for an independent copy. The right edge changes
+the placement length. **Natural length** clears that override. **Clip /
+Repeat**, **Pitch** and **Gain** affect the current placement. The embedded
+editor always shows the source before placement processing.
+
+Placement requires constant 4/4. The editor refuses occupied destinations
+and independent copies of patterns with editor lane assignments.
+The Project row can navigate placements independently of the source.
+
+During playback click or drag on the time ruler to seek in that editor's transport.
+**Follow** pages the visible window when the playhead leaves it. Manual
+panning or zooming disables following. Reduced motion suppresses automatic
+scrolling. **Follow clips** selects the active clip on the selected track.
+Clicking a clip manually disables automatic selection. Playback navigation
+does not add project history.
 
 ## Commands and history
 
@@ -294,7 +404,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui
-and pert-ui-extras 0.3.179 at Git revision `201266c`. A clean build needs
+and pert-ui-extras 0.3.183 at Git revision `8687861`. A clean build needs
 access to that commit, either on the remote or in Cargo's Git cache.
 The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
@@ -311,8 +421,10 @@ and saves native archives including edits to the bundled example. To import a V1
 project, choose Import V1 in the File menu or start with `--import-v1 FILE`.
 The imported document starts untitled. Its report records conversion changes
 and omissions and can be exported from the File menu. On Linux x86_64 the
-File menu also offers surviving autosaves after a restart. Canvas layout
-gestures remain local to Studio.
+File menu also offers surviving autosaves after a restart. Module positions
+are saved with the project and can be undone. Small pointer movements during
+a title click leave the card in place. Modules can overlap and keep their
+relative positions when reopened. Pan and zoom remain local to Studio.
 
 ### Read a V2 archive over MCP on Linux
 
@@ -396,15 +508,14 @@ its parameter names, units and limits.
   audio in blue, control in purple and gates in yellow. A connected socket is
   filled and a free one is a ring. Hover a socket or its name for what it
   carries and how many cables it has.
-- Expand **Processors → Filter 1 → Connections** on the bass. Each socket has a
-  row with its cables beneath it. Selecting a socket highlights all its cables;
-  selecting a cable highlights it and the card at its other end. Click the link
-  count beside Cutoff, or beside Amplifier Level, on the card or in the tree to
-  open the socket that modulates it. Under **Parameters**, click the Cutoff number to
+- On the bass, click the link count beside Cutoff or Amplifier Level on
+  the card to highlight incoming cables and open **Routing** in an unpinned
+  Inspector. Click a cable link to highlight it and reveal the other card.
+  Under **Parameters**, click the Cutoff number to
   edit it. Enter applies the frequency and Escape cancels. The filter's seven
   dials and its model and mode selectors write to the selected V2 filter.
-  Under **Generators**, select **Oscillator 2 · Sine**. Its waveform, frequency
-  (Hz) and pulse width (%) can be edited in either the tree or the module. The
+  In **Modules**, select **Oscillator 2 · Sine**. Its waveform, frequency
+  (Hz) and pulse width (%) can be edited in Inspector or on the card. The
   row follows the selected waveform.
 - Every module's card and Parameters rows are built from the V2 field register:
   dials, steppers, dropdowns and switches follow each field's type, travel, unit
@@ -418,7 +529,7 @@ its parameter names, units and limits.
   R handles of an Envelope, or a hollow bend handle to curve Attack, Decay or
   Release using V2's ADR-0105 power-curve law. Drag a Mixer fader, or an MSEG
   node or its hollow bend handle. A drag writes all the fields it changed as one
-  edit when you let go, and the dials and tree follow.
+  edit when you let go, and the dials and Inspector follow.
 - Cards are grouped. Advanced groups start closed unless a field differs from its
   default. Click the info button to open the module's description. Hover over a card
   control to see what it does and where its dial travels. A Parameters row's help
@@ -456,7 +567,7 @@ framework primitives in pert-ui and view-specific composition in `src/views`.
 
 `src/app.rs` coordinates document mounting and `src/app/shell.rs` builds the frame.
 `src/views/patch.rs` owns
-the canvas. `src/views/module` builds every card and its tree rows: `field` reads
+the canvas. `src/views/module` builds every card and its Inspector fields. `field` reads
 the register, `plan` places fields on a card, `binding` is the one path between a
 control and the document, and `build` assembles them. Future V2 adapters belong here and should use the existing typed
 Application operations rather than recreate save, history or musical authority.
@@ -478,7 +589,7 @@ cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path=".
 ## Trying the Filter and LFO pilot
 
 Open an instrument and choose **Add module**. Search for “modulation” to see
-the LFO description and create one. Its card and **Parameters** tree share the
+the LFO description and create one. Its card and the **Parameters** tab share the
 same project values. Click a numeric readout to type a value, press Enter to
 apply it, or Escape to cancel. Rate starts at 1 Hz. Try 0, 0.125 and 128 Hz.
 LFO Rate has a progressive dial: each decade from 0.01 Hz to 1 kHz takes an
@@ -491,7 +602,7 @@ dial for the current view.
 Double-click a Filter or LFO knob, or focus it and press Backspace, to restore
 its exact creation-preset value. The register holds a default for every field except
 the Sampler's map, so this works on all modules. **Reset parameter** lists the
-selected module's fields that differ from their defaults. In an open filter mode or filter model list, or a waveform list in the tree,
+selected module's fields that differ from their defaults. In an open filter mode or filter model list, or a waveform list in Inspector,
 move the highlight to read the description for that option. Filter percentages accept display units, so entering 24 sets the stored
 ratio to 0.24.
 

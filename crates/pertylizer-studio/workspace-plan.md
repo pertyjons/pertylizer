@@ -131,7 +131,7 @@ measurements visibly distinct from a rendered test note.
   and close Modules. Repeat with a detached
   keyboard and a hidden main window. Both host closes pass with pert-ui
   `3129aeb`. The Patch Editor enables independent panel detachment.
-  Reopen from the footer or Show both panels.
+  Reopen from the footer or the Patch Editor sidebar button.
 - At 1280 × 820, 900 × 600 and 640 × 480, try both tools, one and neither.
   Repeat with enlarged UI. Check access to selection, status, panel recovery
   and editor commands. Empty interactive areas or unreachable controls fail.
@@ -155,7 +155,7 @@ directory. Investigate additions or changes of meaning before extending ranges.
 | Shell and tools | Global keyboard and history, local panels, status toggles and whole tabs run in Studio. | Check hidden parents, focus, density and draft retention before extending detachment. Keep specialist tabs visible for comparison during this trial. Compare opening on demand before choosing a permanent strip. |
 | Play a patch | Connection Lab renders A4 with live Cutoff preview and supports Linux ALSA output. | Use Carpenter Pulse Bass. Exercise Hold or keyboard input, change cutoff, release and try an unsupported patch. Follow the [active slice](NEXT.md). |
 | Edit with confidence | `edit_with_confidence` verifies drag and cable history, native reopen, stale write refusal and exact A4 samples. | Repeat the [listening check](README.md#commands-and-history) on a device. |
-| Write a phrase | Patterns edits and loops a native one-bar phrase. Note Grid and Mod Grid show examples. | Listen to [Phrase Lab](README.md#write-a-phrase) and check edits on the next pass. |
+| Write a phrase | Patterns edits and loops a native phrase. Note Grid and Mod Grid show examples. | Listen to [Phrase Lab](README.md#write-a-phrase) and check edits on the next pass. |
 | Arrange a song | Arrangement places native patterns on bound tracks. The embedded Piano Roll edits linked references together. Play and Loop song use a single captured pass. | Check [Arrangement Lab](README.md#arrange-a-song) with two linked bars, one independent copy and a second instrument. Listen across the loop boundary and stop during playback. |
 | Mix and export | Mixer is a preview. Patch mixer modules use extras Fader. Project parameters exposes master and return effects. | Balance two parts and listen to the export. Inspect sends, taps and stale results before promising analysis. |
 | Specialist screens | Samples and Analyze show illustrative curves. Analyze can toggle a reference overlay. | Compare rendered A/B snapshots and raw sample audition with a real source before choosing their final presentation. |

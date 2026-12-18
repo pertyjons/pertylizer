@@ -1,4 +1,6 @@
 //! Cross-family conformance of the application-owned editing vocabulary.
+#[path = "operation_instrument_cases.rs"]
+mod instrument_cases;
 use super::*;
 use std::collections::BTreeSet;
 use synth_project_v2::{
@@ -3086,4 +3088,51 @@ fn patch_replacement_refuses_staged_children_as_invalid_intent_without_publicati
         retry.created()[0].ordinal().as_u64(),
         before.document().data().allocation.high_water().as_u64() + 1
     );
+}
+
+#[test]
+fn placement_retiming_preserves_identity_and_refuses_overflow() {
+    use synth_project_v2::timeline::Placement;
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let track = before.document().data().tracks[0].id();
+    let initial = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(placement(&before, TrackTarget::Existing(track))),
+        )
+        .unwrap();
+    assert_eq!(initial.effect(), OperationEffect::Complete);
+    let placed = core.snapshot();
+    let Placement::Pattern(p) = placed.document().data().placements.last().unwrap() else {
+        panic!()
+    };
+    let edit = |start| {
+        AtomicEdit::single(ProjectOperation::Musical(MusicalEdit::SetPlacement {
+            placement: p.id,
+            track,
+            start: SongTick::new(start),
+            length_override: Some(synth_project_v2::notes::TickSpan::new(1920)),
+            loop_mode: LoopMode::Repeat,
+            transpose: p.transpose,
+            gain: p.gain,
+        }))
+    };
+    let invalid = core
+        .execute(placed.revision().expected(), edit(u64::MAX))
+        .unwrap();
+    assert_unchanged(&core, &placed, &invalid);
+    let result = core
+        .execute(placed.revision().expected(), edit(3840))
+        .unwrap();
+    assert_eq!(result.compile_impact(), CompileImpact::Plan);
+    assert!(result.created().is_empty());
+    let moved = core.snapshot();
+    let Placement::Pattern(q) = moved.document().data().placements.last().unwrap() else {
+        panic!()
+    };
+    assert_eq!(q.id, p.id);
+    assert_eq!(q.pattern, p.pattern);
+    assert_eq!(q.start, SongTick::new(3840));
+    assert_eq!(q.loop_mode, LoopMode::Repeat);
 }

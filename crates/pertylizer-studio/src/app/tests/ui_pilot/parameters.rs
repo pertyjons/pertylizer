@@ -8,26 +8,27 @@ use synth_project_v2::authoring::{
 
 struct Controls {
     card: Target,
-    tree: Target,
+    inspector: Target,
 }
 
 fn controls(lab: &Lab, d: &ParameterDomain) -> Checked<Controls> {
     let key = d.path.strip_prefix('/').ok_or("Missing field path")?;
-    let row = format!("module-node-{}/parameters{}", lab.node.as_u64(), d.path);
-    let item = lab
-        .ui
-        .find(&lab.tree()?, &[&row])?
-        .ok_or_else(|| format!("Missing tree row {row}"))?;
-    let (container, part, tree_part) = match d.path {
+    let row = format!(
+        "inspect-module-node-{}/parameters{}",
+        lab.node.as_u64(),
+        d.path
+    );
+    let item = child(&lab.ui, &lab.root, &row)?;
+    let (container, part, inspector_part) = match d.path {
         "/waveform" => ("waveform-editor", "editor", "select"),
         _ if !d.choices()?.is_empty() => (key, "select", "select"),
         _ => (key, "value", "value"),
     };
     let cell = child(&lab.ui, &lab.card()?, container)?;
     let card = lab.target(child(&lab.ui, &cell, part)?)?;
-    let tree = lab.target(child(&lab.ui, &item, tree_part)?)?;
-    assert_ne!(card.widget, tree.widget);
-    Ok(Controls { card, tree })
+    let inspector = lab.target(child(&lab.ui, &item, inspector_part)?)?;
+    assert_ne!(card.widget, inspector.widget);
+    Ok(Controls { card, inspector })
 }
 
 fn expanded() -> Checked<Lab> {
@@ -35,7 +36,7 @@ fn expanded() -> Checked<Lab> {
     // Give virtual rows room to mount before measuring their original points.
     lab.ui.set_viewport(Viewport::new(1280., 1700., 1.)?)?;
     Driver::new(&mut lab.ui).settle()?;
-    lab.expand()?;
+    lab.inspect_module()?;
     let module = presentation::module("oscillator").ok_or("Missing oscillator")?;
     for (index, group) in module.groups.iter().enumerate() {
         if group.tier != Tier::Advanced {
@@ -104,21 +105,29 @@ fn number(lab: &mut Lab, d: &ParameterDomain) -> TestResult {
     let text = end.to_string();
     let expected = d.display_token_to_native(&text)?;
     let pair = controls(lab, d)?;
-    ready(&lab.ui, &pair.tree)?;
+    ready(&lab.ui, &pair.inspector)?;
     edit(&mut lab.ui, &pair.card, &text)?;
     let after = read(lab, d)?;
     assert_ne!(initial["native_value"], after["native_value"]);
     assert_eq!(after["native_value"].as_f64(), Some(expected.parse()?));
     assert_eq!(after["display_value"].as_f64(), Value::from(end).as_f64());
     let pair = controls(lab, d)?;
-    for target in [&pair.card, &pair.tree] {
-        assert_eq!(
-            shown(target)?,
-            &SemanticValue::Text(text.clone()),
-            "{}",
-            d.path
-        );
-    }
+    assert_eq!(
+        shown(&pair.card)?,
+        &SemanticValue::Text(text.clone()),
+        "{}",
+        d.path
+    );
+    assert_eq!(
+        pair.inspector
+            .record
+            .details
+            .properties
+            .get("display_value"),
+        Some(&InspectValue::Text(text)),
+        "{}",
+        d.path
+    );
     Ok(())
 }
 
@@ -152,9 +161,9 @@ fn choices_round_trip_by_native_token() -> TestResult {
                     lab.ui.focus(&pair.card.widget)?;
                     Driver::new(&mut lab.ui).key(KeyCode::ArrowRight)?;
                 } else {
-                    ready(&lab.ui, &pair.tree)?;
+                    ready(&lab.ui, &pair.inspector)?;
                     let mut driver = Driver::new(&mut lab.ui);
-                    driver.click(&pair.tree.widget)?;
+                    driver.click(&pair.inspector.widget)?;
                     driver.key(KeyCode::ArrowDown)?;
                     driver.key(KeyCode::Enter)?;
                 }
@@ -171,7 +180,7 @@ fn choices_round_trip_by_native_token() -> TestResult {
             } else {
                 assert!(selected(shown(&pair.card)?), "{}", d.path);
             }
-            assert!(selected(shown(&pair.tree)?), "{}", d.path);
+            assert!(selected(shown(&pair.inspector)?), "{}", d.path);
             checked += 1;
         }
     }

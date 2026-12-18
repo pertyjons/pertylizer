@@ -49,6 +49,9 @@ fn compose() -> Result<Song, Error> {
     let mut edits = Vec::new();
     for (tick, key) in [(0, 69), (960, 72), (1920, 64)] {
         let tone = Tone {
+            velocity: synth_project_v2::notes::NoteVelocity::new(
+                synth_project_v2::sampling::UnitValue::MAX,
+            ),
             start: ClipTick::new(tick),
             length: TickSpan::new(720),
             pitch: MidiNote::new(key)?,

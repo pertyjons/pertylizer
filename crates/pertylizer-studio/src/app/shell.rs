@@ -122,22 +122,26 @@ pub(super) fn build(
         session.audition.clone(),
     )?;
     let nav = &session.nav;
-    let keyboard_open = nav.defaults.keyboard_open.clone();
-    let history_open = nav.defaults.history_open.clone();
-    let tool_button = |key: &'static str, name: &'static str, icon, open: Signal<bool>| {
-        let tools = global.clone();
-        pert_ui::InlineToggle::new(open, name)
-            .icon(icon)
-            .on_change(move |_, visible| {
-                if visible {
-                    tools.expand(key)?;
-                } else {
-                    tools.collapse(key)?;
-                }
-                Ok(())
+    let tool_button =
+        |key: &'static str, name: &'static str, glyph: &str| -> Result<Element, RuntimeError> {
+            let icon = ui.fonts().material_icon(glyph)?;
+            let open = global.expanded_binding(ui, key)?;
+            let controller = global.clone();
+            Ok(pert_ui::Dynamic::new(open, move |_, &expanded| {
+                let tools = controller.clone();
+                pert_ui::InlineToggle::controlled(expanded, name, move |_, visible| {
+                    if visible {
+                        tools.expand(key)?;
+                    } else {
+                        tools.collapse(key)?;
+                    }
+                    Ok(())
+                })
+                .icon(icon.clone())
+                .key(format!("toggle-{key}"))
             })
-            .key(format!("toggle-{key}"))
-    };
+            .key(format!("visibility-{key}")))
+        };
     let status = ReadSignal::combine(
         (
             &file_status,
@@ -167,18 +171,8 @@ pub(super) fn build(
         [ToolGroup::new(
             "global-tools",
             [
-                tool_button(
-                    "keyboard",
-                    "Keyboard",
-                    ui.fonts().material_icon("piano")?,
-                    keyboard_open.clone(),
-                ),
-                tool_button(
-                    "note-history",
-                    "Note history",
-                    ui.fonts().material_icon("queue_music")?,
-                    history_open.clone(),
-                ),
+                tool_button("keyboard", "Keyboard", "piano")?,
+                tool_button("note-history", "Note history", "queue_music")?,
             ],
         )
         .essential()],
@@ -204,19 +198,17 @@ pub(super) fn build(
     let tools = ToolWindowLayout::new(viewport.key("editor-viewport"))
         .center_min_height(Length::new(144.)?)
         .controller(&global)
-        .on_change(move |_, change| match change.key.as_str() {
-            "keyboard" => {
-                if !change.expanded || change.kind == pert_ui::ToolWindowChangeKind::Mode {
-                    if audition.playing_arrangement() {
-                        audition.hold().set(false)?;
-                    } else {
-                        audition.stop()?;
-                    }
+        .on_change(move |_, change| {
+            if change.key == "keyboard"
+                && (!change.expanded || change.kind == pert_ui::ToolWindowChangeKind::Mode)
+            {
+                if audition.playing_arrangement() {
+                    audition.hold().set(false)?;
+                } else {
+                    audition.stop()?;
                 }
-                keyboard_open.set(change.expanded)
             }
-            "note-history" => history_open.set(change.expanded),
-            _ => Ok(()),
+            Ok(())
         })
         .edge(ToolEdge::Bottom, EdgeMode::Panels)
         .window(keys)
@@ -294,7 +286,6 @@ pub(super) fn build(
     Ok(Element::new(
         "window-feedback",
         super::layout::WindowFeedback {
-            defaults: nav.defaults.clone(),
             requests: nav.requests.clone(),
             status: nav.window_status.clone(),
             children: vec![

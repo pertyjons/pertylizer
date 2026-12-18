@@ -1,4 +1,7 @@
 //! Piano Roll gestures stay local until release. Selection and edits use native IDs.
+mod controls;
+mod properties;
+mod selection;
 use super::{
     Session, SongOwner,
     keyboard::note_name,
@@ -7,8 +10,9 @@ use super::{
     preview::Workspace,
     workspace::Editor,
 };
+use crate::components::interval::{Geometry, IntervalGrid, Zone};
 use pert_ui::{RegionLayout, component::*, prelude::*};
-use std::cell::Cell;
+use std::collections::BTreeSet;
 use synth_core_v2::MidiNote;
 use synth_project_v2::{
     authoring::{
@@ -18,6 +22,7 @@ use synth_project_v2::{
     identity::{NoteId, PatternId},
     notes::{ClipTick, TickSpan},
 };
+use synth_project_v2::{notes::NoteVelocity, sampling::UnitValue};
 
 pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
@@ -52,10 +57,10 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     })
     .key("new-bar");
     let target = session.instruments.target()?;
-    let context = session.instruments.clone();
-    let name = target.map(move |id| {
-        id.and_then(|id| context.name(id))
-            .unwrap_or("Choose an instrument")
+    let names = session.instruments.names();
+    let name = ReadSignal::combine((&target, &names), |(id, names)| {
+        id.and_then(|id| names.get(&id))
+            .map_or("Choose an instrument", String::as_str)
             .to_owned()
     })?;
     let audition = session.audition.clone();
@@ -86,10 +91,9 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         play,
         stop,
         Label::new(format!(
-            "{}/4   ·   {} BPM   ·   1/{}",
+            "{}/4   ·   {} BPM",
             phrase::BEATS,
-            phrase::TEMPO.as_f64(),
-            phrase::STEPS
+            phrase::TEMPO.as_f64()
         ))
         .key("meter"),
         Label::new(name).key("roll-instrument"),
@@ -111,90 +115,157 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     .key("roll-header");
     let help = message.map(|text| {
         if text.is_empty(){
-            "Click to add   ·   Drag to move   ·   Drag right edge to resize   ·   Right-click to remove".to_owned()
+            "Shift+click or drag to select · Arrows to move · Drag edges to resize · Right-click to remove · Ctrl+wheel to zoom · Home to reset".to_owned()
         } else {text.clone()}
     })?;
     Ok(RegionLayout::new()
         .fixed()
         .top(header)
-        .center(editor(session, selected, message, "note-editor"))
+        .center(editor(ui, session, selected, message, "note-editor")?)
         .bottom(Label::new(help).key("roll-help"))
         .key("roll"))
 }
 
 pub(super) fn editor(
+    ui: &Runtime,
     session: &Session,
     selected: ReadSignal<Option<PatternId>>,
     message: Signal<String>,
     key: &str,
-) -> Element {
-    Element::new(
-        key,
-        Roll {
-            owner: session.owner.clone(),
-            selected,
-            revision: session.nav.objects.revision(),
-            message,
-            grid: Cell::new(None),
-            bar: Err("Choose a pattern or use Patterns → New bar"),
-            drag: None,
-        },
+) -> Result<Element, RuntimeError> {
+    let (tools, options) = controls::tools(ui, session, &selected, &message, key)?;
+    Ok(RegionLayout::new()
+        .fixed()
+        .top(
+            Column::new([
+                tools,
+                properties::panel(session, &selected, &options, &message, key)?,
+            ])
+            .key(format!("{key}-tools")),
+        )
+        .center(Element::new(
+            key,
+            Roll {
+                cache: None,
+                pointer: None,
+                playhead: None,
+                options,
+                snap: STEP,
+                high: HIGH,
+                low: LOW,
+                lane: false,
+                level: None,
+                ghosts: vec![],
+                center: std::cell::Cell::new(None),
+                owner: session.owner.clone(),
+                selected,
+                revision: session.nav.objects.revision(),
+                message,
+                grid: IntervalGrid::default(),
+                bar: Err("Choose a pattern or use Patterns → New bar"),
+                drag: None,
+                marked: BTreeSet::new(),
+                band: None,
+                key: None,
+                audition: session.audition.clone(),
+                target: session.instruments.target()?,
+            },
+        ))
+        .key(format!("{key}-panel")))
+}
+
+pub(super) const LEFT: f32 = 68.;
+pub(super) const TOP: f32 = crate::components::interval::HEADER;
+
+fn step(tick: ClipTick) -> f64 {
+    tick.as_u64() as f64 / STEP.as_u64() as f64
+}
+
+fn tone_at(grid: Geometry, at: Point, high: MidiNote, snap: TickSpan) -> Option<Tone> {
+    let (_, row) = grid.cell(at)?;
+    // Round down to the containing tick. The grid spans at most u32::MAX columns.
+    let tick = (grid.column(at.x()) * STEP.as_u64() as f64).floor() as u64;
+    Some(Tone {
+        start: ClipTick::new(tick / snap.as_u64() * snap.as_u64()),
+        pitch: MidiNote::new(high.as_u8().checked_sub(u8::try_from(row).ok()?)?).ok()?,
+        length: snap,
+        velocity: NoteVelocity::new(UnitValue::MAX),
+    })
+}
+
+fn hit(bar: &Bar, cell: Tone) -> Option<(NoteId, Tone)> {
+    bar.notes
+        .iter()
+        .copied()
+        .find(|(_, n)| n.pitch == cell.pitch && n.start <= cell.start && cell.start < n.end())
+}
+
+fn note_box(g: Geometry, tone: Tone, high: MidiNote) -> Result<Rect, pert_ui::GeometryError> {
+    let x = g.x(step(tone.start));
+    Rect::new(
+        x,
+        g.y(high.as_u8() - tone.pitch.as_u8()),
+        (g.x(step(tone.end())) - x).max(1.),
+        g.height,
     )
 }
-
-#[derive(Clone, Copy)]
-struct Grid {
-    width: f32,
-    height: f32,
-}
-pub(super) const LEFT: f32 = 44.;
-pub(super) const TOP: f32 = 22.;
-impl Grid {
-    fn point(self, at: Point) -> Option<Tone> {
-        let step = (0..phrase::STEPS).find(|i| {
-            at.x() >= LEFT + f32::from(*i) * self.width
-                && at.x() < LEFT + f32::from(*i + 1) * self.width
-        })?;
-        let pitch = (LOW.as_u8()..=HIGH.as_u8()).find(|i| {
-            at.y() >= TOP + f32::from(HIGH.as_u8() - *i) * self.height
-                && at.y() < TOP + f32::from(HIGH.as_u8() - *i + 1) * self.height
-        })?;
-        Some(Tone {
-            start: ClipTick::new(u64::from(step) * STEP.as_u64()),
-            pitch: MidiNote::new(pitch).ok()?,
-            length: STEP,
-        })
-    }
-    fn x(self, tick: ClipTick) -> f32 {
-        LEFT + (tick.as_u64() / STEP.as_u64()) as f32 * self.width
-    }
-    fn y(self, pitch: MidiNote) -> f32 {
-        TOP + f32::from(HIGH.as_u8() - pitch.as_u8()) * self.height
-    }
-}
-
 struct Drag {
     revision: ProjectRevision,
     pattern: PatternId,
     original: Option<(NoteId, Tone)>,
-    offset: TickSpan,
-    resize: bool,
+
+    zone: Zone,
+    anchor: Tone,
+    geometry: Geometry,
     preview: Option<Tone>,
 }
 impl Drag {
     fn proposed(&self, cell: Tone) -> Option<Tone> {
         let Some((_, tone)) = self.original else {
-            return Some(cell);
+            let start = self.anchor.start.min(cell.start);
+            let end = self.anchor.end().max(cell.end());
+            return Some(Tone {
+                start,
+                length: TickSpan::new(end.as_u64() - start.as_u64()),
+                pitch: self.anchor.pitch,
+                velocity: self.anchor.velocity,
+            });
         };
-        if self.resize {
-            let length = cell.end().as_u64().checked_sub(tone.start.as_u64())?;
+        if self.anchor.start == cell.start
+            && (self.zone != Zone::Body || cell.pitch == self.anchor.pitch)
+        {
+            return Some(tone);
+        }
+        if self.zone == Zone::Start {
+            let length = tone
+                .end()
+                .as_u64()
+                .saturating_sub(cell.start.as_u64())
+                .max(cell.length.as_u64())
+                .min(tone.end().as_u64());
+            Some(Tone {
+                start: ClipTick::new(tone.end().as_u64() - length),
+                length: TickSpan::new(length),
+                ..tone
+            })
+        } else if self.zone == Zone::End {
+            let length = cell
+                .end()
+                .as_u64()
+                .saturating_sub(tone.start.as_u64())
+                .max(cell.length.as_u64());
             Some(Tone {
                 length: TickSpan::new(length),
                 ..tone
             })
         } else {
             Some(Tone {
-                start: ClipTick::new(cell.start.as_u64().checked_sub(self.offset.as_u64())?),
+                start: ClipTick::new(
+                    tone.start
+                        .as_u64()
+                        .checked_add(cell.start.as_u64())?
+                        .checked_sub(self.anchor.start.as_u64())?,
+                ),
                 pitch: cell.pitch,
                 ..tone
             })
@@ -202,14 +273,41 @@ impl Drag {
     }
 }
 
+#[derive(PartialEq)]
+struct Inputs {
+    revision: ProjectRevision,
+    selected: Option<PatternId>,
+    wide: bool,
+    poly: bool,
+    lane: bool,
+    snap: TickSpan,
+    ghosts: bool,
+    reference: Option<synth_project_v2::identity::PlacementId>,
+}
 struct Roll {
+    pointer: Option<Point>,
+    playhead: Option<ClipTick>,
+    cache: Option<Inputs>,
+    options: controls::Options,
+    snap: TickSpan,
+    high: MidiNote,
+    low: MidiNote,
+    lane: bool,
+    level: Option<(NoteId, NoteVelocity, Geometry, ProjectRevision)>,
+    ghosts: Vec<Tone>,
+    center: std::cell::Cell<Option<usize>>,
     owner: SongOwner,
     selected: ReadSignal<Option<PatternId>>,
     revision: ReadSignal<ProjectRevision>,
     message: Signal<String>,
-    grid: Cell<Option<Grid>>,
+    grid: IntervalGrid,
     bar: Result<Bar, &'static str>,
     drag: Option<Drag>,
+    marked: BTreeSet<NoteId>,
+    band: Option<(Point, Point, Geometry)>,
+    audition: std::rc::Rc<super::audition::Controller>,
+    target: ReadSignal<Option<synth_project_v2::identity::InstrumentId>>,
+    key: Option<MidiNote>,
 }
 impl Roll {
     fn apply(&self, op: Op) -> Result<(), RuntimeError> {
@@ -217,7 +315,7 @@ impl Roll {
         self.message
             .set(result.err().map_or_else(String::new, |e| e.to_string()))
     }
-    fn submit(&self, drag: &Drag) -> Result<(), RuntimeError> {
+    fn submit(&mut self, drag: &Drag) -> Result<(), RuntimeError> {
         if self.owner.borrow().core.snapshot().revision() != drag.revision
             || self.selected.get()? != Some(drag.pattern)
         {
@@ -228,19 +326,44 @@ impl Roll {
         let (Ok(bar), Some(tone)) = (&self.bar, drag.preview) else {
             return self.message.set("Drop inside the bar".into());
         };
-        if let Err(reason) = bar.check(tone, drag.original.map(|(id, _)| id)) {
+        if (drag.original.is_none() || drag.zone != Zone::Body)
+            && let Err(reason) = bar.check(tone, drag.original.map(|(id, _)| id))
+        {
             return self.message.set(reason.into());
         }
         let pattern = PatternTarget::Existing(drag.pattern);
         let draft = tone.draft();
         match drag.original {
             Some((_, old)) if tone == old => Ok(()),
+            Some((_, old)) if drag.zone == Zone::Body => self.translate(
+                bar,
+                i64::try_from(tone.start.as_u64()).map_err(pert_ui::ApplicationError::new)?
+                    - i64::try_from(old.start.as_u64()).map_err(pert_ui::ApplicationError::new)?,
+                i16::from(tone.pitch.as_u8()) - i16::from(old.pitch.as_u8()),
+            ),
             Some((note, _)) => self.apply(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern,
                 note,
                 draft,
             })),
-            None => self.apply(Op::AddNote { pattern, draft }),
+            None => {
+                let mut owner = self.owner.borrow_mut();
+                if let Err(e) = owner.apply(Op::AddNote { pattern, draft }) {
+                    return self.message.set(e.to_string());
+                }
+                let after = Bar::read(&owner.core.snapshot(), drag.pattern);
+                let Some((id, _)) = after.as_ref().ok().and_then(|b| {
+                    b.notes
+                        .iter()
+                        .find(|(id, _)| !bar.notes.iter().any(|(old, _)| old == id))
+                }) else {
+                    return self
+                        .message
+                        .set("Note added but unavailable for selection".into());
+                };
+                self.marked = BTreeSet::from([*id]);
+                self.message.set(String::new())
+            }
         }
     }
 }
@@ -250,35 +373,164 @@ impl Component for Roll {
         Vec::new()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let _revision = cx.read(&self.revision)?;
-        self.bar = cx
-            .read(&self.selected)?
+        let revision = cx.read(&self.revision)?;
+        let selected = cx.read(&self.selected)?;
+        let wide = cx.read(&self.options.wide)?;
+        let poly = cx.read(&self.options.poly)?;
+        let snap = cx.read(&self.options.snap)?;
+        let lane = cx.read(&self.options.velocities)?;
+        let ghosts = cx.read(&self.options.ghosts)?;
+        let reference = cx.read(&self.options.reference)?;
+        self.playback(cx, selected, reference)?;
+        let inputs = Inputs {
+            revision,
+            selected,
+            wide,
+            poly,
+            snap,
+            lane,
+            ghosts,
+            reference,
+        };
+        if self.cache.as_ref() == Some(&inputs) {
+            return Ok(());
+        }
+        self.cache = Some(inputs);
+        self.snap = snap;
+        self.lane = lane;
+        if self.bar.as_ref().ok().map(|b| b.id) != selected {
+            self.marked.clear();
+            cx.cancel_input();
+        } else if self.band.is_some() {
+            cx.cancel_input();
+        }
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.revision != revision || Some(d.pattern) != selected)
+        {
+            self.drag = None;
+            cx.cancel_input();
+        }
+        self.bar = selected
             .ok_or("Choose a pattern or use Patterns → New bar")
             .and_then(|id| Bar::read(&self.owner.borrow().core.snapshot(), id));
+        self.ghosts.clear();
+        if let Ok(bar) = &mut self.bar {
+            bar.poly |= poly;
+            if ghosts {
+                self.ghosts =
+                    controls::ghosts(&self.owner.borrow().core.snapshot(), bar, reference);
+            }
+            let full = wide
+                || bar
+                    .notes
+                    .iter()
+                    .any(|(_, t)| !(LOW..=HIGH).contains(&t.pitch));
+            let high = if full {
+                MidiNote::new(127).map_err(pert_ui::ApplicationError::new)?
+            } else {
+                HIGH
+            };
+            if self.high != high {
+                self.high = high;
+                self.low = if full {
+                    MidiNote::new(0).map_err(pert_ui::ApplicationError::new)?
+                } else {
+                    LOW
+                };
+                let pitch = bar.notes.first().map_or(LOW, |(_, n)| n.pitch);
+                self.center.set(Some(usize::from(
+                    high.as_u8().saturating_sub(pitch.as_u8()).saturating_sub(6),
+                )));
+                cx.cancel_input();
+            }
+        }
+        cx.request_layout();
+        if self.bar.is_err() || self.level.is_some_and(|(_, _, _, rev)| rev != revision) {
+            cx.cancel_input();
+        }
+        self.marked.retain(|id| {
+            self.bar
+                .as_ref()
+                .is_ok_and(|b| b.notes.iter().any(|(n, _)| n == id))
+        });
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(560., 300.)?)
     }
     fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        self.grid.set(
-            (size.width() > 240. && size.height() > 135.).then_some(Grid {
-                width: (size.width() - LEFT) / f32::from(phrase::STEPS),
-                height: (size.height() - TOP) / f32::from(HIGH.as_u8() - LOW.as_u8() + 1),
-            }),
-        );
+        let body = if size.width() > 240.
+            && size.height() > TOP + 48. + if self.lane { controls::LANE } else { 0. }
+        {
+            Some(Rect::new(
+                LEFT,
+                TOP,
+                size.width() - LEFT,
+                size.height() - TOP - if self.lane { controls::LANE } else { 0. },
+            )?)
+        } else {
+            None
+        };
+        let columns = self.bar.as_ref().map_or(u64::from(phrase::STEPS), |b| {
+            b.length.as_u64().div_ceil(STEP.as_u64())
+        });
+        self.grid.sheet(
+            body,
+            u32::try_from(columns).map_err(pert_ui::ApplicationError::new)?,
+            u32::from(self.high.as_u8() - self.low.as_u8() + 1),
+            if self.high == HIGH { 5. } else { 16. },
+            u32::from(phrase::STEPS),
+        )?;
+        if let Some(row) = self.center.take() {
+            self.grid.scroll_row(row)?;
+        }
         Ok(())
+    }
+    fn cursor(&self, at: Point) -> Option<CursorIcon> {
+        if self.grid.panning() {
+            return Some(CursorIcon::Grabbing);
+        }
+        let g = self.grid.get()?;
+        let zone = if let Some(drag) = &self.drag {
+            drag.zone
+        } else {
+            let (_, tone) = hit(
+                self.bar.as_ref().ok()?,
+                tone_at(g, at, self.high, TickSpan::new(1))?,
+            )?;
+            g.zone(at, step(tone.start), step(tone.end()))
+        };
+        Some(if zone == Zone::Body {
+            CursorIcon::Move
+        } else {
+            CursorIcon::ResizeHorizontal
+        })
     }
     fn focusable(&self) -> bool {
         true
     }
     fn input_reset(&mut self) {
-        self.drag = None
+        if self.key.take().is_some() {
+            self.audition.cancel_keyboard();
+        }
+        self.level = None;
+        self.band = None;
+        self.grid.reset_input();
+        self.drag = None;
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
         self.input_reset();
         cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
+    }
+    fn unmounted(&mut self) {
+        self.input_reset();
+    }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.cancel_input(cx);
+        Ok(())
     }
     fn keyboard_event(
         &mut self,
@@ -286,26 +538,162 @@ impl Component for Roll {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        if event.transition == KeyTransition::Pressed
-            && keyboard.control_key(event) == KeyCode::Escape
-            && self.drag.is_some()
+        if event.transition != KeyTransition::Pressed {
+            return Ok(InputOutcome::Ignored);
+        }
+        let key = keyboard.control_key(event);
+        if self.level.is_some() || self.drag.is_some() || self.band.is_some() || self.key.is_some()
         {
-            self.cancel_input(cx);
+            if key == KeyCode::Escape {
+                self.cancel_input(cx);
+            }
             return Ok(InputOutcome::Handled);
         }
-        Ok(InputOutcome::Ignored)
+        if self.bar.is_err() {
+            return Ok(InputOutcome::Ignored);
+        }
+        let Some(bar) = self.bar.as_ref().ok().filter(|_| !self.grid.panning()) else {
+            return self.grid.key(cx, key);
+        };
+        if key == KeyCode::KeyA && keyboard.modifiers().primary() {
+            self.marked = bar.notes.iter().map(|(id, _)| *id).collect();
+        } else if !self.marked.is_empty() && self.selected.get()? == Some(bar.id) {
+            let ticks =
+                i64::try_from(self.snap.as_u64()).map_err(pert_ui::ApplicationError::new)?;
+            match key {
+                KeyCode::Delete => {
+                    self.batch(
+                        self.marked
+                            .iter()
+                            .map(|note| {
+                                Op::Delete(DeleteEntity::Note {
+                                    pattern: bar.id,
+                                    note: *note,
+                                })
+                            })
+                            .collect(),
+                    )?;
+                    if self.message.get()?.is_empty() {
+                        self.marked.clear();
+                    }
+                }
+                KeyCode::ArrowLeft => self.translate(bar, -ticks, 0)?,
+                KeyCode::ArrowRight => self.translate(bar, ticks, 0)?,
+                KeyCode::ArrowUp => self.translate(bar, 0, 1)?,
+                KeyCode::ArrowDown => self.translate(bar, 0, -1)?,
+                KeyCode::Escape => self.marked.clear(),
+                _ => return self.grid.key(cx, key),
+            }
+        } else {
+            return self.grid.key(cx, key);
+        }
+        self.publish_selection()?;
+        cx.invalidate(Invalidation::Paint);
+        Ok(InputOutcome::Handled)
     }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        let local = cx.to_local(event.position());
-        let cell = self.grid.get().and_then(|g| local.and_then(|p| g.point(p)));
+        self.pointer = cx.to_local(event.position());
+        if self.velocity_input(cx, event)? {
+            return Ok(InputOutcome::Handled);
+        }
+        if self.key.is_some() {
+            if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                self.key = None;
+                cx.release_pointer();
+                self.audition.pointer_up()?;
+                cx.invalidate(Invalidation::Paint);
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        if let Some((origin, _, g)) = self.band {
+            if Some(g) != self.grid.get() {
+                self.cancel_input(cx);
+            } else if let Some(at) = cx.to_local(event.position()) {
+                self.band = Some((origin, at, g));
+                if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                    self.band = None;
+                    cx.release_pointer();
+                    if !event.is_outside()
+                        && let Ok(bar) = &self.bar
+                    {
+                        let area = Rect::from_corners(origin, at)?.intersection(g.body);
+                        for (id, tone) in &bar.notes {
+                            if note_box(g, *tone, self.high)?.intersects(area) {
+                                self.marked.insert(*id);
+                            }
+                        }
+                    }
+                }
+            }
+            self.publish_selection()?;
+            cx.invalidate(Invalidation::Paint);
+            return Ok(InputOutcome::Handled);
+        }
+        if self.bar.is_ok()
+            && self.drag.is_none()
+            && self
+                .grid
+                .navigate(cx, event, &self.options.follow, |column| {
+                    if let Ok(bar) = &self.bar {
+                        // Round down to the containing tick. The grid spans at most u32::MAX columns.
+                        let tick = ClipTick::new((column * STEP.as_u64() as f64).floor() as u64);
+                        if tick.as_u64() < bar.length.as_u64()
+                            && !self.audition.seek_loop(bar.id, tick)?
+                        {
+                            self.message.set("Start this pattern loop to seek".into())?;
+                        }
+                    }
+                    Ok(())
+                })?
+        {
+            return Ok(InputOutcome::Handled);
+        }
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|d| Some(d.geometry) != self.grid.get())
+        {
+            self.cancel_input(cx);
+            return Ok(InputOutcome::Handled);
+        }
+        let local = cx
+            .to_local(event.position())
+            .filter(|_| !event.is_outside());
+        let cell = self
+            .grid
+            .get()
+            .and_then(|g| local.and_then(|p| tone_at(g, p, self.high, self.snap)));
         match event.kind() {
             PointerKind::Press(button @ (PointerButton::Primary | PointerButton::Secondary))
                 if self.drag.is_none() =>
             {
+                if button == PointerButton::Primary
+                    && let (Some(at), Some(g)) = (local, self.grid.get())
+                    && at.x() >= 0.
+                    && at.x() < LEFT
+                    && self.bar.is_ok()
+                    && let Some((_, row)) = g.cell(Point::new(LEFT, at.y())?)
+                    && let Ok(note) = MidiNote::new(
+                        self.high.as_u8()
+                            - u8::try_from(row).map_err(pert_ui::ApplicationError::new)?,
+                    )
+                    && let Some(instrument) = self.target.get()?
+                    && self.audition.held().is_none()
+                {
+                    cx.request_focus();
+                    cx.capture_pointer()?;
+                    if self.audition.press(instrument, note)? {
+                        self.key = Some(note);
+                    } else {
+                        cx.release_pointer();
+                    }
+                    cx.invalidate(Invalidation::Paint);
+                    return Ok(InputOutcome::Handled);
+                }
                 let (Some(point), Some(cell), Some(grid), Ok(bar)) =
                     (local, cell, self.grid.get(), &self.bar)
                 else {
@@ -314,9 +702,8 @@ impl Component for Roll {
                 if self.selected.get()? != Some(bar.id) {
                     return Ok(InputOutcome::Ignored);
                 }
-                let original = bar.notes.iter().copied().find(|(_, n)| {
-                    n.pitch == cell.pitch && n.start <= cell.start && cell.start < n.end()
-                });
+                let original =
+                    tone_at(grid, point, self.high, TickSpan::new(1)).and_then(|raw| hit(bar, raw));
                 if button == PointerButton::Secondary {
                     if let Some((note, _)) = original {
                         self.apply(Op::Delete(DeleteEntity::Note {
@@ -327,18 +714,34 @@ impl Component for Roll {
                     return Ok(InputOutcome::Handled);
                 }
                 cx.request_focus();
+                if cx.modifiers().shift {
+                    if let Some((id, _)) = original {
+                        if !self.marked.remove(&id) {
+                            self.marked.insert(id);
+                        }
+                    } else {
+                        cx.capture_pointer()?;
+                        self.band = Some((point, point, grid));
+                    }
+                    self.publish_selection()?;
+                    cx.invalidate(Invalidation::Paint);
+                    return Ok(InputOutcome::Handled);
+                }
                 cx.capture_pointer()?;
                 self.message.set(String::new())?;
+                if !original.is_some_and(|(id, _)| self.marked.contains(&id)) {
+                    self.marked = original.map(|(id, _)| id).into_iter().collect();
+                }
                 self.drag = Some(Drag {
                     revision: self.revision.get()?,
                     pattern: bar.id,
                     original,
-                    offset: TickSpan::new(
-                        original.map_or(0, |(_, n)| cell.start.as_u64() - n.start.as_u64()),
-                    ),
-                    resize: original.is_some_and(|(_, n)| {
-                        grid.x(n.end()) - point.x() <= 10.0_f32.min(grid.width * 0.35)
+
+                    zone: original.map_or(Zone::Body, |(_, n)| {
+                        grid.zone(point, step(n.start), step(n.end()))
                     }),
+                    anchor: cell,
+                    geometry: grid,
                     preview: Some(original.map_or(cell, |(_, tone)| tone)),
                 });
             }
@@ -354,6 +757,7 @@ impl Component for Roll {
             }
             _ => return Ok(InputOutcome::Ignored),
         }
+        self.publish_selection()?;
         cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
     }
@@ -374,67 +778,223 @@ impl Component for Roll {
             );
         };
         let size = p.size();
-        for key in LOW.as_u8()..=HIGH.as_u8() {
-            let Ok(note) = MidiNote::new(key) else {
-                continue;
-            };
-            let y = g.y(note);
-            if matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10) {
-                p.fill_rect(
-                    Rect::new(0., y, size.width(), g.height)?,
-                    p.color(ColorRole::SurfaceContainer),
+        self.paint_lane(p, g, bar)?;
+        g.ruler(p, |i| {
+            if i % 4 == 0 {
+                (i / 4 + 1).to_string()
+            } else if g.width() >= 46. {
+                format!("{}.{}", i / 4 + 1, i % 4 + 1)
+            } else {
+                String::new()
+            }
+        })?;
+        let map_color = p.color(ColorRole::Secondary);
+        g.overview(
+            p,
+            bar.notes
+                .iter()
+                .filter(|(_, n)| (self.low..=self.high).contains(&n.pitch))
+                .map(|(id, n)| crate::components::interval::Span {
+                    row: u32::from(self.high.as_u8() - n.pitch.as_u8()),
+                    start: step(n.start),
+                    end: step(n.end()),
+                    color: map_color,
+                    selected: self.marked.contains(id),
+                }),
+            self.playhead.map(step),
+        )?;
+        let mut active_keys = [false; 128];
+        if let Some(at) = self.playhead {
+            for (_, n) in bar.notes.iter().take_while(|(_, n)| n.start <= at) {
+                if at < n.end() && n.velocity.as_unit() != UnitValue::MIN {
+                    active_keys[usize::from(n.pitch.as_u8())] = true;
+                }
+            }
+        }
+        p.with_clip(
+            Rect::new(0., TOP, size.width(), g.body.height())?,
+            |p| -> Result<(), DrawError> {
+                for key in self.low.as_u8()..=self.high.as_u8() {
+                    let Ok(note) = MidiNote::new(key) else {
+                        continue;
+                    };
+                    let y = g.y(self.high.as_u8() - note.as_u8());
+                    if matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10) {
+                        p.fill_rect(
+                            Rect::new(0., y, size.width(), g.height)?,
+                            p.color(ColorRole::SurfaceContainer),
+                        );
+                    }
+                    let black = matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10);
+                    let key_width = if black { LEFT * 0.78 } else { LEFT - 1. };
+                    let sounding = self.key == Some(note) || active_keys[usize::from(note.as_u8())];
+                    let key_color = if sounding {
+                        ColorRole::Primary
+                    } else if black {
+                        ColorRole::OnSurface
+                    } else {
+                        ColorRole::SurfaceContainer
+                    };
+                    p.fill_rect(
+                        Rect::new(0., y, key_width, g.height - 1.)?,
+                        p.color(key_color),
+                    );
+                    if g.height >= 14. || note.pitch_class() == 0 {
+                        let label = p.text(&note_name(note), None, pert_ui::TextStyle::Caption)?;
+                        let top = y + (g.height - label.size().height()) / 2.;
+                        label.paint(
+                            p,
+                            Point::new(4., top)?,
+                            if sounding {
+                                p.color(ColorRole::OnPrimary)
+                            } else if black {
+                                p.color(ColorRole::Surface)
+                            } else {
+                                ink
+                            },
+                        )?;
+                    }
+                    p.fill_line(Rect::new(LEFT, y, size.width() - LEFT, 1.)?, line);
+                }
+                Ok(())
+            },
+        )?;
+        p.with_clip(g.body, |p| -> Result<(), DrawError> {
+            for i in g.divisions() {
+                let x = g.x(f64::from(i));
+                let beat = i % 4 == 0;
+                p.fill_line(
+                    Rect::new(x, TOP, if beat { 2. } else { 1. }, size.height() - TOP)?,
+                    line,
                 );
             }
-            if g.height >= 14. || note.pitch_class() == 0 {
-                let label = p.text(&note_name(note), None, pert_ui::TextStyle::Caption)?;
-                let top = (y + (g.height - label.size().height()) / 2.)
-                    .min(size.height() - label.size().height());
-                label.paint(p, Point::new(4., top)?, ink)?;
+            let unit = self.snap.as_u64();
+            let gap = g.width() * unit as f32 / STEP.as_u64() as f32;
+            if gap >= 4. {
+                let start = u64::from(g.visible_columns().start) * STEP.as_u64() / unit;
+                let end = u64::from(g.visible_columns().end) * STEP.as_u64() / unit;
+                for i in start..=end {
+                    p.fill_line(
+                        Rect::new(g.x(step(ClipTick::new(i * unit))), TOP, 1., g.body.height())?,
+                        p.color(ColorRole::Primary).scale_alpha(0.35)?,
+                    );
+                }
             }
-            p.fill_line(Rect::new(LEFT, y, size.width() - LEFT, 1.)?, line);
-        }
-        for i in 0..phrase::STEPS {
-            let x = LEFT + f32::from(i) * g.width;
-            let beat = i % 4 == 0;
-            if beat {
-                p.text(&(i / 4 + 1).to_string(), None, pert_ui::TextStyle::Caption)?
-                    .paint(p, Point::new(x + 3., 2.)?, ink)?;
+            for n in &self.ghosts {
+                if (self.low..=self.high).contains(&n.pitch) {
+                    p.fill_rect(
+                        note_box(g, *n, self.high)?.inset(Length::from(1)),
+                        ink.scale_alpha(0.20)?,
+                    );
+                }
             }
-            p.fill_line(
-                Rect::new(x, TOP, if beat { 2. } else { 1. }, size.height() - TOP)?,
-                line,
-            );
-        }
-        let preview = self.drag.as_ref().and_then(|d| d.preview);
-        for (tone, active) in bar
-            .notes
-            .iter()
-            .filter(|(id, _)| {
-                !self
-                    .drag
-                    .as_ref()
-                    .is_some_and(|d| d.original.is_some_and(|(key, _)| key == *id))
-            })
-            .map(|(_, n)| (*n, false))
-            .chain(preview.map(|n| (n, true)))
-        {
-            let x = g.x(tone.start);
-            let end = g.x(tone.end()).min(size.width());
-            let y = g.y(tone.pitch);
-            let color = p.color(if active {
-                ColorRole::Secondary
+            let mut preview = Vec::new();
+            if let Some(d) = &self.drag
+                && let Some(tone) = d.preview
+            {
+                if let Some((_, old)) = d.original
+                    && d.zone == Zone::Body
+                {
+                    let dt = i64::try_from(tone.start.as_u64())
+                        .ok()
+                        .zip(i64::try_from(old.start.as_u64()).ok())
+                        .map(|(a, b)| a - b);
+                    if let Some(dt) = dt
+                        && let Some(group) = self.shifted(
+                            bar,
+                            dt,
+                            i16::from(tone.pitch.as_u8()) - i16::from(old.pitch.as_u8()),
+                        )
+                        && group.iter().all(|(_, t)| {
+                            (self.low..=self.high).contains(&t.pitch)
+                                && t.end().as_u64() <= bar.length.as_u64()
+                        })
+                    {
+                        preview.extend(group.into_iter().map(|(_, n)| n));
+                    }
+                } else {
+                    preview.push(tone);
+                }
+            }
+            let show_original = preview.is_empty();
+            for (tone, active) in bar
+                .notes
+                .iter()
+                .filter(|(id, _)| {
+                    show_original
+                        || !self.drag.as_ref().is_some_and(|d| {
+                            d.original.is_some_and(|(key, _)| {
+                                key == *id || (d.zone == Zone::Body && self.marked.contains(id))
+                            })
+                        })
+                })
+                .map(|(id, n)| (*n, self.marked.contains(id)))
+                .chain(preview.into_iter().map(|n| (n, true)))
+                .filter(|(tone, _)| (self.low..=self.high).contains(&tone.pitch))
+            {
+                let x = g.x(step(tone.start));
+                let end = g.x(step(tone.end()));
+                let y = g.y(self.high.as_u8() - tone.pitch.as_u8());
+                let color = p.color(
+                    if self.playhead.is_some_and(|at| {
+                        tone.start <= at
+                            && at < tone.end()
+                            && tone.velocity.as_unit() != UnitValue::MIN
+                    }) {
+                        ColorRole::OnSurface
+                    } else if active {
+                        ColorRole::Secondary
+                    } else {
+                        ColorRole::Primary
+                    },
+                );
+                p.draw_shape(
+                    Rect::new(x, y, (end - x).max(3.), g.height)?.inset(Length::new(1.)?),
+                    Shape::rounded(Length::new(3.)?),
+                    ShapeStyle::fill(color),
+                )?;
+                if end - x < 12. || g.height < 8. {
+                    continue;
+                }
+                for edge in [x + 3., end - 5.] {
+                    p.fill_line(
+                        Rect::new(edge, y + 3., 2., g.height - 6.)?,
+                        p.color(ColorRole::Surface),
+                    );
+                }
+            }
+            if let Some(tick) = self.playhead {
+                p.fill_line(Rect::new(g.x(step(tick)), TOP, 2., g.body.height())?, ink);
+            }
+            if let Some((start, end, _)) = self.band {
+                let color = p.color(ColorRole::Primary);
+                p.draw_shape(
+                    Rect::from_corners(start, end)?,
+                    Shape::RECTANGLE,
+                    ShapeStyle::fill(color.scale_alpha(0.14)?).with_border(Length::from(1), color),
+                )?;
+            }
+            Ok(())
+        })?;
+        if let Some(at) = self.pointer {
+            let value = if let Some((note, v, _, _)) = self.level {
+                bar.notes
+                    .iter()
+                    .find(|(id, _)| *id == note)
+                    .map(|(_, n)| Tone { velocity: v, ..*n })
             } else {
-                ColorRole::Primary
-            });
-            p.draw_shape(
-                Rect::new(x + 1., y + 1., end - x - 2., g.height - 2.)?,
-                Shape::rounded(Length::new(3.)?),
-                ShapeStyle::fill(color),
-            )?;
-            p.fill_line(
-                Rect::new(end - 5., y + 3., 2., g.height - 6.)?,
-                p.color(ColorRole::Surface),
-            );
+                self.drag.as_ref().and_then(|d| d.preview)
+            };
+            if let Some(n) = value {
+                let velocity = (n.velocity.as_unit().as_normalized().as_f32() * 127.).round();
+                let title = format!(
+                    "{}  ·  MIDI {}  ·  Velocity {velocity}",
+                    note_name(n.pitch),
+                    n.pitch.as_u8()
+                );
+                let detail = phrase::interval_label(TickSpan::new(n.start.as_u64()), n.length);
+                crate::components::interval::drag_tip(p, at, &title, &detail)?;
+            }
         }
         Ok(())
     }

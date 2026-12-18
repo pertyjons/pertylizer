@@ -196,6 +196,7 @@ fn render(
     );
     let mut reported_silence = false;
     let mut deadline = Instant::now();
+    let mut paint = deadline;
     loop {
         if press.stopped() || ui.is_closed() {
             drop(device);
@@ -235,6 +236,27 @@ fn render(
         }
         if let Some(sink) = &mut device {
             sink.publish(&buffer)?;
+        }
+        if let Source::Pattern(_, _, sequence) = &press.source
+            && Instant::now() >= paint
+        {
+            let queued = if let Some(sink) = &device {
+                sink.queued()?
+            } else {
+                synth_engine_v2::time::FrameCount::ZERO
+            };
+            match ui.send(Report {
+                press: press.clone(),
+                event: Event::PatternPosition(sequence.id(), cursor.tick(rate, queued)),
+            }) {
+                Ok(()) | Err(SendError::Full(_)) => {}
+                Err(SendError::Closed(_)) => {
+                    drop(device);
+                    retire(plan);
+                    return Ok(None);
+                }
+            }
+            paint = Instant::now() + Duration::from_millis(32);
         }
         if let Some(latest) = cutoff::applied(&plan, &batch)? {
             for (publication, _) in &batch {

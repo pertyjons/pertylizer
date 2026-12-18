@@ -107,7 +107,7 @@ fn measure(lab: &Lab) -> Checked<Value> {
         "detach-keyboard",
         "clear-history",
         "piano-keys",
-        "show-both-panels",
+        "toggle-patch-panels",
         "add-module",
         "reset-parameter",
         "connections",
@@ -139,6 +139,31 @@ fn measure(lab: &Lab) -> Checked<Value> {
         if offset.abs() > TOLERANCE {
             failures.push(format!("{label} vertically offset from {peer} by {offset}"));
         }
+    }
+    let header = child(ui, &lab.root, "patch-heading")?;
+    let mut previous = 0.;
+    for key in [
+        "toggle-patch-panels",
+        "instrument",
+        "add-module",
+        "connections",
+        "reset-parameter",
+    ] {
+        let control = inspect(ui, &child(ui, &header, key)?)?;
+        let [left, _, width, _] = control
+            .details
+            .box_model
+            .border_box
+            .ok_or("Missing patch control")?;
+        if left < previous - TOLERANCE || width <= 0. {
+            failures.push(format!("Unexpected patch header position for {key}"));
+        }
+        if key == "instrument"
+            && control.details.properties.get("truncated") == Some(&InspectValue::Bool(true))
+        {
+            failures.push("Connection Lab instrument name shortened".to_owned());
+        }
+        previous = left + width;
     }
     let canvas = inspect(ui, &child(ui, &lab.root, "canvas")?)?;
     let visible = canvas
@@ -274,6 +299,15 @@ fn compact_actions_and_resize() -> TestResult {
     let initial = panels(&lab.ui)?;
     lab.ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
     Driver::new(&mut lab.ui).settle()?;
+    let compact = panels(&lab.ui)?;
+    let toggle = click(&mut lab, &root, "toggle-patch-panels")?;
+    let canvas = child(&lab.ui, &root, "canvas")?;
+    let wide = lab.ui.bounds(&canvas)?.ok_or("Missing canvas")?;
+    assert!(wide.width() >= compact[2].width() + compact[3].width());
+    lab.ui.focus(&toggle)?;
+    Driver::new(&mut lab.ui).key(KeyCode::Space)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(panels(&lab.ui)?, compact);
     let transport = child(&lab.ui, &root, "transport")?;
     click(&mut lab, &transport, "more")?;
     for key in ["navigator", "position", "time-signature", "audio-status"] {
