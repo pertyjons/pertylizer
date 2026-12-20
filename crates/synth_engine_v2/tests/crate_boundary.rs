@@ -2475,7 +2475,7 @@ fn native_sample_map_widget_uses_normal_project_data_without_an_engine() {
 }
 
 #[test]
-#[ignore = "slow 8-way serde_json feature-union matrix; run explicitly in CI, releases, and serde/tuning changes with -- --ignored"]
+#[ignore = "slow 8-way serde_json feature-union matrix (see docs/workflow/gates.md for when to run -- --ignored)"]
 fn project_tagged_tuning_reader_survives_json_feature_unions() {
     let root = repo_root();
     let fixture =

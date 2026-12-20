@@ -1,5 +1,6 @@
 //! A bar-aligned view of bound instrument tracks and native pattern references.
 mod drag;
+mod drop;
 mod edit;
 use super::{
     Session, SongOwner,
@@ -30,6 +31,9 @@ use synth_project_v2::{
 const COLUMNS: u32 = 4;
 const ROWS: u8 = 4;
 
+const TRACK_HEIGHT: f32 = 36.;
+pub(super) const TIMELINE_HEIGHT: f32 = TOP + 2. * TRACK_HEIGHT;
+const TIMELINE_WIDTH: f32 = LEFT + 240.;
 pub(super) const LEFT: f32 = 145.;
 pub(super) const TOP: f32 = crate::components::interval::HEADER;
 
@@ -155,7 +159,10 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         tools.push(Link::new(title, nav.open(Editor::Preview(dest))).key(format!("open-{key}")));
     }
     let header = Column::new([
-        Row::new(tools).key("arrangement-tools"),
+        roll::panels::toolbar(
+            Row::new(tools).key("arrangement-tools"),
+            "arrangement-actions",
+        ),
         nav.objects
             .strip(nav, Workspace::Arrangement)?
             .ok_or(RuntimeError::Unmounted)?,
@@ -219,14 +226,16 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             .key(format!("clip-{action}")),
         );
     }
-    let controls = Row::new(controls).key("source-tools");
+    let controls = roll::panels::toolbar(Row::new(controls).key("source-tools"), "source-actions");
     let navigator = nav.objects.clone();
     let enabled = patterns.clone();
     let current = session.audition.position();
     let follow_clip = ui.mailbox(
         pert_ui::Capacity::new(1)?,
-        move |_, (previous, id, pattern, revision)| {
-            if enabled.get()?
+        move |ui, (previous, id, pattern, revision)| {
+            // A queued follow request can predate the drag.
+            if !ui.drag_active()
+                && enabled.get()?
                 && current.get()?.is_some()
                 && navigator.revision().get()? == revision
                 && navigator.current(Workspace::Arrangement)? == Some(Object::Placement(previous))
@@ -258,38 +267,54 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         clicks: pert_ui::ClickCounter::new(),
 
         marked: BTreeSet::new(),
+        tip: pert_ui::DragTooltip::new(ui),
         drag: None,
+        drop_preview: drop::Preview::Idle,
         columns: 16,
         page: None,
         rows: Vec::new(),
         meter: false,
     };
-    let split = pert_ui::SplitPane::new(
-        pert_ui::SplitAxis::TopBottom,
+    let controller = pert_ui::ToolWindowController::new();
+    let roll_key = "piano-roll-panel";
+    let expanded = controller.expanded_binding(ui, roll_key)?;
+    let editor = roll::panels::Editor::Arrangement { expanded };
+    let panels = roll::panels::layout(
+        ui,
+        session,
+        &controller,
         Element::new("timeline", timeline),
+        &editor,
+    )?
+    .center_min_width(Length::new(TIMELINE_WIDTH)?)
+    .center_min_height(Length::new(TIMELINE_HEIGHT)?)
+    .edge(pert_ui::ToolEdge::Bottom, pert_ui::EdgeMode::Stripe)
+    .window(
+        pert_ui::ToolWindow::new(
+            roll_key,
+            "Piano Roll",
+            roll::editor(ui, session, source, message.clone(), "embedded-roll")?,
+        )
+        .edge(pert_ui::ToolEdge::Bottom)
+        .icon(ui.fonts().material_icon("piano")?)
+        .expanded(true)
+        .extent(Length::new(266.)?)
+        .movable(false),
+    );
+    Ok(roll::panels::viewport(
         RegionLayout::new()
             .fixed()
-            .top(controls)
-            .center(roll::editor(
-                ui,
-                session,
-                source,
-                message.clone(),
-                "embedded-roll",
-            )?)
-            .key("detail"),
-    )
-    .sizing(pert_ui::SplitSizing::ratio(0.35)?)
-    .key("timeline-split");
-    Ok(RegionLayout::new()
-        .fixed()
-        .top(header)
-        .center(split)
-        .bottom(Label::new(message.read_only()).key("placement-status"))
-        .key("arrange"))
+            .top(Column::new([header, controls]).key("timeline-header"))
+            .center(panels.key("arrangement-panels"))
+            .bottom(Label::new(message.read_only()).key("placement-status"))
+            .key("arrange"),
+        editor,
+        "arrangement-viewport",
+    ))
 }
 
 struct RowData {
+    instrument: Option<synth_project_v2::identity::InstrumentId>,
     mix: synth_project_v2::document::TrackPerformanceMix,
     id: TrackId,
     name: String,
@@ -351,7 +376,9 @@ struct Timeline {
     clicks: pert_ui::ClickCounter,
 
     marked: BTreeSet<PlacementId>,
+    tip: pert_ui::DragTooltip,
     drag: Option<drag::Drag>,
+    drop_preview: drop::Preview,
     columns: u32,
     offset: ReadSignal<usize>,
     grid: IntervalGrid,
@@ -384,6 +411,15 @@ impl Timeline {
                 }
             }
         };
+        self.select_placement(id, source, source.is_none() && self.copy.get()?)
+    }
+
+    fn select_placement(
+        &self,
+        id: PlacementId,
+        source: Option<PatternId>,
+        copied: bool,
+    ) -> Result<(), RuntimeError> {
         if self.browser.select(Object::Placement(id))?.is_none() {
             return self.message.set("Placement unavailable".into());
         }
@@ -392,7 +428,7 @@ impl Timeline {
         {
             return self.message.set("Pattern unavailable".into());
         }
-        self.message.set(if source.is_none() && self.copy.get()? {
+        self.message.set(if copied {
             "Independent copy placed. Click the new clip to edit its notes".into()
         } else {
             String::new()
@@ -402,7 +438,25 @@ impl Timeline {
 
 impl Component for Timeline {
     fn take_children(&mut self) -> Vec<Element> {
-        Vec::new()
+        vec![self.tip.panel()]
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "drag-tip").then_some(SurfaceKind::Tooltip)
+    }
+    fn child_visible(&self, _: &str) -> bool {
+        self.tip.is_visible()
+    }
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        why: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        if why == SurfaceDismissal::Escape {
+            self.cancel_input(cx);
+        } else {
+            self.tip.dismiss(cx);
+        }
+        Ok(())
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let selected = cx.read(&self.selected)?;
@@ -415,6 +469,7 @@ impl Component for Timeline {
         if let Some(at) = self.playhead
             && !self.grid.panning()
             && self.drag.is_none()
+            && self.drop_preview == drop::Preview::Idle
         {
             if follow && cx.motion() != pert_ui::MotionPreference::Reduced {
                 self.grid.reveal(bars(at.as_u64()))?;
@@ -463,6 +518,7 @@ impl Component for Timeline {
                 self.grid.scroll_row(offset)?;
             }
             if old.start != start || old.offset != offset || old.revision != page.revision {
+                self.input_reset();
                 cx.cancel_input();
             }
         }
@@ -532,10 +588,19 @@ impl Component for Timeline {
             }
             cells.sort_by_key(|c| c.placement.start);
             let [r, g, b, _] = t.metadata.color.as_rgba();
+            let name = t
+                .instrument
+                .and_then(|id| data.instruments.iter().find(|i| i.id == id))
+                .filter(|i| i.name != t.metadata.name)
+                .map_or_else(
+                    || t.metadata.name.clone(),
+                    |i| format!("{} · {}", i.name, t.metadata.name),
+                );
             self.rows.push(RowData {
+                instrument: t.instrument,
                 id: t.id,
                 mix: t.mix.clone(),
-                name: format!("T{}  {}", t.id.as_u64(), t.metadata.name),
+                name: format!("T{}  {name}", t.id.as_u64()),
                 color: Color::from_srgb8(r, g, b, 255),
                 cells,
             });
@@ -545,8 +610,8 @@ impl Component for Timeline {
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(560., 210.)?)
     }
-    fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let body = if size.width() >= LEFT + 240. && size.height() >= TOP + 36. {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let body = if size.width() >= TIMELINE_WIDTH && size.height() >= TOP + TRACK_HEIGHT {
             Some(Rect::new(
                 LEFT,
                 TOP,
@@ -561,21 +626,25 @@ impl Component for Timeline {
             body,
             self.columns,
             count,
-            body.map_or(36., |r| (r.height() / 4.).max(36.)),
+            body.map_or(TRACK_HEIGHT, |r| {
+                (r.height() / f32::from(ROWS)).max(TRACK_HEIGHT)
+            }),
             COLUMNS,
         )?;
-        Ok(())
+        self.tip.arrange(cx, 0, size)
     }
     fn focusable(&self) -> bool {
         true
     }
     fn input_reset(&mut self) {
+        self.tip.reset();
         self.drag = None;
-
+        self.drop_preview = drop::Preview::Idle;
         self.clicks.reset();
         self.grid.reset_input();
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.tip.finish(cx);
         self.input_reset();
         cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
@@ -696,6 +765,7 @@ impl Component for Timeline {
                 self.clicks.reset();
             }
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                self.tip.finish(cx);
                 cx.release_pointer();
                 self.message.set(
                     self.commit_drag(&drag)
@@ -703,7 +773,7 @@ impl Component for Timeline {
                         .map_or_else(String::new, |e| e.to_string()),
                 )?;
             } else {
-                self.drag = Some(drag);
+                self.preview_drag(cx, drag)?;
             }
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
@@ -737,7 +807,6 @@ impl Component for Timeline {
                 )
                 .map_err(pert_ui::ApplicationError::new)?;
             } else if at.x() < LEFT - 30. && at.y() < y + 22. {
-                cx.request_focus();
                 self.clicks.reset();
                 self.patterns.set(false)?;
                 self.marked = row.cells.iter().map(|c| c.placement.id).collect();
@@ -776,7 +845,6 @@ impl Component for Timeline {
             && let Some((column, index)) = g.cell(at)
             && let Some(row) = self.rows.get(index as usize)
         {
-            cx.request_focus();
             self.patterns.set(false)?;
             let slot = Slot {
                 track: row.id,
@@ -826,16 +894,20 @@ impl Component for Timeline {
                         && g.zone(at, c.left(), c.right())
                             == crate::components::interval::Zone::End)
                         .then_some(id);
-                    self.drag = Some(drag::Drag {
-                        pointer: at,
-                        held: id,
-                        anchor: (column, index),
-                        target: Some((column, index)),
-                        grid: g,
-                        revision: page.revision,
-                        resize,
-                        copy,
-                    });
+                    self.preview_drag(
+                        cx,
+                        drag::Drag {
+                            preview: Vec::new(),
+                            pointer: at,
+                            held: id,
+                            anchor: (column, index),
+                            target: Some((column, index)),
+                            grid: g,
+                            revision: page.revision,
+                            resize,
+                            copy,
+                        },
+                    )?;
                 }
             } else {
                 self.marked.clear();
@@ -846,6 +918,24 @@ impl Component for Timeline {
             return Ok(InputOutcome::Handled);
         }
         Ok(InputOutcome::Ignored)
+    }
+    fn drag_event(
+        &mut self,
+        cx: &mut EventContext,
+        event: &DragEvent<'_>,
+    ) -> Result<DropResponse, RuntimeError> {
+        self.browser_drag(cx, event)
+    }
+    fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
+        if let drop::Preview::Target(rect) = self.drop_preview {
+            p.stroke_shape(
+                rect,
+                pert_ui::Shape::RECTANGLE,
+                Length::new(p.metric(pert_ui::MetricRole::FocusWidth))?,
+                p.color(ColorRole::Primary),
+            )?;
+        }
+        Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let ink = p.color(ColorRole::OnSurface);

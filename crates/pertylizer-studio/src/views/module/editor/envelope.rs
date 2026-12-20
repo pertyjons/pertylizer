@@ -99,10 +99,16 @@ pub(super) struct Envelope {
     size: Cell<Size>,
     hovered: Option<Target>,
     drag: Option<Drag>,
+    tip: pert_ui::DragTooltip,
 }
 
 impl Envelope {
-    pub fn new(fields: &Fields<'_>, commit: Commit, columns: usize) -> Option<Self> {
+    pub fn new(
+        fields: &Fields<'_>,
+        commit: Commit,
+        columns: usize,
+        ui: &pert_ui::Runtime,
+    ) -> Option<Self> {
         Some(Self {
             attack: fields.typed("attack")?,
             decay: fields.typed("decay")?,
@@ -122,6 +128,7 @@ impl Envelope {
             size: Cell::new(Size::ZERO),
             hovered: None,
             drag: None,
+            tip: pert_ui::DragTooltip::new(ui),
         })
     }
 
@@ -226,6 +233,35 @@ impl Envelope {
         Ok(stages)
     }
 
+    fn readout(target: Target, stages: Stages) -> String {
+        match target {
+            Target::Handle(Handle::Attack) => {
+                format!("Attack {}", graph::seconds(stages.attack.as_seconds()))
+            }
+            Target::Handle(Handle::Decay) => format!(
+                "Decay {} · Sustain {:.0}%",
+                graph::seconds(stages.decay.as_seconds()),
+                stages.sustain.control() * 100.0
+            ),
+            Target::Handle(Handle::Sustain) => {
+                format!("Sustain {:.0}%", stages.sustain.control() * 100.0)
+            }
+            Target::Handle(Handle::Release) => {
+                format!("Release {}", graph::seconds(stages.release.as_seconds()))
+            }
+            Target::Bend(0) => {
+                format!("Attack curve {:+.0}%", stages.curves[0].control() * 100.0)
+            }
+            Target::Bend(1) => {
+                format!("Decay curve {:+.0}%", stages.curves[1].control() * 100.0)
+            }
+            Target::Bend(2) => {
+                format!("Release curve {:+.0}%", stages.curves[2].control() * 100.0)
+            }
+            Target::Bend(_) => String::new(),
+        }
+    }
+
     fn finish(&mut self) -> Result<(), RuntimeError> {
         let Some(drag) = self.drag.take() else {
             return Ok(());
@@ -255,7 +291,30 @@ impl Envelope {
 
 impl Component for Envelope {
     fn take_children(&mut self) -> Vec<Element> {
-        Vec::new()
+        vec![self.tip.panel()]
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "drag-tip").then_some(SurfaceKind::Tooltip)
+    }
+    fn child_visible(&self, _: &str) -> bool {
+        self.tip.is_visible()
+    }
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        why: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        if why == SurfaceDismissal::Escape {
+            self.cancel_input(cx);
+        } else {
+            self.tip.dismiss(cx);
+        }
+        Ok(())
+    }
+    fn input_reset(&mut self) {
+        self.drag = None;
+        self.hovered = None;
+        self.tip.reset();
     }
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -286,9 +345,9 @@ impl Component for Envelope {
         Ok(Size::new(width, (width * 0.4).clamp(96.0, 150.0))?)
     }
 
-    fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.size.set(size);
-        Ok(())
+        self.tip.arrange(cx, 0, size)
     }
 
     fn pointer_input(
@@ -340,16 +399,23 @@ impl Component for Envelope {
                 }
             }
             PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
+                self.tip.finish(cx);
                 self.finish()?;
             }
             _ => return Ok(InputOutcome::Ignored),
+        }
+        if let Some(drag) = &self.drag {
+            self.tip
+                .show(cx, Point::ZERO, Self::readout(drag.target, drag.current))?;
         }
         cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
     }
 
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.drag = None;
+        self.tip.finish(cx);
+        self.input_reset();
+        cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
     }
 
@@ -419,33 +485,10 @@ impl Component for Envelope {
             Point::new(size.width(), 2.0)?,
             ColorRole::Muted,
         )?;
-        if let Some(target) = active {
-            let text = match target {
-                Target::Handle(Handle::Attack) => {
-                    format!("Attack {}", graph::seconds(stages.attack.as_seconds()))
-                }
-                Target::Handle(Handle::Decay) => format!(
-                    "Decay {} · Sustain {:.0}%",
-                    graph::seconds(stages.decay.as_seconds()),
-                    stages.sustain.control() * 100.0
-                ),
-                Target::Handle(Handle::Sustain) => {
-                    format!("Sustain {:.0}%", stages.sustain.control() * 100.0)
-                }
-                Target::Handle(Handle::Release) => {
-                    format!("Release {}", graph::seconds(stages.release.as_seconds()))
-                }
-                Target::Bend(0) => {
-                    format!("Attack curve {:+.0}%", stages.curves[0].control() * 100.0)
-                }
-                Target::Bend(1) => {
-                    format!("Decay curve {:+.0}%", stages.curves[1].control() * 100.0)
-                }
-                Target::Bend(2) => {
-                    format!("Release curve {:+.0}%", stages.curves[2].control() * 100.0)
-                }
-                Target::Bend(_) => String::new(),
-            };
+        if self.drag.is_none()
+            && let Some(target) = active
+        {
+            let text = Self::readout(target, stages);
             graph::caption(painter, &text, Point::new(4.0, 2.0)?, ColorRole::OnSurface)?;
         }
         Ok(())

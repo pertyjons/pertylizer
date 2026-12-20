@@ -15,7 +15,7 @@ impl Lab {
         Ok(first.ok_or("instrument")?.clone())
     }
 
-    fn set(&mut self, property: InstrumentProperty) -> TestResult {
+    pub(super) fn set(&mut self, property: InstrumentProperty) -> TestResult {
         let instrument = self.instrument()?.id;
         self.session
             .owner
@@ -447,5 +447,62 @@ fn names_and_module_positions_leave_a_held_note_sounding() -> TestResult {
         Semitones::new(1.)?,
     )?))?;
     assert!(lab.session.audition.held().is_none());
+    Ok(())
+}
+
+#[test]
+fn key_range_follows_exact_edits_and_moves_as_one_history_step() -> TestResult {
+    let mut lab = Lab::open(false)?;
+    lab.inspect_instrument("play")?;
+    lab.type_setting("highest-key", "72")?;
+    lab.type_setting("lowest-key", "48")?;
+    let held = lab.instrument()?.performance.key_range;
+    let slider = lab.setting("key-range")?.ok_or("range slider")?;
+    let driver = Driver::new(&mut lab.ui);
+    let Some(pert_ui::SemanticValue::Text(shown)) = driver.semantics(&slider)?.value else {
+        return Err("key names".into());
+    };
+    assert!(shown.contains("48 ·") && shown.contains("72 ·"), "{shown}");
+    lab.ui.focus(&slider)?;
+    Driver::new(&mut lab.ui).key(KeyCode::ArrowRight)?;
+    assert_eq!(lab.instrument()?.performance.key_range.low().as_u8(), 49);
+    let slider = lab.setting("key-range")?.ok_or("range slider")?;
+    let Some(pert_ui::SemanticValue::Text(edited)) =
+        Driver::new(&mut lab.ui).semantics(&slider)?.value
+    else {
+        return Err("edited key names".into());
+    };
+    assert!(
+        edited.contains("49 ·") && edited.contains("72 ·"),
+        "{edited}"
+    );
+    lab.history(KeyChord::primary('z'))?;
+    assert_eq!(lab.instrument()?.performance.key_range, held);
+    let slider = lab.setting("key-range")?.ok_or("range slider")?;
+    assert_eq!(
+        Driver::new(&mut lab.ui).semantics(&slider)?.value,
+        Some(pert_ui::SemanticValue::Text(shown))
+    );
+    assert!(lab.ui.reveal(&slider)?.is_revealed());
+    Driver::new(&mut lab.ui).settle()?;
+    let at = lab.ui.bounds(&slider)?.ok_or("bounds")?.center();
+    let end = at.offset(16., 0.)?;
+    let before = lab.revision();
+    pointer(&mut lab.ui, at, PointerKind::Press(PointerButton::Primary))?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    assert_eq!(lab.revision(), before);
+    pointer(&mut lab.ui, at, PointerKind::Press(PointerButton::Primary))?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    pointer(
+        &mut lab.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    let pair = lab.instrument()?.performance.key_range;
+    assert!(pair.low() > held.low());
+    assert_eq!(pair.high().as_u8() - pair.low().as_u8(), 24);
+    lab.history(KeyChord::primary('z'))?;
+    assert_eq!(lab.instrument()?.performance.key_range, held);
     Ok(())
 }

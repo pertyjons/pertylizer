@@ -18,6 +18,7 @@ use synth_project_v2::{
 
 mod bindings;
 pub(super) mod instrument;
+mod key_range;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Target {

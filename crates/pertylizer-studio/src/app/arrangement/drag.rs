@@ -8,6 +8,7 @@ use synth_project_v2::authoring::operations::{AtomicEdit, MusicalEdit};
 
 pub(super) struct Drag {
     pub pointer: Point,
+    pub preview: Vec<(usize, PatternPlacement, TickSpan)>,
     pub held: PlacementId,
     pub grid: Geometry,
     pub anchor: (u32, u32),
@@ -157,16 +158,11 @@ impl Timeline {
         apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops))
     }
     pub(super) fn draw_drag(&self, p: &mut Painter) -> Result<(), DrawError> {
-        use crate::components::interval::drag_tip;
         let Some(d) = &self.drag else { return Ok(()) };
-        let items = match self.proposal(d) {
-            Ok(items) => items,
-            Err(e) => return drag_tip(p, d.pointer, "Cannot place selection", &e.to_string()),
-        };
         let g = d.grid;
         let color = p.color(ColorRole::Primary);
         p.with_clip(g.body, |p| -> Result<(), DrawError> {
-            for (row, item, length) in &items {
+            for (row, item, length) in &d.preview {
                 let x = g.x(bars(item.start.as_u64()));
                 let width = g.width() * bars(length.as_u64()) as f32;
                 p.draw_shape(
@@ -176,8 +172,22 @@ impl Timeline {
                 )?;
             }
             Ok(())
-        })?;
-        if let Some((_, item, length)) = items.iter().find(|(_, item, _)| item.id == d.held) {
+        })
+    }
+    pub(super) fn preview_drag(
+        &mut self,
+        cx: &EventContext,
+        mut d: Drag,
+    ) -> Result<(), RuntimeError> {
+        d.preview = match self.proposal(&d) {
+            Ok(items) => items,
+            Err(e) => {
+                self.tip
+                    .show(cx, d.pointer, format!("Cannot place selection\n{e}"))?;
+                Vec::new()
+            }
+        };
+        if let Some((_, item, length)) = d.preview.iter().find(|(_, item, _)| item.id == d.held) {
             let action = match d.copy {
                 Some(Mode::Copy) => "Copy",
                 Some(Mode::Link) => "Link",
@@ -192,8 +202,9 @@ impl Timeline {
             );
             let detail =
                 super::super::phrase::interval_label(TickSpan::new(item.start.as_u64()), *length);
-            drag_tip(p, d.pointer, &title, &detail)?;
+            self.tip.show(cx, d.pointer, format!("{title}\n{detail}"))?;
         }
+        self.drag = Some(d);
         Ok(())
     }
 }

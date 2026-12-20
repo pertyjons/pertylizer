@@ -1,4 +1,5 @@
 //! Exercise the actual editor after navigating, including its project writes.
+mod editor_panels;
 use super::*;
 use crate::app::{
     arrangement,
@@ -473,25 +474,17 @@ fn pattern_map_keeps_grab_offset_restores_on_escape_and_fits() -> TestResult {
 fn live_readout_moves_with_drag_and_disappears_on_escape() -> TestResult {
     fn bubble(
         lab: &mut Lab,
-        r: pert_ui::Rect,
+        key: &str,
     ) -> Result<Option<pert_ui::Rect>, Box<dyn std::error::Error>> {
-        let scene = lab.ui.paint()?;
-        Ok(scene.commands().iter().find_map(|cmd| match cmd {
-            pert_ui::DrawCommand::DrawShape {
-                geometry: pert_ui::ShapeGeometry::Rect { rect, .. },
-                border: Some(_),
-                ..
-            } if rect.width() > 100.
-                && (35. ..80.).contains(&rect.height())
-                && rect.x() >= r.x()
-                && rect.x() + rect.width() <= r.x() + r.width() + 1.
-                && rect.y() >= r.y()
-                && rect.y() + rect.height() <= r.y() + r.height() + 1. =>
-            {
-                Some(*rect)
-            }
-            _ => None,
-        }))
+        let grid = lab.ui.find_descendant(&lab.root, key)?.ok_or("grid")?;
+        let tip = lab
+            .ui
+            .find_descendant(&grid, "drag-tip")?
+            .ok_or("drag tooltip")?;
+        if !crate::app::tests::ui_pilot::inspect(&lab.ui, &tip)?.visible {
+            return Ok(None);
+        }
+        Ok(lab.ui.bounds(&tip)?)
     }
     for (workspace, key, left, top) in [
         (Workspace::Patterns, "note-editor", roll::LEFT, roll::TOP),
@@ -509,20 +502,44 @@ fn live_readout_moves_with_drag_and_disappears_on_escape() -> TestResult {
             Driver::new(&mut lab.ui).click_at(at(0.12)?)?;
         }
         let before = lab.revision();
-        assert_eq!(bubble(&mut lab, r)?, None);
+        assert_eq!(bubble(&mut lab, key)?, None);
         pointer(
             &mut lab.ui,
             at(0.12)?,
             PointerKind::Press(PointerButton::Primary),
         )?;
         pointer(&mut lab.ui, at(0.35)?, PointerKind::Move)?;
-        let first = bubble(&mut lab, r)?.ok_or("missing readout")?;
+        let first = bubble(&mut lab, key)?.ok_or("missing readout")?;
         pointer(&mut lab.ui, at(0.99)?, PointerKind::Move)?;
-        let last = bubble(&mut lab, r)?.ok_or("missing readout at edge")?;
+        let last = bubble(&mut lab, key)?.ok_or("missing readout at edge")?;
         assert_ne!(first.x(), last.x());
         Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
-        assert_eq!(bubble(&mut lab, r)?, None);
+        assert_eq!(bubble(&mut lab, key)?, None);
         assert_eq!(before, lab.revision());
+
+        pointer(
+            &mut lab.ui,
+            at(0.12)?,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut lab.ui, at(0.35)?, PointerKind::Move)?;
+        assert!(bubble(&mut lab, key)?.is_some());
+        lab.set(
+            synth_project_v2::authoring::operations::InstrumentProperty::Transpose(
+                synth_project_v2::values::Transpose::try_from(synth_core_v2::Semitones::new(1.)?)?,
+            ),
+        )?;
+        let changed = lab.revision();
+        assert_ne!(before, changed);
+        assert_eq!(bubble(&mut lab, key)?, None);
+        pointer(&mut lab.ui, at(0.45)?, PointerKind::Move)?;
+        pointer(
+            &mut lab.ui,
+            at(0.45)?,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        assert_eq!(bubble(&mut lab, key)?, None);
+        assert_eq!(changed, lab.revision());
     }
     Ok(())
 }

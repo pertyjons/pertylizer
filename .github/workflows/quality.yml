@@ -19,11 +19,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       full: ${{ steps.select.outputs.full }}
+      json_matrix: ${{ steps.select.outputs.json_matrix }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
+      - name: Check JSON matrix selection
+        run: python3 -B -m unittest scripts.test_json_matrix
       - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
         # Compare the tested PR merge against its base. Any other path,
         # missing parent or diff error keeps the full workspace checks.
         run: |
@@ -37,6 +42,11 @@ jobs:
             full=false
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) python3 -B scripts/json_matrix.py HEAD^1 ;;
+            push) python3 -B scripts/json_matrix.py "$BEFORE" ;;
+            *) echo "json_matrix=true" ;;
+          esac >> "$GITHUB_OUTPUT"
 
   workspace:
     name: Workspace
@@ -77,6 +87,7 @@ jobs:
           CARGO_TARGET_DIR: target/sample-map-editor-probe
         run: cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
       - name: JSON feature-union matrix
+        if: needs.scope.outputs.json_matrix != 'false'
         run: cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
       - name: Mixed transfer rehearsal tests
         run: |

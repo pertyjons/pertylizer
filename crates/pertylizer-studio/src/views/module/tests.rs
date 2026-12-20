@@ -974,6 +974,17 @@ fn dragging_a_dial_commits_and_escape_abandons_a_draft() -> Result<(), Error> {
     driver.key(KeyCode::Escape).map_err(|e| e.to_string())?;
     assert_eq!(read_back(&song, &node, "/cutoff")?, dragged);
     // Beyond the dial's travel the typed value is kept, not clamped.
+    mounted.enter("tree", "cutoff", "10")?;
+    assert_eq!(read_back(&song, &node, "/cutoff")?, 10.0);
+    assert_eq!(
+        mounted.text("content", "cutoff")?,
+        Some(SemanticValue::Text("10".into()))
+    );
+    mounted.enter("content", "cutoff", "-1")?;
+    Driver::new(&mut mounted.ui)
+        .key(KeyCode::Escape)
+        .map_err(|e| e.to_string())?;
+    assert_eq!(read_back(&song, &node, "/cutoff")?, 10.0);
     mounted.enter("tree", "cutoff", "50000")?;
     assert_eq!(read_back(&song, &node, "/cutoff")?, 50000.0);
     Ok(())
@@ -1292,6 +1303,60 @@ fn number(song: &Rc<RefCell<Song>>, node: &GraphNode, path: &str) -> Result<f64,
     read_back(song, node, path)?
         .as_f64()
         .ok_or_else(|| format!("{path} is not a number").into())
+}
+
+#[test]
+fn curve_drag_updates_a_fixed_tooltip_until_escape() -> Result<(), Error> {
+    for (variant, key, points) in [
+        ("envelope", "envelope-editor", "handles"),
+        ("mseg", "mseg-editor", "nodes"),
+    ] {
+        let (song, node) = document(variant, &configuration(variant)?)?;
+        let mut mounted = mount(&song, &node)?;
+        let (graph, bounds) = editor(&mounted, key)?;
+        let at = on_screen(&reported(&mounted, points)?, bounds)?[1];
+        let before = revision(&song);
+        let tip = mounted
+            .ui
+            .find_descendant(&graph, "drag-tip")?
+            .ok_or("tip")?;
+        let label = mounted.ui.find_descendant(&tip, "text")?.ok_or("text")?;
+        let visible = |ui: &Runtime| -> Result<bool, Error> {
+            let id = ui.inspection_id(&tip)?;
+            Ok(ui
+                .inspect()
+                .components
+                .iter()
+                .find(|c| c.id == id)
+                .ok_or("tip")?
+                .visible)
+        };
+        let read = |ui: &mut Runtime| -> Result<_, Error> {
+            let name = Driver::new(ui)
+                .semantics(&label)
+                .map_err(|e| e.to_string())?
+                .name
+                .ok_or("readout")?;
+            Ok((ui.bounds(&tip)?.ok_or("tip bounds")?, name))
+        };
+        pointer(
+            &mut mounted.ui,
+            at,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        let (start, initial) = read(&mut mounted.ui)?;
+        pointer(&mut mounted.ui, at.offset(16., -10.)?, PointerKind::Move)?;
+        let (end, changed) = read(&mut mounted.ui)?;
+        assert!(visible(&mounted.ui)?);
+        assert_ne!(initial, changed);
+        assert_eq!(start.y(), end.y());
+        Driver::new(&mut mounted.ui)
+            .key(KeyCode::Escape)
+            .map_err(|e| e.to_string())?;
+        assert!(!visible(&mounted.ui)?);
+        assert_eq!(before, revision(&song));
+    }
+    Ok(())
 }
 
 /// Dragging the decay handle sets decay and sustain in one edit, and the
@@ -1960,7 +2025,7 @@ fn tooltip_sheet() -> Result<(), Error> {
 fn a_card_tooltip_is_short_and_the_tree_keeps_the_detail() -> Result<(), Error> {
     let (song, node) = document("filter", &configuration("filter")?)?;
     let mut mounted = mount(&song, &node)?;
-    let mut help = |side: &str| -> Result<String, Error> {
+    let help = |mounted: &mut Mounted, side: &str| -> Result<String, Error> {
         let side = mounted
             .ui
             .find_descendant(&mounted.root, side)?
@@ -1991,7 +2056,43 @@ fn a_card_tooltip_is_short_and_the_tree_keeps_the_detail() -> Result<(), Error> 
             .name
             .unwrap_or_default())
     };
-    let (card, tree) = (help("content")?, help("tree")?);
+    let knob = mounted.part("content", "cutoff", "knob")?;
+    let at = mounted.ui.bounds(&knob)?.ok_or("knob")?.center();
+    pointer(&mut mounted.ui, at, PointerKind::Move)?;
+    Driver::new(&mut mounted.ui)
+        .advance(std::time::Duration::from_secs(2))
+        .map_err(|e| e.to_string())?;
+    let popup = mounted.part("content", "cutoff", "popup")?;
+    let shown = |ui: &Runtime| -> Result<bool, Error> {
+        let id = ui.inspection_id(&popup)?;
+        Ok(ui
+            .inspect()
+            .components
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or("popup")?
+            .visible)
+    };
+    assert!(shown(&mounted.ui)?);
+    let initial = help(&mut mounted, "content")?;
+    let expected = song.borrow().core.snapshot().revision().expected();
+    song.borrow_mut()
+        .write_field_json(expected, node.id, "/cutoff", "1777.0")?;
+    follow_node(&song, node.id)?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    assert!(shown(&mounted.ui)?);
+    let card = help(&mut mounted, "content")?;
+    assert_ne!(card, initial);
+    assert!(card.contains("Value: 1777 Hz"), "{card}");
+    let row = mounted.part("tree", "cutoff", "value")?;
+    let at = mounted.ui.bounds(&row)?.ok_or("row")?.center();
+    pointer(&mut mounted.ui, at, PointerKind::Move)?;
+    Driver::new(&mut mounted.ui)
+        .advance(std::time::Duration::from_secs(2))
+        .map_err(|e| e.to_string())?;
+    let tree = help(&mut mounted, "tree")?;
     assert!(
         card.starts_with("Cutoff — ") && card.contains("Preferred travel"),
         "{card}"

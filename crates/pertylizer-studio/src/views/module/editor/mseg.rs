@@ -79,6 +79,7 @@ pub(super) struct Mseg {
     size: Cell<Size>,
     hovered: Option<Target>,
     drag: Option<Drag>,
+    tip: pert_ui::DragTooltip,
 }
 
 /// The native MSEG bend over a segment's phase. Zero is straight.
@@ -93,7 +94,12 @@ fn bend(curve: f32, t: f32) -> f32 {
 }
 
 impl Mseg {
-    pub fn new(fields: &Fields<'_>, commit: Commit, columns: usize) -> Option<Self> {
+    pub fn new(
+        fields: &Fields<'_>,
+        commit: Commit,
+        columns: usize,
+        ui: &pert_ui::Runtime,
+    ) -> Option<Self> {
         let segments: Vec<Segment> = (0..16)
             .map_while(|index| {
                 Some(Segment {
@@ -120,6 +126,7 @@ impl Mseg {
             size: Cell::new(Size::ZERO),
             hovered: None,
             drag: None,
+            tip: pert_ui::DragTooltip::new(ui),
         })
     }
 
@@ -239,6 +246,27 @@ impl Mseg {
         Ok(shapes)
     }
 
+    fn readout(active: Option<Target>, shapes: &[Shape]) -> Option<String> {
+        match active {
+            Some(Target::Node(index)) => shapes.get(index).map(|shape| {
+                format!(
+                    "Segment {} · {} · {:.0}%",
+                    index + 1,
+                    graph::seconds(shape.time.as_seconds()),
+                    shape.level.control() * 100.0
+                )
+            }),
+            Some(Target::Bend(index)) => shapes.get(index).map(|shape| {
+                format!(
+                    "Segment {} curve {:+.0}%",
+                    index + 1,
+                    shape.curve.control() * 100.0
+                )
+            }),
+            None => None,
+        }
+    }
+
     fn finish(&mut self) -> Result<(), RuntimeError> {
         let Some(drag) = self.drag.take() else {
             return Ok(());
@@ -262,7 +290,30 @@ impl Mseg {
 
 impl Component for Mseg {
     fn take_children(&mut self) -> Vec<Element> {
-        Vec::new()
+        vec![self.tip.panel()]
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "drag-tip").then_some(SurfaceKind::Tooltip)
+    }
+    fn child_visible(&self, _: &str) -> bool {
+        self.tip.is_visible()
+    }
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        why: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        if why == SurfaceDismissal::Escape {
+            self.cancel_input(cx);
+        } else {
+            self.tip.dismiss(cx);
+        }
+        Ok(())
+    }
+    fn input_reset(&mut self) {
+        self.drag = None;
+        self.hovered = None;
+        self.tip.reset();
     }
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -299,9 +350,9 @@ impl Component for Mseg {
         Ok(Size::new(width, (width * 0.42).clamp(120.0, 190.0))?)
     }
 
-    fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.size.set(size);
-        Ok(())
+        self.tip.arrange(cx, 0, size)
     }
 
     fn pointer_input(
@@ -349,15 +400,25 @@ impl Component for Mseg {
                     self.hovered = hovered;
                 }
             }
-            PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => self.finish()?,
+            PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
+                self.tip.finish(cx);
+                self.finish()?;
+            }
             _ => return Ok(InputOutcome::Ignored),
+        }
+        if let Some(drag) = &self.drag
+            && let Some(text) = Self::readout(Some(drag.target), &drag.current)
+        {
+            self.tip.show(cx, Point::ZERO, text)?;
         }
         cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
     }
 
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.drag = None;
+        self.tip.finish(cx);
+        self.input_reset();
+        cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
     }
 
@@ -449,25 +510,9 @@ impl Component for Mseg {
             Point::new(size.width(), 0.0)?,
             ColorRole::Muted,
         )?;
-        let text = match active {
-            Some(Target::Node(index)) => shapes.get(index).map(|shape| {
-                format!(
-                    "Segment {} · {} · {:.0}%",
-                    index + 1,
-                    graph::seconds(shape.time.as_seconds()),
-                    shape.level.control() * 100.0
-                )
-            }),
-            Some(Target::Bend(index)) => shapes.get(index).map(|shape| {
-                format!(
-                    "Segment {} curve {:+.0}%",
-                    index + 1,
-                    shape.curve.control() * 100.0
-                )
-            }),
-            None => None,
-        };
-        if let Some(text) = text {
+        if self.drag.is_none()
+            && let Some(text) = Self::readout(active, shapes)
+        {
             graph::caption(painter, &text, Point::new(4.0, 0.0)?, ColorRole::OnSurface)?;
         }
         Ok(())

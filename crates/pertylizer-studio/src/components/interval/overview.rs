@@ -166,7 +166,6 @@ impl IntervalGrid {
             return Ok(false);
         };
         if at.x() < g.body.x() && (MAP_HEIGHT..HEADER).contains(&at.y()) {
-            cx.request_focus();
             self.show(View {
                 first: 0.,
                 scale: f64::from(g.window) / f64::from(g.columns),
@@ -180,7 +179,6 @@ impl IntervalGrid {
         if !map.rect.contains(at) {
             return Ok(false);
         }
-        cx.request_focus();
         if map.width < f64::from(g.columns) {
             cx.capture_pointer()?;
             let offset = map.grab(at.x());

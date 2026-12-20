@@ -31,6 +31,61 @@ Try opening specialist editors on demand from the object being edited and from
 View. Keep the path back to the originating selection. The destinations below
 do not imply a permanent row of tabs.
 
+## Patterns and Arrangement panels
+
+Stages 1 and 2 of the 2026-12-18 plan are implemented for evaluation.
+Both editors start with Patterns open. Instruments can open below it.
+Arrangement accepts pattern drops on empty bars and instrument drops on
+track headers. Each drag carries the object identity and project revision
+from the press. The next experiment is the stage 3 inspector.
+
+The [panel tests](src/app/tests/audition_ui/interval_grid/editor_panels.rs)
+cover note identity during playback, independent wheel zoom, resizing, browser
+updates, layout reset and restoration. At 640 × 480 and 125% zoom they check
+the visible grid area and edit velocity after scrolling. Collapsing Piano Roll
+removes its height from the minimum workspace size. The remaining controls
+can still require scrolling at that size.
+
+The [workspace specification](workspace-spec.md) covers local tools and
+integrated controls. The [Patch Editor](src/app/patch.rs) is the reference
+for panel handling.
+
+| Stage | Experiment |
+|---|---|
+| 1. Layout | Give Patterns and Arrangement separate `ToolWindowLayout` instances. Let the Arrangement timeline take the full height when its Piano Roll is collapsed. Restore the split when reopened. |
+| 2. Browsers | Open Patterns at the upper left and offer Instruments below it in both views. Show pattern length, usage count and unused patterns. Try dragging a pattern onto the timeline and an instrument onto a track. |
+| 3. Inspector | Use the right panel for the selected track, clip, pattern or note. Share the note inspector between both editors. For clips, show linked placements and offer Make unique. |
+| 4. Transform | Try Quantize, Humanize, transpose, reverse, time stretching and velocity scaling on selected notes. Check that one undo reverses one application. |
+| 5. Note and reference tools | Synchronize Note List with the Piano Roll selection. Use Occurrences to jump to a placement and Ghost Notes to choose reference material and opacity. |
+| 6. Mini Mixer | Try volume, pan, mute, solo, sends and a shortcut to Patch Editor in Arrangement. Live mixing and meters depend on real-time playback support. |
+
+Keep Snap, zoom, Fit, Follow and drawing tools close to the grid. Leave
+the overview, ruler, track headers, piano keys and velocity lane aligned
+with it. Move detailed values into panels as their controls become available.
+
+For the first trial, select a note in Arrangement during playback, collapse
+the roll, switch to Patterns and back, then reopen the roll. Check that
+playback continues, the same placement and note remain selected, and each
+roll keeps its own viewport. Repeat at 640 × 480 and 125% zoom. Check that
+closing and reopening side panels leaves the grid and its controls reachable.
+
+### Ideas for later
+
+These are candidates outside the six stages.
+
+| View | Panel or feature | Possible use |
+|---|---|---|
+| Patterns | Scale & Chords | Highlight scale tones for a chosen root and build chords. |
+| Patterns | Pattern Settings | Edit length, description and preview settings. |
+| Arrangement | Tracks | Browse, sort, group and hide tracks. |
+| Arrangement | Markers | Jump to song sections such as Intro, Verse and Chorus. |
+| Arrangement | Selection | Select clips by pattern, instrument or time range, then move, transpose or unlink them together. |
+| Both | Multi-selection inspector | Show shared values and apply relative edits to several notes or clips where supported. |
+
+Check native project support before proposing saved markers, sections,
+track groups or per-pattern and per-clip colors. Any format change needs
+separate approval.
+
 ## Coverage map
 
 The [capability ledger](../../plans/v2/inventories/capabilities.md) owns disposition.

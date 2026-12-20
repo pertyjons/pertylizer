@@ -263,7 +263,8 @@ impl Roll {
                 .filter(|(_, n)| n.start <= tick && tick < n.end())
                 .max_by_key(|(id, _)| self.marked.contains(id))
             {
-                cx.request_focus();
+                // Pointer presses already focus the roll. Requesting focus again
+                // scrolls the grid during a drag on a partially visible lane.
                 cx.capture_pointer()?;
                 self.marked = BTreeSet::from([*id]);
                 self.publish_selection()?;

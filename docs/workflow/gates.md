@@ -15,7 +15,9 @@ cargo test -p <package> --test <integration_test> <filter>
 ```
 
 Do not run `--workspace`, MSRV checks, or feature-matrix builds on every edit.
-Run the risk-selected commit gate below once the change is ready to commit.
+Run the risk-selected gate below when preparing a commit. For implementation
+and preview requests, verify the affected behavior without starting a commit
+or merge gate by default.
 
 ## Fast Core V2 documentation gate
 
@@ -52,8 +54,16 @@ cargo clippy -p <pkg1> [-p <pkg2> ...] --all-targets -- -D warnings
 cargo test -p <pkg1> [-p <pkg2> ...]
 ```
 
-When a change touches V2/V1 crate boundaries or `crate_boundary`, also run the
-fast boundary suite (without the ignored 8-way JSON feature-union matrix):
+For a Studio-only pert-ui revision bump, verify that the manifest changes
+only the two Git revisions and the lockfile changes only their corresponding
+source revisions. A package version change does not qualify.
+Check upstream dependency and feature changes as well.
+Run the targeted gate on Studio and the affected [UI checks](../../crates/pertylizer-studio/README.md#ui-review).
+Changes to other dependencies, features or build behavior use the complete gate.
+
+Run the fast boundary suite for that revision bump and whenever a change
+touches V2/V1 crate boundaries or `crate_boundary`. This skips the ignored
+eight-way JSON matrix.
 
 ```bash
 cargo test -p synth_engine_v2 --test crate_boundary
@@ -136,18 +146,46 @@ confined to Studio sources, tests and Markdown or `synth_native_render/src`.
 It checks MSRV for the alias packages and runs rustdoc and feature variants
 for Studio and the renderer. All other PRs, pushes to main and manual runs
 include the full workspace job and workspace MSRV. Both paths check evidence, standalone probes,
-mixed transfer, mixed source and the JSON matrix. Tagged releases continue
-to test the workspace on all three platforms. Release builds select
-`-p pertylizer` explicitly and build the visualizer separately.
-A future Studio distribution should omit the V1 visualizer.
+mixed transfer and mixed source.
+
+Run `python3 -B -m unittest scripts.test_json_matrix` when changing the
+selector or its workflow wiring. The tests use temporary Git repositories.
+
+Quality CI selects the JSON step separately. [The selector](../../scripts/json_matrix.py)
+compares the PR merge to its first parent or a push to its previous tip.
+It skips changes confined to Studio sources, tests, visual references and
+Markdown, native renderer sources, Markdown under `docs/workflow/`, and
+the root `README.md`, `CLAUDE.md`, `AGENTS.md` and `GEMINI.md`.
+An empty diff also skips the matrix. Changes under `.github/workflows/` run it.
+It also recognizes a matching Studio pert-ui revision substitution in the
+manifest and lockfile. Any other path, unavailable base or failed comparison
+keeps the matrix. Manual Quality runs and tagged releases always run it.
+Tagged releases continue to test the workspace on all three platforms.
+Release builds select `-p pertylizer` explicitly and build the visualizer
+separately. A future Studio distribution should omit the V1 visualizer.
 
 ## JSON feature-union matrix gate
 
-Run when changing JSON/serde numeric decoding, tagged tuning readers,
-`serialization_probe`, `synth_v1_import` JSON parsers or `crate_boundary`-pinned
-test names/counts (`synth_v1_import`, `project_fresh_root`,
-`native_project_parameters`), features/dependencies, phase exit, or release
-(and always in CI and tagged release workflows):
+Run the eight-way matrix locally only for the following risks, including
+when preparing a merge or running the complete repository gate.
+
+- JSON or serde numeric encoding or decoding, tagged tuning readers, relevant
+  V1 import parsers, or changes to the behavior under different JSON features.
+- The serialization probe, the matrix harness, its fixtures or the tests and
+  counts it pins in `synth_v1_import`, `project_fresh_root` and
+  `native_project_parameters`.
+- Changes to serde, serde_json or their effective dependency or feature
+  resolution for a tested consumer. Inspect manifests, the lockfile and
+  relevant Cargo feature trees if uncertain. Run the matrix if an impact
+  cannot be ruled out.
+- Phase exit, release or an explicit request for the matrix.
+
+Ordinary UI, audio, documentation or tooling edits and unrelated dependency
+updates can skip it. Run it for manifest or lockfile edits only when
+the risks above apply.
+For example, the Studio pert-ui revision bump above needs the fast boundary
+suite. Adding `serde_json/preserve_order` to a matrix consumer needs the
+matrix too. Keep this command separate from unconditional command lists.
 
 ```bash
 cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
@@ -159,9 +197,10 @@ selected `pertylizer` controls across all eight `serde_json` feature unions
 
 ## Complete repository gate
 
-Use for **features, dependencies, build configuration, phase exit, or release**
-(covers the checks in `.github/workflows/quality.yml`, with `-D warnings`
-enforced locally on Clippy):
+Use for features, dependencies and build configuration outside the Studio
+revision exception, plus phase exits and releases. Add the
+[JSON matrix](#json-feature-union-matrix-gate) separately when its rule
+applies. Local Clippy runs with `-D warnings`.
 
 ```bash
 python3 -B scripts/check_v2_docs.py --evidence
@@ -178,7 +217,6 @@ cargo build --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p pertylizer --all-targets --features v2-lowering -- -D warnings
 cargo test --workspace
-cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
 cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
 cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
 cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal --test mixed_source_bridge --lib

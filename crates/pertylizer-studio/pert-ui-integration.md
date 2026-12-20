@@ -1,6 +1,6 @@
 # Studio and pert-ui
 
-Studio targets the public facade and extras at the same Git commit, `8687861`
+Studio targets the public facade and extras at the same Git commit, `e37640b9`
 (0.3.183). The commit matters because two source trees can report the same
 version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
@@ -14,11 +14,28 @@ The [pilot](../../plans/ui-tooling/README.md) uses scoped queries, exposed
 parts, driver input and CPU capture. Keep UI handles local. Resolve project
 fields independently of presentation and keep MCP transport in the application.
 
-The global layout reserves 144 logical pixels for the editor. Without
-the scrollable EditorSpace, `resized_workspace` still reports an empty
-module list hit area. Keep both mechanisms. The `compact_actions_and_resize`
-test checks both browsers, the canvas and the two bottom tools after resizing
-back to 1280 × 820 at 125% zoom.
+## Integration review for e37640b9 · 2026-12-20
+
+The [editor handover](https://github.com/pertyjons/pert-ui/blob/e37640b9/plans/studio-editor-handover.md)
+and [settings inventory](https://github.com/pertyjons/pert-ui/blob/e37640b9/plans/settings-panel.md)
+distinguish shipped controls from gallery experiments. The crate version
+stayed at 0.3.183 across this update.
+
+| Request | Studio use and verification |
+|---|---|
+| Live drag values | `DragTooltip` follows a note, velocity or clip proposal. The window places it independently of the grid clip. Check movement, dismissal and unchanged revision in `live_readout_moves_with_drag_and_disappears_on_escape`. Envelope and MSEG use a fixed top-left anchor for the same tooltip during capture. Check changing values and cancellation in `curve_drag_updates_a_fixed_tooltip_until_escape`. |
+| Reference marks and working range | Standard continuous dials recompute the preferred arc and reset tick when exact input widens the scale. An interval whose normalized endpoints coincide has only a tick. Check the strokes with `extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc`. Test 10 Hz, negative input and 50 kHz with `dragging_a_dial_commits_and_escape_abandons_a_draft`. The arc does not change validation or drag limits. |
+| Atomic intervals and shared formatting | The Play page uses `RangeSlider` and `NumberFormat::display_text` for MIDI key limits. [Key range binding](src/app/inspector/key_range.rs) observes the local pair and publishes one validated KeyRange during notification. Exact edits and undo refresh the pair. Check `key_range_follows_exact_edits_and_moves_as_one_history_step`. |
+| Effective values, badges and gauges | Standard continuous knobs can show a distinct effective position. Studio has no live modulation or meter feed for it, faders or Gauge. A rendered peak cannot supply a latest reading. Badged reserves a passive margin. Keep the clickable cable link and the simultaneous LFO, envelope and matrix marks in NumberCell. |
+| Data sources and sorting | The existing trees and virtual lists use stable keys and project order. Evaluate shared DataSource views and TableSort when the pattern browser or Note List has multiple sort orders. VirtualList still lacks a repeated press callback. |
+| Wheel and editing probes | The wheel experiment needs physical wheel and touchpad trials. Keep default input policy. The gallery's diagonal resize handles, snap guides and edge scrolling do not define Studio gestures. Interval resizing uses horizontal edges. |
+
+The global layout reserves 144 logical pixels for the editor. With a plain
+RegionLayout around Tabs in place of ScrollArea and EditorSpace, the tree
+clicks in `resized_workspace` passed but validation reported `EscapesParent`
+on `clear-color`. Keep the scrollable minimum. Check both browsers and
+bottom tools with `resized_workspace` and `compact_actions_and_resize`,
+including restoration to 1280 × 820 at 125% zoom.
 
 ## Integration review for 0.3.183 · 2026-12-18
 
@@ -67,11 +84,23 @@ Roll owns note selection, snapping and revision-checked edits. The timeline
 uses ClickCounter and the arrangement position signal. Each grid has a
 [full-range overview](src/components/interval/overview.rs) with a separate
 AxisMapping for the viewport frame, selections and playback cursor.
-The pinned Tooltip accepts a TextSource, but PartTooltip suspends hover
-help during capture. Studio paints a non-interactive readout from the
-current proposal using TooltipBackground, TooltipBorder and OnTooltip.
-The interval_grid tests check the grab offset, Escape, fit, and moving the
-readout to the other side of the pointer at the editor edge.
+The browsers use ActivationState for a single selectable row with a
+left-aligned name and optional right-aligned pattern details. Button cannot
+lay out these two labels independently. When space runs out, keep the full
+details in Tooltip. The selected label uses a thin same-color Shadow outline
+until pert-ui supports font weight. Check alignment and selection in both
+editors with `editor_panels`.
+Arrangement adds a small drag handle to the left of each name.
+The handle starts a pert-ui drag with a typed `DragPayload` and `DragPreview`.
+Studio owns the pattern and instrument IDs, revision check, hit testing,
+occupancy and undo operation. The list reorder callback has no concept of a
+bar or track binding. Check linked and independent placements, rejected
+overlaps, reassignment, cancellation and intervening edits with `editor_panels`.
+
+The retained drag tooltip displays the current proposal during capture.
+Escape dismisses the surface and cancels the gesture. Release and input
+reset clear the readout. The interval tests check the grab offset, Escape,
+fit and window placement near the right edge.
 InlineSelect supplies snap choices. Toggle controls are local to each editor.
 The cold worker reports pattern positions through the existing mailbox.
 A separate coalescing mailbox delivers automatic clip selection outside the
@@ -103,7 +132,7 @@ current use from work still to try.
 | Need | Public surface | Studio decision |
 |---|---|---|
 | Shell and chrome | RegionLayout, Toolbar, ToolGroup, MenuBar, MenuItem, InlineReadout, InlineToggle, Tooltip | Compose the transport, menus and bottom restore buttons from these controls. |
-| Editors and tools | Tabs, Tab, SplitPane, ToolWindowLayout, ToolWindowController, ToolWindow, StripeGroup | Retain global bottom tools, local panels and whole-editor detachment. Close detached Patch panels through the host even when the owner is hidden. Explicit redock still needs a visible owner. |
+| Editors and tools | Tabs, Tab, ToolWindowLayout, ToolWindowController, ToolWindow, StripeGroup | Retain global bottom tools, local panels and whole-editor detachment. Close detached Patch panels through the host even when the owner is hidden. Explicit redock still needs a visible owner. |
 | View links | Link, Runtime::reveal, reveal_and_focus, reveal_child, EventContext::defer | Object visits focus the project selector and monitor the activation receipt. The window feedback component follows the diagram editor notification pattern. |
 | Visits | NavigationHistory, HistoryNavigator, HistoryButtons, Breadcrumb | Use Back, Forward and the searchable list for editor visits. Evaluate side buttons and breadcrumbs when nested editing lands. |
 | Commands | CommandScope, CommandContext, CommandId, KeyChord, MenuItem::command, CommandPalette, CommandReceipt | Edit and editor destinations use runtime commands. File dialogs, global tool toggles and editing a patch still have local actions. |
@@ -112,7 +141,7 @@ current use from work still to try.
 | Numeric controls | ParameterSpec, Parameter, RemoteHost, InlineDecimal, InlineInteger, InlineSlider, NumberFormat, Toggle, InlineChoice | Keep revision-checked publication through [binding.rs](src/views/module/binding.rs). A remote submission is a proposal. V2 validates the native value. |
 | Music controls | pert-ui-extras Knob, ArcOrigin, Fader, FaderOrigin | Standard continuous and stepped dials use Knob. Mixer module inputs and master use Fader with silence and unity markers. Negative inputs invert. Master remains nonnegative. The Mixer workspace remains illustrative. |
 | Forms and drafts | TextField, TextArea, DraftEditor, Form, InlineText, Select, Collapsible, Grid | Keep local text undo in focused editors. Evaluate DraftEditor for explicit reload and conflict handling. |
-| Canvas and geometry | Painter, Path, Shape, Shadow, ViewTransform, ZoomView, ZoomController, ScrollArea | Keep patch hit testing, socket geometry and typed graph gestures in Studio. The Piano Roll and Arrangement share IntervalGrid and AxisMapping. Studio owns tick snapping, note IDs and edge hit testing because the toolkit has no native note editor. Check move, resize and Escape with `piano_roll`. Arrangement uses SplitPane, Toggle and Painter. Studio shares bar bounds between hit testing and drawing because AxisMapping has no track or clip ownership. Check placement and selection with `arrange_two`. |
+| Canvas and geometry | Painter, Path, Shape, Shadow, ViewTransform, ZoomView, ZoomController, ScrollArea | Keep patch hit testing, socket geometry and typed graph gestures in Studio. The Piano Roll and Arrangement share IntervalGrid and AxisMapping. Studio owns tick snapping, note IDs and edge hit testing because the toolkit has no native note editor. Check move, resize and Escape with `piano_roll`. Arrangement docks Piano Roll below the timeline. Both editors use a local ToolWindowLayout with Patterns and Instruments in separate stripe groups. Check collapse, zoom, source selection and playback with `editor_panels`. Studio shares bar bounds between hit testing and drawing because AxisMapping has no track or clip ownership. Check placement and selection with `arrange_two`. |
 | Files and feedback | FileDialog, FileBrowser, AlertDialog, Popover, Banner, ToastHost, ProgressBar | Use FileDialog and the status bar. Consider persistent banners for jobs and error recovery. |
 | Live data | LevelMeter, Telemetry, SeriesSource, Mailbox, UiSender, BackgroundTask | Studio uses UI mailboxes. Verify source, rate, capacity and thread ownership before live metering or analysis. No implied audio-thread permission. |
 | Layout recovery | Runtime::capture_workspace, restore_workspace, WorkspaceReport, WorkspacePath | Transfer only tool layouts and splits across mounted roots in memory. Report incomplete restoration. Reset from the new root’s defaults. Toolbar indicators observe controller expansion directly. Check the indicator and first click in replacement_switches_commands_only_after_the_original_closes. |
@@ -144,6 +173,12 @@ stay pinned during changes to the shared selection. Check
 `inspector_follows_pins_and_edits_the_selected_module` for opening from the
 canvas, pinning across module selection, editing and undo.
 
+Numeric card and Inspector tooltips bind their help text to the shared
+parameter snapshot. The exact value and unit follow a preview or published
+edit. Check an external cutoff change with the card tooltip already open
+in `a_card_tooltip_is_short_and_the_tree_keeps_the_detail`. Inspect the
+label while visible so it has evaluated its text binding.
+
 The module Inspector uses Select, InlineDecimal and InlineInteger on the
 card's own parameters. NumberFormat translates between display units and
 native values. A drag previews through the shared binding and submits once
@@ -155,7 +190,7 @@ exact entry that can extend the current parameter range.
 ## Module navigation · 2026-12-18
 
 VirtualList owns focus, selection, scrolling and keyboard navigation. At
-8687861 its selection callback skips a second press on the active row and
+e37640b9 its selection callback skips a second press on the active row and
 activation handles Enter. Studio wraps each Label in ModuleRow to detect
 that repeated press and lets the event bubble to the list. Check
 `module_list_reveals_the_card_without_moving_it_in_the_project` for both
@@ -212,5 +247,6 @@ Check `dragged_modules_are_saved_undone_and_reopened_in_place`.
   MSEG, patch canvas and note keyboard compose domain-specific gestures and
   drawing. Keep reusable presentation and input primitives in pert-ui.
 - [Workspace checks](workspace-spec.md#verification-and-release-limits) cover
-  the integration. On revision changes run the repository dependency gate and
-  recheck open framework findings against the actual pinned revision.
+  the integration. For revision updates use the
+  [Studio dependency checks](../../docs/workflow/gates.md#targeted-rust-gate)
+  and recheck open framework findings against the pinned revision.

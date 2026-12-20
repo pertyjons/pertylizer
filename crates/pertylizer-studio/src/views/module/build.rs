@@ -9,7 +9,7 @@ use super::{
     routes::{self, Choices, Scope},
 };
 use crate::{
-    components::{LogScale, ProgressiveKnob},
+    components::ProgressiveKnob,
     document::{Error, app_error},
     song::Song,
     views::outline::{Outline, OutlineContent, PortLinks, RowStyle},
@@ -91,16 +91,54 @@ pub(super) struct Part {
     key: String,
     label: String,
     caption: String,
-    help: String,
-    hint: String,
+    help: TextSource,
+    hint: TextSource,
     readout: Readout,
     pub control: Control,
-    /// The fixed scale of a progressive dial.
-    scale: Option<LogScale>,
+    travel: Option<field::Travel>,
     /// A whole number whose declared travel is short enough for a dial. Read
     /// from the register, not the bound value, so a typed value outside the
     /// travel does not change the control when the document is reopened.
     dialled: bool,
+}
+
+// A typed value can replace the parameter scale. Recompute the preferred
+// arc and reset tick on the new scale, without rebuilding during previews.
+fn dial(parameter: Parameter<f32>, travel: Option<field::Travel>) -> Element {
+    let revision = match parameter.snapshot().map(|state| state.revision) {
+        Ok(revision) => revision,
+        Err(error) => return Label::new(error.to_string()).key("error"),
+    };
+    Dynamic::new(revision, move |_, _| {
+        match dial_face(&parameter, travel.as_ref()) {
+            Ok(knob) => knob.key("knob"),
+            Err(error) => Label::new(error.to_string()).key("error"),
+        }
+    })
+    .key("dial-scale")
+}
+
+fn dial_face(
+    parameter: &Parameter<f32>,
+    travel: Option<&field::Travel>,
+) -> Result<Knob<f32>, Error> {
+    let spec = parameter.spec()?;
+    let mut knob = Knob::new(parameter.clone()).show_effective(true);
+    if spec.minimum() < 0. && spec.maximum() > 0. && spec.default_value() == 0. {
+        knob = knob.arc_origin(ArcOrigin::Default);
+    }
+    if let Some(travel) = travel
+        && (spec.minimum() < travel.minimum || spec.maximum() > travel.maximum)
+    {
+        let start = spec.normalize(&travel.minimum)?;
+        let end = spec.normalize(&travel.maximum)?;
+        // Extreme typed values can compress both ends into the same pixel.
+        if start < end {
+            knob = knob.working_range(start, end)?;
+        }
+        knob = knob.markers([spec.normalize(&spec.default_value())?]);
+    }
+    Ok(knob)
 }
 
 impl Part {
@@ -109,20 +147,47 @@ impl Part {
             field.kind,
             field::Kind::Step { minimum, maximum } if maximum - minimum < DIALLED_VALUES
         );
-        let scale = match &field.kind {
-            field::Kind::Dial(travel) => travel.scale,
+        let travel = match &field.kind {
+            field::Kind::Dial(travel) => Some(travel.clone()),
             _ => None,
         };
+        let control = control(ui, &target, &field, live)?;
+        let tooltip = |text: String| -> Result<TextSource, Error> {
+            let readout = field.readout.clone();
+            Ok(match &control {
+                Control::Dial(bound) => bound
+                    .parameter
+                    .snapshot()
+                    .map(move |s| {
+                        let value = readout.exact(s.preview.unwrap_or(s.base));
+                        format!("{text}\nValue: {}", readout.with_unit(&value))
+                    })?
+                    .into(),
+                Control::Step(bound) => bound
+                    .parameter
+                    .snapshot()
+                    .map(move |s| {
+                        let value = s.preview.unwrap_or(s.base).to_string();
+                        format!("{text}\nValue: {}", readout.with_unit(&value))
+                    })?
+                    .into(),
+                _ => text.into(),
+            })
+        };
+        let name = field.key().to_owned();
+        let key = name.replace('/', "-");
+        let help = tooltip(field.help)?;
+        let hint = tooltip(field.hint)?;
         Ok(Self {
-            scale,
+            travel,
             dialled,
-            control: control(ui, &target, &field, live)?,
-            name: field.key().to_owned(),
-            key: field.key().replace('/', "-"),
+            control,
+            name,
+            key,
             label: field.label,
             caption: field.caption,
-            help: field.help,
-            hint: field.hint,
+            help,
+            hint,
             readout: field.readout,
             target,
         })
@@ -152,20 +217,11 @@ impl Part {
         let links = links.and_then(|links| links.of(&self.key));
         let anchor = match &self.control {
             Control::Dial(bound) => {
-                let centered = bound.parameter.spec().is_ok_and(|spec| {
-                    spec.minimum() < 0.0 && spec.maximum() > 0.0 && spec.default_value() == 0.0
-                });
-                let knob = match self.scale {
+                let knob = match self.travel.as_ref().and_then(|travel| travel.scale) {
                     Some(scale) => {
                         Element::new("knob", ProgressiveKnob::new(bound.parameter.clone(), scale))
                     }
-                    None => Knob::new(bound.parameter.clone())
-                        .arc_origin(if centered {
-                            ArcOrigin::Default
-                        } else {
-                            ArcOrigin::Minimum
-                        })
-                        .key("knob"),
+                    None => dial(bound.parameter.clone(), self.travel.clone()),
                 };
                 self.number(Place::Cell).map(|value| {
                     NumberCell::new(
@@ -912,4 +968,40 @@ fn holds(section: &Section, index: usize) -> bool {
             .tables
             .iter()
             .any(|table| table.rows.iter().flatten().flatten().any(|i| *i == index))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pert_ui::{
+        Viewport,
+        parameter::{ParameterId, ParameterSpec},
+        testing::Driver,
+    };
+
+    #[test]
+    fn extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc() -> Result<(), Error> {
+        fn commands(min: f32, guided: bool) -> Result<usize, Error> {
+            let mut ui = Runtime::new();
+            ui.set_viewport(Viewport::new(60., 60., 1.)?)?;
+            let spec = ParameterSpec::new("Cutoff", min, 20000., 1000.)?;
+            let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "cutoff")?, spec)?;
+            let travel = field::Travel {
+                minimum: 20.,
+                maximum: 20000.,
+                curve: field::Curve::Linear,
+                scale: None,
+            };
+            let knob = dial_face(&parameter, guided.then_some(&travel))?;
+            ui.mount_tree(knob.key("knob"))?;
+            Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+            Ok(ui.paint()?.commands().len())
+        }
+        // Compare with the same dial and mapping without guides. Each adds
+        // one stroke. A very broad linear scale maps both limits to 1.
+        for (min, strokes) in [(20., 0), (10., 2), (-f32::MAX, 1)] {
+            assert_eq!(commands(min, true)?, commands(min, false)? + strokes);
+        }
+        Ok(())
+    }
 }

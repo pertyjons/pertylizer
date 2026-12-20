@@ -408,7 +408,6 @@ impl IntervalGrid {
             && at.x() >= g.body.x()
             && (MAP_HEIGHT..HEADER).contains(&at.y())
         {
-            cx.request_focus();
             seek(g.column(at.x()))?;
             cx.capture_pointer()?;
             self.scrubbing = true;
@@ -416,7 +415,6 @@ impl IntervalGrid {
         }
         let view = match event.kind() {
             PointerKind::Press(PointerButton::Middle) => {
-                cx.request_focus();
                 cx.capture_pointer()?;
                 follow.set(false)?;
                 self.pan = Some((event.position(), g));
@@ -445,44 +443,6 @@ impl IntervalGrid {
         cx.invalidate(Invalidation::Paint);
         Ok(true)
     }
-}
-
-/// A non-interactive readout for captured gestures. Hover help is suspended
-/// during capture. Measure the live text before choosing a side of the pointer.
-pub(crate) fn drag_tip(
-    p: &mut Painter,
-    at: Point,
-    heading: &str,
-    detail: &str,
-) -> Result<(), DrawError> {
-    let title = p.text(heading, None, TextStyle::Caption)?;
-    let value = p.text(detail, None, TextStyle::Micro)?;
-    let w = title.size().width().max(value.size().width()) + 18.;
-    let h = title.size().height() + value.size().height() + 14.;
-    let x = if at.x() + 14. + w <= p.size().width() {
-        at.x() + 14.
-    } else {
-        at.x() - w - 14.
-    };
-    let y = if at.y() >= h + 12. {
-        at.y() - h - 12.
-    } else {
-        at.y() + 16.
-    };
-    let x = x.clamp(0., (p.size().width() - w).max(0.));
-    let y = y.clamp(0., (p.size().height() - h).max(0.));
-    let rect = Rect::new(x, y, w, h)?;
-    let paint = p
-        .resolve_paint(pert_ui::PaintRole::TooltipBackground, rect)
-        .unwrap_or_else(|| p.color(ColorRole::SurfaceContainer).into());
-    p.draw_shape(
-        rect,
-        Shape::rounded(Length::from(5)),
-        ShapeStyle::fill(paint).with_border(Length::from(1), p.color(ColorRole::TooltipBorder)),
-    )?;
-    let ink = p.color(ColorRole::OnTooltip);
-    title.paint(p, Point::new(x + 9., y + 5.)?, ink)?;
-    value.paint(p, Point::new(x + 9., y + 8. + title.size().height())?, ink)
 }
 
 #[cfg(test)]

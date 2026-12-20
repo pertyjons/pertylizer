@@ -1,5 +1,6 @@
 //! Piano Roll gestures stay local until release. Selection and edits use native IDs.
 mod controls;
+pub(super) mod panels;
 mod properties;
 mod selection;
 use super::{
@@ -107,7 +108,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         tools.push(Link::new(title, nav.open(Editor::Preview(dest))).key(format!("open-{key}")));
     }
     let header = Column::new([
-        Row::new(tools).key("roll-tools"),
+        panels::toolbar(Row::new(tools).key("roll-tools"), "roll-actions"),
         nav.objects
             .strip(nav, Workspace::Patterns)?
             .ok_or(RuntimeError::Unmounted)?,
@@ -118,12 +119,26 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             "Shift+click or drag to select · Arrows to move · Drag edges to resize · Right-click to remove · Ctrl+wheel to zoom · Home to reset".to_owned()
         } else {text.clone()}
     })?;
-    Ok(RegionLayout::new()
-        .fixed()
-        .top(header)
-        .center(editor(ui, session, selected, message, "note-editor")?)
-        .bottom(Label::new(help).key("roll-help"))
-        .key("roll"))
+    Ok(panels::viewport(
+        RegionLayout::new()
+            .fixed()
+            .top(header)
+            .center(
+                panels::layout(
+                    ui,
+                    session,
+                    &pert_ui::ToolWindowController::new(),
+                    editor(ui, session, selected, message, "note-editor")?,
+                    &panels::Editor::Patterns,
+                )?
+                .center_min_width(Length::new(GRID_WIDTH + 1.)?)
+                .key("patterns-panels"),
+            )
+            .bottom(Label::new(help).key("roll-help"))
+            .key("roll"),
+        panels::Editor::Patterns,
+        "patterns-viewport",
+    ))
 }
 
 pub(super) fn editor(
@@ -138,42 +153,50 @@ pub(super) fn editor(
         .fixed()
         .top(
             Column::new([
-                tools,
-                properties::panel(session, &selected, &options, &message, key)?,
+                panels::toolbar(tools, "grid-actions"),
+                panels::toolbar(
+                    properties::panel(session, &selected, &options, &message, key)?,
+                    "note-actions",
+                ),
             ])
             .key(format!("{key}-tools")),
         )
-        .center(Element::new(
-            key,
-            Roll {
-                cache: None,
-                pointer: None,
-                playhead: None,
-                options,
-                snap: STEP,
-                high: HIGH,
-                low: LOW,
-                lane: false,
-                level: None,
-                ghosts: vec![],
-                center: std::cell::Cell::new(None),
-                owner: session.owner.clone(),
-                selected,
-                revision: session.nav.objects.revision(),
-                message,
-                grid: IntervalGrid::default(),
-                bar: Err("Choose a pattern or use Patterns → New bar"),
-                drag: None,
-                marked: BTreeSet::new(),
-                band: None,
-                key: None,
-                audition: session.audition.clone(),
-                target: session.instruments.target()?,
-            },
-        ))
+        .center(
+            ScrollArea::new(Element::new(
+                key,
+                Roll {
+                    cache: None,
+                    tip: pert_ui::DragTooltip::new(ui),
+                    playhead: None,
+                    options,
+                    snap: STEP,
+                    high: HIGH,
+                    low: LOW,
+                    lane: false,
+                    level: None,
+                    ghosts: vec![],
+                    center: std::cell::Cell::new(None),
+                    owner: session.owner.clone(),
+                    selected,
+                    revision: session.nav.objects.revision(),
+                    message,
+                    grid: IntervalGrid::default(),
+                    bar: Err("Choose a pattern or use Patterns → New bar"),
+                    drag: None,
+                    marked: BTreeSet::new(),
+                    band: None,
+                    key: None,
+                    audition: session.audition.clone(),
+                    target: session.instruments.target()?,
+                },
+            ))
+            .key(format!("{key}-viewport")),
+        )
         .key(format!("{key}-panel")))
 }
 
+const GRID_WIDTH: f32 = 240.;
+const GRID_HEIGHT: f32 = TOP + 13. * 5.;
 pub(super) const LEFT: f32 = 68.;
 pub(super) const TOP: f32 = crate::components::interval::HEADER;
 
@@ -285,7 +308,7 @@ struct Inputs {
     reference: Option<synth_project_v2::identity::PlacementId>,
 }
 struct Roll {
-    pointer: Option<Point>,
+    tip: pert_ui::DragTooltip,
     playhead: Option<ClipTick>,
     cache: Option<Inputs>,
     options: controls::Options,
@@ -315,6 +338,31 @@ impl Roll {
         self.message
             .set(result.err().map_or_else(String::new, |e| e.to_string()))
     }
+    fn show_tip(&mut self, cx: &EventContext, at: Option<Point>) -> Result<(), RuntimeError> {
+        if let (Some(at), Ok(bar)) = (at, &self.bar) {
+            let value = if let Some((note, v, _, _)) = self.level {
+                bar.notes
+                    .iter()
+                    .find(|(id, _)| *id == note)
+                    .map(|(_, n)| Tone { velocity: v, ..*n })
+            } else {
+                self.drag.as_ref().and_then(|d| d.preview)
+            };
+            if let Some(n) = value {
+                let velocity = (n.velocity.as_unit().as_normalized().as_f32() * 127.).round();
+                let title = format!(
+                    "{}  ·  MIDI {}  ·  Velocity {velocity}",
+                    note_name(n.pitch),
+                    n.pitch.as_u8()
+                );
+                let detail = phrase::interval_label(TickSpan::new(n.start.as_u64()), n.length);
+                return self.tip.show(cx, at, format!("{title}\n{detail}"));
+            }
+        }
+        self.tip.finish(cx);
+        Ok(())
+    }
+
     fn submit(&mut self, drag: &Drag) -> Result<(), RuntimeError> {
         if self.owner.borrow().core.snapshot().revision() != drag.revision
             || self.selected.get()? != Some(drag.pattern)
@@ -370,7 +418,25 @@ impl Roll {
 
 impl Component for Roll {
     fn take_children(&mut self) -> Vec<Element> {
-        Vec::new()
+        vec![self.tip.panel()]
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "drag-tip").then_some(SurfaceKind::Tooltip)
+    }
+    fn child_visible(&self, _: &str) -> bool {
+        self.tip.is_visible()
+    }
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        why: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        if why == SurfaceDismissal::Escape {
+            self.cancel_input(cx);
+        } else {
+            self.tip.dismiss(cx);
+        }
+        Ok(())
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let revision = cx.read(&self.revision)?;
@@ -398,20 +464,19 @@ impl Component for Roll {
         self.cache = Some(inputs);
         self.snap = snap;
         self.lane = lane;
-        if self.bar.as_ref().ok().map(|b| b.id) != selected {
+        let changed_pattern = self.bar.as_ref().ok().map(|b| b.id) != selected;
+        if changed_pattern {
             self.marked.clear();
-            cx.cancel_input();
-        } else if self.band.is_some() {
-            cx.cancel_input();
         }
-        if self
-            .drag
-            .as_ref()
-            .is_some_and(|d| d.revision != revision || Some(d.pattern) != selected)
-        {
-            self.drag = None;
-            cx.cancel_input();
-        }
+        let mut cancel = changed_pattern
+            || self.band.is_some()
+            || self
+                .drag
+                .as_ref()
+                .is_some_and(|d| d.revision != revision || Some(d.pattern) != selected)
+            || self
+                .level
+                .is_some_and(|(_, _, _, rev)| rev != revision || !lane);
         self.bar = selected
             .ok_or("Choose a pattern or use Patterns → New bar")
             .and_then(|id| Bar::read(&self.owner.borrow().core.snapshot(), id));
@@ -443,11 +508,13 @@ impl Component for Roll {
                 self.center.set(Some(usize::from(
                     high.as_u8().saturating_sub(pitch.as_u8()).saturating_sub(6),
                 )));
-                cx.cancel_input();
+                cancel = true;
             }
         }
         cx.request_layout();
-        if self.bar.is_err() || self.level.is_some_and(|(_, _, _, rev)| rev != revision) {
+        if cancel || self.bar.is_err() {
+            // UpdateContext releases capture without calling our input hooks.
+            self.input_reset();
             cx.cancel_input();
         }
         self.marked.retain(|id| {
@@ -457,11 +524,16 @@ impl Component for Roll {
         });
         Ok(())
     }
-    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(560., 300.)?)
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        // Keep all thirteen default pitches reachable at the grid's five-pixel row minimum.
+        let lane = if self.lane { controls::LANE } else { 0. };
+        Ok(Size::new(
+            space.width().unwrap_or(560.),
+            GRID_HEIGHT + lane,
+        )?)
     }
-    fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let body = if size.width() > 240.
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let body = if size.width() > GRID_WIDTH
             && size.height() > TOP + 48. + if self.lane { controls::LANE } else { 0. }
         {
             Some(Rect::new(
@@ -486,7 +558,7 @@ impl Component for Roll {
         if let Some(row) = self.center.take() {
             self.grid.scroll_row(row)?;
         }
-        Ok(())
+        self.tip.arrange(cx, 0, size)
     }
     fn cursor(&self, at: Point) -> Option<CursorIcon> {
         if self.grid.panning() {
@@ -512,6 +584,7 @@ impl Component for Roll {
         true
     }
     fn input_reset(&mut self) {
+        self.tip.reset();
         if self.key.take().is_some() {
             self.audition.cancel_keyboard();
         }
@@ -521,6 +594,7 @@ impl Component for Roll {
         self.drag = None;
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.tip.finish(cx);
         self.input_reset();
         cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
@@ -596,8 +670,8 @@ impl Component for Roll {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        self.pointer = cx.to_local(event.position());
         if self.velocity_input(cx, event)? {
+            self.show_tip(cx, cx.to_local(event.position()))?;
             return Ok(InputOutcome::Handled);
         }
         if self.key.is_some() {
@@ -684,7 +758,6 @@ impl Component for Roll {
                     && let Some(instrument) = self.target.get()?
                     && self.audition.held().is_none()
                 {
-                    cx.request_focus();
                     cx.capture_pointer()?;
                     if self.audition.press(instrument, note)? {
                         self.key = Some(note);
@@ -713,7 +786,6 @@ impl Component for Roll {
                     }
                     return Ok(InputOutcome::Handled);
                 }
-                cx.request_focus();
                 if cx.modifiers().shift {
                     if let Some((id, _)) = original {
                         if !self.marked.remove(&id) {
@@ -753,10 +825,12 @@ impl Component for Roll {
             {
                 cx.release_pointer();
                 drag.preview = cell.and_then(|c| drag.proposed(c));
+                self.tip.finish(cx);
                 self.submit(&drag)?;
             }
             _ => return Ok(InputOutcome::Ignored),
         }
+        self.show_tip(cx, local)?;
         self.publish_selection()?;
         cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
@@ -976,26 +1050,6 @@ impl Component for Roll {
             }
             Ok(())
         })?;
-        if let Some(at) = self.pointer {
-            let value = if let Some((note, v, _, _)) = self.level {
-                bar.notes
-                    .iter()
-                    .find(|(id, _)| *id == note)
-                    .map(|(_, n)| Tone { velocity: v, ..*n })
-            } else {
-                self.drag.as_ref().and_then(|d| d.preview)
-            };
-            if let Some(n) = value {
-                let velocity = (n.velocity.as_unit().as_normalized().as_f32() * 127.).round();
-                let title = format!(
-                    "{}  ·  MIDI {}  ·  Velocity {velocity}",
-                    note_name(n.pitch),
-                    n.pitch.as_u8()
-                );
-                let detail = phrase::interval_label(TickSpan::new(n.start.as_u64()), n.length);
-                crate::components::interval::drag_tip(p, at, &title, &detail)?;
-            }
-        }
         Ok(())
     }
 }

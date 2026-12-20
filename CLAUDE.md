@@ -59,12 +59,16 @@ unexplained files; it does not mean that the worktree has no uncommitted change.
 Choose the smallest gate that covers the changed risk. While iterating before
 a commit, run only the narrowest targeted test targets or filters that exercise
 the edited code (`cargo test -p <pkg> --test <target> <filter>` or `--lib
-<module>::`); run the commit gate below once the change is ready to commit.
+<module>::`). Reserve the commit gate for an intended commit. For implementation or
+a local preview, stop after verifying the affected behavior unless broader
+checks were requested.
 
-When more than one row applies, use the strongest applicable gate. The complete
-repository gate includes the core, JSON feature-union, and evidence gates; the
-core gate includes the fast documentation gate and adds `--evidence` only when
-the EVD-0016 closure changes.
+Use the strongest applicable base gate and add the JSON matrix only when
+[its selection rule](docs/workflow/gates.md#json-feature-union-matrix-gate)
+applies. This rule also governs merges, repairs and the complete repository
+gate. The complete gate includes core and evidence checks. The core gate
+includes the fast documentation gate and adds `--evidence` when the EVD-0016
+closure or evidence changes.
 
 | Change | Required verification before commit |
 |---|---|
@@ -75,8 +79,9 @@ the EVD-0016 closure changes.
 | Ordinary Studio and other Rust changes outside the `synth_engine_v2` and boundary-sensitive rows | The targeted Rust gate on every affected package plus author review of the complete diff |
 | Ordinary `synth_engine_v2` behavior | The V2 gate and targeted Rust gate on `pertylizer` plus author diff review |
 | Admission, scheduling, identity, concurrency, persistence, protocol, real-time boundaries, or production-facing APIs | The core Rust gate (plus only the affected feature-gated checks) plus one independent uncommitted review |
-| JSON/serde numeric decoding, tagged tuning readers, `serialization_probe`, or `crate_boundary`-pinned tests (`synth_v1_import`, `project_fresh_root`, `native_project_parameters`) | The core Rust gate plus the JSON feature-union matrix gate plus one independent uncommitted review |
-| Features, dependencies, build configuration, phase exit, or release | The complete repository gate plus one independent uncommitted review |
+| JSON-sensitive code, probes and pinned tests listed in the [matrix rule](docs/workflow/gates.md#json-feature-union-matrix-gate) | The core Rust gate plus the JSON feature-union matrix gate plus one independent uncommitted review |
+| Studio-only pert-ui revision update, including matching lockfile sources, with unchanged features and dependency edges | Targeted Rust gate on Studio, fast `crate_boundary`, affected UI checks and one independent uncommitted review. Apply stronger rows for other changes in the diff. |
+| Other feature, dependency or build configuration changes, phase exit, or release | The complete repository gate plus one independent uncommitted review |
 | Merge to `main` | The core Rust gate plus affected feature checks, adding the JSON feature-union matrix or complete repository gate when its row above applies; reuse completed branch reviews for unchanged content as described below |
 
 The commands for each gate (fast documentation, evidence, targeted Rust, core
@@ -157,9 +162,12 @@ Read and report the findings before acting on them. One independent review
 covers one declared high-risk scope; a separate design and uncommitted review
 are not both required when the same read can inspect the final artifact. Follow
 the [review and design protocol](#review-and-design-protocol). Re-run every gate
-command affected by a repair; run the complete gate again when the repair
-changes features, dependencies, build behavior, release behavior, or a
-cross-configuration contract.
+command affected by a repair. Reapply the table to the repair and rerun
+the complete gate for changes to build or release behavior, cross-configuration
+contracts or dependencies covered by the complete gate row. Reuse a passing
+local JSON matrix after repairs that leave the code, tests, fixtures and
+dependency resolution covered by the [local matrix rules](docs/workflow/gates.md#json-feature-union-matrix-gate)
+unchanged. CI selects its checks separately.
 
 Before the commit, inspect `git status --short`, `git diff`, and
 `git diff --cached`. Stage only the intended paths:
@@ -227,9 +235,8 @@ git merge --squash <branch>
 
 Inspect the staged squash and run the merge gate required by the table above
 (the core Rust gate plus affected feature checks, adding the JSON feature-union
-matrix or complete repository gate whenever its row above applies; CI runs the
-full workspace on main and selected PRs, with MSRV and the 8-way JSON
-feature-union matrix on every PR and push to main). Reuse the branch's completed
+matrix or complete repository gate whenever its row above applies).
+See [CI selection](docs/workflow/gates.md#ci-selection). Reuse the branch's completed
 independent reviews for unchanged reviewed content. A squash merge
 alone does not require another independent review. New changes and conflict resolutions follow the risk-selected
 verification and review rules above. A prior review waiver does not become a

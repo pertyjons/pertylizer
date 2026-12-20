@@ -230,13 +230,14 @@ pub(super) fn build(
         Kind::Envelope => (
             "envelope-editor",
             envelope::HELP,
-            envelope::Envelope::new(fields, commit()?, columns).map(|e| Element::new("editor", e)),
+            envelope::Envelope::new(fields, commit()?, columns, ui)
+                .map(|e| Element::new("editor", e)),
         ),
         Kind::Faders => ("faders", faders::HELP, faders::bank(fields)?),
         Kind::Mseg => (
             "mseg-editor",
             mseg::HELP,
-            mseg::Mseg::new(fields, commit()?, columns).map(|e| Element::new("editor", e)),
+            mseg::Mseg::new(fields, commit()?, columns, ui).map(|e| Element::new("editor", e)),
         ),
     };
     Ok(editor.map(|editor| Element::new(key, pert_ui::Tooltip::new(editor, help))))

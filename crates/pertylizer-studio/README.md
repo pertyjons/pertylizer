@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `8687861`.
+pert-ui revision `e37640b9`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -164,8 +164,15 @@ An instrument has four tabs.
 - **Voice** holds allocation, voice count, stealing and glide. Unison settings
   appear in Unison. An own glide replaces the project's glide.
 - **Play** holds transpose, key range, tuning, velocity response, MIDI channel
-  and preview octave.
+  and preview octave. Drag a handle to move one limit or drag the band
+  to transpose the range. Shift-drag moves both ends even when they overlap.
+  Space switches handles and arrow keys move one semitone. Escape cancels a
+  drag. The two number fields accept exact MIDI notes.
 - **Output** holds volume, pan, mute, trims, oversampling and sidechain.
+
+Hover over a dial or numeric field for its exact value. The tooltip updates
+while open. When you drag an ADSR or MSEG handle, the readout stays anchored
+to the graph. Press Escape to cancel the drag.
 
 Drag a number or type a value. A drag is one undo step. A text field saves
 on Enter or when you leave it. While a text field has focus, Undo belongs to
@@ -194,8 +201,21 @@ The [workspace plan](workspace-plan.md) maps the V1 inventory to Studio
 workflows. The [workspace specification](workspace-spec.md) describes the
 acceptance cases and outstanding host checks.
 
-Use **View → Workspace previews** or the tab strip. In Arrangement, resize the
-split above the embedded piano roll. Open Patterns, follow Note Grid back to
+Use **View → Workspace previews** or the tab strip. In Arrangement, drag the
+divider above **Piano Roll**. Click the piano icon along the bottom of the
+editor to give the timeline the full height. Click again to restore the roll.
+The global keyboard has its own button in the footer.
+
+Arrangement and Patterns start with **Patterns** open at the upper left.
+The folder icon hides or restores it. Choose a pattern to change the source
+in both editors while staying in the current tab. Each entry shows its length
+and placement count. Open **Instruments** with the sliders icon at the lower
+left. Clicking an instrument changes the keyboard target. If the keyboard
+is pinned, unpin it to hear the new choice.
+Each tab keeps its panel state and grid zoom. Scroll compact editors vertically
+and wide control rows horizontally to reach the remaining controls.
+
+Open Patterns, follow Note Grid back to
 Patterns, then try Mod Grid → Mixer → Analyze → Samples. In Analyze, toggle
 **A** to compare the example curves. The **Project** row reads the mounted project. Try Previous and Next in
 Arrangement, then Open pattern and Back. Patterns checks for Note FX and opens a binding when
@@ -327,6 +347,16 @@ Run `cargo run --locked -- --arrangement-lab` and open **Arrangement**.
 The example contains two instruments (Saw and Sine), one track for each
 and two unplaced patterns (Rise and Answer).
 
+Click a row in either browser to select it. Pattern rows show the length
+and placement count (×0 means unused). Hover for the full name and details
+when space is tight. In Arrangement, drag from **≡** to the left of the name.
+Drag a pattern onto an empty bar to link it, or enable **Independent copy**
+first to make a separate pattern. Drag an instrument onto a track header to
+change the instrument for the entire track. Its name appears beside the
+track name when they differ. The outline shows the proposed destination.
+Escape cancels a drag. Each successful drop is one undo step.
+Undo any trial drops before following the steps below.
+
 1. Click bars 1 and 2 on Saw. Both show the same pattern ID and **linked**.
 2. Enable **Independent copy** and click bar 3 on Saw. The copy has its own
    pattern and note IDs. One Undo removes both the placement and new pattern.
@@ -404,7 +434,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui
-and pert-ui-extras 0.3.183 at Git revision `8687861`. A clean build needs
+and pert-ui-extras 0.3.183 at Git revision `e37640b9`. A clean build needs
 access to that commit, either on the remote or in Cargo's Git cache.
 The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
@@ -598,7 +628,8 @@ modulation is heard as sidebands, it is drawn in the warning colour. Its
 scale never changes, so the same drag moves the rate by the same amount before
 and after typing 128 Hz. A typed rate outside the scale keeps its value, and a
 dot beyond the nearer end shows it. On other dials, typing outside the initial travel extends that
-dial for the current view.
+dial for the current view. On a continuous dial with extended travel, an
+inner arc marks the usual range and a tick marks the reset value.
 Double-click a Filter or LFO knob, or focus it and press Backspace, to restore
 its exact creation-preset value. The register holds a default for every field except
 the Sampler's map, so this works on all modules. **Reset parameter** lists the

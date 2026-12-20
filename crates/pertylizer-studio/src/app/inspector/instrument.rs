@@ -74,6 +74,8 @@ pub(in crate::app) struct Settings {
     own_glide: Setting<bool>,
     glide: Number<f32>,
     transpose: Number<f32>,
+    keys: Setting<KeyRange>,
+    pair: Signal<pert_ui_extras::SliderRange>,
     low: Number<i64>,
     high: Number<i64>,
     tuning: Setting<TuningSelection>,
@@ -127,7 +129,7 @@ fn mix(instance: &InstrumentInstance, change: impl FnOnce(&mut ChannelMix)) -> O
 fn optional(text: String) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
-fn key(value: i64) -> Result<MidiNote, Error> {
+pub(super) fn key(value: i64) -> Result<MidiNote, Error> {
     Ok(MidiNote::new(u8::try_from(value)?)?)
 }
 fn gain(value: f32) -> Result<LinearGain, Error> {
@@ -407,6 +409,14 @@ impl Settings {
                     Ok(set(i, P::Transpose(transpose)))
                 },
             )?,
+            keys: Setting::new(
+                ui,
+                e,
+                i,
+                |i| i.performance.key_range,
+                |_, i, range| Ok(set(i, P::KeyRange(range))),
+            ),
+            pair: ui.signal(super::key_range::interval(i.performance.key_range)?),
             low: Number::new(
                 ui,
                 e,
@@ -582,7 +592,8 @@ impl Settings {
 
     /// Brings every control to the project's values.
     pub(in crate::app) fn follow(&self, instance: &InstrumentInstance) -> Result<(), RuntimeError> {
-        let all: [&dyn Follow; 34] = [
+        let all: [&dyn Follow; 35] = [
+            &self.keys,
             &self.name,
             &self.description,
             &self.category,
@@ -622,6 +633,10 @@ impl Settings {
         all.into_iter()
             .map(|setting| setting.follow(instance))
             .fold(Ok(()), Result::and)
+            .and(
+                self.pair
+                    .set(super::key_range::interval(instance.performance.key_range)?),
+            )
     }
 
     pub(super) fn element(
@@ -798,6 +813,16 @@ impl Settings {
                         .step(1.0)?
                         .unit("st")
                         .key("value"),
+                ),
+                Property::new(
+                    "range",
+                    "Key range",
+                    super::key_range::slider(
+                        ui,
+                        self.keys.clone(),
+                        self.pair.clone(),
+                        self.formats.key.clone(),
+                    )?,
                 ),
                 key("lowest-key", "Lowest key", &self.low),
                 key("highest-key", "Highest key", &self.high),
