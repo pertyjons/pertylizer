@@ -231,6 +231,115 @@ impl PreparedPlanReplacement {
             crate::render::PreparedGlobalMigration::bytes,
         )
     }
+    /// Resolve a parameter slot on this candidate's compiled plan before installation.
+    pub fn resolve_parameter(
+        &self,
+        node: crate::ir::NodeId,
+        parameter: crate::ir::ParameterId,
+    ) -> Option<crate::plan::ParameterSlot> {
+        self.control.plan().resolve_parameter(node, parameter)
+    }
+    /// Prepare a fresh successor's coalescing live-parameter lane off-thread before
+    /// handing the replacement candidate to audio.
+    pub fn prepare_parameters(
+        &mut self,
+        slots: &[crate::plan::ParameterSlot],
+        ceiling: crate::quantities::PreparedBytes,
+    ) -> Result<(), crate::host::live::LiveInputError> {
+        if self.outcome.is_some()
+            || self.continuation.is_some()
+            || self
+                .running
+                .as_ref()
+                .is_some_and(|reset| reset.stage != running::RunningStage::Ready)
+            || self.audio.runtime.closed
+            || self.audio.fault.is_some()
+        {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        }
+        self.audio
+            .runtime
+            .parameters
+            .prepare(self.audio.renderer.plan(), slots, ceiling)
+    }
+    /// Seed an active live override onto a fresh, playing running-reset successor
+    /// before installation so live previews take effect on quantum 1 (during the fade).
+    pub fn seed_parameter(
+        &mut self,
+        slot: crate::plan::ParameterSlot,
+        version: crate::host::live::UpdateVersion,
+        value: crate::quantities::ParameterValue,
+    ) -> Result<Option<crate::host::live::UpdateVersion>, crate::host::live::LiveInputError> {
+        let Some(reset) = self.running.as_ref() else {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        };
+        if self.outcome.is_some()
+            || self.continuation.is_some()
+            || reset.stage != running::RunningStage::Ready
+            || !matches!(
+                reset.target,
+                crate::host::session::PlaybackState::Playing(_)
+            )
+            || self.audio.runtime.closed
+            || self.audio.fault.is_some()
+        {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        }
+        if slot.plan() != self.audio.origin.plan {
+            return Err(crate::host::live::LiveInputError::Identity);
+        }
+        let share = usize::try_from(self.audio.runtime.session_share.get())
+            .map_err(|_| crate::host::live::LiveInputError::Capacity)?;
+        self.audio.runtime.parameters.seed_into_initial(
+            slot,
+            version,
+            value,
+            share,
+            reset.anchor.time(),
+            &mut self.audio.runtime.scheduler,
+        )
+    }
+    /// Atomically seed a multi-slot logical parameter onto a fresh, playing running-reset
+    /// successor before installation. Fails without mutating any slot if the group cannot
+    /// be admitted in full for quantum 1.
+    pub fn seed_parameters(
+        &mut self,
+        slots: &[crate::plan::ParameterSlot],
+        version: crate::host::live::UpdateVersion,
+        value: crate::quantities::ParameterValue,
+    ) -> Result<(), crate::host::live::LiveInputError> {
+        let Some(reset) = self.running.as_ref() else {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        };
+        if self.outcome.is_some()
+            || self.continuation.is_some()
+            || reset.stage != running::RunningStage::Ready
+            || !matches!(
+                reset.target,
+                crate::host::session::PlaybackState::Playing(_)
+            )
+            || self.audio.runtime.closed
+            || self.audio.fault.is_some()
+        {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        }
+        if slots
+            .iter()
+            .any(|slot| slot.plan() != self.audio.origin.plan)
+        {
+            return Err(crate::host::live::LiveInputError::Identity);
+        }
+        let share = usize::try_from(self.audio.runtime.session_share.get())
+            .map_err(|_| crate::host::live::LiveInputError::Capacity)?;
+        self.audio.runtime.parameters.seed_group_into_initial(
+            slots,
+            version,
+            value,
+            share,
+            reset.anchor.time(),
+            &mut self.audio.runtime.scheduler,
+        )
+    }
 }
 
 impl SessionControl {

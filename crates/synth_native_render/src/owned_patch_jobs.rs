@@ -47,7 +47,12 @@ pub struct NativeHostSettings {
     pub selection: SelectionLimits,
 }
 impl NativeHostSettings {
-    fn prepare(self, shape: PcmShape) -> std::result::Result<HostProfile, JobError> {
+    /// Prepare a `HostProfile` for single-instrument audition using `HostProfile::harness`'s
+    /// single-instrument defaults (128 session events, 128 observation taps, 16 MiB scratch).
+    pub(super) fn prepare_audition(
+        self,
+        shape: PcmShape,
+    ) -> std::result::Result<HostProfile, JobError> {
         let requested = shape.rate().as_device_rate().as_f32();
         let range = synth_engine_v2::quantities::SampleRateRange::engine_supported();
         if requested < range.minimum().as_f32() || requested > range.maximum().as_f32() {
@@ -66,6 +71,79 @@ impl NativeHostSettings {
         // No HostProfile exists for this request until its rate and format pass.
         let rate = synth_engine_v2::quantities::SampleRate::new(requested).map_err(preparation)?;
         HostProfile::harness(rate, self.maximum_block_size, ChannelLayout::Stereo)
+            .map(|profile| profile.with_sampler_selection(self.selection))
+            .map_err(preparation)
+    }
+
+    /// Prepare a `HostProfile` for full multi-instrument arrangements (live playback,
+    /// inspection, and WAV export) with host-sized observation, session-event, and scratch
+    /// budgets above `HostProfile::harness`'s minimal fixture defaults.
+    fn prepare(self, shape: PcmShape) -> std::result::Result<HostProfile, JobError> {
+        let base = self.prepare_audition(shape)?;
+        let defaults = base.limits();
+        let events_default = defaults.events();
+        let shares_default = events_default.shares();
+        let session_share =
+            synth_engine_v2::quantities::EventCount::limit(1_024).map_err(preparation)?;
+        let extra_session = session_share
+            .get()
+            .saturating_sub(shares_default.session_event_share().get());
+        let max_events = synth_engine_v2::quantities::EventCount::limit(
+            events_default
+                .max_events_per_quantum()
+                .get()
+                .checked_add(extra_session)
+                .ok_or(JobError::Limit("max_events_per_quantum"))?,
+        )
+        .map_err(preparation)?;
+        let shares = synth_engine_v2::profile::ProducerShares::new(
+            shares_default.compiled_event_share(),
+            shares_default.authored_runtime_event_share(),
+            shares_default.live_event_share(),
+            session_share,
+            shares_default.internal_event_share(),
+            shares_default.release_event_share(),
+            shares_default.release_hold_capacity(),
+        )
+        .map_err(preparation)?;
+        let events = synth_engine_v2::profile::EventLimits::new(
+            max_events,
+            events_default.max_note_expansion_per_tick(),
+            events_default.max_scheduled_events_in_flight(),
+            events_default.forward_event_horizon(),
+            events_default.queues(),
+            shares,
+        )
+        .map_err(preparation)?;
+        let observation = synth_engine_v2::profile::ObservationLimits::new(
+            synth_engine_v2::quantities::TapCount::limit(2_048).map_err(preparation)?,
+            defaults.observation().telemetry_ring_frames(),
+            defaults.observation().analyzer_fft_size(),
+        )
+        .map_err(preparation)?;
+        // Scale scratch ceiling by 4× (64 MiB vs 16 MiB) so linear event/timed-control scratch
+        // growth from the 3.49× higher `max_events_per_quantum` cap (360 -> 1,256) never reduces
+        // scratch headroom for existing callers with larger block sizes.
+        let memory = synth_engine_v2::profile::MemoryLimits::new(
+            defaults.memory().prepared_immutable_bytes(),
+            defaults.memory().mutable_state_bytes(),
+            PreparedBytes::limit(64 * 1024 * 1024).map_err(preparation)?,
+        )
+        .map_err(preparation)?;
+        let limits = synth_engine_v2::profile::RenderLimits::new(
+            defaults.stream(),
+            defaults.graph(),
+            defaults.voices(),
+            events,
+            observation,
+            defaults.mixing(),
+            memory,
+            defaults.script(),
+            defaults.recording(),
+            defaults.cost(),
+        )
+        .map_err(preparation)?;
+        HostProfile::new(base.capabilities(), limits)
             .map(|profile| profile.with_sampler_selection(self.selection))
             .map_err(preparation)
     }
@@ -555,6 +633,18 @@ fn run_audio(
 #[path = "offline_export.rs"]
 mod offline_export;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
+#[path = "live_parameters.rs"]
+pub mod live_parameters;
+#[cfg(not(test))]
+pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
+#[cfg(not(test))]
+#[path = "arrangement_playback.rs"]
+pub mod arrangement_playback;
+#[cfg(not(test))]
+pub use arrangement_playback::{
+    ArrangementPlayback, ArrangementProgress, PreparedArrangementProgram, ReplaceAttempt,
+    ReplaceCompiledAttempt, ReplacementStatus,
+};
 
 #[cfg(test)]
 mod tests {

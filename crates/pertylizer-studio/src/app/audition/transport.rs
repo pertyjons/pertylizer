@@ -1,15 +1,128 @@
-//! Pace a captured arrangement on the document's existing preview worker.
-use super::super::device::BLOCK;
-use super::{Device, Event, Press, Report, Source, send};
+//! Stream a live arrangement on the document's existing preview worker with
+//! background compilation, live quantum-rate parameter updates, seamless
+//! one-quantum crossfade replacement, and last-valid-plan retention.
+use super::super::{ArrangementUpdates, device::BLOCK};
+use super::{Device, Event, Press, Report, Source, cutoff, send};
 use pert_ui::{SendError, UiSender};
 use std::{
-    sync::{Arc, atomic::Ordering},
+    collections::{BTreeMap, VecDeque},
+    sync::{
+        Arc, Mutex, TryLockError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use synth_core_v2::DeviceSampleRate;
-use synth_engine_v2::time::FrameCount;
-use synth_native_render::owned_patch::jobs::ArrangementPreview;
-use synth_project_v2::authoring::{jobs::JobError, revision::ProjectSnapshot};
+use synth_engine_v2::{host::live::UpdateVersion, time::FrameCount};
+use synth_native_render::owned_patch::jobs::{
+    ArrangementPlayback, LiveParameterTarget, ParameterValue, PreparedArrangementProgram,
+    ReplaceCompiledAttempt, ReplacementStatus,
+};
+use synth_project_v2::{
+    authoring::{jobs::JobError, revision::ProjectSnapshot},
+    automation::SongTick,
+};
+
+const MAX_REFUSED_RETRIES: u8 = 3;
+
+struct CompiledCandidate {
+    snapshot: ProjectSnapshot,
+    outcome: Result<Box<PreparedArrangementProgram>, String>,
+}
+
+/// Ensures the scoped background compiler thread exits even if the producer unwinds.
+struct CompilerShutdown<'a> {
+    stop: &'a AtomicBool,
+    updates: &'a ArrangementUpdates,
+}
+
+impl Drop for CompilerShutdown<'_> {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        self.updates.wake();
+    }
+}
+
+/// Coalesced non-blocking notification slots so display diagnostics never overwrite
+/// structural synchronization updates or live-commit rejections when the UI mailbox is full.
+#[derive(Default)]
+struct PendingNotifications {
+    updated: Option<Event>,
+    rejected: Option<synth_project_v2::authoring::revision::ProjectRevision>,
+    warning: Option<String>,
+    applied: bool,
+}
+
+impl PendingNotifications {
+    fn set_updated(&mut self, event: Event) {
+        self.updated = Some(event);
+        self.rejected = None;
+        self.warning = None;
+    }
+
+    fn set_rejected(&mut self, revision: synth_project_v2::authoring::revision::ProjectRevision) {
+        self.rejected = Some(revision);
+    }
+
+    fn set_warning(&mut self, reason: String) {
+        self.warning = Some(reason);
+    }
+
+    fn try_flush(&mut self, ui: &UiSender<Report>, press: &Arc<Press>) -> bool {
+        if let Some(event) = self.updated.take() {
+            match ui.send(Report {
+                press: press.clone(),
+                event,
+            }) {
+                Ok(()) => {}
+                Err(SendError::Full(unsent)) => {
+                    self.updated = Some(unsent.event);
+                    return true;
+                }
+                Err(SendError::Closed(_)) => return false,
+            }
+        }
+        if let Some(revision) = self.rejected.take() {
+            match ui.send(Report {
+                press: press.clone(),
+                event: Event::ArrangementLiveRejected(revision),
+            }) {
+                Ok(()) => {}
+                Err(SendError::Full(_)) => {
+                    self.rejected = Some(revision);
+                    return true;
+                }
+                Err(SendError::Closed(_)) => return false,
+            }
+        }
+        if let Some(reason) = self.warning.take() {
+            match ui.send(Report {
+                press: press.clone(),
+                event: Event::ArrangementWarning(reason),
+            }) {
+                Ok(()) => {}
+                Err(SendError::Full(unsent)) => {
+                    if let Event::ArrangementWarning(msg) = unsent.event {
+                        self.warning = Some(msg);
+                    }
+                    return true;
+                }
+                Err(SendError::Closed(_)) => return false,
+            }
+        }
+        if self.applied {
+            match ui.send(Report {
+                press: press.clone(),
+                event: Event::Applied,
+            }) {
+                Ok(()) => self.applied = false,
+                Err(SendError::Full(_)) => return true,
+                Err(SendError::Closed(_)) => return false,
+            }
+        }
+        true
+    }
+}
 
 pub(super) fn play(
     press: &Arc<Press>,
@@ -18,100 +131,369 @@ pub(super) fn play(
     rate: DeviceSampleRate,
     ui: &UiSender<Report>,
 ) -> Result<(), JobError> {
-    let Source::Arrangement { repeat, seek } = &press.source else {
+    let Source::Arrangement {
+        repeat,
+        seek,
+        updates,
+    } = &press.source
+    else {
         return Err(JobError::State);
     };
     let stopped = || press.stopped() || ui.is_closed();
-    let Some(song) = ArrangementPreview::prepare(snapshot, rate, stopped)? else {
+    if stopped() {
         return Ok(());
-    };
+    }
+    let mut playback = ArrangementPlayback::prepare(snapshot, rate)?;
     let report = |event| Report {
         press: press.clone(),
         event,
     };
-    if stopped() || !send(ui, report(Event::Playing(rate))) {
-        return Ok(());
-    }
-    let pcm = song.stereo();
-    let length = pcm.len();
+
     let period = Duration::from_secs_f64(
         f64::from(u32::try_from(BLOCK).map_err(|_| JobError::State)?) / rate.as_f64(),
     );
-    let mut deadline = Instant::now();
-    let mut update = deadline;
-    let mut submitted = 0_usize;
     let margin = device
         .as_ref()
         .map_or(FrameCount::ZERO, Device::drain_margin)
         .as_usize()
         .ok_or(JobError::State)?;
-    let mut end = None;
-    while !stopped() {
-        if let Some(target) = seek.lock().map_err(|_| JobError::Poisoned)?.take() {
-            let (mut lo, mut hi) = (0, length);
-            while lo < hi {
-                let mid = lo + (hi - lo) / 2;
-                if song.position(FrameCount::new(
-                    u64::try_from(mid).map_err(|_| JobError::State)?,
-                ))? < target
+
+    let stop_compiler = AtomicBool::new(false);
+    let ready: Mutex<Option<CompiledCandidate>> = Mutex::new(None);
+
+    let result = std::thread::scope(|scope| -> Result<(), JobError> {
+        let updates_ref = updates;
+        let ready_ref = &ready;
+        let stop_compiler_ref = &stop_compiler;
+        let _compiler = scope.spawn(move || {
+            while !stop_compiler_ref.load(Ordering::Acquire) && !stopped() {
+                let next_snapshot = match updates_ref
+                    .take_or_wait(|| stop_compiler_ref.load(Ordering::Acquire) || stopped())
                 {
-                    lo = mid + 1
-                } else {
-                    hi = mid
+                    Ok(Some(snapshot)) => snapshot,
+                    Ok(None) | Err(_) => break,
+                };
+                let ordinal = next_snapshot.revision().ordinal().as_u64();
+                let outcome = PreparedArrangementProgram::compile(&next_snapshot, rate)
+                    .map_err(|error| error.to_string());
+                // Skip publishing a superseded compile result if a newer edit already arrived.
+                if ordinal < updates_ref.latest_ordinal() {
+                    drop(outcome);
+                    continue;
                 }
+                // Swap under the lock and drop any displaced candidate outside the critical section.
+                let displaced = match ready_ref.lock() {
+                    Ok(mut slot) => slot.replace(CompiledCandidate {
+                        snapshot: next_snapshot,
+                        outcome,
+                    }),
+                    Err(_) => break,
+                };
+                drop(displaced);
             }
-            if lo < length {
-                submitted = lo;
-                end = None;
-                update = Instant::now();
-            }
-        }
-        let mut block = [0.; BLOCK * 2];
-        for frame in block.as_chunks_mut::<2>().0 {
-            if end.is_none() {
-                let offset = submitted % length;
-                if offset == 0 && submitted != 0 && !repeat.load(Ordering::Acquire) {
-                    end = Some(submitted);
-                } else {
-                    *frame = pcm[offset];
-                }
-            }
-            submitted = submitted
-                .checked_add(1)
-                .ok_or(JobError::Limit("playback frames"))?;
-        }
-        let consumed = if let Some(sink) = &mut device {
-            sink.publish(&block)?;
-            submitted.saturating_sub(sink.queued()?.as_usize().ok_or(JobError::State)?)
-        } else {
-            deadline += period;
-            std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
-            submitted
+        });
+        let _shutdown = CompilerShutdown {
+            stop: &stop_compiler,
+            updates,
         };
-        if let Some(last) = end
-            && consumed >= last
+
+        if stopped()
+            || !send(
+                ui,
+                report(Event::ArrangementPrepared(
+                    rate,
+                    playback.live_targets().cloned().collect(),
+                    playback.parameter_warning().map(str::to_owned),
+                )),
+            )
         {
-            if consumed - last < margin {
-                continue;
-            }
-            if let Some(sink) = device.take() {
-                sink.finish()?;
-            }
-            if !stopped() && !send(ui, report(Event::Finished)) {
-                return Ok(());
-            }
-            break;
+            return Ok(());
         }
-        if Instant::now() >= update {
-            let frame =
-                FrameCount::new(u64::try_from(consumed % length).map_err(|_| JobError::State)?);
-            // A newer position replaces a missed tick. Never stall the audio producer for paint.
-            match ui.send(report(Event::Position(song.position(frame)?))) {
-                Ok(()) | Err(SendError::Full(_)) => {}
-                Err(SendError::Closed(_)) => break,
+        let mut notifications = PendingNotifications::default();
+        let mut installed_snapshot = snapshot.clone();
+        let mut preview_overrides: BTreeMap<LiveParameterTarget, ParameterValue> = BTreeMap::new();
+        let mut in_flight: Vec<(cutoff::Publication, UpdateVersion)> = Vec::new();
+
+        let mut deadline = Instant::now();
+        let mut update = deadline;
+        let mut submitted = 0_usize;
+        let mut finished_at: Option<usize> = None;
+        let mut submitted_positions: VecDeque<(usize, SongTick)> = VecDeque::new();
+        let mut deferred_compiled: Option<(ProjectSnapshot, Box<PreparedArrangementProgram>, u8)> =
+            None;
+        let mut queued_replacement: Option<(ProjectSnapshot, u8)> = None;
+        let mut refused_retry: Option<(u64, u8)> = None;
+        let mut highest_handled_ordinal = snapshot.revision().ordinal().as_u64();
+
+        while !stopped() {
+            if !notifications.try_flush(ui, press) {
+                break;
             }
-            update = Instant::now() + Duration::from_millis(32);
+
+            if finished_at.is_none() {
+                // Drain live quantum-rate parameter previews/commits before rendering.
+                let submit = press.controls.submit_arrangement(
+                    &mut playback,
+                    &installed_snapshot,
+                    &mut preview_overrides,
+                    &mut in_flight,
+                )?;
+                if let Some(rejected_revision) = submit.rejected_commit {
+                    notifications.set_rejected(rejected_revision);
+                }
+                if submit.dismissed_preview {
+                    notifications.applied = true;
+                }
+
+                // Nonblocking pickup of the latest off-thread compiled candidate.
+                let arrived = match ready.try_lock() {
+                    Ok(mut slot) => slot.take(),
+                    Err(TryLockError::WouldBlock) => None,
+                    Err(TryLockError::Poisoned(_)) => return Err(JobError::Poisoned),
+                };
+                if let Some(candidate) = arrived {
+                    let ordinal = candidate.snapshot.revision().ordinal().as_u64();
+                    if ordinal >= highest_handled_ordinal && ordinal >= updates.latest_ordinal() {
+                        highest_handled_ordinal = ordinal;
+                        let retries = match refused_retry {
+                            Some((rev_ord, count)) if rev_ord == ordinal => count,
+                            _ => 0,
+                        };
+                        refused_retry = None;
+                        match candidate.outcome {
+                            Ok(compiled) => {
+                                deferred_compiled = Some((candidate.snapshot, compiled, retries));
+                            }
+                            Err(reason) => {
+                                deferred_compiled = None;
+                                notifications.set_warning(format!("Edit pending · {reason}"));
+                            }
+                        }
+                    }
+                }
+
+                if queued_replacement.is_none()
+                    && let Some((cand_snapshot, compiled, retries)) = deferred_compiled.take()
+                    && cand_snapshot.revision().ordinal().as_u64() >= updates.latest_ordinal()
+                {
+                    match playback.replace_running_compiled(compiled, &preview_overrides) {
+                        Ok(ReplaceCompiledAttempt::Queued) => {
+                            queued_replacement = Some((cand_snapshot, retries));
+                        }
+                        Ok(ReplaceCompiledAttempt::Busy(compiled)) => {
+                            deferred_compiled = Some((cand_snapshot, compiled, retries));
+                        }
+                        Err(error) => {
+                            notifications.set_warning(format!("Edit pending · {error}"));
+                        }
+                    }
+                }
+
+                let seek_target = match seek.try_lock() {
+                    Ok(mut slot) => slot.take(),
+                    Err(TryLockError::WouldBlock) => None,
+                    Err(TryLockError::Poisoned(_)) => return Err(JobError::Poisoned),
+                };
+                if let Some(target) = seek_target
+                    && target < playback.end_tick()
+                {
+                    playback.seek(target)?;
+                    update = Instant::now();
+                }
+            }
+
+            let mut block = [0.0_f32; BLOCK * 2];
+            let mut block_position: Option<SongTick> = None;
+            if finished_at.is_none() {
+                let progress = playback.render(&mut block, repeat.load(Ordering::Acquire))?;
+                block_position = Some(progress.position);
+
+                if let Some(status) = progress.replacement
+                    && let Some((replaced_snapshot, retries)) = queued_replacement.take()
+                {
+                    let ordinal = replaced_snapshot.revision().ordinal().as_u64();
+                    match status {
+                        ReplacementStatus::Installed => {
+                            if refused_retry.is_some_and(|(rev_ord, _)| rev_ord == ordinal) {
+                                refused_retry = None;
+                            }
+                            preview_overrides.retain(|target, _| playback.has_live_target(target));
+                            // Reconcile in-flight publications against the newly installed plan:
+                            // seeded previews may have received a fresh internal version during
+                            // swap, so republish any unconfirmed preview/restore on the installed
+                            // plan and drop committed edits already incorporated into this revision.
+                            let mut reconciled = Vec::with_capacity(in_flight.len());
+                            for (mut publication, version) in in_flight.drain(..) {
+                                if !playback.has_live_target(&publication.edit.target) {
+                                    if publication.edit.phase != cutoff::Phase::Committed {
+                                        press.controls.record_dismissed(publication.id);
+                                        notifications.applied = true;
+                                    }
+                                    continue;
+                                }
+                                if publication.edit.phase == cutoff::Phase::Restored
+                                    && publication.edit.revision.ordinal().as_u64() < ordinal
+                                {
+                                    let Some(fresh_value) = cutoff::read_target_value(
+                                        &replaced_snapshot,
+                                        &publication.edit.target,
+                                    ) else {
+                                        preview_overrides.remove(&publication.edit.target);
+                                        press.controls.record_dismissed(publication.id);
+                                        notifications.applied = true;
+                                        continue;
+                                    };
+                                    publication.edit.value = fresh_value;
+                                    publication.edit.revision = replaced_snapshot.revision();
+                                    match playback.set_parameter(
+                                        &publication.edit.target,
+                                        publication.edit.value,
+                                    ) {
+                                        Ok(next_version) => {
+                                            reconciled.push((publication, next_version));
+                                        }
+                                        Err(JobError::Execution { .. }) => {
+                                            preview_overrides.remove(&publication.edit.target);
+                                            press.controls.record_dismissed(publication.id);
+                                            notifications.applied = true;
+                                        }
+                                        Err(error) => return Err(error),
+                                    }
+                                    continue;
+                                }
+                                if playback.applied_parameter(&publication.edit.target)
+                                    == Some(version)
+                                {
+                                    reconciled.push((publication, version));
+                                    continue;
+                                }
+                                if publication.edit.phase == cutoff::Phase::Committed
+                                    && publication.edit.revision.ordinal().as_u64() <= ordinal
+                                {
+                                    continue;
+                                }
+                                match playback
+                                    .set_parameter(&publication.edit.target, publication.edit.value)
+                                {
+                                    Ok(next_version) => {
+                                        reconciled.push((publication, next_version));
+                                    }
+                                    Err(JobError::Execution { .. }) => {
+                                        preview_overrides.remove(&publication.edit.target);
+                                        if publication.edit.phase != cutoff::Phase::Committed {
+                                            press.controls.record_dismissed(publication.id);
+                                            notifications.applied = true;
+                                        }
+                                    }
+                                    Err(error) => return Err(error),
+                                }
+                            }
+                            in_flight = reconciled;
+                            installed_snapshot = replaced_snapshot.clone();
+                            update = Instant::now();
+                            notifications.set_updated(Event::ArrangementUpdated(
+                                replaced_snapshot,
+                                playback.live_targets().cloned().collect(),
+                                playback.parameter_warning().map(str::to_owned),
+                            ));
+                        }
+                        ReplacementStatus::Refused => {
+                            if retries < MAX_REFUSED_RETRIES {
+                                let next_retries = retries.saturating_add(1);
+                                if updates.push_if_latest(replaced_snapshot)? {
+                                    refused_retry = Some((ordinal, next_retries));
+                                }
+                            } else {
+                                notifications.set_warning(
+                                    "Edit could not be applied to running arrangement".into(),
+                                );
+                            }
+                        }
+                    }
+                }
+
+                let confirmed = cutoff::confirm_arrangement(&playback, &mut in_flight);
+                if let Some(committed) = confirmed.latest_committed {
+                    press.controls.record_committed(committed);
+                }
+                if let Some(latest) = confirmed.latest
+                    && press.controls.acknowledge(latest)?
+                {
+                    notifications.applied = true;
+                }
+
+                if progress.finished {
+                    finished_at = Some(
+                        submitted
+                            .checked_add(BLOCK)
+                            .ok_or(JobError::Limit("playback frames"))?,
+                    );
+                }
+            }
+
+            submitted = submitted
+                .checked_add(BLOCK)
+                .ok_or(JobError::Limit("playback frames"))?;
+            if let Some(pos) = block_position {
+                submitted_positions.push_back((submitted, pos));
+            }
+
+            let consumed = if let Some(sink) = &mut device {
+                sink.publish(&block)?;
+                submitted.saturating_sub(sink.queued()?.as_usize().ok_or(JobError::State)?)
+            } else {
+                deadline += period;
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                submitted
+            };
+
+            while submitted_positions.len() > 1
+                && submitted_positions
+                    .front()
+                    .is_some_and(|(end_frame, _)| *end_frame <= consumed)
+            {
+                submitted_positions.pop_front();
+            }
+
+            if !notifications.try_flush(ui, press) {
+                break;
+            }
+
+            if let Some(last) = finished_at
+                && consumed >= last
+            {
+                if consumed - last < margin {
+                    continue;
+                }
+                if let Some(sink) = device.take() {
+                    sink.finish()?;
+                }
+                if !stopped() && !send(ui, report(Event::Finished)) {
+                    return Ok(());
+                }
+                break;
+            }
+
+            if finished_at.is_none()
+                && Instant::now() >= update
+                && let Some(&(_, consumed_position)) = submitted_positions.front()
+            {
+                // A newer position replaces a missed tick. Never stall the audio producer for paint.
+                match ui.send(report(Event::Position(consumed_position))) {
+                    Ok(()) | Err(SendError::Full(_)) => {}
+                    Err(SendError::Closed(_)) => break,
+                }
+                update = Instant::now() + Duration::from_millis(32);
+            }
         }
+        Ok(())
+    });
+
+    drop(device);
+    if result.is_ok() && !stopped() {
+        playback.stop()?;
+    } else if let Err(error) = playback.stop() {
+        eprintln!("Arrangement playback retirement failed: {error}");
     }
-    Ok(())
+    result
 }

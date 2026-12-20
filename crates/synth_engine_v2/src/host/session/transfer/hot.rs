@@ -98,6 +98,7 @@ impl SessionAudio {
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), ScheduledRenderError> {
         if self.running_transition {
+            self.runtime.parameters.cancel_all();
             self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             let error = ScheduledRenderError::RunningReplacementState;
             self.fault = Some(error);
@@ -140,6 +141,7 @@ impl SessionAudio {
             pcm.as_mut(),
         );
         if let Err(error) = result {
+            self.runtime.parameters.cancel_all();
             self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             output.silence();
             self.fault = Some(error);
@@ -147,6 +149,37 @@ impl SessionAudio {
             store.end();
         }
         result
+    }
+
+    /// Publish or coalesce a live value for a prepared quantum-rate parameter slot.
+    /// Returns any superseded pending version. Allocation-free on the audio thread.
+    pub fn update_parameter(
+        &mut self,
+        slot: crate::plan::ParameterSlot,
+        version: crate::host::live::UpdateVersion,
+        value: crate::quantities::ParameterValue,
+    ) -> Result<Option<crate::host::live::UpdateVersion>, crate::host::live::LiveInputError> {
+        if self.runtime.closed || self.fault.is_some() {
+            return Err(crate::host::live::LiveInputError::Closed);
+        }
+        if slot.plan() != self.origin.plan {
+            return Err(crate::host::live::LiveInputError::Identity);
+        }
+        self.runtime.parameters.update(slot, version, value)
+    }
+
+    pub fn parameter_status(
+        &self,
+        slot: crate::plan::ParameterSlot,
+    ) -> Option<crate::host::live::UpdateStatus> {
+        self.runtime.parameters.status(slot)
+    }
+
+    pub fn applied_parameter(
+        &self,
+        slot: crate::plan::ParameterSlot,
+    ) -> Option<crate::host::live::UpdateVersion> {
+        self.runtime.parameters.applied(slot)
     }
 
     /// Move a completed entry without collecting its activation or freeing its box.

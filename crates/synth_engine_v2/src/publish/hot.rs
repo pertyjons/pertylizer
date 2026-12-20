@@ -384,10 +384,7 @@ impl<'a> Publication<'a> {
 
     /// One class's per-quantum share, so a producer can preflight a multi-event
     /// operation before it changes its own custody.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
+    #[cfg(any(feature = "simulated-ingress", feature = "mixed-transfer-rehearsal"))]
     pub(crate) fn share(&self, class: ProducerClass) -> EventCount {
         self.arbiter
             .shares

@@ -1,7 +1,30 @@
 //! Fixed-slot parameter publication, separate from performance ingress.
 use super::{LiveInputError, LiveInputStream, UpdateStatus, UpdateVersion};
 use crate::{node::ParameterUnit, plan::ParameterSlot, quantities::ParameterValue};
+
 impl LiveInputStream {
+    pub(in crate::host) fn is_valid_parameter_value(
+        unit: ParameterUnit,
+        value: ParameterValue,
+    ) -> bool {
+        let value_raw = value.as_f32();
+        match unit {
+            ParameterUnit::ScriptScalar(range) => {
+                (range.minimum()..=range.maximum()).contains(&value_raw)
+            }
+            ParameterUnit::BipolarValue => (-1.0..=1.0).contains(&value_raw),
+            ParameterUnit::NormalizedValue => (0.0..=1.0).contains(&value_raw),
+            ParameterUnit::Seconds => value_raw >= 0.0,
+            ParameterUnit::DelayFeedback => (0.0..=0.95).contains(&value_raw),
+            ParameterUnit::DelayTime => (0.001..=2.0).contains(&value_raw),
+            ParameterUnit::Gate => value_raw == 0.0 || value_raw == 1.0,
+            ParameterUnit::QualityFactor => value_raw > 0.0,
+            ParameterUnit::Hertz | ParameterUnit::LinearAmplitude | ParameterUnit::LinearGain => {
+                true
+            }
+        }
+    }
+
     /// Returns the superseded pending version, if any. Versions never reset in a plan.
     pub fn update_parameter(
         &mut self,
@@ -28,23 +51,7 @@ impl LiveInputStream {
         if cell.version.is_some_and(|prior| version <= prior) {
             return Err(LiveInputError::Identity);
         }
-        let value_raw = value.as_f32();
-        let valid = match cell.unit {
-            ParameterUnit::ScriptScalar(range) => {
-                (range.minimum()..=range.maximum()).contains(&value_raw)
-            }
-            ParameterUnit::BipolarValue => (-1.0..=1.0).contains(&value_raw),
-            ParameterUnit::NormalizedValue => (0.0..=1.0).contains(&value_raw),
-            ParameterUnit::Seconds => value_raw >= 0.0,
-            ParameterUnit::DelayFeedback => (0.0..=0.95).contains(&value_raw),
-            ParameterUnit::DelayTime => (0.001..=2.0).contains(&value_raw),
-            ParameterUnit::Gate => value_raw == 0.0 || value_raw == 1.0,
-            ParameterUnit::QualityFactor => value_raw > 0.0,
-            ParameterUnit::Hertz | ParameterUnit::LinearAmplitude | ParameterUnit::LinearGain => {
-                true
-            }
-        };
-        if !valid {
+        if !Self::is_valid_parameter_value(cell.unit, value) {
             return Err(LiveInputError::Configuration);
         }
         let replaced = cell.pending.map(|(version, _)| version);

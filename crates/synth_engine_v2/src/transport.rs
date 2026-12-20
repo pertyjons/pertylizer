@@ -415,6 +415,33 @@ impl TransportActivation {
         self.catch_up.len()
     }
 
+    /// Cold in-place override of a `SetParameter` row in this unadopted activation's
+    /// catch-up batch. Used by live-parameter hosts so seeks and loop wraps preserve
+    /// active live overrides on quantum 1 even when `catch_up` fills the `Session` share.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn override_catch_up(
+        &mut self,
+        slot: crate::plan::ParameterSlot,
+        value: crate::quantities::ParameterValue,
+    ) -> bool {
+        if self.effective.is_some() {
+            return false;
+        }
+        let mut updated = false;
+        for event in &mut self.catch_up {
+            if let crate::render::EventPayload::SetParameter { slot: target, .. } = event.payload()
+                && target == slot
+            {
+                *event = crate::render::TimedEvent::new(
+                    event.envelope(),
+                    crate::render::EventPayload::SetParameter { slot, value },
+                );
+                updated = true;
+            }
+        }
+        updated
+    }
+
     /// How many releases the suffix omitted because their note-on precedes the anchor.
     pub const fn omitted_releases(&self) -> usize {
         self.omitted_releases

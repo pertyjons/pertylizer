@@ -3,9 +3,13 @@
 use crate::{
     app::SongOwner,
     document::{Error, app_error},
+    song::LiveGesture,
 };
 use pert_ui::{Capacity, Mailbox, parameter::*, prelude::*};
 use std::{cell::Cell, rc::Rc};
+use synth_native_render::owned_patch::jobs::{
+    LiveParameterTarget, ParameterValue as LiveParameterValue,
+};
 use synth_project_v2::{
     authoring::{operations::ProjectOperation, parameter_domains::NativeRange},
     document::{InstrumentInstance, ProjectCandidate},
@@ -170,6 +174,11 @@ pub(super) struct Number<T: ParameterValue> {
     _monitor: DeliveryMonitor<T>,
 }
 
+struct LivePreview<T> {
+    target: LiveParameterTarget,
+    convert: fn(&T) -> LiveGesture,
+}
+
 impl<T: Numeric> Number<T> {
     pub fn new(
         ui: &mut Runtime,
@@ -178,6 +187,18 @@ impl<T: Numeric> Number<T> {
         control: Control<T>,
         read: Read<T>,
         write: Write<T>,
+    ) -> Result<Self, Error> {
+        Self::build(ui, edit, instance, control, read, write, None)
+    }
+
+    fn build(
+        ui: &mut Runtime,
+        edit: &Rc<Edit>,
+        instance: &InstrumentInstance,
+        control: Control<T>,
+        read: Read<T>,
+        write: Write<T>,
+        live_preview: Option<LivePreview<T>>,
     ) -> Result<Self, Error> {
         let id = {
             let song = edit.owner.borrow();
@@ -194,17 +215,34 @@ impl<T: Numeric> Number<T> {
         host.write_base(read(instance))?;
         let host = Rc::new(host);
         let waiting = Rc::new(Cell::new(false));
+        let live_sink = live_preview.and_then(|preview| {
+            edit.owner
+                .borrow()
+                .dial_preview
+                .clone()
+                .map(|sink| (sink, preview.target, preview.convert))
+        });
+        let committed_token = Rc::new(std::cell::RefCell::new(None::<EditToken>));
         let mailbox = {
             let (shown, host) = (parameter.clone(), host.clone());
             let (edit, waiting) = (edit.clone(), waiting.clone());
+            let (live_sink, committed_token) = (live_sink.clone(), committed_token.clone());
             ui.mailbox(Capacity::new(1)?, move |_: &mut Runtime, ()| {
                 waiting.set(false);
+                let token = committed_token.borrow_mut().take();
                 let value = shown.snapshot().get()?.base;
                 let held = edit.read(|_, instance| read(instance)).map_err(app_error)?;
                 if held == value {
+                    if let (Some((sink, target, _)), Some(token)) = (&live_sink, token.as_ref()) {
+                        sink(target, token, LiveGesture::End);
+                    }
                     return Ok(());
                 }
-                match edit.save(read, write, value).map_err(app_error)? {
+                let kept = edit.save(read, write, value).map_err(app_error)?;
+                if let (Some((sink, target, _)), Some(token)) = (&live_sink, token.as_ref()) {
+                    sink(target, token, LiveGesture::End);
+                }
+                match kept {
                     Some(kept) => host.write_base(kept),
                     None => Ok(()),
                 }
@@ -213,14 +251,27 @@ impl<T: Numeric> Number<T> {
         // A sink may not write bindings, so the mailbox makes the edit.
         let sender = mailbox.sender();
         let pending = waiting.clone();
+        let outcome_sink = live_sink.clone();
         let monitor = host.on_outcome(move |event| {
-            if matches!(event.outcome, EditOutcome::Committed { .. }) && !pending.replace(true) {
-                sender
-                    .send(())
-                    .map_err(|e| SinkError::new(SinkErrorKind::Other, format!("{e:?}")))?;
+            if matches!(event.outcome, EditOutcome::Committed { .. }) {
+                *committed_token.borrow_mut() = Some(event.token.clone());
+                if !pending.replace(true) {
+                    sender
+                        .send(())
+                        .map_err(|e| SinkError::new(SinkErrorKind::Other, format!("{e:?}")))?;
+                }
+            } else if let Some((sink, target, _)) = &outcome_sink {
+                sink(target, &event.token, LiveGesture::End);
             }
             Ok(())
         })?;
+        // Register preview after outcome so `pert_ui` guarantees every preview has an outcome sink.
+        if let Some((sink, target, convert)) = live_sink {
+            host.on_preview(move |event| {
+                sink(&target, &event.token, convert(&event.value));
+                Ok(())
+            })?;
+        }
         Ok(Self {
             parameter,
             host,
@@ -244,6 +295,31 @@ impl<T: Numeric> Number<T> {
             self.host.replace_spec(wide)?;
         }
         self.host.write_base(value)
+    }
+}
+
+impl Number<f32> {
+    pub fn new_live(
+        ui: &mut Runtime,
+        edit: &Rc<Edit>,
+        instance: &InstrumentInstance,
+        control: Control<f32>,
+        read: Read<f32>,
+        write: Write<f32>,
+        target: LiveParameterTarget,
+    ) -> Result<Self, Error> {
+        let convert: fn(&f32) -> LiveGesture = |value| {
+            LiveParameterValue::new(*value).map_or(LiveGesture::Invalid, LiveGesture::Preview)
+        };
+        Self::build(
+            ui,
+            edit,
+            instance,
+            control,
+            read,
+            write,
+            Some(LivePreview { target, convert }),
+        )
     }
 }
 

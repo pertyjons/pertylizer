@@ -228,7 +228,8 @@ pub(super) fn bind<T: Scalar>(
 
 struct Preview<T> {
     sink: song::DialPreview,
-    convert: fn(&T) -> song::CutoffGesture,
+    target: synth_native_render::owned_patch::jobs::LiveParameterTarget,
+    convert: fn(&T) -> song::LiveGesture,
 }
 
 fn bind_with_preview<T: Scalar>(
@@ -291,7 +292,7 @@ fn bind_with_preview<T: Scalar>(
     if let Some(preview) = preview {
         let active = gesture.clone();
         let finish = preview.sink.clone();
-        let node = target.node;
+        let finish_target = preview.target.clone();
         let monitor = host.local_host().on_outcome(move |event| {
             if active
                 .borrow()
@@ -299,13 +300,14 @@ fn bind_with_preview<T: Scalar>(
                 .is_some_and(|edit| edit.token == event.token)
             {
                 active.take();
-                finish(node, &event.token, song::CutoffGesture::End);
+                finish(&finish_target, &event.token, song::LiveGesture::End);
             }
             Ok(())
         })?;
         live.keep(monitor);
         let active = gesture.clone();
         let at = target.clone();
+        let preview_target = preview.target;
         host.local_host().on_preview(move |event| {
             let mut active = active.borrow_mut();
             let edit = active.get_or_insert_with(|| Gesture {
@@ -315,7 +317,11 @@ fn bind_with_preview<T: Scalar>(
                 superseded: false,
             });
             if edit.token == event.token && edit.expected(&at).is_some() {
-                (preview.sink)(node, &event.token, (preview.convert)(&event.value));
+                (preview.sink)(
+                    &preview_target,
+                    &event.token,
+                    (preview.convert)(&event.value),
+                );
             }
             Ok(())
         })?;
@@ -408,7 +414,31 @@ pub(super) fn control(
     let dial = |ui: &mut Runtime, suffix: &str, travel: &Travel, live: &mut Live| {
         let initial = f32::decode(&field.value)?;
         let spec = dial_spec(label, travel, initial, f32::decode(&field.reset)?)?;
-        let preview = if suffix.is_empty() && target.path == "/cutoff" {
+        let preview = if suffix.is_empty() {
+            let live_target =
+                synth_native_render::owned_patch::jobs::LiveParameterTarget::NodeField {
+                    node: target.node,
+                    path: target.path.clone(),
+                };
+            let convert: fn(&f32) -> song::LiveGesture = if target.path == "/cutoff" {
+                |value| {
+                    synth_core_v2::Hertz::new(*value)
+                        .ok()
+                        .and_then(|hz| synth_project_v2::values::Frequency::try_from(hz).ok())
+                        .and_then(|freq| {
+                            synth_native_render::owned_patch::jobs::ParameterValue::new(
+                                freq.as_hertz().as_f32(),
+                            )
+                            .ok()
+                        })
+                        .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
+                }
+            } else {
+                |value| {
+                    synth_native_render::owned_patch::jobs::ParameterValue::new(*value)
+                        .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
+                }
+            };
             target
                 .owner
                 .borrow()
@@ -416,12 +446,8 @@ pub(super) fn control(
                 .clone()
                 .map(|sink| Preview {
                     sink,
-                    convert: |value| {
-                        synth_core_v2::Hertz::new(*value)
-                            .ok()
-                            .and_then(|hz| synth_project_v2::values::Frequency::try_from(hz).ok())
-                            .map_or(song::CutoffGesture::Invalid, song::CutoffGesture::Preview)
-                    },
+                    target: live_target,
+                    convert,
                 })
         } else {
             None
@@ -444,7 +470,27 @@ pub(super) fn control(
         Kind::Switch => {
             let spec = ParameterSpec::boolean(label, bool::decode(&field.reset)?)?;
             let initial = bool::decode(&field.value)?;
-            Control::Switch(bind(ui, target, "", spec, initial, live)?)
+            let preview = target
+                .owner
+                .borrow()
+                .dial_preview
+                .clone()
+                .map(|sink| Preview {
+                    sink,
+                    target:
+                        synth_native_render::owned_patch::jobs::LiveParameterTarget::NodeField {
+                            node: target.node,
+                            path: target.path.clone(),
+                        },
+                    convert: |value: &bool| {
+                        let gate = if *value { 1.0 } else { 0.0 };
+                        synth_native_render::owned_patch::jobs::ParameterValue::new(gate)
+                            .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
+                    },
+                });
+            Control::Switch(bind_with_preview(
+                ui, target, "", spec, initial, live, preview,
+            )?)
         }
         Kind::Choice {
             options,

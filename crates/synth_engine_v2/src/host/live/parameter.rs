@@ -101,6 +101,7 @@ impl LiveInputStream {
                 .get(slot.index())
                 .ok_or(LiveInputError::Configuration)?;
             if target.rate != ControlRate::Quantum
+                || target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
                 || plan
                     .note_targets()
                     .iter()

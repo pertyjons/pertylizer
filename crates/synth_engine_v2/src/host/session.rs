@@ -2,6 +2,8 @@
 
 mod capture;
 mod hot;
+pub(crate) mod parameters;
+mod parameters_hot;
 pub(crate) mod source;
 mod timeline;
 pub use capture::SessionCaptureControl;
@@ -60,6 +62,7 @@ pub(super) struct SessionRuntime {
     play_cost: EventCount,
     operations: EventCount,
     pcm_transition: Option<SessionCommandId>,
+    parameters: parameters::SessionParameters,
 }
 
 impl SessionRuntime {
@@ -93,6 +96,7 @@ impl SessionRuntime {
             return Ok(());
         }
         self.closed = true;
+        self.parameters.cancel_all();
         if let Some(sources) = self.sources.as_mut() {
             sources.close();
         }
@@ -174,6 +178,7 @@ impl SessionRuntime {
             play_cost,
             operations: EventCount::measured(0),
             pcm_transition: None,
+            parameters: parameters::SessionParameters::empty(),
         })
     }
 

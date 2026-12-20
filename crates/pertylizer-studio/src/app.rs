@@ -103,7 +103,10 @@ fn mount_with_commands(
         synth_core_v2::DeviceSampleRate::DVD_QUALITY,
     ) {
         Ok(()) => "Arrangement ready for WAV export".to_owned(),
-        Err(reason) => format!("Editing only · {reason}"),
+        Err(reason) => {
+            eprintln!("[studio] arrangement inspection failed: {reason}");
+            format!("Editing only · {reason}")
+        }
     };
     if let Some(report) = &song.import_report {
         initial_status = format!(

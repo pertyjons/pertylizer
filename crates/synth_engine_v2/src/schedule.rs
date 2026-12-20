@@ -882,6 +882,78 @@ impl CompiledEventScheduler {
             crate::transport::Exchange::Empty => None,
         }
     }
+
+    /// Cold inspection of the `ProducerClass::Session` units owed on the first quantum
+    /// of a fresh running-reset successor (`owed_release_charge + catch_up_len`).
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) const fn initial_session_cost(&self) -> usize {
+        self.catch_up_len
+            .saturating_add(self.owed_release_charge as usize)
+    }
+
+    /// Cold read-only check whether `override_initial_catch_up` can update `slot`
+    /// in place without being overwritten by a compiled write at `<= boundary`.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn can_override_initial_catch_up(
+        &self,
+        slot: crate::plan::ParameterSlot,
+        boundary: SampleTime,
+    ) -> bool {
+        let shift = self.shift.as_u64();
+        let boundary_raw = boundary.as_u64();
+        for event in self.events.get(self.next..).unwrap_or(&[]) {
+            let Some(placed_time) = event.envelope().time().as_u64().checked_add(shift) else {
+                return false;
+            };
+            if placed_time > boundary_raw {
+                break;
+            }
+            if matches!(
+                event.payload(),
+                crate::render::EventPayload::SetParameter { slot: target, .. } if target == slot
+            ) {
+                return false;
+            }
+        }
+        let len = self.catch_up_len.min(self.catch_up.len());
+        self.catch_up[..len].iter().any(|event| {
+            matches!(
+                event.payload(),
+                crate::render::EventPayload::SetParameter { slot: target, .. } if target == slot
+            )
+        })
+    }
+
+    /// Cold in-place override of a `SetParameter` entry already queued in `catch_up`
+    /// for a fresh unrendered successor. Refuses (`false`) when the compiled timeline
+    /// itself writes `slot` at `boundary`, since catch-up runs before compiled events
+    /// and would otherwise be overwritten during the fade. Intra-quantum writes after
+    /// `boundary` take effect at the following boundary for quantum-rate slots.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn override_initial_catch_up(
+        &mut self,
+        slot: crate::plan::ParameterSlot,
+        value: crate::quantities::ParameterValue,
+        boundary: SampleTime,
+    ) -> bool {
+        if !self.can_override_initial_catch_up(slot, boundary) {
+            return false;
+        }
+        let mut updated = false;
+        let len = self.catch_up_len.min(self.catch_up.len());
+        for event in &mut self.catch_up[..len] {
+            if let crate::render::EventPayload::SetParameter { slot: target, .. } = event.payload()
+                && target == slot
+            {
+                *event = crate::render::TimedEvent::new(
+                    event.envelope(),
+                    crate::render::EventPayload::SetParameter { slot, value },
+                );
+                updated = true;
+            }
+        }
+        updated
+    }
 }
 
 /// Place only an already admitted stream at its owner's anchor, off the audio thread.

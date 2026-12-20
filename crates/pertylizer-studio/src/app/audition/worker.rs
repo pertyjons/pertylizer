@@ -97,11 +97,7 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                         instrument,
                         note,
                         rate,
-                        if matches!(press.source, Source::Pattern(..)) {
-                            CutoffControls::Disabled
-                        } else {
-                            CutoffControls::Available
-                        },
+                        CutoffControls::Available,
                     )?;
                     if press.stopped() {
                         return Ok(None);
@@ -169,7 +165,7 @@ fn render(
         .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
     if !report(Event::Prepared(
         rate,
-        plan.cutoff_nodes().collect(),
+        plan.live_targets().cloned().collect(),
         plan.cutoff_warning().map(str::to_owned),
     )) {
         drop(device);
@@ -258,13 +254,16 @@ fn render(
             }
             paint = Instant::now() + Duration::from_millis(32);
         }
-        if let Some(latest) = cutoff::applied(&plan, &batch)? {
+        let confirmed = cutoff::applied(&plan, &batch)?;
+        if let Some(committed) = confirmed.latest_committed {
+            press.controls.record_committed(committed);
+        }
+        if let Some(latest) = confirmed.latest {
             for (publication, _) in &batch {
-                let change = publication.edit;
-                if change.phase == cutoff::Phase::Preview {
-                    temporary.insert(change.node);
+                if publication.edit.phase == cutoff::Phase::Preview {
+                    temporary.insert(publication.edit.target.clone());
                 } else {
-                    temporary.remove(&change.node);
+                    temporary.remove(&publication.edit.target);
                 }
             }
             revision = latest.edit.revision;
@@ -434,10 +433,10 @@ mod tests {
                         };
                         let publication = controls
                             .publish(cutoff::Edit {
-                                node,
+                                target: synth_native_render::owned_patch::jobs::LiveParameterTarget::filter_cutoff(node),
                                 phase,
-                                frequency: synth_project_v2::values::Frequency::try_from(
-                                    synth_core_v2::Hertz::new(hz).unwrap(),
+                                value: synth_native_render::owned_patch::jobs::ParameterValue::new(
+                                    hz,
                                 )
                                 .unwrap(),
                                 revision: if phase == cutoff::Phase::Committed {

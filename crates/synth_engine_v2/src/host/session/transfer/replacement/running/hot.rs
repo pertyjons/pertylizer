@@ -204,6 +204,7 @@ impl SessionAudio {
             reset.stage = RunningStage::Fading;
         }
         // Keep every fresh-generation serial/epoch/table and initial adoption debt.
+        self.runtime.parameters.cancel_all();
         self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Binding);
         candidate.audio.renderer.inherit_input(&self.renderer);
         core::mem::swap(self, &mut candidate.audio);
@@ -263,6 +264,8 @@ impl SessionAudio {
     }
 
     fn finish_interrupted_reset(&mut self, candidate: &mut PreparedPlanReplacement) {
+        self.runtime.parameters.cancel_all();
+        candidate.audio.runtime.parameters.cancel_all();
         self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Closed);
         self.running_transition = false;
         self.runtime.closed = true;
@@ -393,6 +396,7 @@ impl SessionAudio {
                 self.interrupt_running(candidate, error);
             } else {
                 // A foreign payload cannot mutate its own outcome through this owner.
+                self.runtime.parameters.cancel_all();
                 self.fault = Some(error);
                 self.runtime.closed = true;
             }

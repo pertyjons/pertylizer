@@ -288,14 +288,21 @@ impl Followers {
     }
 }
 
-/// Temporary dial values go to the preview owner, never to document history.
-pub(crate) enum CutoffGesture {
-    Preview(synth_project_v2::values::Frequency),
+/// Temporary control values go to the preview owner, never to document history.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum LiveGesture {
+    Preview(synth_native_render::owned_patch::jobs::ParameterValue),
     Invalid,
     End,
 }
 
-pub(crate) type DialPreview = Rc<dyn Fn(NodeId, &pert_ui::parameter::EditToken, CutoffGesture)>;
+pub(crate) type DialPreview = Rc<
+    dyn Fn(
+        &synth_native_render::owned_patch::jobs::LiveParameterTarget,
+        &pert_ui::parameter::EditToken,
+        LiveGesture,
+    ),
+>;
 
 pub(crate) struct Song {
     pub(crate) dial_preview: Option<DialPreview>,

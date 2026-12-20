@@ -283,7 +283,10 @@ impl SessionRuntime {
         mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
         mut pcm: Option<&mut PcmRender<'_>>,
     ) -> Result<(), ScheduledRenderError> {
-        let _quanta = renderer.validate_output(&mut output)?;
+        if let Err(error) = renderer.validate_output(&mut output) {
+            self.parameters.cancel_all();
+            return Err(ScheduledRenderError::Render(error));
+        }
         let mut delivered = 0;
         while delivered < output.frames() {
             let carry = renderer.carry_frames();
@@ -333,10 +336,11 @@ impl SessionRuntime {
                     PlaybackState::Stopped(_) => self.idle_quantum(renderer, window),
                     PlaybackState::Playing(_) => {
                         self.scheduler.set_session_operations(self.operations);
-                        self.scheduler.render_observed(
+                        self.scheduler.render_observed_with_parameters(
                             renderer,
                             &mut self.arbiter,
                             None,
+                            Some(&mut self.parameters),
                             observers.as_deref_mut(),
                             window,
                         )
@@ -351,6 +355,7 @@ impl SessionRuntime {
                 result
             };
             if let Err(error) = result {
+                self.parameters.cancel_all();
                 output.silence();
                 return Err(error);
             }

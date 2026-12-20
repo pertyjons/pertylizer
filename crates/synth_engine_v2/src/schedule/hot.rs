@@ -171,6 +171,40 @@ impl CompiledEventScheduler {
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
         output: AudioBlockMut<'_>,
     ) -> Result<(), ScheduledRenderError> {
+        #[cfg(feature = "simulated-ingress")]
+        {
+            self.render_observed_inner(renderer, arbiter, ingress, None, observers, output)
+        }
+        #[cfg(not(feature = "simulated-ingress"))]
+        {
+            self.render_observed_inner(renderer, arbiter, ingress, observers, output)
+        }
+    }
+
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn render_observed_with_parameters(
+        &mut self,
+        renderer: &mut PreparedRenderer,
+        arbiter: &mut PublicationArbiter,
+        ingress: Option<&mut crate::ingress::PerformanceIngress>,
+        parameters: Option<&mut crate::host::session::parameters::SessionParameters>,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
+        output: AudioBlockMut<'_>,
+    ) -> Result<(), ScheduledRenderError> {
+        self.render_observed_inner(renderer, arbiter, ingress, parameters, observers, output)
+    }
+
+    fn render_observed_inner(
+        &mut self,
+        renderer: &mut PreparedRenderer,
+        arbiter: &mut PublicationArbiter,
+        ingress: Option<&mut crate::ingress::PerformanceIngress>,
+        #[cfg(feature = "simulated-ingress")] parameters: Option<
+            &mut crate::host::session::parameters::SessionParameters,
+        >,
+        observers: Option<&mut crate::observe::ObservationSubscriptions>,
+        output: AudioBlockMut<'_>,
+    ) -> Result<(), ScheduledRenderError> {
         // **Every refusal that leaves the stream untouched happens before any adoption.**
         // Adoption moves the anchor, the live-note registry, the schedule and the exchange,
         // and each of these three says the call should not have happened at all: a crossed
@@ -304,6 +338,8 @@ impl CompiledEventScheduler {
         // sub-call is its own publication pass: the store must be drained by both, and a
         // moved `&mut` would serve only the first.
         let mut ingress = ingress;
+        #[cfg(feature = "simulated-ingress")]
+        let mut parameters = parameters;
         let mut observers = observers;
         let whole = match split {
             Some((boundary, late, cut)) => match output.split_at_frame(cut) {
@@ -312,6 +348,8 @@ impl CompiledEventScheduler {
                         renderer,
                         arbiter,
                         ingress.as_deref_mut(),
+                        #[cfg(feature = "simulated-ingress")]
+                        parameters.as_deref_mut(),
                         observers.as_deref_mut(),
                         head.reborrow(),
                     );
@@ -321,6 +359,8 @@ impl CompiledEventScheduler {
                             renderer,
                             arbiter,
                             ingress.as_deref_mut(),
+                            #[cfg(feature = "simulated-ingress")]
+                            parameters.as_deref_mut(),
                             observers.as_deref_mut(),
                             tail.reborrow(),
                         );
@@ -344,7 +384,15 @@ impl CompiledEventScheduler {
             },
             None => output,
         };
-        self.render_one(renderer, arbiter, ingress, observers, whole)
+        self.render_one(
+            renderer,
+            arbiter,
+            ingress,
+            #[cfg(feature = "simulated-ingress")]
+            parameters,
+            observers,
+            whole,
+        )
     }
 
     /// The effective point of the pending activation, if there is one.
@@ -456,6 +504,9 @@ impl CompiledEventScheduler {
         renderer: &mut PreparedRenderer,
         arbiter: &mut PublicationArbiter,
         ingress: Option<&mut crate::ingress::PerformanceIngress>,
+        #[cfg(feature = "simulated-ingress")] mut parameters: Option<
+            &mut crate::host::session::parameters::SessionParameters,
+        >,
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
         mut output: AudioBlockMut<'_>,
     ) -> Result<(), ScheduledRenderError> {
@@ -614,9 +665,27 @@ impl CompiledEventScheduler {
             return Err(ScheduledRenderError::Publication(fault));
         }
 
+        #[cfg(feature = "simulated-ingress")]
+        if quanta > 0
+            && let Some(params) = parameters.as_deref_mut()
+            && let Err(fault) = params.drain_into(&mut publication, renderer.epoch(), clock)
+        {
+            params.cancel_all();
+            renderer.terminal_fault(&mut output);
+            return Err(ScheduledRenderError::Publication(fault));
+        }
+
         let batch = publication.seal();
         if let Err(error) = renderer.render_observed(output, batch.events(), observers) {
+            #[cfg(feature = "simulated-ingress")]
+            if let Some(params) = parameters {
+                params.cancel_all();
+            }
             return Err(ScheduledRenderError::Render(error));
+        }
+        #[cfg(feature = "simulated-ingress")]
+        if let Some(params) = parameters {
+            params.commit_staged();
         }
         self.next = end;
         Ok(())

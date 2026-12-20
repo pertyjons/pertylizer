@@ -7,6 +7,8 @@ pub(super) mod pcm;
 pub use continuation::ContinuationLimits;
 #[cfg(test)]
 mod exact_tests;
+#[cfg(test)]
+mod parameter_tests;
 pub mod replacement;
 mod storage;
 pub use storage::{SessionPreparationStorageError, SessionPreparationStorageQuote};
@@ -449,6 +451,42 @@ impl SessionControl {
         ))
     }
 
+    /// Start, seek, or wrap playback to an explicit `position` at quantum boundary `at`.
+    /// Works from either `Stopped` or `Playing`; ADR-0050's boundary mass release and
+    /// ADR-0051's catch-up apply at `at` without restarting the stream epoch.
+    pub fn prepare_play_at(
+        &mut self,
+        at: SampleTime,
+        position: PlanPosition,
+    ) -> Result<PreparedSessionCommand, SessionError> {
+        let (index, serial) = self.validate(at, SessionCommand::Play)?;
+        if matches!(self.acknowledged.playback, PlaybackState::Unavailable) {
+            return Err(SessionError::Closed);
+        }
+        if position
+            .checked_add(crate::time::FrameCount::QUANTUM)
+            .is_err()
+        {
+            return Err(SessionError::Boundary);
+        }
+        let candidate = self.stream.plan_activation(
+            &mut self.control,
+            ActivationRequest {
+                at,
+                position,
+                loop_interval: None,
+            },
+        )?;
+        Ok(self.packet(
+            index,
+            serial,
+            at,
+            SessionCommand::Play,
+            Some(candidate),
+            None,
+        ))
+    }
+
     pub fn prepare_stop(&mut self, at: SampleTime) -> Result<PreparedSessionCommand, SessionError> {
         let (index, serial) = self.validate(at, SessionCommand::Stop)?;
         Ok(self.packet(index, serial, at, SessionCommand::Stop, None, None))
@@ -460,6 +498,46 @@ impl SessionControl {
     ) -> Result<PreparedSessionCommand, SessionError> {
         let (index, serial) = self.validate(at, SessionCommand::Panic)?;
         Ok(self.packet(index, serial, at, SessionCommand::Panic, None, None))
+    }
+
+    /// Cold in-place override of a quantum-rate parameter's `catch_up` restore inside
+    /// an unadopted `Play` command before enqueueing it to audio. Preserves active live
+    /// overrides across seeks and loop wraps even when `catch_up` fills the `Session` share.
+    pub fn override_command_catch_up(
+        &self,
+        packet: &mut PreparedSessionCommand,
+        slot: crate::plan::ParameterSlot,
+        value: crate::quantities::ParameterValue,
+    ) -> Result<bool, crate::host::live::LiveInputError> {
+        if packet.origin != self.origin
+            || slot.plan() != self.origin.plan
+            || packet.entry.boundary.command != SessionCommand::Play
+        {
+            return Err(crate::host::live::LiveInputError::Identity);
+        }
+        let plan = self.control.plan();
+        let target = plan
+            .parameter_targets()
+            .get(slot.index())
+            .ok_or(crate::host::live::LiveInputError::Configuration)?;
+        if target.rate != crate::plan::ControlRate::Quantum
+            || target.write_policy == crate::plan::ParameterWritePolicy::NoteContext
+            || plan
+                .note_targets()
+                .iter()
+                .any(|note| note.parameter == slot)
+            || plan
+                .note_magnitudes()
+                .iter()
+                .any(|magnitude| magnitude.parameter == slot)
+            || !crate::host::live::LiveInputStream::is_valid_parameter_value(target.unit, value)
+        {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        }
+        let Some(activation) = packet.entry.activation.as_mut() else {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        };
+        Ok(activation.override_catch_up(slot, value))
     }
 
     fn credit(&self, origin: Origin, boundary: SessionBoundary) -> Result<usize, SessionError> {
@@ -544,6 +622,34 @@ impl SessionControl {
 }
 
 impl SessionAudio {
+    /// Resolve an address off-callback; later writes use the compiled slot only.
+    pub fn resolve_parameter(
+        &self,
+        node: crate::ir::NodeId,
+        parameter: crate::ir::ParameterId,
+    ) -> Option<crate::plan::ParameterSlot> {
+        self.renderer.plan().resolve_parameter(node, parameter)
+    }
+
+    /// Call once off-thread before the first render to enable coalescing live updates
+    /// on the listed quantum-rate slots.
+    pub fn prepare_parameters(
+        &mut self,
+        slots: &[crate::plan::ParameterSlot],
+        ceiling: PreparedBytes,
+    ) -> Result<(), crate::host::live::LiveInputError> {
+        if self.clock() != SampleTime::ZERO
+            || self.running_transition
+            || self.fault.is_some()
+            || self.runtime.closed
+        {
+            return Err(crate::host::live::LiveInputError::Configuration);
+        }
+        self.runtime
+            .parameters
+            .prepare(self.renderer.plan(), slots, ceiling)
+    }
+
     /// Call only after the host has fenced callback access. All unconsumed
     /// commands become retained cancellations; collection remains available.
     pub fn close_after_quiescence(&mut self) -> Result<(), SessionError> {

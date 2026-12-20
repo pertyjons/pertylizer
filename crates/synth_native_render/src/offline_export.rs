@@ -85,7 +85,7 @@ pub fn arrangement_end(snapshot: &ProjectSnapshot) -> std::result::Result<SongTi
     Ok(SongTick::new(end))
 }
 
-fn request(
+pub(super) fn request(
     snapshot: &ProjectSnapshot,
     rate: DeviceSampleRate,
     end: SongTick,
@@ -127,6 +127,19 @@ fn request(
 pub(super) fn settings(
     rate: DeviceSampleRate,
 ) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
+    settings_with(rate, NativeHostSettings::prepare)
+}
+
+pub(super) fn audition_settings(
+    rate: DeviceSampleRate,
+) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
+    settings_with(rate, NativeHostSettings::prepare_audition)
+}
+
+fn settings_with(
+    rate: DeviceSampleRate,
+    prepare_profile: fn(NativeHostSettings, PcmShape) -> std::result::Result<HostProfile, JobError>,
+) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
     let source_rate = SourceSampleRate::try_from(rate).map_err(preparation)?;
     let channels = SourceChannelCount::try_from(2).map_err(preparation)?;
     let host = NativeHostSettings {
@@ -139,11 +152,14 @@ pub(super) fn settings(
         )
         .map_err(preparation)?,
     };
-    let profile = host.prepare(PcmShape::new(
-        source_rate,
-        channels,
-        SourceFrameCount::try_from(1).map_err(preparation)?,
-    ))?;
+    let profile = prepare_profile(
+        host,
+        PcmShape::new(
+            source_rate,
+            channels,
+            SourceFrameCount::try_from(1).map_err(preparation)?,
+        ),
+    )?;
     let clock = NoteClockSegmentCount::new(4096);
     let limits = NativeLimits {
         passes: SourcePassCount::new(4096),

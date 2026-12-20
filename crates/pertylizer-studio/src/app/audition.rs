@@ -13,6 +13,7 @@ pub(super) static DEVICE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 use pert_ui::{Capacity, Mailbox, prelude::*};
 use std::{
     cell::{Cell, RefCell},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     rc::Rc,
     sync::{
         Arc,
@@ -22,10 +23,98 @@ use std::{
 };
 use synth_core_v2::MidiNote;
 use synth_engine_v2::{quantities::VoiceCount, time::FrameCount};
+use synth_native_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue};
 use synth_project_v2::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
-    identity::{InstrumentId, NodeId},
+    identity::InstrumentId,
 };
+
+pub(super) struct ArrangementUpdates {
+    pending: std::sync::Mutex<Option<ProjectSnapshot>>,
+    latest_ordinal: std::sync::atomic::AtomicU64,
+    wake: std::sync::Condvar,
+}
+
+impl ArrangementUpdates {
+    fn new(initial: ProjectRevision) -> Self {
+        Self {
+            pending: std::sync::Mutex::new(None),
+            latest_ordinal: std::sync::atomic::AtomicU64::new(initial.ordinal().as_u64()),
+            wake: std::sync::Condvar::new(),
+        }
+    }
+
+    fn push(&self, snapshot: ProjectSnapshot) -> Result<(), &'static str> {
+        let mut slot = self
+            .pending
+            .lock()
+            .map_err(|_| "Playback update queue unavailable")?;
+        self.latest_ordinal
+            .fetch_max(snapshot.revision().ordinal().as_u64(), Ordering::AcqRel);
+        *slot = Some(snapshot);
+        drop(slot);
+        self.wake.notify_one();
+        Ok(())
+    }
+
+    fn advance_synced_ordinal(&self, revision: ProjectRevision) {
+        self.latest_ordinal
+            .fetch_max(revision.ordinal().as_u64(), Ordering::AcqRel);
+    }
+
+    pub(super) fn latest_ordinal(&self) -> u64 {
+        self.latest_ordinal.load(Ordering::Acquire)
+    }
+
+    fn has_newer(&self, revision: ProjectRevision) -> bool {
+        self.latest_ordinal() > revision.ordinal().as_u64()
+    }
+
+    pub(super) fn wake(&self) {
+        self.wake.notify_all();
+    }
+
+    pub(super) fn push_if_latest(
+        &self,
+        snapshot: ProjectSnapshot,
+    ) -> Result<bool, synth_project_v2::authoring::jobs::JobError> {
+        let mut slot = self
+            .pending
+            .lock()
+            .map_err(|_| synth_project_v2::authoring::jobs::JobError::Poisoned)?;
+        let ordinal = snapshot.revision().ordinal().as_u64();
+        if slot.is_none() && ordinal >= self.latest_ordinal.load(Ordering::Acquire) {
+            *slot = Some(snapshot);
+            drop(slot);
+            self.wake.notify_one();
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    pub(super) fn take_or_wait(
+        &self,
+        stopped: impl Fn() -> bool,
+    ) -> Result<Option<ProjectSnapshot>, synth_project_v2::authoring::jobs::JobError> {
+        let mut slot = self
+            .pending
+            .lock()
+            .map_err(|_| synth_project_v2::authoring::jobs::JobError::Poisoned)?;
+        loop {
+            if let Some(snapshot) = slot.take() {
+                return Ok(Some(snapshot));
+            }
+            if stopped() {
+                return Ok(None);
+            }
+            let (guard, _) = self
+                .wake
+                .wait_timeout(slot, std::time::Duration::from_millis(25))
+                .map_err(|_| synth_project_v2::authoring::jobs::JobError::Poisoned)?;
+            slot = guard;
+        }
+    }
+}
 
 enum Source {
     Key(InstrumentId, MidiNote),
@@ -33,6 +122,7 @@ enum Source {
     Arrangement {
         repeat: AtomicBool,
         seek: std::sync::Mutex<Option<SongTick>>,
+        updates: Arc<ArrangementUpdates>,
     },
 }
 
@@ -116,10 +206,25 @@ struct Report {
 enum Event {
     Position(SongTick),
     PatternPosition(PatternId, ClipTick),
-    Playing(synth_core_v2::DeviceSampleRate),
+    ArrangementPrepared(
+        synth_core_v2::DeviceSampleRate,
+        BTreeSet<LiveParameterTarget>,
+        Option<String>,
+    ),
+    ArrangementUpdated(
+        ProjectSnapshot,
+        BTreeSet<LiveParameterTarget>,
+        Option<String>,
+    ),
+    ArrangementLiveRejected(ProjectRevision),
+    ArrangementWarning(String),
     Bar(ProjectRevision),
     Applied,
-    Prepared(synth_core_v2::DeviceSampleRate, Vec<NodeId>, Option<String>),
+    Prepared(
+        synth_core_v2::DeviceSampleRate,
+        BTreeSet<LiveParameterTarget>,
+        Option<String>,
+    ),
     Rendering(VoiceCount, Option<synth_core_v2::DeviceSampleRate>),
     Silent,
     Finished,
@@ -131,13 +236,13 @@ enum Event {
 struct Draft {
     token: pert_ui::parameter::EditToken,
     edit: cutoff::Edit,
+    restore_value: Option<ParameterValue>,
 }
 
 struct State {
     current: RefCell<Option<Arc<Press>>>,
     cancelled: RefCell<Option<(Arc<Press>, String)>>,
-    rejected:
-        RefCell<std::collections::BTreeMap<NodeId, (pert_ui::parameter::EditToken, &'static str)>>,
+    rejected: RefCell<BTreeMap<LiveParameterTarget, (pert_ui::parameter::EditToken, &'static str)>>,
     rejection: Signal<String>,
     physical: Cell<Option<(InstrumentId, MidiNote)>>,
     hold: Signal<bool>,
@@ -149,10 +254,14 @@ struct State {
     live: Signal<String>,
     warning: Signal<String>,
     previous: Signal<String>,
-    waiting: Cell<Option<cutoff::PublicationId>>,
-    drafts: RefCell<std::collections::BTreeMap<NodeId, Draft>>,
+    waiting: Cell<Option<(cutoff::PublicationId, cutoff::Phase)>>,
+    drafts: RefCell<BTreeMap<LiveParameterTarget, Draft>>,
     rate: Cell<synth_core_v2::DeviceSampleRate>,
-    available: RefCell<Option<Vec<NodeId>>>,
+    available: RefCell<Option<BTreeSet<LiveParameterTarget>>>,
+    snapshot: RefCell<ProjectSnapshot>,
+    running_snapshot: RefCell<Option<ProjectSnapshot>>,
+    pending_committed: RefCell<VecDeque<(cutoff::PublicationId, ProjectSnapshot)>>,
+    arrangement_synced_ordinal: Cell<u64>,
     settled: Cell<bool>,
 }
 
@@ -162,15 +271,61 @@ impl State {
             self.rejected
                 .borrow()
                 .iter()
-                .map(|(node, (_, reason))| {
-                    format!(
-                        "Filter {} · Cutoff preview skipped · {reason}",
-                        node.as_u64()
-                    )
-                })
+                .map(|(target, (_, reason))| cutoff::format_rejection(target, reason))
                 .collect::<Vec<_>>()
                 .join(" · "),
         )
+    }
+
+    fn apply_prepared_targets(
+        &self,
+        press: &Arc<Press>,
+        rate: synth_core_v2::DeviceSampleRate,
+        targets: BTreeSet<LiveParameterTarget>,
+    ) -> Result<(), RuntimeError> {
+        self.rate.set(rate);
+        // A gesture can begin while device negotiation or preparation is still running.
+        let running = self.running_snapshot.borrow();
+        let mut drafts = self.drafts.borrow_mut();
+        drafts.retain(|target, draft| {
+            if !targets.contains(target) {
+                return false;
+            }
+            if target.cutoff_node().is_some() {
+                let nyquist = rate.as_f32() / 2.0;
+                draft.restore_value = draft
+                    .restore_value
+                    .filter(|val| val.as_f32() < nyquist)
+                    .or_else(|| {
+                        running
+                            .as_ref()
+                            .and_then(|snap| cutoff::read_target_value(snap, target))
+                            .filter(|val| val.as_f32() < nyquist)
+                    });
+                if draft.edit.value.as_f32() >= nyquist {
+                    self.rejected
+                        .borrow_mut()
+                        .insert(target.clone(), (draft.token.clone(), "At or above Nyquist"));
+                    return false;
+                }
+            }
+            draft.restore_value.is_some()
+        });
+        drop(running);
+        self.rejected
+            .borrow_mut()
+            .retain(|target, _| targets.contains(target));
+        self.show_rejections()?;
+        for draft in drafts.values() {
+            let publication = press
+                .controls
+                .publish(draft.edit.clone())
+                .map_err(pert_ui::ApplicationError::new)?;
+            self.waiting
+                .set(Some((publication.id, publication.edit.phase)));
+        }
+        self.available.replace(Some(targets));
+        Ok(())
     }
 
     fn end_controls(&self) -> Result<(), RuntimeError> {
@@ -179,6 +334,8 @@ impl State {
         self.rejected.borrow_mut().clear();
         self.rejection.set(String::new())?;
         self.drafts.borrow_mut().clear();
+        self.running_snapshot.take();
+        self.pending_committed.borrow_mut().clear();
         self.previous.set(String::new())?;
         self.warning.set(String::new())?;
         self.live.set(if self.waiting.take().is_some() {
@@ -218,6 +375,46 @@ impl State {
         if let Event::Position(at) = report.event {
             return self.position.set(Some(at));
         }
+        if matches!(report.event, Event::Applied) {
+            // Take the single-slot UI receipt before reading the committed watermark so a
+            // concurrent commit confirmed before take_receipt() is always observed here, and any
+            // commit confirmed after take_receipt() triggers a fresh Event::Applied wake-up.
+            let receipt = press
+                .controls
+                .take_receipt()
+                .map_err(pert_ui::ApplicationError::new)?;
+            let committed_id = press.controls.last_committed();
+            let mut newest_confirmed = None;
+            {
+                let mut pending = self.pending_committed.borrow_mut();
+                while pending.front().is_some_and(|(id, _)| *id <= committed_id) {
+                    if let Some((_, snap)) = pending.pop_front() {
+                        newest_confirmed = Some(snap);
+                    }
+                }
+            }
+            if let Some(confirmed) = newest_confirmed {
+                self.running_snapshot.replace(Some(confirmed));
+            }
+            if let Some(publication) = receipt
+                && self
+                    .waiting
+                    .get()
+                    .is_some_and(|(id, _)| id == publication.id)
+            {
+                self.waiting.set(None);
+                self.live.set(cutoff::format_applied(&publication.edit))?;
+            }
+            let dismissed_id = press.controls.last_dismissed();
+            if self
+                .waiting
+                .get()
+                .is_some_and(|(id, phase)| phase != cutoff::Phase::Committed && id <= dismissed_id)
+            {
+                self.waiting.set(None);
+            }
+            return Ok(());
+        }
         let route = if press.output.is_some() {
             "Audio output"
         } else {
@@ -225,14 +422,105 @@ impl State {
         };
         let Some((instrument, _)) = press.source.patch() else {
             let message = match report.event {
-                Event::Playing(rate) => {
+                Event::ArrangementPrepared(rate, targets, warning) => {
+                    self.apply_prepared_targets(press, rate, targets)?;
+                    self.warning.set(warning.unwrap_or_default())?;
                     return self.status.set(format!(
                         "Playing arrangement · {route} · {} Hz",
                         rate.as_u32()
                     ));
                 }
+                Event::ArrangementUpdated(installed_snapshot, targets, warning) => {
+                    let latest_doc = self.snapshot.borrow().clone();
+                    let synced_revision = if sounds_the_same(&installed_snapshot, &latest_doc) {
+                        if let Source::Arrangement { updates, .. } = &press.source {
+                            updates.advance_synced_ordinal(latest_doc.revision());
+                        }
+                        latest_doc.revision()
+                    } else {
+                        installed_snapshot.revision()
+                    };
+                    self.arrangement_synced_ordinal
+                        .set(synced_revision.ordinal().as_u64());
+                    let nyquist = self.rate.get().as_f32() / 2.0;
+                    self.drafts.borrow_mut().retain(|target, draft| {
+                        if !targets.contains(target) {
+                            return false;
+                        }
+                        let baseline = cutoff::read_target_value(&installed_snapshot, target)
+                            .filter(|val| target.cutoff_node().is_none() || val.as_f32() < nyquist);
+                        match baseline {
+                            Some(val) => {
+                                draft.restore_value = Some(val);
+                                true
+                            }
+                            None => false,
+                        }
+                    });
+                    self.running_snapshot.replace(Some(installed_snapshot));
+                    self.pending_committed.borrow_mut().clear();
+                    self.rejected
+                        .borrow_mut()
+                        .retain(|target, _| targets.contains(target));
+                    self.show_rejections()?;
+                    self.available.replace(Some(targets));
+                    self.warning.set(warning.unwrap_or_default())?;
+                    if self
+                        .waiting
+                        .get()
+                        .is_some_and(|(_, phase)| phase == cutoff::Phase::Committed)
+                    {
+                        self.waiting.set(None);
+                    }
+                    let has_newer = matches!(
+                        &press.source,
+                        Source::Arrangement { updates, .. } if updates.has_newer(synced_revision)
+                    );
+                    if !has_newer {
+                        self.live.set(format!(
+                            "Arrangement · revision {}",
+                            synced_revision.ordinal().as_u64()
+                        ))?;
+                    }
+                    return Ok(());
+                }
+                Event::ArrangementLiveRejected(_rejected_revision) => {
+                    // A committed edit was rejected by the live lane (e.g. out-of-domain value or
+                    // target dropped concurrently). Desynchronize and fall back to full compilation
+                    // of the latest snapshot so playback never silently diverges from the project.
+                    self.arrangement_synced_ordinal.set(0);
+                    self.pending_committed.borrow_mut().clear();
+                    if self
+                        .waiting
+                        .get()
+                        .is_some_and(|(_, phase)| phase == cutoff::Phase::Committed)
+                    {
+                        self.waiting.set(None);
+                    }
+                    let latest = self.snapshot.borrow().clone();
+                    if let Source::Arrangement { updates, .. } = &press.source
+                        && arrangement_refusal(latest.document().data()).is_none()
+                        && super::arrangement::regular_meter(&latest)
+                    {
+                        if let Err(reason) = updates.push(latest) {
+                            return self.warning.set(format!("Edit pending · {reason}"));
+                        }
+                        return self.live.set("Updating arrangement".into());
+                    }
+                    return self
+                        .warning
+                        .set("Edit pending · Live parameter update rejected".into());
+                }
+                Event::ArrangementWarning(reason) => {
+                    eprintln!("[studio] arrangement warning: {reason}");
+                    self.live.set(String::new())?;
+                    return self.warning.set(reason);
+                }
                 Event::Finished => "Arrangement finished".to_owned(),
-                Event::Failed(reason) => format!("Cannot play arrangement · {reason}"),
+                Event::Failed(reason) => {
+                    eprintln!("[studio] arrangement playback failed: {reason}");
+                    format!("Cannot play arrangement · {reason}")
+                }
                 _ => return Ok(()),
             };
             self.current.take();
@@ -242,7 +530,13 @@ impl State {
         let note = press.source.label();
         let id = instrument.as_u64();
         let text = match report.event {
-            Event::Playing(_) | Event::Position(_) | Event::PatternPosition(..) => return Ok(()),
+            Event::ArrangementPrepared(..)
+            | Event::ArrangementUpdated(..)
+            | Event::ArrangementLiveRejected(_)
+            | Event::ArrangementWarning(_)
+            | Event::Applied
+            | Event::Position(_)
+            | Event::PatternPosition(..) => return Ok(()),
             Event::Bar(revision) => {
                 let Source::Pattern(_, _, sequence) = &press.source else {
                     return Ok(());
@@ -258,56 +552,8 @@ impl State {
                     revision.ordinal().as_u64()
                 ));
             }
-            Event::Applied => {
-                if let Some(publication) = press
-                    .controls
-                    .take_receipt()
-                    .map_err(pert_ui::ApplicationError::new)?
-                    && self.waiting.get() == Some(publication.id)
-                {
-                    let edit = publication.edit;
-                    self.waiting.set(None);
-                    self.live.set(format!(
-                        "Cutoff {} Hz {} · Filter {}",
-                        edit.frequency.as_hertz().as_f32(),
-                        match edit.phase {
-                            cutoff::Phase::Committed => "applied",
-                            cutoff::Phase::Preview => "preview",
-                            cutoff::Phase::Restored => "restored",
-                        },
-                        edit.node.as_u64()
-                    ))?;
-                }
-                return Ok(());
-            }
-            Event::Prepared(rate, nodes, warning) => {
-                self.rate.set(rate);
-                // A gesture can begin while device negotiation is still running.
-                let mut drafts = self.drafts.borrow_mut();
-                drafts.retain(|node, draft| {
-                    if !nodes.contains(node) {
-                        return false;
-                    }
-                    if draft.edit.frequency.as_hertz().as_f32() >= rate.as_f32() / 2.0 {
-                        self.rejected
-                            .borrow_mut()
-                            .insert(*node, (draft.token.clone(), "At or above Nyquist"));
-                        return false;
-                    }
-                    true
-                });
-                self.rejected
-                    .borrow_mut()
-                    .retain(|node, _| nodes.contains(node));
-                self.show_rejections()?;
-                for draft in drafts.values() {
-                    let publication = press
-                        .controls
-                        .publish(draft.edit)
-                        .map_err(pert_ui::ApplicationError::new)?;
-                    self.waiting.set(Some(publication.id));
-                }
-                self.available.replace(Some(nodes));
+            Event::Prepared(rate, targets, warning) => {
+                self.apply_prepared_targets(press, rate, targets)?;
                 return self.warning.set(warning.unwrap_or_default());
             }
             Event::Rendering(voices, rate) if !press.released() => {
@@ -345,6 +591,7 @@ impl State {
                 }
             }
             Event::Failed(reason) => {
+                eprintln!("[studio] preview failed ({note} · Instrument {id}): {reason}");
                 self.current.take();
                 self.waiting.set(None);
                 self.end_controls()?;
@@ -383,7 +630,6 @@ fn arrangement_refusal(
 }
 
 pub(super) struct Controller {
-    snapshot: RefCell<ProjectSnapshot>,
     state: Rc<State>,
     summary: ReadSignal<String>,
     requests: SyncSender<Request>,
@@ -412,6 +658,10 @@ impl Controller {
             drafts: RefCell::default(),
             rate: Cell::new(synth_core_v2::DeviceSampleRate::DVD_QUALITY),
             available: RefCell::default(),
+            snapshot: RefCell::new(snapshot),
+            running_snapshot: RefCell::default(),
+            pending_committed: RefCell::default(),
+            arrangement_synced_ordinal: Cell::new(0),
             settled: Cell::new(false),
         });
         let summary = ReadSignal::combine(
@@ -453,7 +703,6 @@ impl Controller {
             .spawn(move || worker::run(incoming, sender))
             .map_err(pert_ui::ApplicationError::new)?;
         Ok(Rc::new(Self {
-            snapshot: RefCell::new(snapshot),
             state,
             summary,
             requests,
@@ -463,44 +712,46 @@ impl Controller {
     }
     pub(super) fn dial_preview(self: &Rc<Self>) -> crate::song::DialPreview {
         let controller = Rc::downgrade(self);
-        Rc::new(move |node, token, value| {
+        Rc::new(move |target, token, value| {
             if let Some(owner) = controller.upgrade() {
-                owner.preview_cutoff(node, token, value);
+                owner.preview_parameter(target, token, value);
             }
         })
     }
 
     // Parameter delivery can run during teardown. Only touch local state and
     // the cold queue here. Mailbox handlers write UI signals after delivery.
-    fn preview_cutoff(
+    fn preview_parameter(
         &self,
-        node: NodeId,
+        target: &LiveParameterTarget,
         token: &pert_ui::parameter::EditToken,
-        value: crate::song::CutoffGesture,
+        value: crate::song::LiveGesture,
     ) {
-        use crate::song::CutoffGesture;
-        use synth_project_v2::graph::NodeDefinition;
+        use crate::song::LiveGesture;
         let state = &self.state;
         let Some(press) = state.current.borrow().clone() else {
-            return;
-        };
-        let Source::Key(instrument, _) = press.source else {
             return;
         };
         let available = state.available.borrow();
         if available
             .as_ref()
-            .is_some_and(|nodes| !nodes.contains(&node))
+            .is_some_and(|targets| !targets.contains(target))
         {
             return;
         }
-        let snapshot = self.snapshot.borrow();
+        let is_cutoff = target.cutoff_node().is_some();
+        let snapshot = state.snapshot.borrow();
         let mut drafts = state.drafts.borrow_mut();
         let rejection = match value {
-            CutoffGesture::Invalid => Some("Invalid frequency"),
-            CutoffGesture::Preview(frequency)
-                if available.is_some()
-                    && frequency.as_hertz().as_f32() >= state.rate.get().as_f32() / 2.0 =>
+            LiveGesture::Invalid => Some(if is_cutoff {
+                "Invalid frequency"
+            } else {
+                "Invalid value"
+            }),
+            LiveGesture::Preview(param_value)
+                if is_cutoff
+                    && available.is_some()
+                    && param_value.as_f32() >= state.rate.get().as_f32() / 2.0 =>
             {
                 Some("At or above Nyquist")
             }
@@ -510,52 +761,112 @@ impl Controller {
             state
                 .rejected
                 .borrow_mut()
-                .insert(node, (token.clone(), reason));
+                .insert(target.clone(), (token.clone(), reason));
             self.wake_ui();
             return;
         }
         if state
             .rejected
             .borrow()
-            .get(&node)
+            .get(target)
             .is_some_and(|(owner, _)| owner == token)
         {
-            state.rejected.borrow_mut().remove(&node);
+            state.rejected.borrow_mut().remove(target);
             self.wake_ui();
         }
-        let (phase, frequency) = if let CutoffGesture::Preview(frequency) = value {
-            (cutoff::Phase::Preview, frequency)
-        } else {
-            // A successful write or an external update already superseded the draft.
-            if drafts.get(&node).map(|d| &d.token) != Some(token) {
+        let nyquist = state.rate.get().as_f32() / 2.0;
+        let valid_for_plan =
+            |val: ParameterValue| !is_cutoff || available.is_none() || val.as_f32() < nyquist;
+        let running_baseline = || {
+            state
+                .running_snapshot
+                .borrow()
+                .as_ref()
+                .and_then(|snap| cutoff::read_target_value(snap, target))
+                .filter(|val| valid_for_plan(*val))
+        };
+        let arrangement_unsynced = matches!(press.source, Source::Arrangement { .. })
+            && state.arrangement_synced_ordinal.get() != snapshot.revision().ordinal().as_u64();
+        let (phase, param_value, restore_value) = if let LiveGesture::Preview(param_value) = value {
+            let restore_value = drafts
+                .get(target)
+                .filter(|d| &d.token == token)
+                .map_or_else(
+                    || {
+                        if arrangement_unsynced {
+                            running_baseline()
+                        } else {
+                            cutoff::read_target_value(&snapshot, target)
+                                .filter(|val| valid_for_plan(*val))
+                                .or_else(running_baseline)
+                        }
+                    },
+                    |d| d.restore_value,
+                );
+            if available.is_some() && restore_value.is_none() {
+                state
+                    .rejected
+                    .borrow_mut()
+                    .insert(target.clone(), (token.clone(), "Cannot restore baseline"));
+                self.wake_ui();
                 return;
             }
-            drafts.remove(&node);
-            let Some(NodeDefinition::Filter(filter)) = snapshot
-                .document()
-                .data()
-                .instruments
-                .iter()
-                .find(|i| i.id == instrument)
-                .and_then(|i| i.patch.graph.nodes.iter().find(|n| n.id == node))
-                .map(|n| &n.definition)
-            else {
+            (cutoff::Phase::Preview, param_value, restore_value)
+        } else {
+            // A successful write or an external update already superseded the draft.
+            if drafts.get(target).map(|d| &d.token) != Some(token) {
+                return;
+            }
+            let draft = drafts.remove(target);
+            let restored = if arrangement_unsynced {
+                draft
+                    .and_then(|d| d.restore_value)
+                    .filter(|val| valid_for_plan(*val))
+                    .or_else(running_baseline)
+            } else {
+                cutoff::read_target_value(&snapshot, target)
+                    .filter(|val| valid_for_plan(*val))
+                    .or_else(|| {
+                        draft
+                            .and_then(|d| d.restore_value)
+                            .filter(|val| valid_for_plan(*val))
+                    })
+                    .or_else(running_baseline)
+            };
+            let Some(restored) = restored else {
+                // Defensive fallback if no valid baseline remains: clear any cached
+                // arrangement override without submitting an out-of-domain value.
+                if available.is_some()
+                    && let Err(error) = press.controls.clear_override(target.clone())
+                {
+                    self.cancel_with_reason(format!("Live preview failed: {error}"));
+                }
                 return;
             };
-            (cutoff::Phase::Restored, filter.cutoff)
+            (cutoff::Phase::Restored, restored, None)
+        };
+        let edit_revision = if phase == cutoff::Phase::Restored {
+            state
+                .running_snapshot
+                .borrow()
+                .as_ref()
+                .map_or(snapshot.revision(), ProjectSnapshot::revision)
+        } else {
+            snapshot.revision()
         };
         let edit = cutoff::Edit {
-            revision: snapshot.revision(),
-            node,
-            frequency,
+            revision: edit_revision,
+            target: target.clone(),
+            value: param_value,
             phase,
         };
         if phase == cutoff::Phase::Preview {
             drafts.insert(
-                node,
+                target.clone(),
                 Draft {
                     token: token.clone(),
-                    edit,
+                    edit: edit.clone(),
+                    restore_value,
                 },
             );
         }
@@ -563,9 +874,11 @@ impl Controller {
             return;
         }
         match press.controls.publish(edit) {
-            Ok(publication) => state.waiting.set(Some(publication.id)),
+            Ok(publication) => state
+                .waiting
+                .set(Some((publication.id, publication.edit.phase))),
             Err(error) => {
-                self.cancel_with_reason(format!("Cutoff preview failed: {error}"));
+                self.cancel_with_reason(format!("Live preview failed: {error}"));
             }
         }
     }
@@ -619,7 +932,7 @@ impl Controller {
             return Ok(false);
         };
         let note = first.pitch;
-        let revision = self.snapshot.borrow().revision();
+        let revision = self.state.snapshot.borrow().revision();
         self.start(Source::Pattern(
             instrument,
             note,
@@ -666,7 +979,7 @@ impl Controller {
     }
     pub(super) fn play(&self) -> Result<(), RuntimeError> {
         self.state.finish_cancel(false)?;
-        let snapshot = self.snapshot.borrow();
+        let snapshot = self.state.snapshot.borrow();
         if let Some(message) = arrangement_refusal(snapshot.document().data()) {
             return self.state.status.set(message.into());
         }
@@ -676,10 +989,12 @@ impl Controller {
                 .status
                 .set("Arrangement playback requires constant 4/4".into());
         }
+        let initial_revision = snapshot.revision();
         drop(snapshot);
         self.start(Source::Arrangement {
             repeat: AtomicBool::new(self.state.repeat.get()?),
             seek: Default::default(),
+            updates: Arc::new(ArrangementUpdates::new(initial_revision)),
         })
         .map(|_| ())
     }
@@ -735,7 +1050,7 @@ impl Controller {
             )?;
             return Ok(false);
         }
-        let snapshot = self.snapshot.borrow().clone();
+        let snapshot = self.state.snapshot.borrow().clone();
         let output = state.audio.get()?.then(|| {
             state
                 .current
@@ -764,6 +1079,7 @@ impl Controller {
             stop: AtomicBool::new(false),
         });
         let mut accepted = false;
+        let running_snapshot = snapshot.clone();
         let message = match self.requests.try_send(Request {
             press: press.clone(),
             snapshot,
@@ -773,6 +1089,13 @@ impl Controller {
                 if !looping {
                     state.physical.set(press.source.patch());
                 }
+                if matches!(press.source, Source::Arrangement { .. }) {
+                    state
+                        .arrangement_synced_ordinal
+                        .set(press.revision.ordinal().as_u64());
+                }
+                state.running_snapshot.replace(Some(running_snapshot));
+                state.pending_committed.borrow_mut().clear();
                 let previous = state.current.replace(Some(press));
                 state.previous.set(
                     previous
@@ -889,13 +1212,16 @@ impl Controller {
         self.state.physical.set(None);
         let press = self.state.current.take()?;
         press.stop.store(true, Ordering::Release);
+        if let Source::Arrangement { updates, .. } = &press.source {
+            updates.wake();
+        }
         if let Some(output) = &press.output {
             output.cancel();
         }
         Some(press)
     }
     pub(super) fn changed(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
-        let before = self.snapshot.replace(snapshot.clone());
+        let before = self.state.snapshot.replace(snapshot.clone());
         self.state.finish_cancel(false)?;
         let current = self.state.current.borrow().clone();
         let Some(press) = current else {
@@ -904,10 +1230,101 @@ impl Controller {
         };
         // Moving a module or renaming an instrument leaves the sound playing.
         if sounds_the_same(&before, snapshot) {
+            if let Source::Arrangement { updates, .. } = &press.source
+                && self.state.arrangement_synced_ordinal.get()
+                    == before.revision().ordinal().as_u64()
+            {
+                self.state
+                    .arrangement_synced_ordinal
+                    .set(snapshot.revision().ordinal().as_u64());
+                if self.state.pending_committed.borrow().is_empty() {
+                    self.state.running_snapshot.replace(Some(snapshot.clone()));
+                }
+                updates.advance_synced_ordinal(snapshot.revision());
+            }
             return Ok(());
         }
         let mut reason = "Project changed".to_owned();
-        if let Source::Pattern(_, _, sequence) = &press.source {
+        if let Source::Arrangement { updates, .. } = &press.source {
+            let same_instance = before.revision().instance() == snapshot.revision().instance();
+            if same_instance
+                && arrangement_refusal(snapshot.document().data()).is_none()
+                && super::arrangement::regular_meter(snapshot)
+            {
+                let synced = self.state.arrangement_synced_ordinal.get()
+                    == before.revision().ordinal().as_u64();
+                if synced
+                    && let Some(edits) =
+                        cutoff::classify(&before, snapshot, cutoff::Scope::Arrangement)
+                {
+                    let nyquist = self.state.rate.get().as_f32() / 2.0;
+                    let can_live = self
+                        .state
+                        .available
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|targets| {
+                            edits.iter().all(|edit| {
+                                targets.contains(&edit.target)
+                                    && (edit.target.cutoff_node().is_none()
+                                        || edit.value.as_f32() < nyquist)
+                            })
+                        });
+                    if can_live {
+                        let any_cutoff = edits.iter().any(|e| e.target.cutoff_node().is_some());
+                        let mut cleared_rejection = false;
+                        for edit in &edits {
+                            if self
+                                .state
+                                .rejected
+                                .borrow_mut()
+                                .remove(&edit.target)
+                                .is_some()
+                            {
+                                cleared_rejection = true;
+                            }
+                            self.state.drafts.borrow_mut().remove(&edit.target);
+                        }
+                        if cleared_rejection {
+                            self.state.show_rejections()?;
+                        }
+                        let mut last_pub = None;
+                        let mut failed = false;
+                        for edit in edits {
+                            match press.controls.publish(edit) {
+                                Ok(publication) => last_pub = Some(publication.id),
+                                Err(_) => {
+                                    failed = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if !failed && let Some(pub_id) = last_pub {
+                            self.state
+                                .arrangement_synced_ordinal
+                                .set(snapshot.revision().ordinal().as_u64());
+                            self.state
+                                .pending_committed
+                                .borrow_mut()
+                                .push_back((pub_id, snapshot.clone()));
+                            updates.advance_synced_ordinal(snapshot.revision());
+                            self.state
+                                .waiting
+                                .set(Some((pub_id, cutoff::Phase::Committed)));
+                            return self.state.live.set(if any_cutoff {
+                                "Applying cutoff".into()
+                            } else {
+                                "Applying live edit".into()
+                            });
+                        }
+                    }
+                }
+                match updates.push(snapshot.clone()) {
+                    Ok(()) => return self.state.live.set("Updating arrangement".into()),
+                    Err(message) => reason = message.to_owned(),
+                }
+            }
+        } else if let Source::Pattern(instrument, _, sequence) = &press.source {
             match sequence.update(&before, snapshot) {
                 Ok(()) => {
                     return self.state.live.set(format!(
@@ -915,36 +1332,26 @@ impl Controller {
                         sequence.id().as_u64()
                     ));
                 }
-                Err(message) => reason = message.to_owned(),
+                Err(message) => {
+                    if let Some(edits) =
+                        cutoff::classify(&before, snapshot, cutoff::Scope::Instrument(*instrument))
+                    {
+                        match self.apply_live_edits(&press, snapshot, edits)? {
+                            Ok(()) => return Ok(()),
+                            Err(live_reason) => reason = live_reason,
+                        }
+                    } else {
+                        reason = message.to_owned();
+                    }
+                }
             }
         } else if let Source::Key(instrument, _) = press.source
-            && let Some(edit) = cutoff::classify(&before, snapshot, instrument)
+            && let Some(edits) =
+                cutoff::classify(&before, snapshot, cutoff::Scope::Instrument(instrument))
         {
-            if self
-                .state
-                .rejected
-                .borrow_mut()
-                .remove(&edit.node)
-                .is_some()
-            {
-                self.state.show_rejections()?;
-            }
-            self.state.drafts.borrow_mut().remove(&edit.node);
-            match self.state.available.borrow().as_ref() {
-                Some(nodes) if nodes.contains(&edit.node) => match press.controls.publish(edit) {
-                    Ok(publication) => {
-                        self.state.waiting.set(Some(publication.id));
-                        return self.state.live.set("Applying cutoff".into());
-                    }
-                    Err(error) => reason = error.to_string(),
-                },
-                Some(_) => {
-                    reason = format!(
-                        "Live cutoff unavailable for filter {} · Press again to rebuild",
-                        edit.node.as_u64()
-                    )
-                }
-                None => reason = "Patch changed during preparation · Press again to rebuild".into(),
+            match self.apply_live_edits(&press, snapshot, edits)? {
+                Ok(()) => return Ok(()),
+                Err(live_reason) => reason = live_reason,
             }
         }
         let _retired = self.invalidate();
@@ -961,6 +1368,72 @@ impl Controller {
         self.state
             .status
             .set(press.diagnostic(format!("Preview stopped · {reason}")))
+    }
+
+    fn apply_live_edits(
+        &self,
+        press: &Arc<Press>,
+        snapshot: &ProjectSnapshot,
+        edits: Vec<cutoff::Edit>,
+    ) -> Result<Result<(), String>, RuntimeError> {
+        let mut cleared_rejection = false;
+        for edit in &edits {
+            if self
+                .state
+                .rejected
+                .borrow_mut()
+                .remove(&edit.target)
+                .is_some()
+            {
+                cleared_rejection = true;
+            }
+            self.state.drafts.borrow_mut().remove(&edit.target);
+        }
+        if cleared_rejection {
+            self.state.show_rejections()?;
+        }
+        let available = self.state.available.borrow();
+        let Some(targets) = available.as_ref() else {
+            return Ok(Err(
+                "Patch changed during preparation · Press again to rebuild".into(),
+            ));
+        };
+        for edit in &edits {
+            if !targets.contains(&edit.target) {
+                return Ok(Err(if let Some(node) = edit.target.cutoff_node() {
+                    format!(
+                        "Live cutoff unavailable for filter {} · Press again to rebuild",
+                        node.as_u64()
+                    )
+                } else {
+                    "Live parameter unavailable · Press again to rebuild".into()
+                }));
+            }
+        }
+        drop(available);
+        let any_cutoff = edits.iter().any(|edit| edit.target.cutoff_node().is_some());
+        let mut last_pub = None;
+        for edit in edits {
+            match press.controls.publish(edit) {
+                Ok(publication) => last_pub = Some(publication.id),
+                Err(error) => return Ok(Err(error.to_string())),
+            }
+        }
+        if let Some(pub_id) = last_pub {
+            self.state
+                .pending_committed
+                .borrow_mut()
+                .push_back((pub_id, snapshot.clone()));
+            self.state
+                .waiting
+                .set(Some((pub_id, cutoff::Phase::Committed)));
+            self.state.live.set(if any_cutoff {
+                "Applying cutoff".into()
+            } else {
+                "Applying live edit".into()
+            })?;
+        }
+        Ok(Ok(()))
     }
 }
 
@@ -1110,25 +1583,24 @@ mod tests {
         });
         state.current.replace(Some(press.clone()));
         for phase in [cutoff::Phase::Preview, cutoff::Phase::Restored] {
+            let filter_target = LiveParameterTarget::filter_cutoff(
+                synth_project_v2::identity::NodeId::try_from(43)?,
+            );
             let edit = cutoff::Edit {
                 phase,
                 revision,
-                node: synth_project_v2::identity::NodeId::try_from(43)?,
-                frequency: synth_project_v2::values::Frequency::try_from(
-                    synth_core_v2::Hertz::new(700.)?,
-                )?,
+                target: filter_target.clone(),
+                value: synth_native_render::owned_patch::jobs::ParameterValue::new(700.)?,
             };
-            let first = press.controls.publish(edit)?;
+            let first = press.controls.publish(edit.clone())?;
             assert!(press.controls.acknowledge(first)?);
             press.controls.publish(cutoff::Edit {
                 phase: cutoff::Phase::Preview,
-                frequency: synth_project_v2::values::Frequency::try_from(
-                    synth_core_v2::Hertz::new(900.)?,
-                )?,
-                ..edit
+                value: synth_native_render::owned_patch::jobs::ParameterValue::new(900.)?,
+                ..edit.clone()
             })?;
             let last = press.controls.publish(edit)?;
-            state.waiting.set(Some(last.id));
+            state.waiting.set(Some((last.id, last.edit.phase)));
             let applied = || {
                 state.receive(Report {
                     press: press.clone(),
@@ -1136,7 +1608,7 @@ mod tests {
                 })
             };
             applied()?;
-            assert_eq!(state.waiting.get(), Some(last.id));
+            assert_eq!(state.waiting.get(), Some((last.id, last.edit.phase)));
             assert!(press.controls.acknowledge(last)?);
             applied()?;
             assert_eq!(state.waiting.get(), None);
@@ -1181,13 +1653,14 @@ mod tests {
         let edit = cutoff::Edit {
             phase: cutoff::Phase::Committed,
             revision,
-            node: synth_project_v2::identity::NodeId::try_from(43)?,
-            frequency: synth_project_v2::values::Frequency::try_from(synth_core_v2::Hertz::new(
-                700.,
-            )?)?,
+            target: LiveParameterTarget::filter_cutoff(
+                synth_project_v2::identity::NodeId::try_from(43)?,
+            ),
+            value: synth_native_render::owned_patch::jobs::ParameterValue::new(700.)?,
         };
         let publication = old.controls.publish(edit)?;
-        state.waiting.set(Some(publication.id));
+        let pub_id = publication.id;
+        state.waiting.set(Some((pub_id, cutoff::Phase::Committed)));
         assert!(old.controls.acknowledge(publication)?);
         for event in [
             Event::Applied,
@@ -1203,7 +1676,10 @@ mod tests {
         }
         assert!(state.hold.get()?);
         assert_eq!(state.status.get()?, preparing);
-        assert_eq!(state.waiting.get(), Some(publication.id));
+        assert_eq!(
+            state.waiting.get(),
+            Some((pub_id, cutoff::Phase::Committed))
+        );
         assert_eq!(controller.held(), Some((instrument, note)));
         let active = state.current.borrow().clone().ok_or("new request")?;
         controller.stop()?;

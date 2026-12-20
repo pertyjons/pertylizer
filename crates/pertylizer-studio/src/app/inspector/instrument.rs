@@ -491,7 +491,7 @@ impl Settings {
                     Ok(set(i, P::PreviewOctave(octave)))
                 },
             )?,
-            volume: Number::new(
+            volume: Number::new_live(
                 ui,
                 e,
                 i,
@@ -501,8 +501,12 @@ impl Settings {
                     let volume = UnitValue::try_from(v)?;
                     Ok(mix(i, |mix| mix.volume = volume))
                 },
+                synth_native_render::owned_patch::jobs::LiveParameterTarget::ChannelMix {
+                    channel: i.channel.id,
+                    parameter: synth_project_v2::timeline::MixParameter::Volume,
+                },
             )?,
-            pan: Number::new(
+            pan: Number::new_live(
                 ui,
                 e,
                 i,
@@ -512,6 +516,10 @@ impl Settings {
                     let pan = Pan::try_from(v)?;
                     Ok(mix(i, |mix| mix.pan = pan))
                 },
+                synth_native_render::owned_patch::jobs::LiveParameterTarget::ChannelMix {
+                    channel: i.channel.id,
+                    parameter: synth_project_v2::timeline::MixParameter::Pan,
+                },
             )?,
             mute: Setting::new(
                 ui,
@@ -520,7 +528,7 @@ impl Settings {
                 |i| i.channel.mix.mute,
                 |_, i, v| Ok(mix(i, |mix| mix.mute = v)),
             ),
-            trim: Number::new(
+            trim: Number::new_live(
                 ui,
                 e,
                 i,
@@ -532,8 +540,11 @@ impl Settings {
                         trim: gain(v)?,
                     }))
                 },
+                synth_native_render::owned_patch::jobs::LiveParameterTarget::InstanceTrim {
+                    instrument: i.id,
+                },
             )?,
-            patch_trim: Number::new(
+            patch_trim: Number::new_live(
                 ui,
                 e,
                 i,
@@ -545,6 +556,9 @@ impl Settings {
                         patch: i.patch.id,
                         trim: gain(v)?,
                     }))
+                },
+                synth_native_render::owned_patch::jobs::LiveParameterTarget::PatchTrim {
+                    patch: i.patch.id,
                 },
             )?,
             oversampling: Setting::new(

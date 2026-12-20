@@ -81,6 +81,11 @@ impl SessionAudio {
         {
             return Some(PlanReplacementRefusal::NotFresh);
         }
+        if self.runtime.parameters.has_cells() {
+            return Some(PlanReplacementRefusal::Continuation(
+                crate::plan::ContinuationError::Unavailable,
+            ));
+        }
         if let Err(error) = self
             .renderer
             .continuation_preflight(&candidate.audio.renderer, &continuation.proof)
@@ -139,6 +144,7 @@ impl SessionAudio {
         candidate: &mut PreparedPlanReplacement,
         error: ScheduledRenderError,
     ) {
+        self.runtime.parameters.cancel_all();
         self.fault = Some(error);
         self.runtime.closed = true;
         self.runtime.state = PlaybackState::Unavailable;
@@ -180,6 +186,7 @@ impl SessionAudio {
             if belongs {
                 self.interrupt_continuation(candidate, error);
             } else {
+                self.runtime.parameters.cancel_all();
                 self.fault = Some(error);
                 self.runtime.closed = true;
             }
