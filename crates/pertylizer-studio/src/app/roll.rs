@@ -4,6 +4,7 @@ pub(super) mod inspector;
 pub(super) mod panels;
 mod properties;
 mod selection;
+mod transform;
 use super::{
     Session, SongOwner,
     keyboard::note_name,
@@ -33,7 +34,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let owner = session.owner.clone();
     let navigation = nav.clone();
     let feedback = message.clone();
-    let inspector = inspector::Inspector::new(ui);
+    let inspector = inspector::Inspector::new(ui)?;
     let next = inspector.clone();
     let new = Button::new("New bar", move |_| {
         let before = owner.borrow().core.snapshot();
@@ -150,7 +151,8 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             .key("roll"),
         panels::Editor::Patterns,
         "patterns-viewport",
-        inspector.controller.expanded_binding(ui, "inspector")?,
+        inspector.details_open(ui)?,
+        inspector.transform.clone(),
     ))
 }
 
@@ -320,6 +322,7 @@ impl Drag {
 
 #[derive(PartialEq)]
 struct Inputs {
+    draft: Option<std::rc::Rc<transform::Draft>>,
     revision: ProjectRevision,
     selected: Option<PatternId>,
     wide: bool,
@@ -471,7 +474,9 @@ impl Component for Roll {
         let ghosts = cx.read(&self.options.ghosts)?;
         let reference = cx.read(&self.options.reference)?;
         self.playback(cx, selected, reference)?;
+        let draft = self.read_draft(cx, revision, selected, poly)?;
         let inputs = Inputs {
+            draft: draft.clone(),
             revision,
             selected,
             wide,
@@ -486,10 +491,11 @@ impl Component for Roll {
         }
         self.cache = Some(inputs);
         self.snap = snap;
-        self.lane = lane;
+        self.lane = lane || draft.as_ref().is_some_and(|d| d.velocity);
         let changed_pattern = self.bar.as_ref().ok().map(|b| b.id) != selected;
         if changed_pattern {
             self.marked.clear();
+            cx.notifier().request();
         }
         let mut cancel = changed_pattern
             || self.band.is_some()
@@ -510,6 +516,9 @@ impl Component for Roll {
                 self.ghosts =
                     controls::ghosts(&self.owner.borrow().core.snapshot(), bar, reference);
             }
+            if let Some(draft) = &draft {
+                draft.render(bar, &mut self.ghosts);
+            }
             let full = wide
                 || bar
                     .notes
@@ -520,18 +529,26 @@ impl Component for Roll {
             } else {
                 HIGH
             };
-            if self.high != high {
+            let range_changed = self.high != high;
+            if range_changed {
                 self.high = high;
                 self.low = if full {
                     MidiNote::new(0).map_err(pert_ui::ApplicationError::new)?
                 } else {
                     LOW
                 };
-                let pitch = bar.notes.first().map_or(LOW, |(_, n)| n.pitch);
+                cancel = true;
+            }
+            if range_changed || draft.is_some() && full {
+                let pitch = bar
+                    .notes
+                    .iter()
+                    .find(|(id, _)| self.marked.contains(id))
+                    .or_else(|| bar.notes.first())
+                    .map_or(LOW, |(_, n)| n.pitch);
                 self.center.set(Some(usize::from(
                     high.as_u8().saturating_sub(pitch.as_u8()).saturating_sub(6),
                 )));
-                cancel = true;
             }
         }
         cx.request_layout();
@@ -540,11 +557,15 @@ impl Component for Roll {
             self.input_reset();
             cx.cancel_input();
         }
+        let count = self.marked.len();
         self.marked.retain(|id| {
             self.bar
                 .as_ref()
                 .is_ok_and(|b| b.notes.iter().any(|(n, _)| n == id))
         });
+        if count != self.marked.len() {
+            cx.notifier().request();
+        }
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
@@ -629,6 +650,9 @@ impl Component for Roll {
         self.cancel_input(cx);
         Ok(())
     }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        self.sync_transform()
+    }
     fn keyboard_event(
         &mut self,
         cx: &mut EventContext,
@@ -639,6 +663,14 @@ impl Component for Roll {
             return Ok(InputOutcome::Ignored);
         }
         let key = keyboard.control_key(event);
+        if self.inspector.transform.draft.get()?.is_some() {
+            if key == KeyCode::Escape {
+                self.inspector.transform.cancel()?;
+                return Ok(InputOutcome::Handled);
+            }
+            // Let workspace shortcuts such as Undo reach the command router.
+            return Ok(InputOutcome::Ignored);
+        }
         if self.level.is_some() || self.drag.is_some() || self.band.is_some() || self.key.is_some()
         {
             if key == KeyCode::Escape {
@@ -693,6 +725,12 @@ impl Component for Roll {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
+        if self.inspector.transform.draft.get()?.is_some()
+            && matches!(event.kind(), PointerKind::Press(_))
+        {
+            self.inspector.transform.cancel()?;
+            return Ok(InputOutcome::Handled);
+        }
         if self.velocity_input(cx, event)? {
             self.show_tip(cx, cx.to_local(event.position()))?;
             return Ok(InputOutcome::Handled);

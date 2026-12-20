@@ -51,6 +51,9 @@ impl Roll {
             && self.band.is_none()
             && let Ok(bar) = &self.bar
         {
+            self.inspector
+                .transform
+                .select(Some(bar.id), &self.marked)?;
             self.inspector.notes(bar.id, &self.marked)?;
         }
         let id = self

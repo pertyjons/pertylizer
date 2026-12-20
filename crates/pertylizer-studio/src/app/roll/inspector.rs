@@ -28,18 +28,34 @@ enum Target {
 pub(in crate::app) struct Inspector {
     pub(in crate::app) controller: ToolWindowController,
     pub(super) poly: Signal<bool>,
+    pub(in crate::app) transform: transform::Transform,
     mode: Signal<Mode<Target>>,
     focus: Signal<Option<Target>>,
 }
 
 impl Inspector {
-    pub(in crate::app) fn new(ui: &Runtime) -> Self {
-        Self {
-            controller: ToolWindowController::new(),
+    pub(in crate::app) fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
+        let controller = ToolWindowController::new();
+        Ok(Self {
+            transform: transform::Transform::new(ui, controller.expanded_binding(ui, "transform")?),
+            controller,
             poly: ui.signal(true),
             mode: ui.signal(Mode::Follow),
             focus: ui.signal(None),
-        }
+        })
+    }
+
+    pub(in crate::app) fn details_open(
+        &self,
+        ui: &Runtime,
+    ) -> Result<ReadSignal<bool>, RuntimeError> {
+        ReadSignal::combine(
+            (
+                &self.controller.expanded_binding(ui, "inspector")?,
+                &self.transform.open,
+            ),
+            |(i, t)| *i || *t,
+        )
     }
 
     fn select(&self, target: Target) -> Result<(), RuntimeError> {
@@ -47,7 +63,7 @@ impl Inspector {
         if self.focus.get()? != target {
             self.focus.set(target)?;
         }
-        if self.mode.get()? == Mode::AutoOpen {
+        if self.mode.get()? == Mode::AutoOpen && !self.transform.open.get()? {
             self.controller.expand("inspector")?;
         }
         Ok(())

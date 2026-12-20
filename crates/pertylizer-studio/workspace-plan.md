@@ -39,6 +39,8 @@ Arrangement accepts pattern drops on empty bars and instrument drops on
 track headers. Each drag carries the object identity and project revision
 from the press.
 The [stage 3 Inspector](inspector-plan.md) is available for evaluation.
+[Stage 4 Transform](README.md#transform-selected-notes) shares the right edge
+with Inspector. Its visual preview and selection belong to each workspace.
 Playback work and identity-preserving Make unique remain separate.
 
 The [panel tests](src/app/tests/audition_ui/interval_grid/editor_panels.rs)

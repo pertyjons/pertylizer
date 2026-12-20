@@ -99,6 +99,11 @@ pub(in crate::app) fn layout(
         .edge(ToolEdge::Right, EdgeMode::Stripe)
         .window(window)
         .window(
+            inspector
+                .transform
+                .window(ui, session, &inspector.poly, editor)?,
+        )
+        .window(
             ToolWindow::new(
                 "pattern-browser",
                 "Patterns",
@@ -201,9 +206,13 @@ struct EditorSpace {
     roll_open: bool,
     inspector: ReadSignal<bool>,
     inspecting: bool,
+    transform: transform::Transform,
 }
 
 impl Component for EditorSpace {
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        self.transform.cancel()
+    }
     fn take_children(&mut self) -> Vec<Element> {
         self.child.take().into_iter().collect()
     }
@@ -217,6 +226,9 @@ impl Component for EditorSpace {
         if let Editor::Arrangement { expanded } = &self.editor {
             let open = cx.read(expanded)?;
             if self.roll_open != open {
+                if !open {
+                    cx.notifier().request();
+                }
                 self.roll_open = open;
                 cx.request_layout();
             }
@@ -270,6 +282,7 @@ pub(in crate::app) fn viewport(
     editor: Editor,
     key: &str,
     inspector: ReadSignal<bool>,
+    transform: transform::Transform,
 ) -> Element {
     ScrollArea::new(Element::new(
         "editor-minimum",
@@ -279,6 +292,7 @@ pub(in crate::app) fn viewport(
             roll_open: false,
             inspector,
             inspecting: false,
+            transform,
         },
     ))
     .axes(pert_ui::ScrollAxes::Both)

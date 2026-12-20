@@ -6,7 +6,9 @@ Try the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrange
 in `--arrangement-lab`. Try both left panels, drag patterns onto bars and
 instruments onto track headers, then undo. Open the [Inspector](README.md#patterns-and-arrangement-inspector)
 and try editing a clip, track and chord. Check the [Studio-only scope](inspector-plan.md)
-before extending the available fields.
+before extending the available fields. Select several notes in each piano roll,
+[preview a transform](README.md#transform-selected-notes), cancel with Escape,
+then apply and undo the whole selection.
 
 ## UI tooling alongside audio work
 
@@ -230,6 +232,14 @@ a format change and needs approval.
   distinguishes layout previews from connected workflows.
 - **Per-field acceptance.** Steps 4 and 5 of the parameter consistency plan
   close fields one at a time; no field is recorded as closed.
+
+## Deferred ideas
+
+- **2D audio visualization API** (unscheduled). Explore a small drawing API
+  in Studio for waveforms, spectra and level meters. Try an oscilloscope and
+  spectrum view in [Analyze](src/app/preview.rs) with clearly labeled sample
+  data. Look for shared time, frequency and dB scales, overlays and drawing
+  routines that module and instrument views could reuse.
 
 ## User's chosen UI direction
 

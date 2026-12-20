@@ -179,7 +179,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let owner = session.owner.clone();
     let browser = nav.objects.clone();
     let feedback = message.clone();
-    let inspector = roll::inspector::Inspector::new(ui);
+    let inspector = roll::inspector::Inspector::new(ui)?;
     let next_inspector = inspector.clone();
     let cycle = Button::new("Next pattern", move |_| {
         let snapshot = owner.borrow().core.snapshot();
@@ -323,7 +323,8 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             .key("arrange"),
         editor,
         "arrangement-viewport",
-        inspector.controller.expanded_binding(ui, "inspector")?,
+        inspector.details_open(ui)?,
+        inspector.transform.clone(),
     ))
 }
 
@@ -715,6 +716,9 @@ impl Component for Timeline {
                 if key == KeyCode::Escape {
                     self.cancel_input(cx);
                 }
+                return Ok(InputOutcome::Handled);
+            }
+            if key == KeyCode::Escape && self.inspector.transform.escape()? {
                 return Ok(InputOutcome::Handled);
             }
             if !self.grid.panning() && key == KeyCode::Escape && !self.marked.is_empty() {

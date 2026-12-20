@@ -373,6 +373,30 @@ until you switch back to a following mode.
 On small displays, scroll the workspace horizontally to reach the side
 panels and vertically to move the lowest notes clear of the scrollbar.
 
+## Transform selected notes
+
+In **Patterns** or **Arrangement**, select notes in the Piano Roll (Ctrl+A
+selects all) and open **Transform** with the sliders icon on the right.
+Choose an operation, edit the numbers and press **Preview**. The piano roll
+shows the proposed notes. Playback still uses the saved edits. Changing a
+setting clears the preview. Use **Cancel** or Escape to discard it.
+
+- **Quantize** moves starts towards the nearest grid line by the selected
+  strength. Swing delays every other line by up to half a grid interval.
+- **Humanize** varies timing and length in ticks and velocity in MIDI steps.
+  A different seed gives a new variation.
+- **Transpose** adds semitones and octaves.
+- **Reverse** mirrors intervals between the first start and the last end.
+- **Time stretch** scales starts and ends relative to the first start.
+- **Velocity** scales levels, adds an offset and ramps from zero additional
+  offset at the first start to the chosen amount at the last. Notes starting
+  together share the same ramp value. Velocity saturates at 0 and 127.
+
+**Apply** updates the source pattern in every linked placement. Undo reverses
+the entire edit in one step. If any change would exceed the pattern or MIDI
+range, produce an empty note or create a forbidden overlap, adjust the settings
+and preview again.
+
 ## Arrange a song
 
 Run `cargo run --locked -- --arrangement-lab` and open **Arrangement**.
