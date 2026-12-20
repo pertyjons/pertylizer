@@ -1,6 +1,8 @@
 //! Each workspace follows its own selection. Pinned targets keep IDs only.
+mod list;
 mod notes;
 mod objects;
+mod references;
 
 use super::*;
 use crate::{
@@ -27,7 +29,10 @@ enum Target {
 #[derive(Clone)]
 pub(in crate::app) struct Inspector {
     pub(in crate::app) controller: ToolWindowController,
+    pub(super) ghosts: references::Ghosts,
+    pub(super) selection: Signal<Selection>,
     pub(super) poly: Signal<bool>,
+    pub(super) snap: Signal<TickSpan>,
     pub(in crate::app) transform: transform::Transform,
     mode: Signal<Mode<Target>>,
     focus: Signal<Option<Target>>,
@@ -36,10 +41,18 @@ pub(in crate::app) struct Inspector {
 impl Inspector {
     pub(in crate::app) fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
         let controller = ToolWindowController::new();
+        let selection = ui.signal(None);
         Ok(Self {
-            transform: transform::Transform::new(ui, controller.expanded_binding(ui, "transform")?),
+            transform: transform::Transform::new(
+                ui,
+                controller.expanded_binding(ui, "transform")?,
+                selection.clone(),
+            ),
+            selection,
+            ghosts: references::Ghosts::new(ui),
             controller,
             poly: ui.signal(true),
+            snap: ui.signal(STEP),
             mode: ui.signal(Mode::Follow),
             focus: ui.signal(None),
         })
@@ -49,13 +62,29 @@ impl Inspector {
         &self,
         ui: &Runtime,
     ) -> Result<ReadSignal<bool>, RuntimeError> {
-        ReadSignal::combine(
-            (
-                &self.controller.expanded_binding(ui, "inspector")?,
-                &self.transform.open,
-            ),
-            |(i, t)| *i || *t,
-        )
+        let mut open = self.transform.open.clone();
+        for key in ["inspector", "note-list", "ghost-notes", "occurrences"] {
+            open = ReadSignal::combine(
+                (&open, &self.controller.expanded_binding(ui, key)?),
+                |(a, b)| *a || *b,
+            )?;
+        }
+        Ok(open)
+    }
+
+    pub(super) fn mark(
+        &self,
+        pattern: Option<PatternId>,
+        ids: &BTreeSet<NoteId>,
+    ) -> Result<(), RuntimeError> {
+        let next = pattern
+            .filter(|_| !ids.is_empty())
+            .map(|p| (p, std::rc::Rc::new(ids.clone())));
+        if self.selection.get()? != next {
+            self.transform.cancel()?;
+            self.selection.set(next)?;
+        }
+        Ok(())
     }
 
     fn select(&self, target: Target) -> Result<(), RuntimeError> {
@@ -83,6 +112,7 @@ impl Inspector {
         pattern: PatternId,
         ids: &BTreeSet<NoteId>,
     ) -> Result<(), RuntimeError> {
+        self.mark(Some(pattern), ids)?;
         if ids.is_empty() {
             // Return to the pattern without opening a collapsed panel.
             self.focus.set(None)

@@ -41,6 +41,8 @@ from the press.
 The [stage 3 Inspector](inspector-plan.md) is available for evaluation.
 [Stage 4 Transform](README.md#transform-selected-notes) shares the right edge
 with Inspector. Its visual preview and selection belong to each workspace.
+[Stage 5 Note List, Occurrences and Ghost Notes](README.md#note-list-and-references)
+share the lower right group. Note List can also dock at the bottom.
 Playback work and identity-preserving Make unique remain separate.
 
 The [panel tests](src/app/tests/audition_ui/interval_grid/editor_panels.rs)

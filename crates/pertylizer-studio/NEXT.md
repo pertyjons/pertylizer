@@ -8,7 +8,9 @@ instruments onto track headers, then undo. Open the [Inspector](README.md#patter
 and try editing a clip, track and chord. Check the [Studio-only scope](inspector-plan.md)
 before extending the available fields. Select several notes in each piano roll,
 [preview a transform](README.md#transform-selected-notes), cancel with Escape,
-then apply and undo the whole selection.
+then apply and undo the whole selection. Open [Note List](README.md#note-list-and-references)
+below Inspector, sort by pitch and edit a cell. Try docking the table at the
+bottom, choosing a ghost pattern and jumping to a clip from Occurrences.
 
 ## UI tooling alongside audio work
 

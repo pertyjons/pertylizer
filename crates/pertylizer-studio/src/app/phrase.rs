@@ -96,7 +96,7 @@ impl Bar {
         }
         draft
     }
-    fn from_pattern(p: &Pattern) -> Result<Self, &'static str> {
+    pub(super) fn from_pattern(p: &Pattern) -> Result<Self, &'static str> {
         if p.length.as_u64() == 0
             || p.length.as_u64() > BAR.as_u64() * 4096
             || p.note_graph.is_some()

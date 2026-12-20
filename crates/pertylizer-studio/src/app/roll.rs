@@ -27,6 +27,8 @@ use synth_project_v2::{
 };
 use synth_project_v2::{notes::NoteVelocity, sampling::UnitValue};
 
+type Selection = Option<(PatternId, std::rc::Rc<BTreeSet<NoteId>>)>;
+
 pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
     let selected = nav.objects.pattern()?;
@@ -164,14 +166,7 @@ pub(super) fn editor(
     key: &str,
     inspector: inspector::Inspector,
 ) -> Result<Element, RuntimeError> {
-    let (tools, options) = controls::tools(
-        ui,
-        session,
-        &selected,
-        &message,
-        key,
-        inspector.poly.clone(),
-    )?;
+    let (tools, options) = controls::tools(ui, session, &selected, &message, key, &inspector)?;
     Ok(RegionLayout::new()
         .fixed()
         .top(
@@ -199,6 +194,7 @@ pub(super) fn editor(
                     lane: false,
                     level: None,
                     ghosts: vec![],
+                    originals: vec![],
                     center: std::cell::Cell::new(None),
                     owner: session.owner.clone(),
                     selected,
@@ -330,6 +326,9 @@ struct Inputs {
     lane: bool,
     snap: TickSpan,
     ghosts: bool,
+    source: Option<PatternId>,
+    color: ColorRole,
+    opacity: u8,
     reference: Option<synth_project_v2::identity::PlacementId>,
 }
 struct Roll {
@@ -344,6 +343,7 @@ struct Roll {
     lane: bool,
     level: Option<(NoteId, NoteVelocity, Geometry, ProjectRevision)>,
     ghosts: Vec<Tone>,
+    originals: Vec<Tone>,
     center: std::cell::Cell<Option<usize>>,
     owner: SongOwner,
     selected: ReadSignal<Option<PatternId>>,
@@ -472,8 +472,41 @@ impl Component for Roll {
         let snap = cx.read(&self.options.snap)?;
         let lane = cx.read(&self.options.velocities)?;
         let ghosts = cx.read(&self.options.ghosts)?;
+        let settings = &self.inspector.ghosts;
+        let source = cx.read(&settings.source.read_only())?;
+        let color = cx.read(&settings.color.read_only())?;
+        let opacity = u8::try_from(cx.read(&settings.opacity.read_only())?)
+            .map_err(pert_ui::ApplicationError::new)?;
         let reference = cx.read(&self.options.reference)?;
         self.playback(cx, selected, reference)?;
+        let selection = cx.read(&self.inspector.selection.read_only())?;
+        if self.drag.is_none()
+            && self.band.is_none()
+            && self.level.is_none()
+            && let Ok(bar) = &self.bar
+            && selected == Some(bar.id)
+        {
+            let ids = selection
+                .as_ref()
+                .filter(|(pattern, _)| *pattern == bar.id)
+                .map(|(_, ids)| ids.as_ref());
+            if ids.map_or(!self.marked.is_empty(), |ids| ids != &self.marked) {
+                self.marked = ids.cloned().unwrap_or_default();
+                if let Some((_, tone)) = bar.notes.iter().find(|(id, _)| self.marked.contains(id)) {
+                    self.grid.reveal(step(tone.start))?;
+                    if self.high != HIGH {
+                        self.center.set(Some(usize::from(
+                            self.high
+                                .as_u8()
+                                .saturating_sub(tone.pitch.as_u8())
+                                .saturating_sub(6),
+                        )));
+                    }
+                }
+                cx.notifier().request();
+                cx.request_layout();
+            }
+        }
         let draft = self.read_draft(cx, revision, selected, poly)?;
         let inputs = Inputs {
             draft: draft.clone(),
@@ -484,6 +517,9 @@ impl Component for Roll {
             snap,
             lane,
             ghosts,
+            source,
+            color,
+            opacity,
             reference,
         };
         if self.cache.as_ref() == Some(&inputs) {
@@ -510,14 +546,38 @@ impl Component for Roll {
             .ok_or("Choose a pattern or use Patterns → New bar")
             .and_then(|id| Bar::grid(&self.owner.borrow().core.snapshot(), id));
         self.ghosts.clear();
+        self.originals.clear();
         if let Ok(bar) = &mut self.bar {
             bar.poly |= poly;
             if ghosts {
-                self.ghosts =
-                    controls::ghosts(&self.owner.borrow().core.snapshot(), bar, reference);
+                let snapshot = self.owner.borrow().core.snapshot();
+                match source {
+                    None => self.ghosts = controls::ghosts(&snapshot, bar, reference),
+                    Some(id) if id != bar.id => {
+                        if let Ok(other) = Bar::grid(&snapshot, id) {
+                            self.ghosts.extend(
+                                other
+                                    .notes
+                                    .into_iter()
+                                    .map(|(_, n)| n)
+                                    .take_while(|n| n.start.as_u64() < bar.length.as_u64())
+                                    .take(controls::MAX_GHOSTS)
+                                    .map(|n| Tone {
+                                        length: TickSpan::new(
+                                            n.length
+                                                .as_u64()
+                                                .min(bar.length.as_u64() - n.start.as_u64()),
+                                        ),
+                                        ..n
+                                    }),
+                            );
+                        }
+                    }
+                    Some(_) => {}
+                }
             }
             if let Some(draft) = &draft {
-                draft.render(bar, &mut self.ghosts);
+                draft.render(bar, &mut self.originals);
             }
             let full = wide
                 || bar
@@ -651,6 +711,7 @@ impl Component for Roll {
         Ok(())
     }
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        self.publish_single_note()?;
         self.sync_transform()
     }
     fn keyboard_event(
@@ -1015,7 +1076,17 @@ impl Component for Roll {
                     );
                 }
             }
-            for n in &self.ghosts {
+            if let Some(inputs) = &self.cache {
+                let color = p
+                    .color(inputs.color)
+                    .scale_alpha(f32::from(inputs.opacity) / 100.)?;
+                for n in &self.ghosts {
+                    if (self.low..=self.high).contains(&n.pitch) {
+                        p.fill_rect(note_box(g, *n, self.high)?.inset(Length::from(1)), color);
+                    }
+                }
+            }
+            for n in &self.originals {
                 if (self.low..=self.high).contains(&n.pitch) {
                     p.fill_rect(
                         note_box(g, *n, self.high)?.inset(Length::from(1)),

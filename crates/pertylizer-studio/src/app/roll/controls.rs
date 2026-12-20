@@ -23,14 +23,16 @@ pub(super) fn tools(
     selected: &ReadSignal<Option<PatternId>>,
     message: &Signal<String>,
     prefix: &str,
-    poly: Signal<bool>,
+    inspector: &inspector::Inspector,
 ) -> Result<(Element, Options), RuntimeError> {
     let follow = ui.signal(false);
     let inspect = ui.signal(false);
-    let snap = ui.signal(STEP);
+    let snap = &inspector.snap;
+    let poly = &inspector.poly;
+    let ghosts = &inspector.ghosts.enabled;
     let wide = ui.signal(false);
     let velocities = ui.signal(false);
-    let ghosts = ui.signal(false);
+
     let choices = [
         (1, "1/1"),
         (2, "1/2"),
@@ -131,6 +133,8 @@ pub(super) fn tools(
     ))
 }
 
+pub(super) const MAX_GHOSTS: usize = 8192;
+
 pub(super) fn ghosts(
     snapshot: &synth_project_v2::authoring::revision::ProjectSnapshot,
     bar: &Bar,
@@ -184,7 +188,7 @@ pub(super) fn ghosts(
                             pitch,
                             ..*n
                         });
-                        if notes.len() >= 8192 {
+                        if notes.len() >= MAX_GHOSTS {
                             return notes;
                         }
                     }

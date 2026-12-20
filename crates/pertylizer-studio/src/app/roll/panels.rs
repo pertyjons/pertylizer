@@ -97,7 +97,11 @@ pub(in crate::app) fn layout(
         .detachable(false)
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .edge(ToolEdge::Right, EdgeMode::Stripe)
+        .edge(ToolEdge::Bottom, EdgeMode::Stripe)
         .window(window)
+        .window(inspector.occurrences(ui, session)?)
+        .window(inspector.ghost_window(ui, session)?)
+        .window(inspector.note_list(ui, session)?)
         .window(
             inspector
                 .transform

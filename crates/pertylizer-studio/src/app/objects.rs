@@ -191,6 +191,7 @@ fn rows_for(data: &ProjectCandidate, view: Workspace, only: Option<Object>) -> V
 
 #[derive(Clone)]
 pub(super) struct Browser {
+    pub(super) jump: Signal<Option<PlacementId>>,
     owner: SongOwner,
     revision: Signal<synth_project_v2::authoring::revision::ProjectRevision>,
     selections: Vec<(Workspace, Signal<Option<Item>>)>,
@@ -217,6 +218,7 @@ impl Browser {
         Self {
             owner: owner.clone(),
             revision: ui.signal(snapshot.revision()),
+            jump: ui.signal(None),
             selections,
         }
     }

@@ -15,7 +15,7 @@ fn pattern(data: &ProjectCandidate, id: PatternId) -> Result<&Pattern, Error> {
         .find(|p| p.id == id)
         .ok_or_else(|| "Pattern removed".into())
 }
-fn track(data: &ProjectCandidate, id: TrackId) -> Result<&InstrumentTrack, Error> {
+pub(super) fn track(data: &ProjectCandidate, id: TrackId) -> Result<&InstrumentTrack, Error> {
     data.tracks
         .iter()
         .find_map(|t| match t {
@@ -24,7 +24,7 @@ fn track(data: &ProjectCandidate, id: TrackId) -> Result<&InstrumentTrack, Error
         })
         .ok_or_else(|| "Instrument track unavailable".into())
 }
-fn clips(data: &ProjectCandidate) -> impl Iterator<Item = &PatternPlacement> {
+pub(super) fn clips(data: &ProjectCandidate) -> impl Iterator<Item = &PatternPlacement> {
     data.placements.iter().filter_map(|p| match p {
         Placement::Pattern(p) => Some(p),
         _ => None,

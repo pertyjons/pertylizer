@@ -11,14 +11,13 @@ use std::{collections::BTreeMap, rc::Rc};
 use synth_project_v2::authoring::operations::AtomicEdit;
 
 type Changes = BTreeMap<NoteId, Tone>;
-type Selection = Option<(PatternId, BTreeSet<NoteId>)>;
 
 #[derive(PartialEq)]
 pub(super) struct Draft {
     revision: ProjectRevision,
     pattern: PatternId,
     poly: bool,
-    ids: BTreeSet<NoteId>,
+    ids: Rc<BTreeSet<NoteId>>,
     changes: Changes,
     pub(super) velocity: bool,
 }
@@ -32,28 +31,13 @@ pub(in crate::app) struct Transform {
 }
 
 impl Transform {
-    pub(super) fn new(ui: &Runtime, open: ReadSignal<bool>) -> Self {
+    pub(super) fn new(ui: &Runtime, open: ReadSignal<bool>, selection: Signal<Selection>) -> Self {
         Self {
             open,
-            selection: ui.signal(None),
+            selection,
             draft: ui.signal(None),
             status: ui.signal(String::new()),
         }
-    }
-
-    pub(super) fn select(
-        &self,
-        pattern: Option<PatternId>,
-        ids: &BTreeSet<NoteId>,
-    ) -> Result<(), RuntimeError> {
-        let next = pattern
-            .filter(|_| !ids.is_empty())
-            .map(|p| (p, ids.clone()));
-        if self.selection.get()? != next {
-            self.cancel()?;
-            self.selection.set(next)?;
-        }
-        Ok(())
     }
 
     pub(in crate::app) fn escape(&self) -> Result<bool, RuntimeError> {
@@ -324,7 +308,7 @@ impl Roll {
                 || d.revision != revision
                 || Some(d.pattern) != selected
                 || d.poly != poly
-                || d.ids != self.marked
+                || *d.ids != self.marked
         }) {
             cx.notifier().request();
             return Ok(None);
@@ -334,7 +318,8 @@ impl Roll {
 
     pub(super) fn sync_transform(&self) -> Result<(), RuntimeError> {
         let state = &self.inspector.transform;
-        state.select(self.bar.as_ref().ok().map(|b| b.id), &self.marked)?;
+        self.inspector
+            .mark(self.bar.as_ref().ok().map(|b| b.id), &self.marked)?;
         if state.draft.get()?.is_some() && self.cache.as_ref().is_none_or(|i| i.draft.is_none()) {
             state.cancel()?;
         }

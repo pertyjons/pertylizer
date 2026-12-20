@@ -5,7 +5,7 @@ use synth_project_v2::{
     notes::{GlideFrom, Note},
 };
 
-fn changes(
+pub(super) fn changes(
     snapshot: &ProjectSnapshot,
     pattern: PatternId,
     ids: &BTreeSet<NoteId>,
@@ -52,7 +52,7 @@ fn common(notes: &[&Note], show: impl Fn(&Note) -> String) -> String {
     }
 }
 
-fn parse_note(text: &str) -> Result<NoteValue, Error> {
+pub(super) fn parse_note(text: &str) -> Result<NoteValue, Error> {
     let name = text.trim().replace('#', "♯");
     (0..=127u8)
         .filter_map(|v| MidiNote::new(v).ok())
@@ -61,7 +61,7 @@ fn parse_note(text: &str) -> Result<NoteValue, Error> {
         .ok_or_else(|| "Enter a note such as C4 or F#3".into())
 }
 
-fn position(t: ClipTick) -> String {
+pub(super) fn position(t: ClipTick) -> String {
     let beat = SongTick::TICKS_PER_QUARTER;
     let ticks = t.as_u64();
     format!(
@@ -72,7 +72,7 @@ fn position(t: ClipTick) -> String {
     )
 }
 
-fn parse_position(text: &str) -> Result<NoteValue, Error> {
+pub(super) fn parse_position(text: &str) -> Result<NoteValue, Error> {
     let mut fields = text.trim().split('.');
     let mut part =
         || -> Result<u64, Error> { Ok(fields.next().ok_or("Enter bar.beat.tick")?.parse()?) };
@@ -89,7 +89,7 @@ fn parse_position(text: &str) -> Result<NoteValue, Error> {
     )))
 }
 
-fn length(text: &str) -> Result<NoteValue, Error> {
+pub(super) fn length(text: &str) -> Result<NoteValue, Error> {
     let Some((a, b)) = text.trim().split_once('/') else {
         return Ok(NoteValue::Length(TickSpan::new(text.trim().parse()?)));
     };

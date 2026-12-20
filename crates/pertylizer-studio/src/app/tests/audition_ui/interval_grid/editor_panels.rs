@@ -878,4 +878,5 @@ fn narrow_browser_keeps_names_and_keyboard_activation() -> TestResult {
 }
 
 mod inspector;
+mod note_list;
 mod transform;

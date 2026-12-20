@@ -326,7 +326,7 @@ Changing another field preserves the original velocity precision.
 **Poly** is on by default for drawing chords. Notes of the same pitch cannot overlap.
 **Velocity** opens the lane below the grid. Select a chord member first
 to edit its velocity separately. Drag vertically beneath the note.
-**Ghosts** shows up to 8192 reference notes from other tracks aligned to
+By default **Ghosts** shows up to 8192 reference notes from other tracks aligned to
 the selected placement. These read-only notes are absent for an unplaced
 pattern. Use **+ bar** and **− bar** to change the source length. A shorter
 length must still contain every note.
@@ -372,6 +372,37 @@ until you switch back to a following mode.
 
 On small displays, scroll the workspace horizontally to reach the side
 panels and vertically to move the lowest notes clear of the scrollbar.
+
+## Note List and references
+
+Open **Note List** from the list icon near the bottom of the right stripe in
+**Patterns** or **Arrangement**. It shares the lower group with **Occurrences**
+and **Ghost Notes**. Keep Inspector or Transform open above it. Drag the divider
+to resize the groups. For a wider table, drag the list icon to the bottom edge.
+In Arrangement, use the far end of the bottom stripe to keep Piano Roll open.
+
+- Each row represents one note. Selecting notes in either the table or the
+  piano roll updates the other view. Inspector follows unless pinned.
+  Click a header to sort, drag its edge to resize it, or turn on **Filter** to
+  search the table. Filtering changes which rows are shown. Selected notes
+  outside the filter can still be part of a Transform.
+- Double-click an editable cell or press F2. Type a value or turn the wheel
+  over the active editor. Position and Length step by the Piano Roll's Snap
+  interval. Hold Shift for finer steps. Pitch steps by semitones, Velocity
+  and Tick by one. Use Enter to save, Escape to cancel and Tab to move between
+  editable cells. Outside an editor the wheel scrolls the table.
+  Position uses bar.beat.tick.
+  Tick uses the zero-based start. Pitch accepts C4, F#3 or a MIDI number.
+  Length accepts ticks or a fraction such as 1/8. Velocity runs from 0 to 127.
+  Legato and glide are read-only. Patterns unsupported by the roll are also
+  read-only in the list.
+- **Occurrences** lists placements of the current pattern in time order.
+  Click a row to open Arrangement at that clip. This turns off Follow and
+  Follow clips so the timeline stays at the chosen placement.
+- **Ghost Notes** controls the Ghosts switch in the toolbar. Choose **Other
+  tracks** for arrangement timing or a pattern to align its first tick with
+  the current pattern's first tick. Adjust the reference color and opacity
+  independently in each workspace. Use **All keys** to see a wider pitch range.
 
 ## Transform selected notes
 

@@ -252,6 +252,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     )?;
     let timeline = Timeline {
         inspector: inspector.clone(),
+        jump: std::cell::Cell::new(None),
         follow_clip,
         out_of_range: false,
         owner: session.owner.clone(),
@@ -373,6 +374,7 @@ struct Page {
 }
 
 struct Timeline {
+    jump: std::cell::Cell<Option<PlacementId>>,
     inspector: roll::inspector::Inspector,
     follow_clip: pert_ui::Mailbox<(PlacementId, PlacementId, PatternId, ProjectRevision)>,
     out_of_range: bool,
@@ -488,8 +490,23 @@ impl Component for Timeline {
         }
         Ok(())
     }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(id) = self.browser.jump.get()? {
+            self.follow.set(false)?;
+            self.patterns.set(false)?;
+            self.inspector.clip(id)?;
+            self.browser.jump.set(None)?;
+        }
+        Ok(())
+    }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let selected = cx.read(&self.selected)?;
+        if let Some(id) = cx.read(&self.browser.jump.read_only())? {
+            self.jump.set(Some(id));
+            self.marked = BTreeSet::from([id]);
+            cx.notifier().request();
+            cx.request_layout();
+        }
         let start = cx.read(&self.start)?;
         self.playhead = cx
             .read_paint(&self.position)?
@@ -497,6 +514,7 @@ impl Component for Timeline {
         let follow = cx.read_paint(&self.follow.read_only())?;
         let patterns = cx.read_paint(&self.patterns.read_only())?;
         if let Some(at) = self.playhead
+            && self.jump.get().is_none()
             && !self.grid.panning()
             && self.drag.is_none()
             && self.drop_preview == drop::Preview::Idle
@@ -661,6 +679,17 @@ impl Component for Timeline {
             }),
             COLUMNS,
         )?;
+        if body.is_some()
+            && let Some(id) = self.jump.take()
+        {
+            for (row, track) in self.rows.iter().enumerate() {
+                if let Some(clip) = track.cells.iter().find(|c| c.placement.id == id) {
+                    self.grid.scroll_row(row)?;
+                    self.grid.reveal(clip.left())?;
+                    break;
+                }
+            }
+        }
         self.tip.arrange(cx, 0, size)
     }
     fn focusable(&self) -> bool {
