@@ -35,16 +35,16 @@ impl Target {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub(super) enum Mode<T> {
     Follow,
     AutoOpen,
-    Pinned(Target),
+    Pinned(T),
 }
 
-fn mode_menu(
+pub(super) fn mode_menu<T: Clone + Eq + 'static>(
     ui: &Runtime,
-    mode: &Signal<Mode>,
-    shown: ReadSignal<Option<Target>>,
+    mode: &Signal<Mode<T>>,
+    shown: ReadSignal<Option<T>>,
 ) -> Result<Element, RuntimeError> {
     let follow = ui.fonts().material_icon("my_location")?;
     let automatic = ui.fonts().material_icon("open_in_full")?;
@@ -100,7 +100,7 @@ fn mode_menu(
 /// Observe selection on the editor, since a collapsed tool cannot wake itself.
 pub(super) struct Follow {
     active: ReadSignal<Option<Target>>,
-    mode: Signal<Mode>,
+    mode: Signal<Mode<Target>>,
     previous: Option<Target>,
     panels: ToolWindowController,
 }
@@ -211,7 +211,7 @@ pub(super) fn panel(
     ))
 }
 
-fn page(key: &str, title: &str, items: Vec<Element>) -> Tab {
+pub(super) fn page(key: &str, title: &str, items: Vec<Element>) -> Tab {
     let content = Column::new(items).gap(6).align(Align::Stretch).key("rows");
     Tab::new(
         key,
@@ -222,7 +222,7 @@ fn page(key: &str, title: &str, items: Vec<Element>) -> Tab {
 }
 
 /// One object's pages under its full name.
-fn titled(title: String, pages: Element, key: String) -> Element {
+pub(super) fn titled(title: String, pages: Element, key: String) -> Element {
     RegionLayout::new()
         .fixed()
         .top(

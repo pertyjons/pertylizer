@@ -323,7 +323,7 @@ Select one note and enable **Note** to edit MIDI pitch, start and length
 in ticks and velocity on the MIDI scale. Drag a value or type the number.
 Changing another field preserves the original velocity precision.
 
-Enable **Poly** to draw chords. Notes of the same pitch cannot overlap.
+**Poly** is on by default for drawing chords. Notes of the same pitch cannot overlap.
 **Velocity** opens the lane below the grid. Select a chord member first
 to edit its velocity separately. Drag vertically beneath the note.
 **Ghosts** shows up to 8192 reference notes from other tracks aligned to
@@ -332,14 +332,46 @@ pattern. Use **+ bar** and **− bar** to change the source length. A shorter
 length must still contain every note.
 
 The local preview uses the keyboard instrument at Loop start and 120 BPM.
-The grid accepts plain patterns up to 4096 bars with explicit note lengths,
-without automation, note processing or node slots. Velocity zero is silent.
+The grid accepts patterns up to 4096 bars with explicit positive note lengths
+inside the pattern, without pattern-level graphs, automation or node slots.
+Editing and independent copies preserve per-note performance values.
+Loop preview requires plain notes. Velocity zero is silent.
 The worker reserves one engine quantum before a same-key retrigger and
 the loop boundary. Extremely short gates can be refused. Stored lengths
 remain exact. Stop the loop before starting another preview. Replacing
 the project or applying unrelated edits stops the loop.
 Patterns are reusable project objects. Edits affect all placements of that
 pattern. New bar creates an unplaced pattern.
+
+## Patterns and Arrangement Inspector
+
+Open **Inspector** with the information icon on the right. Each workspace
+has its own panel. Use the header menu to follow selection, open on
+selection or pin the current object. A pin keeps edits on that object
+until you switch back to a following mode.
+
+- Click a pattern in the browser to edit its name, description and length.
+  **Notes** lists authored notes, including notes the grid cannot show.
+  **Usage** lists linked placements. Click a row to inspect it.
+- Select a note in either piano roll. Enter a pitch as C4, F#3 or a MIDI
+  number in the corresponding field. In regular 4/4, enter a position
+  such as 1.2.000 or use ticks. Length accepts ticks or a fraction of a
+  whole note such as 1/8. A quarter note is 960 ticks. Shift-select notes
+  to set a common value in one undo step. A dash indicates mixed values.
+- **Expression** and **Ornament** show saved values read-only. Per-note
+  legato, glide and vibrato cannot be auditioned in native playback here.
+  If a pattern cannot be represented in the grid, its note details are
+  read-only too.
+- Click a clip to inspect its source, track, timing, repeat, transpose,
+  gain and references. Enter a positive length in ticks or Auto to follow
+  the source pattern. **Make unique** is unavailable for existing placements.
+  Use **Independent copy** when creating a separate placement.
+- Click a track name to edit its name, description, color, instrument,
+  mix and existing sends. Volume and send levels run from 0 to 1.
+  Pan runs from −1 to 1.
+
+On small displays, scroll the workspace horizontally to reach the side
+panels and vertically to move the lowest notes clear of the scrollbar.
 
 ## Arrange a song
 
@@ -349,7 +381,8 @@ and two unplaced patterns (Rise and Answer).
 
 Click a row in either browser to select it. Pattern rows show the length
 and placement count (×0 means unused). Hover for the full name and details
-when space is tight. In Arrangement, drag from **≡** to the left of the name.
+when space is tight. In Arrangement, drag from anywhere on the row,
+including **≡**.
 Drag a pattern onto an empty bar to link it, or enable **Independent copy**
 first to make a separate pattern. Drag an instrument onto a track header to
 change the instrument for the entire track. Its name appears beside the
@@ -391,13 +424,16 @@ the track volume. Click a track name to select its clips. The timeline extends b
 
 Drag a clip between bars or tracks. Shift-click to toggle group membership.
 Delete removes the visible selection in one edit. Ctrl/Cmd-drag creates a
-linked copy. Add Shift for an independent copy. The right edge changes
+linked copy. Add Shift for an independent copy. After a successful drag,
+selection follows the copied clip. The right edge changes
 the placement length. **Natural length** clears that override. **Clip /
 Repeat**, **Pitch** and **Gain** affect the current placement. The embedded
 editor always shows the source before placement processing.
 
 Placement requires constant 4/4. The editor refuses occupied destinations
-and independent copies of patterns with editor lane assignments.
+and independent copies of patterns with editor lane assignments or
+per-note graph references. Use a linked placement to share the original
+pattern and its graphs explicitly.
 The Project row can navigate placements independently of the source.
 
 During playback click or drag on the time ruler to seek in that editor's transport.

@@ -11,6 +11,7 @@ use super::{
     workspace::Editor,
 };
 use crate::components::interval::IntervalGrid;
+pub(super) use drag::replace;
 pub(crate) use edit::lab;
 pub(super) use edit::regular_meter;
 use edit::{Mode, Slot};
@@ -33,7 +34,7 @@ const ROWS: u8 = 4;
 
 const TRACK_HEIGHT: f32 = 36.;
 pub(super) const TIMELINE_HEIGHT: f32 = TOP + 2. * TRACK_HEIGHT;
-const TIMELINE_WIDTH: f32 = LEFT + 240.;
+pub(super) const TIMELINE_WIDTH: f32 = LEFT + 240.;
 pub(super) const LEFT: f32 = 145.;
 pub(super) const TOP: f32 = crate::components::interval::HEADER;
 
@@ -178,6 +179,8 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let owner = session.owner.clone();
     let browser = nav.objects.clone();
     let feedback = message.clone();
+    let inspector = roll::inspector::Inspector::new(ui);
+    let next_inspector = inspector.clone();
     let cycle = Button::new("Next pattern", move |_| {
         let snapshot = owner.borrow().core.snapshot();
         let patterns = &snapshot.document().data().patterns;
@@ -193,6 +196,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         if browser.select(Object::Pattern(next.id))?.is_none() {
             return feedback.set("Source pattern removed".into());
         }
+        next_inspector.pattern(next.id)?;
         feedback.set(String::new())
     })
     .key("cycle-pattern");
@@ -247,6 +251,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         },
     )?;
     let timeline = Timeline {
+        inspector: inspector.clone(),
         follow_clip,
         out_of_range: false,
         owner: session.owner.clone(),
@@ -275,14 +280,15 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         rows: Vec::new(),
         meter: false,
     };
-    let controller = pert_ui::ToolWindowController::new();
+    let controller = &inspector.controller;
     let roll_key = "piano-roll-panel";
     let expanded = controller.expanded_binding(ui, roll_key)?;
     let editor = roll::panels::Editor::Arrangement { expanded };
     let panels = roll::panels::layout(
         ui,
         session,
-        &controller,
+        &inspector,
+        &message,
         Element::new("timeline", timeline),
         &editor,
     )?
@@ -293,7 +299,14 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         pert_ui::ToolWindow::new(
             roll_key,
             "Piano Roll",
-            roll::editor(ui, session, source, message.clone(), "embedded-roll")?,
+            roll::editor(
+                ui,
+                session,
+                source,
+                message.clone(),
+                "embedded-roll",
+                inspector.clone(),
+            )?,
         )
         .edge(pert_ui::ToolEdge::Bottom)
         .icon(ui.fonts().material_icon("piano")?)
@@ -310,6 +323,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             .key("arrange"),
         editor,
         "arrangement-viewport",
+        inspector.controller.expanded_binding(ui, "inspector")?,
     ))
 }
 
@@ -358,6 +372,7 @@ struct Page {
 }
 
 struct Timeline {
+    inspector: roll::inspector::Inspector,
     follow_clip: pert_ui::Mailbox<(PlacementId, PlacementId, PatternId, ProjectRevision)>,
     out_of_range: bool,
     audition: std::rc::Rc<super::audition::Controller>,
@@ -388,17 +403,19 @@ struct Timeline {
 }
 
 impl Timeline {
-    fn choose(&self, slot: Slot, clip: Option<&Clip>) -> Result<(), RuntimeError> {
+    fn choose(&self, slot: Slot, clip: Option<&Clip>) -> Result<bool, RuntimeError> {
         if self.page.as_ref().map(|page| page.revision)
             != Some(self.owner.borrow().core.snapshot().revision())
         {
-            return self.message.set("Timeline changed. Select again".into());
+            self.message.set("Timeline changed. Select again".into())?;
+            return Ok(false);
         }
         let (id, source) = match clip {
             Some(c) => (c.placement.id, Some(c.placement.pattern)),
             None => {
                 let Some(source) = self.source.get()? else {
-                    return self.message.set("Create a bar in Patterns first".into());
+                    self.message.set("Create a bar in Patterns first".into())?;
+                    return Ok(false);
                 };
                 let mode = if self.copy.get()? {
                     Mode::Copy
@@ -407,11 +424,20 @@ impl Timeline {
                 };
                 match edit::place(&mut self.owner.borrow_mut(), slot, source, mode) {
                     Ok(id) => (id, None),
-                    Err(e) => return self.message.set(e.to_string()),
+                    Err(e) => {
+                        self.message.set(e.to_string())?;
+                        return Ok(false);
+                    }
                 }
             }
         };
-        self.select_placement(id, source, source.is_none() && self.copy.get()?)
+        if !self.select_placement(id, source, source.is_none() && self.copy.get()?)? {
+            return Ok(false);
+        }
+        if clip.is_none() {
+            self.inspector.clip(id)?;
+        }
+        Ok(true)
     }
 
     fn select_placement(
@@ -419,20 +445,23 @@ impl Timeline {
         id: PlacementId,
         source: Option<PatternId>,
         copied: bool,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<bool, RuntimeError> {
         if self.browser.select(Object::Placement(id))?.is_none() {
-            return self.message.set("Placement unavailable".into());
+            self.message.set("Placement unavailable".into())?;
+            return Ok(false);
         }
         if let Some(pattern) = source
             && self.browser.select(Object::Pattern(pattern))?.is_none()
         {
-            return self.message.set("Pattern unavailable".into());
+            self.message.set("Pattern unavailable".into())?;
+            return Ok(false);
         }
         self.message.set(if copied {
             "Independent copy placed. Click the new clip to edit its notes".into()
         } else {
             String::new()
-        })
+        })?;
+        Ok(true)
     }
 }
 
@@ -576,7 +605,7 @@ impl Component for Timeline {
                     || !p.node_bindings.is_empty();
                 let bar = previews
                     .entry(p.pattern)
-                    .or_insert_with(|| Bar::read(&snapshot, p.pattern).ok().map(std::rc::Rc::new))
+                    .or_insert_with(|| Bar::grid(&snapshot, p.pattern).ok().map(std::rc::Rc::new))
                     .clone();
                 cells.push(Clip {
                     placement: p.clone(),
@@ -703,13 +732,15 @@ impl Component for Timeline {
                     .flat_map(|r| &r.cells)
                     .find(|c| c.placement.id == id)
             {
-                self.choose(
+                if !self.choose(
                     Slot {
                         track: c.placement.track,
                         start: c.placement.start,
                     },
                     Some(c),
-                )?;
+                )? {
+                    return Ok(InputOutcome::Handled);
+                }
                 self.nav.open(Editor::Preview(Workspace::Patterns))(cx)?;
                 return Ok(InputOutcome::Handled);
             }
@@ -767,11 +798,19 @@ impl Component for Timeline {
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
                 self.tip.finish(cx);
                 cx.release_pointer();
-                self.message.set(
-                    self.commit_drag(&drag)
-                        .err()
-                        .map_or_else(String::new, |e| e.to_string()),
-                )?;
+                match self.commit_drag(&drag) {
+                    Err(error) => self.message.set(error.to_string())?,
+                    Ok(None) => {
+                        self.message.set(String::new())?;
+                        self.inspector.clip(drag.held)?;
+                    }
+                    Ok(Some((id, pattern))) => {
+                        if self.select_placement(id, Some(pattern), false)? {
+                            self.marked = BTreeSet::from([id]);
+                            self.inspector.clip(id)?;
+                        }
+                    }
+                }
             } else {
                 self.preview_drag(cx, drag)?;
             }
@@ -811,16 +850,19 @@ impl Component for Timeline {
                 self.patterns.set(false)?;
                 self.marked = row.cells.iter().map(|c| c.placement.id).collect();
                 if let Some(first) = row.cells.first() {
-                    self.choose(
+                    if !self.choose(
                         Slot {
                             track: row.id,
                             start: first.placement.start,
                         },
                         Some(first),
-                    )?;
+                    )? {
+                        return Ok(InputOutcome::Handled);
+                    }
                 } else {
                     self.browser.clear_placement()?;
                 }
+                self.inspector.track(row.id)?;
                 cx.invalidate(Invalidation::Paint);
                 return Ok(InputOutcome::Handled);
             } else {
@@ -829,6 +871,7 @@ impl Component for Timeline {
             if self.page.as_ref().map(|p| p.revision)
                 == Some(self.owner.borrow().core.snapshot().revision())
             {
+                self.inspector.track(row.id)?;
                 let op = Op::Track(synth_project_v2::authoring::operations::TrackEdit::SetMix {
                     track: row.id,
                     mix,
@@ -860,8 +903,10 @@ impl Component for Timeline {
                 let mods = cx.modifiers();
                 if mods.shift && !mods.primary() {
                     if !self.marked.remove(&id) {
-                        self.marked.insert(id);
-                        self.choose(slot, clip)?;
+                        if self.choose(slot, clip)? {
+                            self.marked.insert(id);
+                            self.inspector.clip(id)?;
+                        }
                     } else if self.selected.get()? == Some(id) {
                         if let Some(other) = self
                             .rows
@@ -869,7 +914,11 @@ impl Component for Timeline {
                             .flat_map(|r| &r.cells)
                             .find(|c| self.marked.contains(&c.placement.id))
                         {
-                            self.choose(slot, Some(other))?;
+                            if self.choose(slot, Some(other))? {
+                                self.inspector.clip(other.placement.id)?;
+                            } else {
+                                self.marked.insert(id);
+                            }
                         } else {
                             self.browser.clear_placement()?;
                         }
@@ -878,10 +927,12 @@ impl Component for Timeline {
                     cx.invalidate(Invalidation::Paint);
                     return Ok(InputOutcome::Handled);
                 }
+                if !self.choose(slot, clip)? {
+                    return Ok(InputOutcome::Handled);
+                }
                 if !self.marked.contains(&id) {
                     self.marked = BTreeSet::from([id]);
                 }
-                self.choose(slot, clip)?;
                 let copy =
                     mods.primary()
                         .then_some(if mods.shift { Mode::Copy } else { Mode::Link });
@@ -910,9 +961,10 @@ impl Component for Timeline {
                     )?;
                 }
             } else {
-                self.marked.clear();
                 self.clicks.reset();
-                self.choose(slot, None)?;
+                if self.choose(slot, None)? {
+                    self.marked.clear();
+                }
             }
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);

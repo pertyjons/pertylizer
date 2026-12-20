@@ -18,7 +18,7 @@ pub(super) struct Drag {
     pub revision: ProjectRevision,
 }
 
-pub(super) fn replace(p: &PatternPlacement) -> Op {
+pub(in crate::app) fn replace(p: &PatternPlacement) -> Op {
     Op::Musical(MusicalEdit::SetPlacement {
         placement: p.id,
         track: p.track,
@@ -109,19 +109,23 @@ impl Timeline {
         }
         Ok(edits)
     }
-    pub(super) fn commit_drag(&self, d: &Drag) -> Result<(), Error> {
+    pub(super) fn commit_drag(&self, d: &Drag) -> Result<Option<(PlacementId, PatternId)>, Error> {
         if self.grid.get() != Some(d.grid)
             || self.owner.borrow().core.snapshot().revision() != d.revision
         {
             return Err("Timeline changed during drag".into());
         }
         if d.target == Some(d.anchor) {
-            return Ok(());
+            return Ok(None);
         }
         let edits = self.proposal(d)?;
         let mut ops = Vec::new();
+        let mut destination = None;
         let snapshot = self.owner.borrow().core.snapshot();
         for (row, p, length) in &edits {
+            if length.as_u64() == 0 {
+                return Err("Clip length must be positive".into());
+            }
             let end = p
                 .start
                 .as_u64()
@@ -135,27 +139,57 @@ impl Timeline {
                 {
                     continue;
                 }
-                if other.placement.start.as_u64() < end
-                    && p.start.as_u64()
-                        < other
-                            .placement
-                            .start
-                            .as_u64()
-                            .saturating_add(other.length.as_u64())
+                if other.placement.start == p.start
+                    || other.placement.start.as_u64() < end
+                        && p.start.as_u64()
+                            < other
+                                .placement
+                                .start
+                                .as_u64()
+                                .saturating_add(other.length.as_u64())
                 {
                     return Err("Destination occupied".into());
                 }
             }
             if let Some(mode) = d.copy {
+                if p.id == d.held {
+                    destination = Some((
+                        Slot {
+                            track: p.track,
+                            start: p.start,
+                        },
+                        *length,
+                    ));
+                }
                 edit::append(&snapshot, p, mode, &mut ops)?;
             } else {
                 ops.push(replace(p));
             }
         }
-        if ops.is_empty() {
-            return Ok(());
+        if ops.is_empty() || (d.copy.is_some() && destination.is_none()) {
+            return Err("Dragged clip unavailable".into());
         }
-        apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops))
+        apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops))?;
+        let Some((slot, length)) = destination else {
+            return Ok(None);
+        };
+        let after = self.owner.borrow().core.snapshot();
+        // Locate the new placement at the validated destination, never by vector order.
+        if let edit::Occupancy::Clip(id) = slot.occupancy(&after, length)
+            && let Some(pattern) =
+                after
+                    .document()
+                    .data()
+                    .placements
+                    .iter()
+                    .find_map(|entry| match entry {
+                        Placement::Pattern(p) if p.id == id => Some(p.pattern),
+                        _ => None,
+                    })
+        {
+            return Ok(Some((id, pattern)));
+        }
+        Err("Copy committed but could not be located".into())
     }
     pub(super) fn draw_drag(&self, p: &mut Painter) -> Result<(), DrawError> {
         let Some(d) = &self.drag else { return Ok(()) };

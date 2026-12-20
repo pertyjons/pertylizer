@@ -29,7 +29,7 @@ impl Roll {
             edits.push(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern: PatternTarget::Existing(bar.id),
                 note,
-                draft: tone.draft(),
+                draft: bar.replacement(note, tone),
             }));
         }
         self.batch(edits)

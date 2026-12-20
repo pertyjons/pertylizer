@@ -10,11 +10,15 @@ use synth_project_v2::timeline::Placement;
 pub(in crate::app) fn layout(
     ui: &Runtime,
     session: &Session,
-    controller: &pert_ui::ToolWindowController,
+    inspector: &inspector::Inspector,
+    message: &Signal<String>,
     center: Element,
     editor: &Editor,
 ) -> Result<ToolWindowLayout, RuntimeError> {
     let emphasis = pert_ui::Shadow::new(Length::ZERO).with_spread(0.45)?;
+    let controller = &inspector.controller;
+    let window = inspector.window(ui, session, message)?;
+    let selection = inspector.clone();
     let prefix = editor.prefix();
     let draggable = matches!(editor, Editor::Arrangement { .. });
     let objects = session.nav.objects.clone();
@@ -55,6 +59,7 @@ pub(in crate::app) fn layout(
                 format!("{length} ticks")
             };
             let browser = objects.clone();
+            let selection = selection.clone();
             let feedback = status.clone();
             let usage = if count == 0 {
                 "Unused".to_owned()
@@ -78,7 +83,7 @@ pub(in crate::app) fn layout(
                     if browser.select(Object::Pattern(id))?.is_none() {
                         return feedback.set("Pattern removed".into());
                     }
-                    Ok(())
+                    selection.pattern(id)
                 },
             )
         });
@@ -91,6 +96,8 @@ pub(in crate::app) fn layout(
         .controller(controller)
         .detachable(false)
         .edge(ToolEdge::Left, EdgeMode::Stripe)
+        .edge(ToolEdge::Right, EdgeMode::Stripe)
+        .window(window)
         .window(
             ToolWindow::new(
                 "pattern-browser",
@@ -192,6 +199,8 @@ struct EditorSpace {
     child: Option<Element>,
     editor: Editor,
     roll_open: bool,
+    inspector: ReadSignal<bool>,
+    inspecting: bool,
 }
 
 impl Component for EditorSpace {
@@ -200,6 +209,11 @@ impl Component for EditorSpace {
     }
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let inspecting = cx.read(&self.inspector)?;
+        if self.inspecting != inspecting {
+            self.inspecting = inspecting;
+            cx.request_layout();
+        }
         if let Editor::Arrangement { expanded } = &self.editor {
             let open = cx.read(expanded)?;
             if self.roll_open != open {
@@ -208,6 +222,20 @@ impl Component for EditorSpace {
             }
         }
         Ok(())
+    }
+
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        // Keep both stripes and the browser reachable without starving the grid.
+        let stripes = 2. * cx.metric(pert_ui::MetricRole::ControlHeight);
+        let width = match self.editor {
+            Editor::Patterns => GRID_WIDTH + 1. + 200.,
+            Editor::Arrangement { .. } => crate::app::arrangement::TIMELINE_WIDTH + 80.,
+        };
+        let details = if self.inspecting { 400. } else { 0. };
+        Ok(SizeLimits::at_least(Size::new(
+            width + stripes + details,
+            0.,
+        )?))
     }
 
     fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
@@ -237,15 +265,23 @@ impl Component for EditorSpace {
     }
 }
 
-pub(in crate::app) fn viewport(content: Element, editor: Editor, key: &str) -> Element {
+pub(in crate::app) fn viewport(
+    content: Element,
+    editor: Editor,
+    key: &str,
+    inspector: ReadSignal<bool>,
+) -> Element {
     ScrollArea::new(Element::new(
         "editor-minimum",
         EditorSpace {
             child: Some(content),
             editor,
             roll_open: false,
+            inspector,
+            inspecting: false,
         },
     ))
+    .axes(pert_ui::ScrollAxes::Both)
     .key(key)
 }
 

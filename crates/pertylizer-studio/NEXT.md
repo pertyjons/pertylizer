@@ -4,8 +4,9 @@
 
 Try the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrangement-panels)
 in `--arrangement-lab`. Try both left panels, drag patterns onto bars and
-instruments onto track headers, then undo. Stage 3 will add the shared
-inspector on the right.
+instruments onto track headers, then undo. Open the [Inspector](README.md#patterns-and-arrangement-inspector)
+and try editing a clip, track and chord. Check the [Studio-only scope](inspector-plan.md)
+before extending the available fields.
 
 ## UI tooling alongside audio work
 

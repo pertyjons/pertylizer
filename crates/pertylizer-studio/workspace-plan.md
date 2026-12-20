@@ -37,7 +37,9 @@ Stages 1 and 2 of the 2026-12-18 plan are implemented for evaluation.
 Both editors start with Patterns open. Instruments can open below it.
 Arrangement accepts pattern drops on empty bars and instrument drops on
 track headers. Each drag carries the object identity and project revision
-from the press. The next experiment is the stage 3 inspector.
+from the press.
+The [stage 3 Inspector](inspector-plan.md) is available for evaluation.
+Playback work and identity-preserving Make unique remain separate.
 
 The [panel tests](src/app/tests/audition_ui/interval_grid/editor_panels.rs)
 cover note identity during playback, independent wheel zoom, resizing, browser

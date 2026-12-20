@@ -246,6 +246,23 @@ fn clip_move_resize_repeat_and_copy_are_undoable() -> TestResult {
     lab.ui.key_input(KeyCode::ControlLeft, KeyAction::Release)?;
     assert_eq!(lab.snapshot().document().data().placements.len(), 2);
     assert_eq!(lab.snapshot().document().data().patterns.len(), 3);
+    let after = lab.snapshot();
+    let copy = after
+        .document()
+        .data()
+        .placements
+        .iter()
+        .find_map(|p| match p {
+            Placement::Pattern(p) if p.id != old.id => Some(p),
+            _ => None,
+        })
+        .ok_or("copied clip")?;
+    assert_ne!(copy.pattern, old.pattern);
+    assert_eq!(lab.session.nav.objects.placement()?.get()?, Some(copy.id));
+    assert_eq!(
+        lab.session.nav.objects.pattern()?.get()?,
+        Some(copy.pattern)
+    );
     lab.history(KeyChord::primary('z'))?;
     assert_eq!(lab.snapshot().document().data().patterns.len(), 2);
     for _ in 0..3 {
@@ -263,15 +280,16 @@ fn poly_velocity_and_pattern_length_round_trip() -> TestResult {
     let Some(Object::Pattern(id)) = lab.session.nav.objects.current(Workspace::Patterns)? else {
         return Err("pattern".into());
     };
-    lab.click("note-editor-poly")?;
     lab.click("note-editor-extend")?;
     let x = r.x() + roll::LEFT + (r.width() - roll::LEFT) * 1.5 / 16.;
-    for row in [3.5, 6.5] {
-        Driver::new(&mut lab.ui).click_at(Point::new(
-            x,
-            r.y() + roll::TOP + (r.height() - roll::TOP) * row / 13.,
-        )?)?;
-    }
+    let point = |row: f32| Point::new(x, r.y() + roll::TOP + (r.height() - roll::TOP) * row / 13.);
+    Driver::new(&mut lab.ui).click_at(point(3.5)?)?;
+    lab.click("note-editor-poly")?;
+    let revision = lab.revision();
+    Driver::new(&mut lab.ui).click_at(point(6.5)?)?;
+    assert_eq!(lab.revision(), revision);
+    lab.click("note-editor-poly")?;
+    Driver::new(&mut lab.ui).click_at(point(6.5)?)?;
     let before = Bar::read(&lab.snapshot(), id)?;
     assert_eq!(before.notes.len(), 2);
     assert_eq!(before.length.as_u64(), 2 * BAR.as_u64());

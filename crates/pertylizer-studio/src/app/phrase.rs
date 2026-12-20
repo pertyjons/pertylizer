@@ -1,4 +1,4 @@
-//! Plain MIDI patterns shared by the grid and the cold preview worker.
+//! Grid notes retain authored details. Pattern preview only accepts plain notes.
 use synth_core_v2::MidiNote;
 use synth_project_v2::{
     authoring::{
@@ -64,17 +64,37 @@ pub(super) struct Bar {
     pub length: TickSpan,
     pub poly: bool,
     pub notes: Vec<(NoteId, Tone)>,
+    details: std::collections::BTreeMap<NoteId, synth_project_v2::notes::Note>,
 }
 impl Bar {
     pub fn read(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Self, &'static str> {
-        let pattern = snapshot
-            .document()
-            .data()
-            .patterns
-            .iter()
-            .find(|p| p.id == id)
-            .ok_or("Pattern removed")?;
-        Self::from_pattern(pattern)
+        let bar = Self::grid(snapshot, id)?;
+        if !bar.details.is_empty() {
+            return Err("Pattern preview requires plain notes. Advanced notes are preserved");
+        }
+        Ok(bar)
+    }
+    pub fn grid(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Self, &'static str> {
+        Self::from_pattern(
+            snapshot
+                .document()
+                .data()
+                .patterns
+                .iter()
+                .find(|p| p.id == id)
+                .ok_or("Pattern removed")?,
+        )
+    }
+    pub fn replacement(&self, id: NoteId, tone: Tone) -> NoteDraft {
+        let mut draft = tone.draft();
+        if let Some(old) = self.details.get(&id) {
+            draft.legato = old.legato;
+            draft.glide.clone_from(&old.glide);
+            draft.expression.clone_from(&old.expression);
+            draft.ornament.clone_from(&old.ornament);
+            draft.note_graph = old.note_graph;
+        }
+        draft
     }
     fn from_pattern(p: &Pattern) -> Result<Self, &'static str> {
         if p.length.as_u64() == 0
@@ -90,6 +110,7 @@ impl Bar {
             length: TickSpan::new(p.length.as_u64()),
             poly: true,
             notes: Vec::new(),
+            details: Default::default(),
         };
         for n in &p.notes {
             if n.legato
@@ -98,7 +119,7 @@ impl Bar {
                 || n.ornament.is_some()
                 || n.note_graph.is_some()
             {
-                return Err("This preview needs plain notes. Try Patterns → New bar");
+                bar.details.insert(n.id, n.clone());
             }
             let tone = Tone {
                 start: n.start,

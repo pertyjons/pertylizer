@@ -1,0 +1,232 @@
+//! Each workspace follows its own selection. Pinned targets keep IDs only.
+mod notes;
+mod objects;
+
+use super::*;
+use crate::{
+    app::inspector::{Mode, mode_menu, page, titled},
+    document::Error,
+};
+use pert_ui::{
+    Dynamic, Icon, Property, PropertyGrid, StateOwner, Tabs, TextField, ToolEdge, ToolWindow,
+    ToolWindowController,
+};
+use synth_project_v2::{
+    authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
+    identity::{PlacementId, TrackId},
+};
+
+#[derive(Clone, PartialEq, Eq)]
+enum Target {
+    Pattern(PatternId),
+    Notes(PatternId, BTreeSet<NoteId>),
+    Clip(PlacementId),
+    Track(TrackId),
+}
+
+#[derive(Clone)]
+pub(in crate::app) struct Inspector {
+    pub(in crate::app) controller: ToolWindowController,
+    pub(super) poly: Signal<bool>,
+    mode: Signal<Mode<Target>>,
+    focus: Signal<Option<Target>>,
+}
+
+impl Inspector {
+    pub(in crate::app) fn new(ui: &Runtime) -> Self {
+        Self {
+            controller: ToolWindowController::new(),
+            poly: ui.signal(true),
+            mode: ui.signal(Mode::Follow),
+            focus: ui.signal(None),
+        }
+    }
+
+    fn select(&self, target: Target) -> Result<(), RuntimeError> {
+        let target = Some(target);
+        if self.focus.get()? != target {
+            self.focus.set(target)?;
+        }
+        if self.mode.get()? == Mode::AutoOpen {
+            self.controller.expand("inspector")?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::app) fn clip(&self, id: PlacementId) -> Result<(), RuntimeError> {
+        self.select(Target::Clip(id))
+    }
+    pub(in crate::app) fn track(&self, id: TrackId) -> Result<(), RuntimeError> {
+        self.select(Target::Track(id))
+    }
+    pub(in crate::app) fn pattern(&self, id: PatternId) -> Result<(), RuntimeError> {
+        self.select(Target::Pattern(id))
+    }
+    pub(super) fn notes(
+        &self,
+        pattern: PatternId,
+        ids: &BTreeSet<NoteId>,
+    ) -> Result<(), RuntimeError> {
+        if ids.is_empty() {
+            // Return to the pattern without opening a collapsed panel.
+            self.focus.set(None)
+        } else {
+            self.select(Target::Notes(pattern, ids.clone()))
+        }
+    }
+
+    pub(super) fn window(
+        &self,
+        ui: &Runtime,
+        session: &Session,
+        message: &Signal<String>,
+    ) -> Result<ToolWindow, RuntimeError> {
+        let objects = session.nav.objects.clone();
+        let shown = ReadSignal::combine(
+            (
+                &self.mode.read_only(),
+                &self.focus.read_only(),
+                &objects.pattern()?,
+                &objects.placement()?,
+            ),
+            |(mode, focus, pattern, placement)| {
+                if let Mode::Pinned(id) = mode {
+                    return Some(id.clone());
+                }
+                match focus {
+                    Some(Target::Notes(id, _)) if Some(*id) == *pattern => focus.clone(),
+                    Some(Target::Track(_)) => focus.clone(),
+                    Some(Target::Clip(_)) if placement.is_some() => placement.map(Target::Clip),
+                    _ => pattern.map(Target::Pattern),
+                }
+            },
+        )?;
+        let actions = mode_menu(ui, &self.mode, shown.clone())?;
+        let open = self.controller.expanded_binding(ui, "inspector")?;
+        let source = ReadSignal::combine(
+            (&shown, &objects.revision(), &open),
+            |(target, rev, open)| {
+                if *open {
+                    target.clone().map(|t| (t, *rev))
+                } else {
+                    None
+                }
+            },
+        )?;
+        let owner = session.owner.clone();
+        let inspector = self.clone();
+        let message = message.clone();
+        let body = Dynamic::new(source, move |cx, state| {
+            let Some((target, revision)) = state else {
+                return Label::new("Select a pattern, note, clip or track.").key("empty");
+            };
+            let snapshot = owner.borrow().core.snapshot();
+            let form = Form {
+                owner: owner.clone(),
+                revision: *revision,
+                message: message.clone(),
+                inspector: inspector.clone(),
+                objects: objects.clone(),
+            };
+            let result = match target {
+                Target::Pattern(id) => form.pattern(cx, &snapshot, *id),
+                Target::Clip(id) => form.clip(cx, &snapshot, *id),
+                Target::Track(id) => form.track(cx, &snapshot, *id),
+                Target::Notes(id, notes) => form.notes(cx, &snapshot, *id, notes),
+            };
+            result.unwrap_or_else(|e| Label::new(e.to_string()).key("unavailable"))
+        });
+        Ok(
+            ToolWindow::new("inspector", "Inspector", body.key("music-inspector"))
+                .actions(actions)
+                .edge(ToolEdge::Right)
+                .icon(Icon::Info)
+                .extent(Length::new(348.)?),
+        )
+    }
+}
+
+#[derive(Clone)]
+struct Form {
+    owner: SongOwner,
+    revision: ProjectRevision,
+    message: Signal<String>,
+    inspector: Inspector,
+    objects: crate::app::objects::Browser,
+}
+
+type Edits = Result<Vec<Op>, Error>;
+
+impl Form {
+    fn save(&self, edit: impl FnOnce(&ProjectSnapshot) -> Edits) -> Result<bool, RuntimeError> {
+        let snapshot = self.owner.borrow().core.snapshot();
+        let result = if snapshot.revision() == self.revision {
+            edit(&snapshot).and_then(|ops| {
+                if ops.is_empty() {
+                    return Ok(());
+                }
+                crate::document::apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops))
+            })
+        } else {
+            Err("Project changed. Edit the current value again".into())
+        };
+        match result {
+            Ok(()) => {
+                self.message.set(String::new())?;
+                Ok(true)
+            }
+            Err(error) => {
+                self.message.set(error.to_string())?;
+                Ok(false)
+            }
+        }
+    }
+
+    fn text(
+        &self,
+        ui: &impl StateOwner,
+        key: &'static str,
+        label: &'static str,
+        initial: String,
+        edit: impl Fn(&ProjectSnapshot, &str) -> Edits + 'static,
+    ) -> Property {
+        let signal = ui.signal(initial.clone());
+        let form = self.clone();
+        let field = TextField::new(signal.clone())
+            .normalize(Ok)
+            .on_save(move |_, value| {
+                if !form.save(|s| edit(s, value))? {
+                    signal.set(initial.clone())?;
+                }
+                Ok(())
+            });
+        Property::new(key, label, field.key(format!("music-{key}")))
+    }
+
+    fn toggle(
+        &self,
+        ui: &impl StateOwner,
+        key: &'static str,
+        label: &'static str,
+        initial: bool,
+        edit: impl Fn(&ProjectSnapshot, bool) -> Edits + 'static,
+    ) -> Property {
+        let signal = ui.signal(initial);
+        let form = self.clone();
+        let control = pert_ui::Toggle::new(signal.clone(), "").on_change(move |_, value| {
+            if !form.save(|s| edit(s, value))? {
+                signal.set(initial)?;
+            }
+            Ok(())
+        });
+        Property::new(key, label, control.key(format!("music-{key}")))
+    }
+}
+
+fn info(key: &'static str, label: &'static str, value: impl ToString) -> Property {
+    Property::new(key, label, Label::new(value.to_string()).key("value"))
+}
+
+fn grid(rows: impl IntoIterator<Item = Property>) -> Element {
+    PropertyGrid::new(rows).key("properties")
+}

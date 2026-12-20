@@ -3,29 +3,56 @@ use super::*;
 use pert_ui::{Dynamic, InlineInteger};
 
 #[derive(Clone, Copy)]
-enum Field {
+pub(super) enum Field {
     Pitch,
     Start,
     Length,
     Velocity,
 }
-impl Field {
-    fn apply(self, mut tone: Tone, value: i64) -> Result<Tone, crate::document::Error> {
+#[derive(Clone, Copy)]
+pub(super) enum NoteValue {
+    Pitch(MidiNote),
+    Start(ClipTick),
+    Length(TickSpan),
+    Velocity(NoteVelocity),
+}
+
+impl NoteValue {
+    pub(super) fn apply(self, mut tone: Tone) -> Tone {
         match self {
-            Self::Pitch => tone.pitch = MidiNote::new(u8::try_from(value)?)?,
-            Self::Start => tone.start = ClipTick::new(u64::try_from(value)?),
-            Self::Length => tone.length = TickSpan::new(u64::try_from(value)?),
-            Self::Velocity => {
-                tone.velocity =
-                    NoteVelocity::new(UnitValue::try_from(f32::from(u8::try_from(value)?) / 127.)?)
-            }
+            Self::Pitch(pitch) => tone.pitch = pitch,
+            Self::Start(start) => tone.start = start,
+            Self::Length(length) => tone.length = length,
+            Self::Velocity(velocity) => tone.velocity = velocity,
         }
-        Ok(tone)
+        tone
+    }
+}
+
+impl Field {
+    // InlineInteger exchanges raw numbers only at the widget boundary.
+    pub(super) fn parse_integer(self, value: i64) -> Result<NoteValue, crate::document::Error> {
+        Ok(match self {
+            Self::Pitch => NoteValue::Pitch(MidiNote::new(u8::try_from(value)?)?),
+            Self::Start => NoteValue::Start(ClipTick::new(u64::try_from(value)?)),
+            Self::Length => NoteValue::Length(TickSpan::new(u64::try_from(value)?)),
+            Self::Velocity => NoteValue::Velocity(NoteVelocity::new(UnitValue::try_from(
+                f32::from(u8::try_from(value)?) / 127.,
+            )?)),
+        })
     }
 }
 
 impl Roll {
     pub(super) fn publish_selection(&self) -> Result<(), RuntimeError> {
+        // An automatic panel expansion must not resize a captured gesture.
+        if self.level.is_none()
+            && self.drag.is_none()
+            && self.band.is_none()
+            && let Ok(bar) = &self.bar
+        {
+            self.inspector.notes(bar.id, &self.marked)?;
+        }
         let id = self
             .marked
             .first()
@@ -64,7 +91,7 @@ pub(super) fn panel(
         };
         let snapshot = owner.borrow().core.snapshot();
         let Some((pattern, note, tone)) = id.zip(note).and_then(|(id, note)| {
-            let bar = Bar::read(&snapshot, id).ok()?;
+            let bar = Bar::grid(&snapshot, id).ok()?;
             bar.notes
                 .iter()
                 .find(|(key, _)| *key == note)
@@ -130,16 +157,16 @@ pub(super) fn panel(
                             if snapshot.revision() != revision {
                                 return Err("Pattern changed. Select the note again".into());
                             }
-                            let mut bar = Bar::read(&snapshot, pattern)?;
+                            let mut bar = Bar::grid(&snapshot, pattern)?;
                             bar.poly |= allow;
-                            let proposal = field.apply(tone, value)?;
+                            let proposal = field.parse_integer(value)?.apply(tone);
                             bar.check(proposal, Some(note))?;
                             owner
                                 .borrow_mut()
                                 .apply(Op::Musical(MusicalEdit::ReplaceNote {
                                     pattern: PatternTarget::Existing(pattern),
                                     note,
-                                    draft: proposal.draft(),
+                                    draft: bar.replacement(note, proposal),
                                 }))
                         })();
                         if let Err(error) = result {

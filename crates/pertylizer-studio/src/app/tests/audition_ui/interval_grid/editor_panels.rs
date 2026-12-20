@@ -33,7 +33,7 @@ fn reveal(lab: &mut Lab, key: &str) -> Result<pert_ui::Rect, Box<dyn std::error:
     let id = lab
         .ui
         .find_descendant(&lab.root, key)?
-        .ok_or("reveal target")?;
+        .ok_or_else(|| format!("reveal target {key}"))?;
     lab.ui.reveal(&id)?;
     Driver::new(&mut lab.ui).settle()?;
     let item = ui_pilot::inspect(&lab.ui, &id)?;
@@ -68,7 +68,16 @@ fn keep_selection_and_playback() -> TestResult {
         let (expected, tone) = before.notes[0];
         lab.click("play")?;
         lab.wait("Playing arrangement")?;
-        reveal(&mut lab, "embedded-roll-viewport")?;
+        let visible = reveal(&mut lab, "embedded-roll-viewport")?;
+        if small {
+            // Leave room for the horizontal scrollbar below the lowest pitch.
+            pointer(
+                &mut lab.ui,
+                visible.center(),
+                PointerKind::Scroll(Point::new(0., 18.)?),
+            )?;
+            Driver::new(&mut lab.ui).settle()?;
+        }
         let r = panel_bounds(&lab, layout, "embedded-roll")?;
         Driver::new(&mut lab.ui).click_at(Point::new(
             r.x() + roll::LEFT + (r.width() - roll::LEFT) * 0.5 / 16.,
@@ -512,6 +521,25 @@ fn instruments(lab: &mut Lab, layout: &str) -> TestResult {
 }
 
 #[test]
+fn slight_browser_motion_selects_without_dragging() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Arrangement, "timeline")?;
+    let pattern = lab.snapshot().document().data().patterns[1].id;
+    let key = format!("arrangement-pattern-{}", pattern.as_u64());
+    let start = panel_bounds(&lab, &key, "name")?.center();
+    let end = start.offset(1., 0.)?;
+    let button = PointerButton::Primary;
+    assert!(!selected_row(&mut lab, &key)?);
+    pointer(&mut lab.ui, start, PointerKind::Press(button))?;
+    pointer(&mut lab.ui, end, PointerKind::Move)?;
+    assert!(!lab.ui.drag_active());
+    pointer(&mut lab.ui, end, PointerKind::Release(button))?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(selected_row(&mut lab, &key)?);
+    Ok(())
+}
+
+#[test]
 fn browser_pattern_drag_links_copies_and_rejects_overlap() -> TestResult {
     let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
     let r = open(&mut lab, Workspace::Arrangement, "timeline")?;
@@ -522,7 +550,7 @@ fn browser_pattern_drag_links_copies_and_rejects_overlap() -> TestResult {
         r.x() + arrangement::LEFT + 12.,
         r.y() + arrangement::TOP + 12.,
     )?;
-    let start = grip(&lab, &key)?;
+    let start = panel_bounds(&lab, &key, "name")?.center();
     Driver::new(&mut lab.ui).drag(start, place)?;
     Driver::new(&mut lab.ui).settle()?;
     let linked = lab.snapshot();
@@ -540,7 +568,7 @@ fn browser_pattern_drag_links_copies_and_rejects_overlap() -> TestResult {
         Some(Object::Pattern(pattern))
     );
     let revision = lab.revision();
-    let start = grip(&lab, &key)?;
+    let start = panel_bounds(&lab, &key, "usage")?.center();
     Driver::new(&mut lab.ui).drag(start, place)?;
     assert_eq!(lab.revision(), revision);
     lab.click("independent")?;
@@ -595,7 +623,7 @@ fn browser_instrument_drag_only_rebinds_the_target_track() -> TestResult {
     let mut expected = before.document().candidate();
     let instrument = expected.instruments[1].id;
     let key = format!("arrangement-instrument-{}", instrument.as_u64());
-    let start = grip(&lab, &key)?;
+    let start = panel_bounds(&lab, &key, "name")?.center();
     let target = Point::new(r.x() + 24., r.y() + arrangement::TOP + 12.)?;
     Driver::new(&mut lab.ui).drag(start, target.offset(arrangement::LEFT, 0.)?)?;
     assert_eq!(lab.snapshot().revision(), before.revision());
@@ -676,7 +704,7 @@ fn cancelled_and_stale_drags_leave_the_timeline_untouched() -> TestResult {
             Interrupt::EditOnPress,
             Interrupt::EditOnHover,
         ] {
-            let start = grip(&lab, &key)?;
+            let start = panel_bounds(&lab, &key, "name")?.center();
             let button = PointerButton::Primary;
             pointer(&mut lab.ui, start, PointerKind::Press(button))?;
             let edit =
@@ -848,3 +876,5 @@ fn narrow_browser_keeps_names_and_keyboard_activation() -> TestResult {
     assert_eq!(lab.snapshot().revision(), snapshot.revision());
     Ok(())
 }
+
+mod inspector;

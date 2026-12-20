@@ -89,7 +89,10 @@ impl Timeline {
                 self.patterns.set(false)?;
                 self.marked = BTreeSet::from([id]);
                 self.clicks.reset();
-                self.select_placement(id, Some(pattern), matches!(mode, Mode::Copy))?;
+                if !self.select_placement(id, Some(pattern), matches!(mode, Mode::Copy))? {
+                    return Ok(false);
+                }
+                self.inspector.clip(id)?;
             }
             Target::Header(track, id) => {
                 let op = Op::Track(TrackEdit::BindInstrument {
@@ -100,6 +103,7 @@ impl Timeline {
                     self.message.set(error.to_string())?;
                     return Ok(false);
                 }
+                self.inspector.track(track)?;
                 self.message.set(format!(
                     "Track {} now uses instrument {}",
                     track.as_u64(),

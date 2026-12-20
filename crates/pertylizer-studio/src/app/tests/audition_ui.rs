@@ -912,6 +912,7 @@ fn piano_roll_edits_one_bar_and_loops_the_next_revision() -> TestResult {
     );
     lab.wait(&format!("revision {}", lab.revision().ordinal().as_u64()))?;
     let revision = lab.revision();
+    lab.click("note-editor-poly")?; // Exercise monophonic overlap rejection.
     let overlap = point(3.5, 3.5)?;
     drag(&mut lab, overlap, overlap)?;
     assert_eq!(lab.revision(), revision);

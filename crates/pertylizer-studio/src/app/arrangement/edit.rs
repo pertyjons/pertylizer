@@ -134,7 +134,7 @@ pub(super) fn place(
     {
         return Err("Choose a bar on a bound 4/4 instrument track".into());
     }
-    let span = Bar::read(&before, pattern)?.length;
+    let span = Bar::grid(&before, pattern)?.length;
     if !matches!(slot.occupancy(&before, span), Occupancy::Free) {
         return Err("Bar already occupied".into());
     }
@@ -293,13 +293,19 @@ fn append_clip(
             gain,
         },
         Mode::Copy => {
-            let bar = Bar::read(before, pattern)?;
+            let bar = Bar::grid(before, pattern)?;
             let data = before.document().data();
             let original = data
                 .patterns
                 .iter()
                 .find(|p| p.id == pattern)
                 .ok_or("Pattern removed")?;
+            if original.notes.iter().any(|note| note.note_graph.is_some()) {
+                return Err(
+                    "Independent copy cannot duplicate note graphs. Use a linked placement instead"
+                        .into(),
+                );
+            }
             if data
                 .editor
                 .note_lanes
@@ -320,7 +326,7 @@ fn append_clip(
                     .iter()
                     .find(|(note, _)| note == id)
                     .ok_or("Missing source note")?;
-                draft.notes.push(tone.draft());
+                draft.notes.push(bar.replacement(*id, *tone));
             }
             let pattern = OperationPosition::new(ops.len());
             ops.push(Op::CreatePattern(draft));

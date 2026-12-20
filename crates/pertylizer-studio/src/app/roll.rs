@@ -1,5 +1,6 @@
 //! Piano Roll gestures stay local until release. Selection and edits use native IDs.
 mod controls;
+pub(super) mod inspector;
 pub(super) mod panels;
 mod properties;
 mod selection;
@@ -32,6 +33,8 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let owner = session.owner.clone();
     let navigation = nav.clone();
     let feedback = message.clone();
+    let inspector = inspector::Inspector::new(ui);
+    let next = inspector.clone();
     let new = Button::new("New bar", move |_| {
         let before = owner.borrow().core.snapshot();
         let result =
@@ -54,6 +57,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             return feedback.set("Could not select the new bar".into());
         }
         navigation.visit(Editor::Object(Object::Pattern(p.id)))?;
+        next.pattern(p.id)?;
         feedback.set(String::new())
     })
     .key("new-bar");
@@ -127,8 +131,16 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
                 panels::layout(
                     ui,
                     session,
-                    &pert_ui::ToolWindowController::new(),
-                    editor(ui, session, selected, message, "note-editor")?,
+                    &inspector,
+                    &message,
+                    editor(
+                        ui,
+                        session,
+                        selected,
+                        message.clone(),
+                        "note-editor",
+                        inspector.clone(),
+                    )?,
                     &panels::Editor::Patterns,
                 )?
                 .center_min_width(Length::new(GRID_WIDTH + 1.)?)
@@ -138,6 +150,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             .key("roll"),
         panels::Editor::Patterns,
         "patterns-viewport",
+        inspector.controller.expanded_binding(ui, "inspector")?,
     ))
 }
 
@@ -147,8 +160,16 @@ pub(super) fn editor(
     selected: ReadSignal<Option<PatternId>>,
     message: Signal<String>,
     key: &str,
+    inspector: inspector::Inspector,
 ) -> Result<Element, RuntimeError> {
-    let (tools, options) = controls::tools(ui, session, &selected, &message, key)?;
+    let (tools, options) = controls::tools(
+        ui,
+        session,
+        &selected,
+        &message,
+        key,
+        inspector.poly.clone(),
+    )?;
     Ok(RegionLayout::new()
         .fixed()
         .top(
@@ -165,6 +186,7 @@ pub(super) fn editor(
             ScrollArea::new(Element::new(
                 key,
                 Roll {
+                    inspector,
                     cache: None,
                     tip: pert_ui::DragTooltip::new(ui),
                     playhead: None,
@@ -308,6 +330,7 @@ struct Inputs {
     reference: Option<synth_project_v2::identity::PlacementId>,
 }
 struct Roll {
+    inspector: inspector::Inspector,
     tip: pert_ui::DragTooltip,
     playhead: Option<ClipTick>,
     cache: Option<Inputs>,
@@ -392,14 +415,14 @@ impl Roll {
             Some((note, _)) => self.apply(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern,
                 note,
-                draft,
+                draft: bar.replacement(note, tone),
             })),
             None => {
                 let mut owner = self.owner.borrow_mut();
                 if let Err(e) = owner.apply(Op::AddNote { pattern, draft }) {
                     return self.message.set(e.to_string());
                 }
-                let after = Bar::read(&owner.core.snapshot(), drag.pattern);
+                let after = Bar::grid(&owner.core.snapshot(), drag.pattern);
                 let Some((id, _)) = after.as_ref().ok().and_then(|b| {
                     b.notes
                         .iter()
@@ -479,7 +502,7 @@ impl Component for Roll {
                 .is_some_and(|(_, _, _, rev)| rev != revision || !lane);
         self.bar = selected
             .ok_or("Choose a pattern or use Patterns → New bar")
-            .and_then(|id| Bar::read(&self.owner.borrow().core.snapshot(), id));
+            .and_then(|id| Bar::grid(&self.owner.borrow().core.snapshot(), id));
         self.ghosts.clear();
         if let Ok(bar) = &mut self.bar {
             bar.poly |= poly;

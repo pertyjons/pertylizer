@@ -23,12 +23,12 @@ pub(super) fn tools(
     selected: &ReadSignal<Option<PatternId>>,
     message: &Signal<String>,
     prefix: &str,
+    poly: Signal<bool>,
 ) -> Result<(Element, Options), RuntimeError> {
     let follow = ui.signal(false);
     let inspect = ui.signal(false);
     let snap = ui.signal(STEP);
     let wide = ui.signal(false);
-    let poly = ui.signal(false);
     let velocities = ui.signal(false);
     let ghosts = ui.signal(false);
     let choices = [
@@ -156,7 +156,7 @@ pub(super) fn ghosts(
     let limit = origin.saturating_add(bar.length.as_u64());
     let mut notes = Vec::new();
     for p in placements().filter(|p| p.track != anchor.track && p.start.as_u64() < limit) {
-        let Ok(other) = Bar::read(snapshot, p.pattern) else {
+        let Ok(other) = Bar::grid(snapshot, p.pattern) else {
             continue;
         };
         let end = p
@@ -233,12 +233,15 @@ impl Roll {
                         self.apply(Op::Musical(MusicalEdit::ReplaceNote {
                             pattern: PatternTarget::Existing(bar.id),
                             note,
-                            draft: Tone {
-                                velocity: value,
-                                ..*tone
-                            }
-                            .draft(),
+                            draft: bar.replacement(
+                                note,
+                                Tone {
+                                    velocity: value,
+                                    ..*tone
+                                },
+                            ),
                         }))?;
+                        self.publish_selection()?;
                     }
                 }
             }
@@ -267,7 +270,6 @@ impl Roll {
                 // scrolls the grid during a drag on a partially visible lane.
                 cx.capture_pointer()?;
                 self.marked = BTreeSet::from([*id]);
-                self.publish_selection()?;
                 self.level = Some((*id, velocity(g, at)?, g, self.revision.get()?));
                 cx.invalidate(Invalidation::Paint);
             }
