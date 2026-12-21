@@ -1,6 +1,7 @@
 mod interval_grid;
 mod mixer;
 mod music;
+mod note_labs;
 mod settings;
 use super::*;
 use crate::{document::app_error, song::Song};
@@ -89,11 +90,14 @@ impl Lab {
         )
     }
     fn wait(&mut self, text: &str) -> TestResult {
+        self.wait_for(text, |_, status| status.contains(text))
+    }
+    fn wait_for(&mut self, text: &str, ready: impl Fn(&Session, &str) -> bool) -> TestResult {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             Driver::new(&mut self.ui).settle()?;
             let status = self.session.audition.status().get()?;
-            if status.contains(text) {
+            if ready(&self.session, &status) {
                 return Ok(());
             }
             if Instant::now() >= deadline {
@@ -1383,8 +1387,13 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
         cutoff_high,
         PointerKind::Release(PointerButton::Primary),
     )?;
-    let committed_rev = lab.snapshot().revision().ordinal().as_u64();
-    lab.wait(&format!("Arrangement · revision {committed_rev}"))?;
+    // A restore acknowledgement can replace the revision label in the same frame.
+    // Wait for the installed snapshot.
+    let committed = lab.snapshot().revision();
+    assert_ne!(committed, rev_before_drag);
+    lab.wait_for("committed arrangement revision", |session, _| {
+        session.audition.running_revision() == Some(committed)
+    })?;
     assert!(lab.session.audition.playing_arrangement());
 
     // After a failed above-Nyquist cutoff commit retains the last valid plan (20000 Hz at 48 kHz),

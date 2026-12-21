@@ -7,15 +7,22 @@ mod binding;
 mod build;
 mod cell;
 mod editor;
+pub(crate) use editor::grid::NoteDrafts;
 mod field;
+mod inspector;
+pub(crate) use inspector::ModuleContext;
 mod number;
 mod plan;
 mod routes;
+mod sockets;
+mod spec;
+pub(in crate::views) use sockets::Socket;
+pub(crate) use spec::{ModuleSpec, ModuleType};
 pub(crate) mod script_editor;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use binding::{FieldSync, Follow, Live};
-pub(super) use build::{Links, panel};
-pub(crate) use build::{field_details, project_parameters, resettable};
+pub(crate) use build::project_parameters;
+pub(super) use build::{Links, ModulePanel, panel};
 pub(crate) use routes::{EditScript, Scope, ShowRoute};

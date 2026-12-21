@@ -8,6 +8,17 @@ Use the locked revision when checking available features and examples.
 The Linux [read-only MCP host](README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
 
+## Note Grid controls
+
+Menus, InlineText, InlineToggle and TextArea handle presets, exact entry,
+scale membership and source edits. A Fader controls a single parameter.
+Step LFO stores an ordered vector, and one drag can cross several steps.
+Studio uses the [shared plot frame](src/views/module/editor/graph.rs) and
+Painter for [the step bank](src/views/module/editor/grid/steps.rs).
+The component owns hit testing and a local preview. The module commit
+path submits the whole vector once on release. Check cancellation, revision
+count and exact text entry with `drawing_steps_is_one_edit`.
+
 ## UI tooling handoff
 
 The [pilot](../../plans/ui-tooling/README.md) uses scoped queries, exposed

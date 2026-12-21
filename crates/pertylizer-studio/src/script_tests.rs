@@ -180,6 +180,14 @@ impl Project {
 }
 
 #[test]
+fn master_effect_dials_keep_live_preview() -> Result<(), Error> {
+    let mut project = Project::new()?;
+    project.song.dial_preview = Some(std::rc::Rc::new(|_, _, _| {}));
+    assert!(project.song.patch_preview(project.filter).is_some());
+    Ok(())
+}
+
+#[test]
 fn two_scripts_can_own_the_same_local_parameter_id() -> Result<(), Error> {
     let mut project = Project::new()?;
     let name = key("depth")?;

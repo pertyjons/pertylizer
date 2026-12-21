@@ -1,36 +1,18 @@
 //! Module positions between the canvas and the project's saved layout.
-use super::{CableProposal, NodeId};
+use super::NodeId;
 use pert_ui::{GeometryError, Runtime, component::*};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
 use synth_project_v2::{
-    document::{InstrumentInstance, ProjectCandidate},
-    editor::{CanvasPosition, EditorLayoutScope, NodeLayout},
+    editor::{CanvasPosition, NodeLayout},
     values::{CanvasCoordinate, ValueError},
 };
 
-/// The saved layout entries of one instrument's modules.
-pub(crate) fn saved_positions(
-    data: &ProjectCandidate,
-    instrument: &InstrumentInstance,
-) -> Vec<NodeLayout> {
-    let graphs = [instrument.patch.graph.id, instrument.channel.inserts.id];
-    data.editor
-        .layouts
-        .iter()
-        .filter(|layout| match layout.scope {
-            EditorLayoutScope::Instrument { instrument: id } => id == instrument.id,
-            EditorLayoutScope::Graph { graph } => graphs.contains(&graph),
-        })
-        .flat_map(|layout| layout.nodes.iter().cloned())
-        .collect()
-}
-
 /// Saved columns open slightly wider than authored, for the cards' sockets.
 const COLUMN_STRETCH: f32 = 1.08;
-const MARGIN: f32 = 24.0;
+use super::{CARD_GAP, MARGIN};
 /// Saved and shown positions closer than this are the same position.
 const SETTLED: f32 = 0.01;
 
@@ -90,12 +72,13 @@ pub(super) fn beside(
     let mut x = origin.x();
     for card in cards {
         if (card.position.y() - origin.y()).abs() < 1. && card.position.x() >= origin.x() - 1. {
-            x = x.max(card.position.x() + card.size.width() + 12.);
+            x = x.max(card.position.x() + card.size.width() + CARD_GAP);
         }
     }
     Point::new(x, origin.y())
 }
 
+#[derive(Clone)]
 pub(super) struct CanvasLayout {
     pub view: ViewTransform,
     pub cards: Vec<Card>,
@@ -103,27 +86,27 @@ pub(super) struct CanvasLayout {
 
 /// The cards as a document opened, with the saved layout they came from.
 /// Undoing the first move also restores cards that had no saved position.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Opened {
     saved: Vec<NodeLayout>,
     cards: Vec<Card>,
 }
 
-type SubmitCable = Rc<dyn Fn(&mut Runtime, CableProposal) -> Result<(), RuntimeError>>;
+type SubmitCable<C> = Rc<dyn Fn(&mut Runtime, Result<C, &'static str>) -> Result<(), RuntimeError>>;
 type Moved = Rc<dyn Fn(&mut Runtime) -> Result<(), RuntimeError>>;
 
 /// What a canvas keeps while structural edits rebuild it.
-#[derive(Clone, Default)]
-pub(crate) struct CanvasMemory {
+#[derive(Clone)]
+pub(crate) struct CanvasMemory<C> {
     pub(crate) menu_position: Rc<Cell<Option<Point>>>,
     pub(super) layout: Rc<RefCell<Option<CanvasLayout>>>,
-    pub(super) submit: Rc<RefCell<Option<SubmitCable>>>,
+    pub(super) submit: Rc<RefCell<Option<SubmitCable<C>>>>,
     pub(super) moved: Rc<RefCell<Option<Moved>>>,
     opened: Rc<RefCell<Opened>>,
     origin: Origin,
 }
 
-impl CanvasMemory {
+impl<C> CanvasMemory<C> {
     pub(super) fn new(origin: Origin, saved: &[NodeLayout]) -> Self {
         Self {
             origin,
@@ -131,17 +114,43 @@ impl CanvasMemory {
                 saved: saved.to_vec(),
                 cards: Vec::new(),
             })),
-            ..Self::default()
+            menu_position: Default::default(),
+            layout: Default::default(),
+            submit: Default::default(),
+            moved: Default::default(),
+        }
+    }
+
+    /// Rebuild against independent layout state until the new workspace is accepted.
+    /// A failed projection must leave the previous canvas and its callbacks intact.
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            origin: self.origin,
+            menu_position: Rc::new(Cell::new(self.menu_position.get())),
+            layout: Rc::new(RefCell::new(self.layout.borrow().clone())),
+            opened: Rc::new(RefCell::new(self.opened.borrow().clone())),
+            submit: Default::default(),
+            moved: Default::default(),
         }
     }
 
     pub(super) fn remember(&self, view: ViewTransform, cards: impl Iterator<Item = Card>) {
         let cards: Vec<_> = cards.collect();
         let mut opened = self.opened.borrow_mut();
-        if opened.cards.is_empty() {
-            opened.cards.clone_from(&cards);
+        // Nodes added after opening have their own first unsaved position.
+        for card in &cards {
+            if !opened.cards.iter().any(|initial| initial.id == card.id) {
+                opened.cards.push(*card);
+            }
         }
         self.layout.replace(Some(CanvasLayout { view, cards }));
+    }
+
+    pub(crate) fn has_card(&self, node: NodeId) -> bool {
+        self.layout
+            .borrow()
+            .as_ref()
+            .is_some_and(|layout| layout.cards.iter().any(|card| card.id == node))
     }
 
     pub fn origin(&self) -> Origin {
@@ -177,6 +186,18 @@ impl CanvasMemory {
 
     /// The positions to save so that the document opens as it looks now. The
     /// first save includes cards that had no saved position.
+    pub(crate) fn position_edits<T>(
+        &self,
+        saved: &[NodeLayout],
+        mut edit: impl FnMut(NodeId, CanvasPosition) -> Option<T>,
+    ) -> Result<Vec<T>, ValueError> {
+        Ok(self
+            .unsaved(saved)?
+            .into_iter()
+            .filter_map(|(node, position)| edit(node, position))
+            .collect())
+    }
+
     pub fn unsaved(
         &self,
         saved: &[NodeLayout],
@@ -209,21 +230,22 @@ impl CanvasMemory {
             return Ok(false);
         }
         let opened = self.opened.borrow();
-        if opened.saved == after {
-            for card in &opened.cards {
+        for card in &opened.cards {
+            if (opened.saved == after || before.iter().any(|layout| layout.node == card.id))
+                && !after.iter().any(|layout| layout.node == card.id)
+            {
                 self.place_at(card.id, card.position);
             }
-        } else {
-            for layout in after {
-                self.place_at(layout.node, self.origin.shown(layout.position)?);
-            }
+        }
+        for layout in after {
+            self.place_at(layout.node, self.origin.shown(layout.position)?);
         }
         Ok(true)
     }
 
     pub fn on_connect(
         &self,
-        submit: impl Fn(&mut Runtime, CableProposal) -> Result<(), RuntimeError> + 'static,
+        submit: impl Fn(&mut Runtime, Result<C, &'static str>) -> Result<(), RuntimeError> + 'static,
     ) {
         self.submit.replace(Some(Rc::new(submit)));
     }

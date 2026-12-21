@@ -1,0 +1,209 @@
+//! Pointer capture, drag previews and submission on release.
+use super::*;
+#[derive(Clone, Copy)]
+pub(super) enum Gesture {
+    Idle,
+    Cable {
+        start: Endpoint,
+        cursor: Point,
+        /// What releasing here would do, or why it would do nothing.
+        hint: Option<Result<&'static str, &'static str>>,
+    },
+    Move {
+        tracker: DragTracker,
+        id: NodeId,
+        start: Point,
+        current: Point,
+    },
+    Pan {
+        start: Point,
+        preview: ViewTransform,
+    },
+}
+
+impl<A: Adapter> GraphCanvas<A> {
+    pub(super) fn propose_cable(
+        &self,
+        start: Endpoint,
+        end: Endpoint,
+    ) -> Result<A::Connection, &'static str> {
+        if start.port.direction == end.port.direction {
+            return Err("Choose one output and one input");
+        }
+        let (from, to) = if start.port.direction == PortDirection::Output {
+            (start, end)
+        } else {
+            (end, start)
+        };
+        self.adapter.connect(from, to)
+    }
+
+    fn zoom(&mut self, factor: f32, anchor: Point) -> Result<(), RuntimeError> {
+        let content = self.view.invert(anchor)?;
+        // Saturation is intentional for viewport magnification, never musical data.
+        let scale = ViewScale::new((self.view.scale().get() * factor).clamp(0.4, 2.0))?;
+        self.view = ViewTransform::new(
+            scale,
+            Point::new(
+                anchor.x() - content.x() * scale.get(),
+                anchor.y() - content.y() * scale.get(),
+            )?,
+        );
+        Ok(())
+    }
+    pub(super) fn pointer(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let Some(local) = cx.to_local(event.position()) else {
+            return Ok(InputOutcome::Ignored);
+        };
+        match event.kind() {
+            PointerKind::Press(PointerButton::Secondary) => {
+                let point = self.view.invert(local)?;
+                for node in &self.nodes {
+                    if self.rect(node)?.contains(point) {
+                        return Ok(InputOutcome::Handled);
+                    }
+                }
+                if !matches!(self.gesture, Gesture::Idle) {
+                    return Ok(InputOutcome::Handled);
+                }
+                self.memory.menu_position.set(Some(point));
+                return Ok(InputOutcome::Ignored);
+            }
+            PointerKind::Press(PointerButton::Primary) if matches!(self.gesture, Gesture::Idle) => {
+                let point = self.view.invert(local)?;
+                let mut hit = None;
+                let mut title_hit = false;
+                for node in self.nodes.iter().rev() {
+                    if self.rect(node)?.contains(point) {
+                        hit = Some(node.id);
+                        let rect = self.rect(node)?;
+                        title_hit = point.y() < rect.y() + self.title_height.get()
+                            && point.x() < rect.x() + rect.width() - self.title_actions_width.get();
+                        break;
+                    }
+                }
+                self.navigation.trace.set(None)?;
+                self.navigation
+                    .selection
+                    .set_active(hit.map(selection_key))?;
+                cx.request_focus();
+                if let Some(start) = self.socket_at(local)? {
+                    cx.capture_pointer()?;
+                    self.gesture = Gesture::Cable {
+                        start,
+                        cursor: local,
+                        hint: None,
+                    };
+                } else if let Some(id) = hit.filter(|_| title_hit) {
+                    cx.capture_pointer()?;
+                    self.gesture = Gesture::Move {
+                        tracker: DragTracker::new(event.position()),
+                        id,
+                        start: point,
+                        current: point,
+                    };
+                }
+            }
+            PointerKind::Press(PointerButton::Middle) if matches!(self.gesture, Gesture::Idle) => {
+                cx.request_focus();
+                cx.capture_pointer()?;
+                self.gesture = Gesture::Pan {
+                    start: local,
+                    preview: self.view,
+                };
+            }
+            PointerKind::Move if !event.is_refresh() => {
+                self.gesture = match self.gesture {
+                    Gesture::Cable { start, .. } => Gesture::Cable {
+                        start,
+                        cursor: local,
+                        hint: self.socket_at(local)?.map(|end| {
+                            self.propose_cable(start, end)
+                                .and_then(|cable| self.adapter.hint(&cable))
+                        }),
+                    },
+                    Gesture::Move {
+                        id,
+                        start,
+                        mut tracker,
+                        ..
+                    } => {
+                        if tracker.advance(event.position()) == DragStep::Pending {
+                            return Ok(InputOutcome::Handled);
+                        }
+                        Gesture::Move {
+                            id,
+                            start,
+                            tracker,
+                            current: self.view.invert(local)?,
+                        }
+                    }
+                    Gesture::Pan { start, .. } => Gesture::Pan {
+                        start,
+                        preview: ViewTransform::new(
+                            self.view.scale(),
+                            self.view
+                                .offset()
+                                .offset(local.x() - start.x(), local.y() - start.y())?,
+                        ),
+                    },
+                    Gesture::Idle => return Ok(InputOutcome::Ignored),
+                };
+            }
+            PointerKind::Release(button) => {
+                match self.gesture {
+                    Gesture::Cable { start, .. } if button == PointerButton::Primary => {
+                        if let Some(end) = self.socket_at(local)?
+                            && let Some(submit) = self.memory.submit.borrow().clone()
+                        {
+                            let proposal = self.propose_cable(start, end);
+                            cx.defer(move |ui| submit(ui, proposal))?;
+                        }
+                    }
+                    Gesture::Move {
+                        id, start, current, ..
+                    } if button == PointerButton::Primary => {
+                        if start != current
+                            && let Some(node) = self.nodes.iter().find(|node| node.id == id)
+                        {
+                            let rect = self.rect(node)?;
+                            let position = Point::new(rect.x(), rect.y())?;
+                            node.position.set(position);
+                            self.remember_session();
+                            if let Some(moved) = self.memory.moved.borrow().clone() {
+                                cx.defer(move |ui| moved(ui))?;
+                            }
+                        }
+                    }
+                    Gesture::Pan { .. } if button == PointerButton::Middle => {
+                        self.view = self.transform();
+                    }
+                    _ => return Ok(InputOutcome::Ignored),
+                }
+                self.gesture = Gesture::Idle;
+                cx.release_pointer();
+            }
+            PointerKind::Scroll(delta) if matches!(self.gesture, Gesture::Idle) => {
+                if cx.modifiers().primary() && delta.y() != 0.0 {
+                    self.zoom(if delta.y() > 0.0 { 1.0 / 1.1 } else { 1.1 }, local)?;
+                } else {
+                    let offset = self.view.offset();
+                    self.view = ViewTransform::new(
+                        self.view.scale(),
+                        offset.offset(-delta.x(), -delta.y())?,
+                    );
+                }
+            }
+            PointerKind::Pinch(factor) if matches!(self.gesture, Gesture::Idle) => {
+                self.zoom(factor.get(), local)?;
+            }
+            _ => return Ok(InputOutcome::Ignored),
+        }
+        cx.invalidate(Invalidation::Layout);
+        Ok(InputOutcome::Handled)
+    }
+}

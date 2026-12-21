@@ -1,5 +1,6 @@
 //! A node's fields as an editor sees them: the register's limits, units and
 //! choices, with the authored presentation where one exists.
+pub(super) mod grid;
 use crate::components::LogScale;
 use crate::document::Error;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
@@ -52,7 +53,7 @@ pub(super) enum Kind {
         groups: BTreeMap<String, String>,
     },
     /// An identity shown and typed as its native JSON token.
-    Reference,
+    Reference(parameter_domains::grid::Exact),
 }
 
 /// The part of a card a field belongs to.
@@ -122,7 +123,7 @@ impl Field {
                 |_| value.to_string(),
                 |native| self.readout.with_unit(&self.readout.compact(native)),
             ),
-            Kind::Step { .. } | Kind::Reference => value.to_string(),
+            Kind::Step { .. } | Kind::Reference(_) => self.readout.with_unit(&value.to_string()),
         }
     }
     /// The array, row and column of an indexed field.
@@ -305,7 +306,10 @@ pub(super) fn kind(domain: &ParameterDomain) -> Result<Kind, Error> {
     }
     Ok(match (domain.minimum, domain.maximum) {
         (Some(minimum), Some(maximum)) if domain.is_integer() => Kind::Step { minimum, maximum },
-        _ => travel(domain).map_or(Kind::Reference, Kind::Dial),
+        _ => travel(domain).map_or(
+            Kind::Reference(parameter_domains::grid::Exact::Reference),
+            Kind::Dial,
+        ),
     })
 }
 
@@ -551,7 +555,7 @@ fn script(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
                         curve: Curve::Linear,
                     })
                 } else {
-                    Kind::Reference
+                    Kind::Reference(parameter_domains::grid::Exact::Reference)
                 },
                 value: d["native_value"].clone(),
                 reset: d["default_value"].clone(),

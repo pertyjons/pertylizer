@@ -1,5 +1,6 @@
 //! Reusable Studio controls independent of document and view state.
 pub(crate) mod interval;
+pub(crate) mod panels;
 mod progressive;
 
 pub(crate) use progressive::{LogScale, ProgressiveKnob};

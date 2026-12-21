@@ -19,6 +19,8 @@ pub use audio_import::{
     RecordedSampleDraft, RecordedSamplerDraft, RecordedSamplerInsertionError,
 };
 mod editing;
+mod grids;
+pub use grids::GridEdit;
 mod edits;
 pub use editing::{EditorEdit, GroupProperty, MusicalEdit, PatternProperties, ScriptValue};
 mod factories;
@@ -233,6 +235,7 @@ pub enum ParameterBaseValue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProjectOperation {
+    Grid(GridEdit),
     InsertRecordedSampler(Box<InsertRecordedSampler>),
     CommitNotes(NoteCommit),
     LocalGraph(LocalGraphEdit),
@@ -250,6 +253,11 @@ pub enum ProjectOperation {
     },
     /// Change a registered native field on the latest same-node configuration.
     SetParameterField {
+        node: NodeId,
+        change: super::parameter_fields::FieldChange,
+    },
+    /// Change a grid-owned field without replacing its node or hosted DSP.
+    SetGridField {
         node: NodeId,
         change: super::parameter_fields::FieldChange,
     },
@@ -1061,6 +1069,19 @@ fn apply_operation(
                     samples,
                 },
             )?;
+            Ok(None)
+        }
+        ProjectOperation::Grid(edit) => {
+            grids::apply(candidate, base, batch, edit, created, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::SetGridField { node, change } => {
+            if super::parameter_fields::grid::GridSource::find(base.data(), node).is_none() {
+                return Err(EditError::Missing(EntityIdentity::of(node)));
+            }
+            super::parameter_fields::grid::apply(candidate, node, &change)?;
+            grids::references(candidate, node, base)?;
+            touched.insert(EditedEntity::Node(node));
             Ok(None)
         }
         ProjectOperation::SetParameterField { node, change } => {

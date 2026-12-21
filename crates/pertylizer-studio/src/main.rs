@@ -74,20 +74,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     import = Some(PathBuf::from(iter.next().ok_or("Missing V1 project path")?));
                 } else if arg == "--mcp" && !mcp {
                     mcp = true;
-                } else if lab.is_some()
-                    && (arg == "--connection-lab"
-                        || arg == "--phrase-lab"
-                        || arg == "--arrangement-lab")
-                {
-                    return Err("Select one project source.".into());
-                } else if arg == "--connection-lab" {
-                    lab = Some(song::Song::connection_lab as fn() -> _);
-                } else if arg == "--phrase-lab" {
-                    lab = Some(song::Song::phrase_lab);
-                } else if arg == "--arrangement-lab" {
-                    lab = Some(app::arrangement_lab);
+                } else if let Some(create) = lab_source(arg) {
+                    if lab.replace(create).is_some() {
+                        return Err("Select one project source.".into());
+                    }
                 } else {
-                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab | --phrase-lab | --arrangement-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
+                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab | --phrase-lab | --arrangement-lab | --note-grid-lab | --note-fx-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
                 }
             }
             if (lab.is_some() && (path.is_some() || import.is_some()))
@@ -127,6 +119,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, document::Error>> {
+    match arg.to_str() {
+        Some("--connection-lab") => Some(song::Song::connection_lab),
+        Some("--phrase-lab") => Some(song::Song::phrase_lab),
+        Some("--arrangement-lab") => Some(app::arrangement_lab),
+        Some("--note-grid-lab") => Some(song::Song::note_grid_lab),
+        Some("--note-fx-lab") => Some(song::Song::note_fx_lab),
+        _ => None,
+    }
 }
 
 fn audition_file(

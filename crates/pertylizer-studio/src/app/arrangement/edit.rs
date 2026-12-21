@@ -300,7 +300,9 @@ fn append_clip(
                 .iter()
                 .find(|p| p.id == pattern)
                 .ok_or("Pattern removed")?;
-            if original.notes.iter().any(|note| note.note_graph.is_some()) {
+            if original.note_graph.is_some()
+                || original.notes.iter().any(|note| note.note_graph.is_some())
+            {
                 return Err(
                     "Independent copy cannot duplicate note graphs. Use a linked placement instead"
                         .into(),

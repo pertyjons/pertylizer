@@ -1,0 +1,461 @@
+//! Shared module layout, navigation, gestures and cable rendering.
+//! Each editor resolves visual sockets to its own typed connection proposal.
+use super::module_frame::ModuleFrame;
+use super::ports::{self, Port};
+use super::style::{
+    CARD_GAP, GRID_SPACING, MARGIN, SOCKET_INSET, SOCKET_REACH, TITLE_ACTIONS_WIDTH, TITLE_HEIGHT,
+    title_actions_width, title_height,
+};
+use pert_ui::component::*;
+use pert_ui::{GeometryError, ViewScale};
+use std::cell::{Cell, RefCell};
+use synth_project_v2::authoring::presentation::PortDirection;
+use synth_project_v2::{
+    editor::NodeLayout,
+    identity::{EdgeId, NodeId},
+};
+
+mod cards;
+mod geometry;
+pub(super) use cards::land;
+mod gestures;
+mod paint;
+mod positions;
+use gestures::Gesture;
+use positions::{CanvasLayout, Card, beside};
+pub(crate) use positions::{CanvasMemory, Origin};
+
+/// Selection is shared with the outline, including its nested field rows.
+pub(crate) fn selection_key(node: NodeId) -> String {
+    format!("module-{}", card_key(node))
+}
+
+pub(crate) fn selection_node(key: &str) -> Option<NodeId> {
+    key.split('/')
+        .next()?
+        .strip_prefix("module-node-")?
+        .parse()
+        .ok()
+}
+
+/// The element key of a node's card.
+pub(super) fn card_key(node: NodeId) -> String {
+    format!("node-{}", node.as_u64())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Endpoint {
+    pub(super) module: NodeId,
+    pub(super) port: Port,
+}
+
+impl Endpoint {
+    pub(super) const fn new(module: NodeId, port: Port) -> Self {
+        Self { module, port }
+    }
+}
+
+struct Node {
+    id: NodeId,
+    position: Cell<Point>,
+    size: Cell<Size>,
+    ports: Vec<Port>,
+}
+
+impl Node {
+    fn card(&self) -> Card {
+        Card {
+            id: self.id,
+            position: self.position.get(),
+            size: self.size.get(),
+        }
+    }
+}
+
+pub(super) struct Cable {
+    pub signal: ports::Signal,
+    pub from: Endpoint,
+    pub to: Endpoint,
+    pub id: EdgeId,
+}
+
+/// Endpoints arrive in output-to-input order, even during a reverse drag.
+pub(crate) trait Adapter: 'static {
+    type Connection: Clone + 'static;
+    const NAME: &'static str;
+    fn connect(&self, from: Endpoint, to: Endpoint) -> Result<Self::Connection, &'static str>;
+    fn hint(&self, cable: &Self::Connection) -> Result<&'static str, &'static str>;
+    fn related(
+        &self,
+        _cx: &mut UpdateContext,
+        _selected: Option<NodeId>,
+    ) -> Result<Vec<NodeId>, RuntimeError> {
+        Ok(Vec::new())
+    }
+}
+
+/// A projection rebuilt on structural edits. A card supplies both its painted
+/// frame and its hit-test ports, so the two cannot drift apart.
+#[derive(Default)]
+pub(super) struct Scene {
+    pub modules: super::outline::Modules,
+    pub live: super::module::Live,
+    pub cables: Vec<Cable>,
+    cards: Vec<(NodeId, ModuleFrame)>,
+}
+
+impl Scene {
+    pub fn push(&mut self, id: NodeId, frame: ModuleFrame) {
+        self.cards.push((id, frame));
+    }
+}
+
+pub(crate) struct GraphCanvas<A: Adapter> {
+    memory: CanvasMemory<A::Connection>,
+    adapter: A,
+    _live: super::module::Live,
+    nodes: Vec<Node>,
+    children: Vec<Element>,
+    modules: super::outline::Modules,
+    cables: Vec<Cable>,
+    navigation: super::outline::ModuleNavigation,
+    highlighted: Vec<EdgeId>,
+    selected: Option<NodeId>,
+    follow: Option<crate::components::panels::inspector::Follow<NodeId>>,
+    related: Vec<NodeId>,
+    view: ViewTransform,
+    gesture: Gesture,
+    unplaced: RefCell<Vec<NodeId>>,
+    /// Cards to place once their size is known.
+    added: RefCell<Vec<NodeId>>,
+    title_height: Cell<f32>,
+    title_actions_width: Cell<f32>,
+}
+
+impl<A: Adapter> GraphCanvas<A> {
+    pub(super) fn new(
+        adapter: A,
+        scene: Scene,
+        navigation: &super::outline::ModuleNavigation,
+        origin: Origin,
+        layouts: &[NodeLayout],
+    ) -> Result<Self, GeometryError> {
+        let mut nodes = Vec::new();
+        let mut children = Vec::new();
+        let mut unplaced = Vec::new();
+        for (id, frame) in scene.cards {
+            let position = match layouts.iter().find(|l| l.node == id) {
+                Some(layout) => origin.shown(layout.position)?,
+                None => {
+                    unplaced.push(id);
+                    Point::new(MARGIN, MARGIN)?
+                }
+            };
+            nodes.push(Node {
+                id,
+                position: Cell::new(position),
+                ports: frame.ports().to_vec(),
+                size: Cell::new(Size::ZERO),
+            });
+            let frame = frame.select_on_focus(navigation.selection.clone(), selection_key(id));
+            children.push(Element::new(card_key(id), frame));
+        }
+        Ok(Self {
+            memory: CanvasMemory::new(origin, layouts),
+            adapter,
+            _live: scene.live,
+            nodes,
+            children,
+            selected: None,
+            follow: None,
+            modules: scene.modules,
+            cables: scene.cables,
+            navigation: navigation.clone(),
+            highlighted: Vec::new(),
+            related: Vec::new(),
+            view: ViewTransform::new(ViewScale::new(0.68)?, Point::new(0., 0.)?),
+            gesture: Gesture::Idle,
+            unplaced: RefCell::new(unplaced),
+            added: RefCell::default(),
+            title_height: Cell::new(TITLE_HEIGHT),
+            title_actions_width: Cell::new(TITLE_ACTIONS_WIDTH),
+        })
+    }
+
+    pub(crate) fn follow_inspector(
+        &mut self,
+        follow: crate::components::panels::inspector::Follow<NodeId>,
+    ) {
+        self.follow = Some(follow);
+    }
+    pub(crate) fn session(&self) -> CanvasMemory<A::Connection> {
+        self.memory.clone()
+    }
+
+    pub(crate) fn restore_session(
+        &mut self,
+        memory: CanvasMemory<A::Connection>,
+    ) -> Result<(), GeometryError> {
+        if let Some(CanvasLayout { view, cards }) = &*memory.layout.borrow() {
+            self.view = *view;
+            self.nodes.sort_by_key(|n| {
+                cards
+                    .iter()
+                    .position(|card| card.id == n.id)
+                    .unwrap_or(usize::MAX)
+            });
+            for node in &self.nodes {
+                if let Some(card) = cards.iter().find(|card| card.id == node.id) {
+                    node.position.set(card.position);
+                } else {
+                    self.added.borrow_mut().push(node.id);
+                }
+            }
+            self.unplaced.borrow_mut().clear();
+        }
+        self.memory = memory;
+        Ok(())
+    }
+
+    fn remember_session(&self) {
+        self.memory
+            .remember(self.view, self.nodes.iter().map(Node::card));
+    }
+
+    pub(crate) fn modules(&self) -> super::outline::Modules {
+        self.modules.clone()
+    }
+}
+
+impl<A: Adapter> Component for GraphCanvas<A> {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let active = cx.read_paint(&self.navigation.selection.active())?;
+        self.selected = active
+            .as_deref()
+            .and_then(selection_node)
+            .filter(|id| self.nodes.iter().any(|n| n.id == *id));
+        if let Some(follow) = &mut self.follow {
+            follow.update(cx)?;
+        }
+        let trace = cx.read_paint(&self.navigation.trace.read_only())?;
+        self.highlighted = trace
+            .filter(|(node, _)| Some(*node) == self.selected)
+            .map(|(_, edges)| edges)
+            .unwrap_or_default();
+        if let Some(node) = cx.read(&self.navigation.locate.read_only())?
+            && self.selected == Some(node)
+        {
+            cx.notifier().request();
+        }
+        // Keep the session's paint and hit-test order together, including after deselection.
+        if let Some(selected) = self.selected
+            && self.nodes.last().is_some_and(|node| node.id != selected)
+            && let Some(index) = self.nodes.iter().position(|node| node.id == selected)
+        {
+            self.nodes[index..].rotate_left(1);
+            cx.request_layout();
+        }
+        self.related = self.adapter.related(cx, self.selected)?;
+        Ok(())
+    }
+
+    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(follow) = &mut self.follow {
+            follow.open()?;
+        }
+        let Some(id) = self.navigation.locate.get()? else {
+            return Ok(());
+        };
+        let Some(node) = self.nodes.iter().find(|node| node.id == id) else {
+            return Ok(());
+        };
+        self.navigation.locate.set(None)?;
+        if let Some(size) = cx.size() {
+            let card = self.rect(node)?;
+            let scale = self.view.scale();
+            // Keep the heading accessible even for a card taller than the viewport.
+            let offset = |span: f32, start: f32, extent: f32| {
+                ((span - extent * scale.get()) / 2.).max(0.) - start * scale.get()
+            };
+            self.view = ViewTransform::new(
+                scale,
+                Point::new(
+                    offset(size.width(), card.x(), card.width()),
+                    offset(size.height(), card.y(), card.height()),
+                )?,
+            );
+            cx.invalidate(Invalidation::Layout);
+        }
+        Ok(())
+    }
+
+    fn focusable(&self) -> bool {
+        true
+    }
+
+    fn clips_children(&self) -> bool {
+        true
+    }
+
+    fn stacks_children(&self) -> bool {
+        true
+    }
+
+    fn child_stacking_priority(&self, key: &str) -> i32 {
+        // Keep drawing and the reverse-order hit test in agreement. Unique
+        // priorities prevent the runtime from independently raising a child.
+        self.nodes
+            .iter()
+            .position(|node| card_key(node.id) == key)
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1)
+    }
+
+    fn child_transform(&self) -> ViewTransform {
+        self.transform()
+    }
+
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(
+            space.width().unwrap_or(1000.0),
+            space.height().unwrap_or(600.0),
+        )?)
+    }
+
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        let control_height = cx.metric(MetricRole::ControlHeight);
+        self.title_height.set(title_height(control_height));
+        self.title_actions_width
+            .set(title_actions_width(control_height));
+        for index in 0..cx.len() {
+            let key = cx.measurement().key(index)?;
+            if let Some(node) = self.nodes.iter().find(|node| card_key(node.id) == key) {
+                node.size.set(cx.measure(index, Constraints::default())?);
+            }
+        }
+        self.place_missing_cards()?;
+        self.place_added_cards()?;
+        self.remember_session();
+        for index in 0..cx.len() {
+            let key = cx.measurement().key(index)?;
+            if let Some(node) = self.nodes.iter().find(|node| card_key(node.id) == key) {
+                cx.place(index, self.rect(node)?)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        self.pointer(cx, event)
+    }
+
+    fn keyboard_event(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        keyboard: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if event.transition != KeyTransition::Pressed {
+            return Ok(InputOutcome::Ignored);
+        }
+        if event.requests_context_menu(keyboard.modifiers()) {
+            self.memory.menu_position.set(None);
+        }
+        match keyboard.control_key(event) {
+            KeyCode::Escape => self.cancel_input(cx),
+            KeyCode::Home => {
+                self.cancel_input(cx);
+                self.view = ViewTransform::IDENTITY;
+            }
+            _ => return Ok(InputOutcome::Ignored),
+        }
+        cx.invalidate(Invalidation::Layout);
+        Ok(InputOutcome::Handled)
+    }
+
+    fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.input_reset();
+        cx.release_pointer();
+        cx.invalidate(Invalidation::Layout);
+    }
+
+    fn input_reset(&mut self) {
+        self.gesture = Gesture::Idle;
+    }
+
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.cancel_input(cx);
+        Ok(())
+    }
+
+    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        self.background(painter)
+    }
+    fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        self.foreground(painter)
+    }
+
+    fn inspect(&self) -> ComponentDetails {
+        ComponentDetails {
+            properties: [
+                (
+                    "cable_count".to_owned(),
+                    InspectValue::Text(self.cables.len().to_string()),
+                ),
+                (
+                    "highlighted_cables".to_owned(),
+                    InspectValue::Text(
+                        self.cables
+                            .iter()
+                            .filter(|c| self.highlighted.contains(&c.id))
+                            .count()
+                            .to_string(),
+                    ),
+                ),
+                (
+                    "cable_hint".to_owned(),
+                    InspectValue::Text(match self.gesture {
+                        Gesture::Cable {
+                            hint: Some(Ok(text) | Err(text)),
+                            ..
+                        } => text.to_owned(),
+                        _ => String::new(),
+                    }),
+                ),
+                (
+                    "selected_module".to_owned(),
+                    InspectValue::Text(self.selected.map(card_key).unwrap_or_default()),
+                ),
+                (
+                    "route_modules".to_owned(),
+                    InspectValue::Text(
+                        self.related
+                            .iter()
+                            .map(|id| card_key(*id))
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    ),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+            semantics: Some(
+                Semantics::new(SemanticRole::Group)
+                    .name(A::NAME)
+                    .description("Drag modules; middle-drag to pan; Ctrl/Cmd+wheel to zoom."),
+            ),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

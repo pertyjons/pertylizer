@@ -202,7 +202,7 @@ fn edit(m: &mut Mounted, f: &Field, map: &Value, id: &WidgetId) -> Result<Value,
             d.key(KeyCode::Enter).map_err(|e| e.to_string())?;
             options[index].value.clone()
         }
-        Kind::Reference => {
+        Kind::Reference(_) => {
             if f.path != "/map" {
                 return Err("Unexpected reference".into());
             }
@@ -282,7 +282,7 @@ fn state(
         (Kind::Dial(_), SemanticValue::Text(text)) => {
             *text == f.readout.exact(serde_json::from_value(native.clone())?)
         }
-        (Kind::Step { .. } | Kind::Reference, SemanticValue::Text(text)) => {
+        (Kind::Step { .. } | Kind::Reference(_), SemanticValue::Text(text)) => {
             *text == serde_json::to_string(&native)?
         }
         (Kind::Switch, SemanticValue::Bool(on)) => native == *on,
@@ -359,7 +359,7 @@ fn exercise(
     let unchanged = siblings(song, node, f)?;
     let mut changes = Vec::new();
     for side in ["tree", "card"] {
-        let fixed = variant == "script" && matches!(f.kind, Kind::Reference);
+        let fixed = variant == "script" && matches!(f.kind, Kind::Reference(_));
         // Each refusal must produce fresh feedback.
         if fixed {
             *m = mount(song, node)?;

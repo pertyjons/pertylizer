@@ -1,4 +1,6 @@
 //! Studio document editing and native file operations.
+mod module_fields;
+mod note_labs;
 use crate::document::Error;
 use crate::views::module::{FieldSync, Follow};
 use serde_json::Value;
@@ -251,13 +253,7 @@ fn follow(
     if followers.is_empty() {
         return Ok(());
     }
-    let Value::Array(fields) = owner.borrow().parameters(node)? else {
-        return Err("Invalid parameter discovery result".into());
-    };
-    let values: std::collections::HashMap<_, _> = fields
-        .iter()
-        .filter_map(|field| Some((field["path"].as_str()?, &field["native_value"])))
-        .collect();
+    let values = owner.borrow().module_values(node)?;
     // One refusing control must not leave the others behind.
     let mut refused = None;
     for (path, sync) in followers {
@@ -304,6 +300,12 @@ pub(crate) type DialPreview = Rc<
     ),
 >;
 
+#[derive(Clone, Copy)]
+enum FieldScope {
+    Dsp,
+    Module,
+}
+
 pub(crate) struct Song {
     pub(crate) dial_preview: Option<DialPreview>,
     pub(crate) history_warning: Option<crate::console::Status>,
@@ -312,6 +314,7 @@ pub(crate) struct Song {
     rejected: Option<synth_project_v2::authoring::operations::OperationId>,
     pub(crate) import_report: Option<Arc<ConversionReport>>,
     followers: std::cell::RefCell<Followers>,
+    pub(crate) note_drafts: crate::views::module::NoteDrafts,
     bindings:
         std::cell::RefCell<std::collections::HashMap<pert_ui::ParameterId, pert_ui::ParameterId>>,
     pub case: Option<ConnectionCase>,
@@ -395,6 +398,7 @@ impl Song {
             dial_preview: None,
             rejected: None,
             followers: Default::default(),
+            note_drafts: Default::default(),
         })
     }
 
@@ -420,6 +424,7 @@ impl Song {
             dial_preview: None,
             rejected: None,
             followers: Default::default(),
+            note_drafts: Default::default(),
             import_report: None,
             case: None,
             core,
@@ -507,17 +512,42 @@ impl Song {
         node: NodeId,
         fields: &[(String, String)],
     ) -> Result<(), Error> {
+        self.publish_fields(expected, node, fields, FieldScope::Module)
+    }
+
+    fn publish_fields(
+        &mut self,
+        expected: ExpectedRevision,
+        node: NodeId,
+        fields: &[(String, String)],
+        scope: FieldScope,
+    ) -> Result<(), Error> {
         let snapshot = self.core.snapshot();
         if expected != snapshot.revision().expected() {
             return Err("Stale or foreign document revision".into());
         }
-        let (_, _, owner) = parameter_fields::nodes(snapshot.document())
-            .find(|(_, id, _)| *id == node)
-            .ok_or("Unknown project node")?;
+        use parameter_fields::{FieldChange, grid::GridSource};
+        let source = match scope {
+            FieldScope::Dsp => None,
+            FieldScope::Module => GridSource::find(snapshot.document().data(), node),
+        };
+        let owner = parameter_fields::nodes(snapshot.document()).find(|(_, id, _)| *id == node);
         let operations = fields
             .iter()
-            .map(|(path, encoded)| owner.operation(node, path, encoded))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|(path, encoded)| {
+                if source.is_some_and(|s| s.owns(path)) {
+                    Ok(ProjectOperation::SetGridField {
+                        node,
+                        change: FieldChange::new(path, encoded)?,
+                    })
+                } else {
+                    owner
+                        .ok_or(parameter_fields::FieldError::Unknown)?
+                        .2
+                        .operation(node, path, encoded)
+                }
+            })
+            .collect::<Result<Vec<_>, parameter_fields::FieldError>>()?;
         crate::document::apply_all(
             self,
             synth_project_v2::authoring::operations::AtomicEdit::new(operations),
@@ -531,15 +561,13 @@ impl Song {
         path: &str,
         encoded: &str,
     ) -> Result<(), Error> {
-        let snapshot = self.core.snapshot();
-        if expected != snapshot.revision().expected() {
-            return Err("Stale or foreign document revision".into());
-        }
-        let (_, _, owner) = parameter_fields::nodes(snapshot.document())
-            .find(|(_, id, _)| *id == node)
-            .ok_or("Unknown project node")?;
-        let operation = owner.operation(node, path, encoded)?;
-        self.apply(operation)
+        // Keep DSP-only discovery for MCP callers.
+        self.publish_fields(
+            expected,
+            node,
+            &[(path.to_owned(), encoded.to_owned())],
+            FieldScope::Dsp,
+        )
     }
 
     pub fn binding(
@@ -562,6 +590,7 @@ impl Song {
             dial_preview: None,
             rejected: None,
             followers: Default::default(),
+            note_drafts: Default::default(),
             import_report: None,
 
             case: None,
@@ -980,6 +1009,7 @@ mod tests {
             dial_preview: None,
             rejected: None,
             followers: Default::default(),
+            note_drafts: Default::default(),
             import_report: None,
 
             case: None,
@@ -1033,6 +1063,30 @@ mod tests {
             .is_err()
         );
         assert_eq!(snapshot.revision(), song.core.snapshot().revision());
+
+        let grid = crate::views::grid::Grid::find(snapshot.document().data(), graph)
+            .ok_or("missing matrix graph")?;
+        let (_, source) = grid
+            .nodes()
+            .into_iter()
+            .find(|(id, _)| *id == parent)
+            .ok_or("missing matrix")?;
+        let reset = crate::views::module::ModuleSpec::grid(parent, source)?
+            .resets()
+            .into_iter()
+            .find(|item| item.node == child && item.path == depth)
+            .ok_or("missing hosted depth reset")?;
+        song.write_fields_json(
+            snapshot.revision().expected(),
+            reset.node,
+            &[(reset.path, reset.token)],
+        )?;
+        assert_eq!(song.read_field(child, depth)?["native_value"], 0.5);
+        assert_eq!(song.read_field(child, frequency)?["native_value"], 12.0);
+        assert_eq!(
+            song.read_field(parent, "/slots/14/amount")?["native_value"],
+            -0.5
+        );
         Ok(())
     }
     #[test]

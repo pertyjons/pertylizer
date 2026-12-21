@@ -128,7 +128,7 @@ fn card(f: &Fixture, variant: &str, mode: ThemeMode) -> Result<Capture, Error> {
     let shown = panel(
         &mut ui,
         &f.song,
-        &f.node,
+        crate::views::module::ModuleSpec::read(&f.node)?,
         module.short_name,
         Links::default(),
         scope.as_ref(),
@@ -310,5 +310,54 @@ fn fresh_card_and_workspace_captures_repeat() -> Result<(), Error> {
     let first = small()?;
     assert_eq!((first.image.width(), first.image.height()), (640, 480));
     assert!(first.image == small()?.image);
+    Ok(())
+}
+
+#[test]
+fn card_and_inspector_share_parameter_addresses_and_ports() -> Result<(), Error> {
+    use crate::views::module::ModuleSpec;
+    for (variant, config) in fixtures() {
+        let fixture = fixture(variant, &config)?;
+        let spec = ModuleSpec::read(&fixture.node)?;
+        assert_eq!(spec.kind.variant(), variant);
+        let info = spec.kind.info.ok_or("Missing module type")?;
+        let chrome = spec.kind.chrome(info.short_name, None);
+        assert_eq!(chrome.category, Some(info.category));
+        assert!(chrome.about.contains(info.description));
+
+        let sockets = spec.kind.sockets()?;
+        let declared = presentation::ports(variant);
+        assert_eq!(sockets.len(), declared.len());
+        assert_eq!(spec.kind.port_details().is_some(), !declared.is_empty());
+        for (socket, port) in sockets.iter().zip(declared) {
+            let shown = socket.shown(1);
+            assert_eq!(shown.port.direction, port.direction);
+            assert_eq!(shown.port.signal, port.signal.into());
+            assert_eq!(shown.label, port.short_name);
+            assert!(shown.help.contains(port.description));
+        }
+
+        let mut ui = Runtime::new();
+        let mut live = Live::default();
+        let card = panel(
+            &mut ui,
+            &fixture.song,
+            spec,
+            info.short_name,
+            Links::default(),
+            None,
+            &mut live,
+        )?;
+        let details = ModuleSpec::read(&fixture.node)?.field_details();
+        assert_eq!(details.len(), card.fields.len(), "{variant}");
+        let root = ui.mount_tree(Column::new(details).key("fields"))?;
+        for (path, _) in card.fields {
+            let key = format!("field-{}/{path}", fixture.node.id.as_u64());
+            assert!(
+                ui.find_descendant(&root, &key)?.is_some(),
+                "{variant} {key}"
+            );
+        }
+    }
     Ok(())
 }

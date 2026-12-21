@@ -510,3 +510,18 @@ mod original;
 #[cfg(test)]
 #[path = "analysis_tests.rs"]
 mod tests;
+
+/// Check a proposed connection against the same rules as a captured graph.
+pub(crate) fn check_topology(graph: &NoteGrid) -> Result<(), NoteGridAnalysisError> {
+    let capacity = |count: usize| {
+        u32::try_from(count.max(1)).map_err(|_| NoteGridAnalysisError::StorageLayout)
+    };
+    let _analysis = analyze(
+        graph,
+        NoteGridAnalysisLimits {
+            nodes: capacity(graph.nodes.len())?.try_into()?,
+            edges: capacity(graph.edges.len())?.try_into()?,
+        },
+    )?;
+    Ok(())
+}

@@ -68,22 +68,27 @@ pub(super) struct Bar {
 }
 impl Bar {
     pub fn read(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Self, &'static str> {
-        let bar = Self::grid(snapshot, id)?;
+        let pattern = Self::pattern(snapshot, id)?;
+        if pattern.note_graph.is_some() || pattern.notes.iter().any(|n| n.note_graph.is_some()) {
+            return Err("Use Arrangement playback to hear Note Grid processing");
+        }
+        let bar = Self::from_pattern(pattern)?;
         if !bar.details.is_empty() {
             return Err("Pattern preview requires plain notes. Advanced notes are preserved");
         }
         Ok(bar)
     }
     pub fn grid(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Self, &'static str> {
-        Self::from_pattern(
-            snapshot
-                .document()
-                .data()
-                .patterns
-                .iter()
-                .find(|p| p.id == id)
-                .ok_or("Pattern removed")?,
-        )
+        Self::from_pattern(Self::pattern(snapshot, id)?)
+    }
+    fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<&Pattern, &'static str> {
+        snapshot
+            .document()
+            .data()
+            .patterns
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or("Pattern removed")
     }
     pub fn replacement(&self, id: NoteId, tone: Tone) -> NoteDraft {
         let mut draft = tone.draft();
@@ -99,7 +104,6 @@ impl Bar {
     pub(super) fn from_pattern(p: &Pattern) -> Result<Self, &'static str> {
         if p.length.as_u64() == 0
             || p.length.as_u64() > BAR.as_u64() * 4096
-            || p.note_graph.is_some()
             || !p.automation.is_empty()
             || !p.node_slots.is_empty()
         {

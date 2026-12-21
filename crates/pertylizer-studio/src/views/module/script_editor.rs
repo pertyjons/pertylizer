@@ -5,7 +5,6 @@
 //! a name match is offered as a proposal the user confirms.
 mod completion;
 
-use super::field::{self, Kind};
 use crate::{
     document::Error,
     script::{self, Check},
@@ -17,7 +16,6 @@ use pert_ui::{
 };
 use std::{collections::BTreeMap, rc::Rc};
 use synth_project_v2::{
-    authoring::{parameter_domains, parameter_fields::ParameterOwner, presentation},
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     script_bindings::{ScriptBindingTarget, ScriptModuleSelector, ScriptParameterAddress},
@@ -72,10 +70,8 @@ fn offers(
             continue;
         }
         let group = names.module(node.id)?.to_owned();
-        let variant = ParameterOwner::Native(&node.definition).variant()?;
-        for port in presentation::ports(&variant).iter().filter(|p| {
-            p.direction == synth_project_v2::authoring::presentation::PortDirection::Output
-        }) {
+        let kind = super::ModuleType::of(&node.definition)?;
+        for port in kind.outputs() {
             offers.push(Offer {
                 group: group.clone(),
                 leaf: port.short_name.to_owned(),
@@ -85,15 +81,9 @@ fn offers(
                 },
             });
         }
-        let module = presentation::module(&variant);
-        for domain in parameter_domains::fields(&variant) {
-            let key = domain.path.trim_start_matches('/');
-            if key.contains('/') || !matches!(field::kind(domain)?, Kind::Dial(_)) {
-                continue;
-            }
-            let leaf = module
-                .and_then(|m| m.field(domain.path))
-                .map_or_else(|| field::caption(key), |p| p.text.label.to_owned());
+        for field in kind.continuous()? {
+            let key = field.key;
+            let leaf = field.label;
             offers.push(Offer {
                 group: group.clone(),
                 leaf,

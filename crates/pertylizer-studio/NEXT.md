@@ -5,16 +5,15 @@ for implementation order and [NOW](../../plans/v2/NOW.md) for active work.
 
 ## Note Grid
 
-As part of this work, add a named Note FX test pattern to Phrase Lab with
-a bound graph, compatible ports and an editable processor. Document how to
-select it in Patterns. Verify the [Core prerequisites](../../plans/v2/NOW.md#selected-studio-work--note-grid)
-for this graph before connecting the editor to saved data. A playback refusal
-does not satisfy those prerequisites. Check editing and playback separately
-and report unsupported graphs explicitly.
+Use the [bundled playback labs](README.md#note-grid-and-mod-grid). Keep
+Phrase Lab available for starting an empty pattern. Check editing and
+playback separately against the [Core prerequisites](../../plans/v2/NOW.md#selected-studio-work--note-grid).
+A playback refusal does not establish support for the original graph.
 
-Launch `--phrase-lab`, select that pattern in Patterns, open Note Grid and
+Launch `--note-grid-lab` and select **03 Ratchet pulse** in Patterns.
+Use **Play arrangement** to hear bar 5. Stop, open Note Grid and
 check that its nodes, cables and processor values match the bound graph.
-Connect two compatible ports and change a processor value. Return to Patterns
+Disconnect and reconnect Humanize → Ratchet and change the count. Return to Patterns
 and reopen the binding. Verify that both edits belong to the same graph.
 Undo and redo each edit, then save and reopen the project and check the
 binding, connection and value again. For an unbound pattern, show the

@@ -36,7 +36,8 @@ fn hidden_owner_close() -> TestResult {
             let button = find(&ui, "detach-keyboard")?;
             Driver::new(&mut ui).click(&button)?;
         } else {
-            let panel = find(&ui, "modules")?;
+            let patch = find(&ui, "patch-view")?;
+            let panel = ui.find_descendant(&patch, "modules")?.ok_or("modules")?;
             let options = ui.find_descendant(&panel, "options")?.ok_or("options")?;
             ui.focus(
                 &ui.find_descendant(&options, "button")?

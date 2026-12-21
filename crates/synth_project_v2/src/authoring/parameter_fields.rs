@@ -1,4 +1,5 @@
 //! Native parameter discovery and single-field edits on the current document.
+pub mod grid;
 use super::{operations::ProjectOperation, parameter_domains};
 use crate::{
     document::{ProjectCandidate, ProjectDocument},
@@ -14,6 +15,12 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum FieldError {
+    #[error("Invalid Note Grid field or cyclic dependency")]
+    NoteGrid,
+    #[error(transparent)]
+    Preset(#[from] super::presentation::PresetError),
+    #[error(transparent)]
+    Grid(#[from] crate::mod_grid::ModGridDataError),
     #[error("unknown native parameter or node")]
     Unknown,
     #[error("parameter encoding is invalid: {0}")]
@@ -95,7 +102,7 @@ fn modules(data: &ProjectCandidate) -> impl Iterator<Item = (GraphId, NodeId, &N
 
 // Work on the native codec's shortest decimal spelling. Going through f64 for
 // untouched siblings would widen f32 values across strict decimal endpoints.
-fn encoded_node(node: &NodeDefinition) -> Result<(String, Box<RawValue>), FieldError> {
+fn encoded_node(node: &impl serde::Serialize) -> Result<(String, Box<RawValue>), FieldError> {
     let encoded = serde_json::to_string(node)?;
     let fields: BTreeMap<String, Box<RawValue>> = serde_json::from_str(&encoded)?;
     fields.into_iter().next().ok_or(FieldError::Unknown)
@@ -136,10 +143,19 @@ impl FieldChange {
         let (variant, config) = encoded_node(node)?;
         let field = parameter_domains::field(&variant, &self.path).ok_or(FieldError::Unknown)?;
         let keys: Vec<_> = field.path.trim_start_matches('/').split('/').collect();
-        let replacement = replace(&config, &keys, serde_json::from_str(&self.encoded)?)?;
-        let wrapped = serde_json::to_string(&BTreeMap::from([(variant, replacement)]))?;
-        *node = serde_json::from_str(&wrapped)?;
+        *node = self.decode(variant, &config, &keys)?;
         Ok(())
+    }
+
+    fn decode<T: serde::de::DeserializeOwned>(
+        &self,
+        variant: String,
+        config: &RawValue,
+        keys: &[&str],
+    ) -> Result<T, FieldError> {
+        let replacement = replace(config, keys, serde_json::from_str(&self.encoded)?)?;
+        let wrapped = serde_json::to_string(&BTreeMap::from([(variant, replacement)]))?;
+        Ok(serde_json::from_str(&wrapped)?)
     }
 }
 

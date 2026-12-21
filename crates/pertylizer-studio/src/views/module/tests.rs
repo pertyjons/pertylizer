@@ -1,5 +1,6 @@
 mod coverage;
 mod gallery;
+mod grids;
 mod sweep;
 
 #[path = "../../../../synth_project_v2/tests/support/note_rack_fixture.rs"]
@@ -21,7 +22,6 @@ use pert_ui::{
 };
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
-use synth_engine_v2::validate::PortDirection;
 use synth_project_v2::{
     authoring::{
         parameter_domains::{self, REGISTER},
@@ -81,6 +81,13 @@ struct Mounted {
 
 /// Mounts a card with its tree rows, as a patch and its browser would.
 fn mount(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted, Error> {
+    mount_spec(song, crate::views::module::ModuleSpec::read(node)?)
+}
+
+fn mount_spec(
+    song: &Rc<RefCell<Song>>,
+    spec: crate::views::module::ModuleSpec<'_>,
+) -> Result<Mounted, Error> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(1000., 4000., 1.)?)?;
     let mut live = Live::default();
@@ -89,7 +96,7 @@ fn mount(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted, Error> {
     } = panel(
         &mut ui,
         song,
-        node,
+        spec,
         "Module",
         Links::default(),
         None,
@@ -113,10 +120,23 @@ impl Mounted {
     /// The part of a field's control on one side, `content` or `tree`.
     fn part(&self, side: &str, field: &str, part: &str) -> Result<WidgetId, Error> {
         let side_id = self.ui.find_descendant(&self.root, side)?.ok_or("side")?;
-        let row = self
-            .ui
-            .find_descendant(&side_id, field)?
-            .ok_or_else(|| format!("{side} {field}"))?;
+        // A field named "value" shares its key with the editor inside every row.
+        let row = if field == "value" {
+            let parent = if side == "content" {
+                self.ui
+                    .find_descendant(&side_id, "numbers")?
+                    .ok_or("numbers")?
+            } else {
+                side_id
+            };
+            self.ui
+                .children(&parent)?
+                .into_iter()
+                .find(|child| self.ui.key(child).is_ok_and(|key| key == field))
+        } else {
+            self.ui.find_descendant(&side_id, field)?
+        }
+        .ok_or_else(|| format!("{side} {field}"))?;
         self.ui
             .find_descendant(&row, part)?
             .ok_or_else(|| format!("{side} {field} {part}").into())
@@ -205,7 +225,7 @@ fn controls_follow_the_registers_types_travel_and_defaults() -> Result<(), Error
                 ),
                 Kind::Switch => assert_eq!(domain.authored_type, "bool", "{at}"),
                 Kind::Choice { options, .. } => assert!(options.len() > 1, "{at}"),
-                Kind::Reference => assert_eq!(domain.minimum, None, "{at}"),
+                Kind::Reference(_) => assert_eq!(domain.minimum, None, "{at}"),
             }
             match domain.default_value {
                 Some(token) => {
@@ -386,8 +406,8 @@ fn reset_restores_the_registered_default_whatever_the_card_opened_with() -> Resu
         serde_json::from_str::<Value>(default)?
     );
     // The picker offers what differs from its default and names both values.
-    let offered = super::build::resettable(&definition("compressor", &configuration)?)?;
-    let ratio = offered.iter().find(|f| f.key == "ratio").ok_or("ratio")?;
+    let offered = super::ModuleSpec::read(&node)?.resets();
+    let ratio = offered.iter().find(|f| f.path == "/ratio").ok_or("ratio")?;
     assert_eq!(ratio.detail, "17.5:1 → 4:1");
     Ok(())
 }
@@ -1099,31 +1119,12 @@ fn unusual_script_declarations_mount_as_separate_controls() -> Result<(), Error>
 
 /// A type's sockets as a card draws them, every third one connected.
 fn sockets(variant: &str) -> Result<Vec<crate::views::module_frame::Socket>, Error> {
-    use crate::views::ports::{Port, Signal};
-    let mut shown = Vec::new();
-    for (index, text) in synth_project_v2::authoring::presentation::ports(variant)
+    Ok(super::ModuleType::lookup(variant.into())
+        .sockets()?
         .iter()
         .enumerate()
-    {
-        let direction = match text.direction {
-            synth_project_v2::authoring::presentation::PortDirection::Input => PortDirection::Input,
-            synth_project_v2::authoring::presentation::PortDirection::Output => {
-                PortDirection::Output
-            }
-        };
-        shown.push(crate::views::module_frame::Socket {
-            key: crate::views::ports::socket_key(direction, text.key),
-            port: Port {
-                direction,
-                id: synth_engine_v2::ir::PortId::new(u16::try_from(index)?),
-                signal: Signal::of(text.signal),
-            },
-            label: text.short_name.to_owned(),
-            help: text.name.to_owned(),
-            connected: index % 3 == 0,
-        });
-    }
-    Ok(shown)
+        .map(|(i, s)| s.shown(usize::from(i % 3 == 0)))
+        .collect())
 }
 
 fn mount_frame(
@@ -1132,12 +1133,10 @@ fn mount_frame(
     title: &str,
     content: Element,
 ) -> Result<WidgetId, Error> {
-    let module = synth_project_v2::authoring::presentation::module(variant);
-    let selection = pert_ui::ListSelection::new(ui, pert_ui::SelectionMode::Single);
+    let kind = super::ModuleType::lookup(variant.into());
     let frame = crate::views::module_frame::ModuleFrame::new(
         ui,
-        (selection, "card".into()),
-        crate::views::module_frame::Chrome::of(title, module, variant),
+        crate::views::patch::chrome(title, &kind),
         content,
         &sockets(variant)?,
     )?;
@@ -1167,7 +1166,7 @@ fn contact_sheet() -> Result<(), Error> {
         let shown = panel(
             &mut ui,
             &song,
-            &node,
+            crate::views::module::ModuleSpec::read(&node)?,
             variant,
             Links::default(),
             None,
@@ -1962,20 +1961,17 @@ fn tooltip_sheet() -> Result<(), Error> {
             let shown = panel(
                 &mut ui,
                 &song,
-                &node,
+                crate::views::module::ModuleSpec::read(&node)?,
                 variant,
                 Links::default(),
                 None,
                 &mut live,
             )?;
-            let selection = pert_ui::ListSelection::new(&ui, pert_ui::SelectionMode::Single);
             let frame = crate::views::module_frame::ModuleFrame::new(
                 &ui,
-                (selection, "card".into()),
-                crate::views::module_frame::Chrome::of(
+                crate::views::patch::chrome(
                     module.map_or(variant, |module| module.short_name),
-                    module,
-                    variant,
+                    &super::ModuleType::lookup(variant.into()),
                 ),
                 shown.content,
                 &sockets(variant)?,
@@ -2260,7 +2256,7 @@ fn mount_in_graph(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted,
     } = panel(
         &mut ui,
         song,
-        node,
+        crate::views::module::ModuleSpec::read(node)?,
         "Mod matrix 1",
         Links::default(),
         Some(&scope),
@@ -2730,7 +2726,7 @@ fn contact_sheet_matrix() -> Result<(), Error> {
     let shown = panel(
         &mut ui,
         &song,
-        &node,
+        crate::views::module::ModuleSpec::read(&node)?,
         "Mod matrix 1",
         Links::default(),
         Some(&scope),

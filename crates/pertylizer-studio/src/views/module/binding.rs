@@ -39,7 +39,7 @@ impl Target {
     pub fn accepts(&self, token: &str) -> bool {
         self.owner
             .borrow()
-            .accepts_field(self.node, &self.path, token)
+            .accepts_module_field(self.node, &self.path, token)
     }
 
     /// Commits a native token and brings the field's other controls with it.
@@ -47,7 +47,7 @@ impl Target {
         let written = self
             .owner
             .borrow_mut()
-            .write_field_json(expected, self.node, &self.path, token);
+            .write_module_field(expected, self.node, &self.path, token);
         match written {
             Ok(_) => Ok(self.status.set(String::new())?),
             Err(error) => {
@@ -202,8 +202,8 @@ impl<T: Scalar> Gesture<T> {
             let value = target
                 .owner
                 .borrow()
-                .read_field(target.node, &target.path)
-                .and_then(|field| T::decode(&field["native_value"]));
+                .module_values(target.node)
+                .and_then(|values| T::decode(values.get(&target.path).ok_or("Unknown field")?));
             if !value.is_ok_and(|value| value == self.base) {
                 self.superseded = true;
                 return None;
@@ -401,7 +401,10 @@ pub(super) enum Control {
         choice: Bound<ChoiceId>,
         exact: Option<Bound<f32>>,
     },
-    Reference(Signal<String>),
+    Reference(
+        Signal<String>,
+        synth_project_v2::authoring::parameter_domains::grid::Exact,
+    ),
 }
 
 pub(super) fn control(
@@ -442,8 +445,7 @@ pub(super) fn control(
             target
                 .owner
                 .borrow()
-                .dial_preview
-                .clone()
+                .patch_preview(target.node)
                 .map(|sink| Preview {
                     sink,
                     target: live_target,
@@ -473,8 +475,7 @@ pub(super) fn control(
             let preview = target
                 .owner
                 .borrow()
-                .dial_preview
-                .clone()
+                .patch_preview(target.node)
                 .map(|sink| Preview {
                     sink,
                     target:
@@ -525,12 +526,12 @@ pub(super) fn control(
                     .transpose()?,
             }
         }
-        Kind::Reference => {
+        Kind::Reference(kind) => {
             let token = ui.signal(field.value.to_string());
             let shown = token.clone();
             let sync: FieldSync = Rc::new(move |value| shown.set(value.to_string()));
             follow(target, sync, live);
-            Control::Reference(token)
+            Control::Reference(token, *kind)
         }
     })
 }

@@ -1,84 +1,22 @@
-//! Shared chrome for the patch modules.
-use super::ports::{self, Port};
+//! Shared module header, socket rails, content and footer.
+use super::ports::{self, Port, SignalStyle};
+use super::style::*;
 use pert_ui::component::*;
 use pert_ui::{
     Button, Icon, IntoElement, Label, ListSelection, Menu, MenuItem, Popover, Runtime, Tooltip,
     View,
 };
 use std::cell::Cell;
-use synth_engine_v2::validate::PortDirection;
-use synth_project_v2::authoring::{
-    parameter_domains,
-    presentation::{Category, ModulePresentation},
-};
-
-pub(crate) const TITLE_HEIGHT: f32 = 36.0;
-pub(crate) const TITLE_ACTIONS_WIDTH: f32 = 64.0;
-const ACTION_GAP: f32 = 4.0;
-const ACTION_INSET: f32 = 4.0;
-const FOOTER_HEIGHT: f32 = 28.0;
-
-pub(crate) fn title_height(control_height: f32) -> f32 {
-    TITLE_HEIGHT.max(control_height + 4.0)
-}
-
-pub(crate) fn title_actions_width(control_height: f32) -> f32 {
-    TITLE_ACTIONS_WIDTH.max(2.0 * control_height + ACTION_GAP + ACTION_INSET)
-}
+use synth_project_v2::authoring::presentation::{Category, PortDirection};
 
 /// What a card says about its module's type.
 pub(crate) struct Chrome {
-    title: String,
-    category: Option<Category>,
-    about: String,
-    status: String,
+    pub(super) title: String,
+    pub(super) category: Option<Category>,
+    pub(super) about: String,
+    pub(super) status: String,
 }
 
-impl Chrome {
-    pub fn of(title: &str, module: Option<&ModulePresentation>, variant: &str) -> Self {
-        // A type without any route cannot be heard whatever its settings.
-        let mut fields = parameter_domains::fields(variant).peekable();
-        let silent = fields.peek().is_some()
-            && fields.all(|field| field.playback_route.starts_with("Unavailable"));
-        let category = module.map_or("Module", |module| module.category.name());
-        Self {
-            title: title.to_owned(),
-            category: module.map(|module| module.category),
-            about: module.map_or_else(
-                || variant.to_owned(),
-                |module| format!("{} — {}", module.name, module.description),
-            ),
-            status: if silent {
-                format!("{category} • No playback route yet")
-            } else {
-                category.to_owned()
-            },
-        }
-    }
-}
-
-/// V1's category hues, in a tone for dark cards and one for light cards.
-pub(crate) fn accent(category: Category, dark: bool) -> Color {
-    let (on_dark, on_light) = match category {
-        Category::Oscillator | Category::Sampler => ((255, 148, 72), (184, 80, 10)),
-        Category::Filter | Category::Effect => ((64, 206, 206), (8, 116, 122)),
-        Category::Envelope | Category::Output => ((104, 208, 124), (30, 118, 54)),
-        Category::Modulator | Category::Analysis => ((198, 150, 255), (126, 66, 196)),
-        Category::Mixer => ((236, 196, 74), (136, 98, 0)),
-        Category::Spatial => ((255, 138, 138), (186, 50, 50)),
-        _ => ((168, 178, 192), (92, 102, 116)),
-    };
-    let (red, green, blue) = if dark { on_dark } else { on_light };
-    Color::from_srgb8(red, green, blue, 255)
-}
-
-/// Whether text is lighter than the card it is drawn on.
-fn is_dark(surface: Color, text: Color) -> bool {
-    let brightness = |color: Color| color.channels()[..3].iter().sum::<f32>();
-    brightness(text) > brightness(surface)
-}
-
-const ACCENT_WIDTH: f32 = 4.0;
 /// The prefix of a socket label's key. Sockets start with `in-` or `out-`
 /// and the frame's own parts with neither, so no port name can collide.
 const LABEL: &str = "name-";
@@ -95,7 +33,7 @@ pub(crate) struct Socket {
 
 pub(crate) struct ModuleFrame {
     category: Option<Category>,
-    selection: (ListSelection, String),
+    selection: Option<(ListSelection, String)>,
     ports: Vec<Port>,
     keys: Vec<(String, Port)>,
     connected: Vec<Port>,
@@ -108,6 +46,18 @@ pub(crate) struct ModuleFrame {
 }
 
 impl ModuleFrame {
+    /// The canvas attaches its own selection when it mounts the frame.
+    /// Standalone gallery cards have no outline to select.
+    #[must_use]
+    pub(super) fn select_on_focus(mut self, selection: ListSelection, row: String) -> Self {
+        self.selection = Some((selection, row));
+        self
+    }
+
+    pub(super) fn ports(&self) -> &[Port] {
+        &self.ports
+    }
+
     /// The socket a child belongs to, and whether the child is its label.
     fn port(&self, key: &str) -> Option<(Port, bool)> {
         let (key, label) = key
@@ -130,14 +80,13 @@ impl ModuleFrame {
                 .filter(|(port, _)| port.direction == direction)
                 .map(|(_, width)| *width)
                 .fold(0.0_f32, f32::max);
-            (ports::SOCKET_INSET + ports::LABEL_GAP + label + 6.0).max(ports::RAIL_WIDTH)
+            (SOCKET_INSET + LABEL_GAP + label + 6.0).max(RAIL_WIDTH)
         };
         (rail(PortDirection::Input), rail(PortDirection::Output))
     }
 
     pub(super) fn new(
         ui: &Runtime,
-        selection: (ListSelection, String),
         chrome: Chrome,
         content: Element,
         sockets: &[Socket],
@@ -214,7 +163,7 @@ impl ModuleFrame {
         }
         Ok(Self {
             category: chrome.category,
-            selection,
+            selection: None,
             children,
             connected: sockets
                 .iter()
@@ -270,8 +219,7 @@ impl Component for ModuleFrame {
         _: &mut EventContext,
         within: bool,
     ) -> Result<(), RuntimeError> {
-        if within {
-            let (selection, row) = &self.selection;
+        if within && let Some((selection, row)) = &self.selection {
             selection.set_active(Some(row.clone()))?;
         }
         Ok(())
@@ -294,26 +242,31 @@ impl Component for ModuleFrame {
         for index in 0..cx.len() {
             match cx.key(index)? {
                 "title" => {
-                    width = width.max(cx.measure(index, natural)?.width() + actions_width + 12.0)
+                    width =
+                        width.max(cx.measure(index, natural)?.width() + actions_width + TITLE_INSET)
                 }
-                "footer" => width = width.max(cx.measure(index, natural)?.width() + 20.0),
+                "footer" => {
+                    width = width.max(cx.measure(index, natural)?.width() + 2.0 * CONTENT_INSET)
+                }
                 "content" => {
-                    width = width.max(cx.measure(index, natural)?.width() + left + right + 20.0);
+                    width = width.max(
+                        cx.measure(index, natural)?.width() + left + right + 2.0 * CONTENT_INSET,
+                    );
                     body = Some(index);
                 }
                 _ => (),
             }
         }
-        let content_width = width - left - right - 20.0;
+        let content_width = width - left - right - 2.0 * CONTENT_INSET;
         let body = body.ok_or(RuntimeError::Unmounted)?;
         let height = cx
             .measure(body, Constraints::new(Some(content_width), None)?)?
             .height()
-            + 20.0;
+            + 2.0 * CONTENT_INSET;
         let mut rail_height = 0.0_f32;
         for port in &self.ports {
             let anchor = ports::socket(Size::new(width, 0.0)?, &self.ports, *port, title_height)?;
-            rail_height = rail_height.max(anchor.y() - title_height + 12.0);
+            rail_height = rail_height.max(anchor.y() - title_height + PITCH / 2.0);
         }
         Ok(Size::new(
             width,
@@ -341,9 +294,9 @@ impl Component for ModuleFrame {
                 "title" => {
                     let label = cx.measure(index, Constraints::default())?;
                     Rect::new(
-                        12.0,
+                        TITLE_INSET,
                         (title_height - label.height()) / 2.0,
-                        (width - actions_width - 12.0).max(0.0),
+                        (width - actions_width - TITLE_INSET).max(0.0),
                         label.height(),
                     )?
                 }
@@ -360,10 +313,10 @@ impl Component for ModuleFrame {
                     )?
                 }
                 "content" => Rect::new(
-                    left + 10.0,
-                    title_height + 10.0,
-                    (width - left - right - 20.0).max(0.0),
-                    (height - title_height - FOOTER_HEIGHT - 20.0).max(0.0),
+                    left + CONTENT_INSET,
+                    title_height + CONTENT_INSET,
+                    (width - left - right - 2.0 * CONTENT_INSET).max(0.0),
+                    (height - title_height - FOOTER_HEIGHT - 2.0 * CONTENT_INSET).max(0.0),
                 )?,
                 heading @ ("rail-in" | "rail-out") => {
                     let label = cx.measure(index, Constraints::default())?;
@@ -375,9 +328,9 @@ impl Component for ModuleFrame {
                     Rect::new(x, title_height + 5.0, label.width(), label.height())?
                 }
                 "footer" => Rect::new(
-                    10.0,
+                    CONTENT_INSET,
                     height - FOOTER_HEIGHT + 4.0,
-                    (width - 20.0).max(0.0),
+                    (width - 2.0 * CONTENT_INSET).max(0.0),
                     FOOTER_HEIGHT - 8.0,
                 )?,
                 key => {
@@ -386,8 +339,8 @@ impl Component for ModuleFrame {
                     if label {
                         let label = cx.measure(index, Constraints::default())?;
                         let x = match port.direction {
-                            PortDirection::Input => anchor.x() + ports::LABEL_GAP,
-                            PortDirection::Output => anchor.x() - ports::LABEL_GAP - label.width(),
+                            PortDirection::Input => anchor.x() + LABEL_GAP,
+                            PortDirection::Output => anchor.x() - LABEL_GAP - label.width(),
                         };
                         Rect::new(
                             x,
@@ -396,7 +349,7 @@ impl Component for ModuleFrame {
                             label.height(),
                         )?
                     } else {
-                        let reach = ports::SOCKET_RADIUS + 4.0;
+                        let reach = SOCKET_REACH;
                         Rect::new(
                             anchor.x() - reach,
                             anchor.y() - reach,
@@ -430,7 +383,7 @@ impl Component for ModuleFrame {
         let dark = is_dark(surface, painter.color(ColorRole::OnSurface));
         let accent = self.category.map(|category| accent(category, dark));
         let title = match accent {
-            Some(accent) => chrome.mix(accent, 0.10)?,
+            Some(accent) => chrome.mix(accent, TITLE_TINT)?,
             None => chrome,
         };
         let top_shape = Shape::RECTANGLE
@@ -500,7 +453,7 @@ impl Component for ModuleFrame {
         }
         for port in &self.ports {
             let center = ports::socket(size, &self.ports, *port, title_height)?;
-            let r = ports::SOCKET_RADIUS;
+            let r = SOCKET_RADIUS;
             let color = painter.color(port.signal.role());
             if self.connected.contains(port) {
                 let edge = match port.direction {
@@ -544,38 +497,5 @@ impl Component for ModuleFrame {
             LayerClip::new(frame_rect, frame_shape).with_inset(Length::new(border_width)?),
         );
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pert_ui::{OpaqueColor, Palette};
-
-    #[test]
-    fn category_accents_stand_out_in_both_modes() -> Result<(), Box<dyn std::error::Error>> {
-        for (mode, palette) in [("dark", Palette::dark()), ("light", Palette::light())] {
-            let text = palette.color(ColorRole::OnSurface);
-            let dark = is_dark(palette.color(ColorRole::Surface), text);
-            assert_eq!(dark, mode == "dark");
-            for category in Category::ALL {
-                let accent = accent(category, dark);
-                for role in [ColorRole::Surface, ColorRole::SurfaceContainer] {
-                    let ratio = contrast(accent, palette.color(role))?;
-                    assert!(ratio >= 3.0, "{category:?} {mode} {role:?}: {ratio:.2}");
-                }
-                // The title stays readable on its tint.
-                let tint = palette
-                    .color(ColorRole::SurfaceContainer)
-                    .mix(accent, 0.10)?;
-                let ratio = contrast(text, tint)?;
-                assert!(ratio >= 4.5, "{category:?} {mode} title: {ratio:.2}");
-            }
-        }
-        Ok(())
-    }
-
-    fn contrast(a: Color, b: Color) -> Result<f32, Box<dyn std::error::Error>> {
-        Ok(OpaqueColor::try_from(a)?.contrast_ratio(OpaqueColor::try_from(b)?))
     }
 }

@@ -4,6 +4,7 @@ use serde::Serialize;
 mod choices;
 mod display;
 mod format;
+pub mod grid;
 pub use choices::ChoiceOption;
 pub use display::{DisplayValueError, parse_percent};
 pub use format::display_percent;

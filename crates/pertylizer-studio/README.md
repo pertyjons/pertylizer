@@ -215,12 +215,63 @@ is pinned, unpin it to hear the new choice.
 Each tab keeps its panel state and grid zoom. Scroll compact editors vertically
 and wide control rows horizontally to reach the remaining controls.
 
-Open Patterns, follow Note Grid back to
-Patterns, then try Mod Grid → Mixer → Analyze → Samples. In Analyze, toggle
-**A** to compare the example curves. The **Project** row reads the mounted project. Try Previous and Next in
-Arrangement, then Open pattern and Back. Patterns checks for Note FX and opens a binding when
-available. Mixer checks for track modulation in the same way. The pictures and example panels
-remain illustrative. These links change selection only.
+### Note Grid and Mod Grid
+
+Try the two detached playback labs from the workspace root. Both reuse the
+bundled arrangements with project seed 73. The original archives stay unchanged.
+
+- `cargo run --locked -- --note-grid-lab` opens Chrome & Graph Teaching Demo
+  without its Mod Grids, which the arrangement compiler cannot yet play.
+  In Patterns choose **03 Ratchet pulse** (bar 5), follow the Note Grid
+  link and change Ratchet count from 4 to 2.
+- `cargo run --locked -- --note-fx-lab` opens Expression & Note-Processor Demo
+  with the explicit seed needed for playback. Try **11. Chord + Arpeggiator**
+  (bar 16). Disconnect Chord from Arpeggiator and compare the result.
+
+Use **Play arrangement** in the top toolbar. Stop and restart to compare
+edits. Patterns shows the source notes. Its **Loop** button only previews
+plain notes and directs you to Arrangement for Note Grid processing.
+
+Choose **New grid** or browse the project's graphs with **Previous** and
+**Next**. Use **Add module**, drag a title to move its card and drag between
+two sockets to connect them. Select a module in the left panel to locate it
+and open the Inspector. Use **Disconnect** before removing a connected
+module. Right-click empty space to insert a module at the pointer. The
+Inspector can follow, open automatically or pin a module. Its Parameters
+page offers **Reset parameter** for changed fields. Changes to a shared
+graph affect every binding.
+
+In Note Grid, connect **Notes** to **Notes**. Choose **Output** to select
+the last processor. **Source** passes the original notes through unchanged.
+Use **Patterns** to bind an unassigned pattern or unbind the current grid.
+A value output can drive a control input. Enable **Gate cables** for a new
+gate connection. The [module inventory](note-grid.md) describes the editors
+and playback limits.
+
+In **Scale Quantize**, choose a scale or toggle individual semitones above
+the root. **Chord** presets set the active prefix and retain later offsets.
+**Arpeggiator** presets switch to Custom mode. Double-click an individual
+offset to edit it or enter the entire list separated by commas.
+
+Drag across the **Step LFO** plot to set several levels in one undo step.
+Use **+** and **−** to append a zero or remove the last value. The text
+field accepts the full sequence, including an empty list. Tables longer
+than 64 steps stay editable as text.
+
+**Script** shares a draft between the card and Inspector. Choose **Apply**
+to write it to the project or **Reload** to discard it. Unapplied changes
+survive rebuilding the grid in this session. Apply them before saving or
+closing the document. The editor shows the first compiler
+error or warning for the saved note source, including its line and column.
+
+New Mod Grids use global scope. The initial audio tap reads the master after
+effects and the initial modulation target is master volume. The Inspector
+accepts native tokens for structured references. Playback depends on the
+renderer and the selected project.
+
+Patterns opens a Note FX binding when available. Mixer checks for track
+modulation in the same way. Follow the links back to the pattern or track.
+Analyze and Samples retain example panels.
 
 The piano and note-list icons at the bottom restore Keyboard and Note history.
 Drag their divider, pin an instrument and switch tabs. Drag an editor tab out
@@ -734,10 +785,26 @@ view chooses the scale and binds the parameter to the document. Keep generic
 framework primitives in pert-ui and view-specific composition in `src/views`.
 
 `src/app.rs` coordinates document mounting and `src/app/shell.rs` builds the frame.
-`src/views/patch.rs` owns
-the canvas. `src/views/module` builds every card and its Inspector fields. `field` reads
-the register, `plan` places fields on a card, `binding` is the one path between a
-control and the document, and `build` assembles them. Future V2 adapters belong here and should use the existing typed
+`src/components/panels` supplies shared tool windows and Inspector pages.
+`src/views/graph.rs` owns the canvas. Its submodules handle geometry, gestures,
+painting and saved positions. Each editor supplies a scene and an adapter for
+typed connections, validation hints and related nodes. The instrument adapter
+lives in `src/views/patch.rs`.
+`src/views/module_frame.rs` renders the card around editor content.
+`src/views/style.rs` keeps the metrics used by cards, sockets and hit testing together.
+
+`src/views/module/spec.rs` projects V2 metadata into Studio. `ModuleType` supplies
+names, categories, declared ports and the continuous parameters offered by
+Script and Mod Matrix. `ModuleSpec` reads the current node and any hosted Scripts.
+Each group carries its own node ID. Slot numbers qualify labels and UI keys only.
+`sockets` builds the card and browser presentations of each port. The graph
+adapter resolves connected endpoints and decides how to handle undeclared ports.
+
+`field` reads values, defaults, units and ranges from the register or Script
+declarations. `plan` places the fields. `build/controls.rs` binds them through
+`binding` for both cards and outline rows. `build/layout.rs` arranges the controls.
+`inspector` projects field details from the same specification on each refresh.
+Future V2 adapters should use the existing typed
 Application operations rather than recreate save, history or musical authority.
 Studio uses the V2 archive codec for native I/O.
 

@@ -13,11 +13,29 @@ pub(crate) struct ModuleNavigation {
 }
 
 impl ModuleNavigation {
+    pub(crate) fn browser(
+        &self,
+        modules: ReadSignal<pert_ui::ListSource>,
+    ) -> Result<pert_ui::VirtualList, RuntimeError> {
+        let clicked = self.clone();
+        let activate = self.clone();
+        Ok(
+            pert_ui::VirtualList::new(modules, MetricRole::ControlHeight)?
+                .selection(self.selection.clone())
+                .on_selection_change(move |_, change| {
+                    if change.origin == pert_ui::ChangeOrigin::User
+                        && let Some(key) = &change.active
+                    {
+                        clicked.activate(key)?;
+                    }
+                    Ok(())
+                })
+                .on_activate(move |_, key| activate.activate(key)),
+        )
+    }
+
     pub fn activate(&self, key: &str) -> Result<(), RuntimeError> {
-        if let Some(node) = key
-            .strip_prefix("module-node-")
-            .and_then(|id| id.parse().ok())
-        {
+        if let Some(node) = super::graph::selection_node(key) {
             self.trace.set(None)?;
             self.panels.expand("inspector")?;
             self.locate.set(Some(node))?;
@@ -27,7 +45,7 @@ impl ModuleNavigation {
 
     pub fn follow_cable(&self, node: NodeId, edge: EdgeId) -> Result<(), RuntimeError> {
         self.selection
-            .set_active(Some(format!("module-node-{}", node.as_u64())))?;
+            .set_active(Some(super::graph::selection_key(node)))?;
         self.trace.set(Some((node, vec![edge])))?;
         self.locate.set(Some(node))
     }
@@ -49,7 +67,7 @@ impl PortLinks {
             let navigation = &links.navigation;
             navigation
                 .selection
-                .set_active(Some(format!("module-node-{}", links.node.as_u64())))?;
+                .set_active(Some(super::graph::selection_key(links.node)))?;
             navigation
                 .trace
                 .set(Some((links.node, links.edges.clone())))?;
@@ -71,6 +89,7 @@ pub(super) enum OutlineContent {
     },
     Control {
         label: String,
+        status: Signal<String>,
         build: std::rc::Rc<dyn Fn(RowStyle) -> Element>,
     },
 }
@@ -173,9 +192,14 @@ impl Modules {
     }
 
     /// Reuse live bindings, but give each editor its own focus and draft.
-    pub(crate) fn controls(&self, parent: &str, grid_key: &str) -> Vec<Element> {
+    pub(crate) fn controls(
+        &self,
+        parent: &str,
+        grid_key: &str,
+    ) -> Result<Vec<Element>, RuntimeError> {
         let mut items = Vec::new();
         let mut properties = Vec::new();
+        let mut diagnostic = None;
         for (_, key, content) in self.details.iter().filter(|(p, _, _)| p == parent) {
             let key = format!("inspect-{key}");
             match content {
@@ -187,7 +211,12 @@ impl Modules {
                         Label::new(status.clone()).key("status"),
                     ));
                 }
-                OutlineContent::Control { label, build } => {
+                OutlineContent::Control {
+                    label,
+                    build,
+                    status,
+                } => {
+                    diagnostic.get_or_insert(status);
                     properties.push(Property::new(key, label.clone(), build(RowStyle::Property)));
                 }
             }
@@ -195,8 +224,20 @@ impl Modules {
         if !properties.is_empty() {
             items.push(PropertyGrid::new(properties).key(grid_key));
         }
-        items
+        if let Some(status) = diagnostic {
+            items.push(field_diagnostic(status)?);
+        }
+        Ok(items)
     }
+}
+
+pub(super) fn field_diagnostic(status: &Signal<String>) -> Result<Element, RuntimeError> {
+    let refused = status.map(|text| !text.is_empty())?;
+    Ok(
+        pert_ui::View::new(Label::new(status.read_only()).key("text"))
+            .visible_signal(refused)
+            .key("field-diagnostic"),
+    )
 }
 
 impl Outline {

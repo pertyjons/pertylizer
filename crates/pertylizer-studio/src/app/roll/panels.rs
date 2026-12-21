@@ -2,6 +2,7 @@
 pub(in crate::app) mod source;
 use super::*;
 use crate::app::context::Instruments;
+use crate::components::panels::{self, Browser};
 use pert_ui::{Dynamic, EdgeMode, Icon, ToolEdge, ToolWindow, ToolWindowLayout};
 use source::{BrowserRow, Item, Transfer};
 use std::collections::BTreeMap;
@@ -92,11 +93,8 @@ pub(in crate::app) fn layout(
             .align(pert_ui::Align::Stretch)
             .key("patterns")
     });
-    Ok(ToolWindowLayout::new(center)
-        .controller(controller)
+    Ok(panels::editor(center, controller)
         .detachable(false)
-        .edge(ToolEdge::Left, EdgeMode::Stripe)
-        .edge(ToolEdge::Right, EdgeMode::Stripe)
         .edge(ToolEdge::Bottom, EdgeMode::Stripe)
         .window(window)
         .window(inspector.occurrences(ui, session)?)
@@ -108,14 +106,14 @@ pub(in crate::app) fn layout(
                 .window(ui, session, &inspector.poly, editor)?,
         )
         .window(
-            ToolWindow::new(
-                "pattern-browser",
-                "Patterns",
-                ScrollArea::new(list.key("pattern-list")).key("pattern-scroll"),
-            )
-            .expanded(true)
-            .icon(Icon::Folder)
-            .extent(Length::new(200.)?),
+            Browser::Timeline
+                .window(
+                    "pattern-browser",
+                    "Patterns",
+                    ScrollArea::new(list.key("pattern-list")).key("pattern-scroll"),
+                    Icon::Folder,
+                )
+                .expanded(true),
         )
         .window(instruments(ui, session, controller, editor)?))
 }
@@ -180,14 +178,14 @@ fn instruments(
             .align(pert_ui::Align::Stretch)
             .key("instruments")
     });
-    Ok(ToolWindow::new(
-        "instrument-browser",
-        "Instruments",
-        ScrollArea::new(list.key("instrument-list")).key("instrument-scroll"),
-    )
-    .group(pert_ui::StripeGroup::End)
-    .icon(Icon::Tune)
-    .extent(Length::new(200.)?))
+    Ok(Browser::Timeline
+        .window(
+            "instrument-browser",
+            "Instruments",
+            ScrollArea::new(list.key("instrument-list")).key("instrument-scroll"),
+            Icon::Tune,
+        )
+        .group(pert_ui::StripeGroup::End))
 }
 
 pub(in crate::app) enum Editor {

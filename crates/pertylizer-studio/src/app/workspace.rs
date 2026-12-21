@@ -51,7 +51,7 @@ impl Editor {
 }
 
 pub(super) fn tabs(
-    ui: &Runtime,
+    ui: &mut Runtime,
     session: &super::Session,
     patch: Element,
     parameters: Element,
@@ -95,6 +95,7 @@ pub(super) struct Navigation {
     pub(super) defaults: super::layout::Defaults,
     pub(super) requests: super::layout::Requests,
     pub(super) objects: Browser,
+    pub(super) grids: Rc<super::grids::Editors>,
     pub(super) root: Rc<RefCell<Option<WidgetId>>>,
     pub(super) status: Signal<String>,
     pub(super) window_status: Signal<String>,
@@ -104,11 +105,14 @@ pub(super) struct Navigation {
 
 impl Navigation {
     pub(super) fn new(ui: &Runtime, owner: &SongOwner) -> Result<Self, RuntimeError> {
+        let objects = Browser::new(ui, owner);
+        let root = Rc::new(RefCell::new(None));
         let nav = Self {
+            grids: super::grids::Editors::new(owner.clone(), objects.clone(), root.clone()),
             defaults: super::layout::Defaults::new(),
             requests: ui.signal(Vec::new()),
-            objects: Browser::new(ui, owner),
-            root: Default::default(),
+            objects,
+            root,
             status: ui.signal(String::new()),
             window_status: ui.signal(String::new()),
             history: NavigationHistory::new(ui)?,
@@ -219,6 +223,13 @@ impl Navigation {
                     return self.status.set(format!(
                         "{title} · The project object no longer exists. Choose another object."
                     ));
+                }
+                if let Editor::Object(object) = editor
+                    && matches!(object.workspace(), Workspace::Notes | Workspace::Modulation)
+                {
+                    self.grids
+                        .refresh(ui, object.workspace())
+                        .map_err(crate::document::app_error)?;
                 }
                 return self.status.set(String::new());
             }

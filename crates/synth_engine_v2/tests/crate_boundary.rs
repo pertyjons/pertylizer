@@ -2898,8 +2898,9 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "final_graph_layout_source_namespace_and_diagnostic_budget_changes_poison_completion",
                 "absent_empty_invalid_pools_keep_default_origins_when_derived_graphs_coexist",
                 "source_sanitization_keeps_last_writers_before_filtering_and_collapses_exact_duplicates",
+                "note_palette_presets_match_the_v1_add_menu_and_socket_roles",
             ][..],
-            "test result: ok. 10 passed; 0 failed; 0 ignored",
+            "test result: ok. 11 passed; 0 failed; 0 ignored",
         ),
         (
             "project_racks",

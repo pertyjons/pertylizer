@@ -6,7 +6,7 @@ mod references;
 
 use super::*;
 use crate::{
-    app::inspector::{Mode, mode_menu, page, titled},
+    components::panels::inspector::{Mode, mode_menu, page, titled, window},
     document::Error,
 };
 use pert_ui::{
@@ -148,16 +148,11 @@ impl Inspector {
             },
         )?;
         let actions = mode_menu(ui, &self.mode, shown.clone())?;
-        let open = self.controller.expanded_binding(ui, "inspector")?;
-        let source = ReadSignal::combine(
-            (&shown, &objects.revision(), &open),
-            |(target, rev, open)| {
-                if *open {
-                    target.clone().map(|t| (t, *rev))
-                } else {
-                    None
-                }
-            },
+        let source = crate::components::panels::inspector::visible(
+            ui,
+            &self.controller,
+            &shown,
+            &objects.revision(),
         )?;
         let owner = session.owner.clone();
         let inspector = self.clone();
@@ -182,13 +177,7 @@ impl Inspector {
             };
             result.unwrap_or_else(|e| Label::new(e.to_string()).key("unavailable"))
         });
-        Ok(
-            ToolWindow::new("inspector", "Inspector", body.key("music-inspector"))
-                .actions(actions)
-                .edge(ToolEdge::Right)
-                .icon(Icon::Info)
-                .extent(Length::new(348.)?),
-        )
+        Ok(window(body.key("music-inspector"), actions))
     }
 }
 

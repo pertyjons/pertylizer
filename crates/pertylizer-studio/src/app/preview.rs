@@ -40,7 +40,7 @@ impl Workspace {
 
     pub(super) fn content(
         self,
-        ui: &Runtime,
+        ui: &mut Runtime,
         session: &super::Session,
     ) -> Result<Element, RuntimeError> {
         let nav = &session.nav;
@@ -48,22 +48,7 @@ impl Workspace {
             Self::Arrangement => return super::arrangement::view(ui, session),
             Self::Patterns => return super::roll::view(ui, session),
             Self::Mixer => return super::mixer::view(session),
-            Self::Notes => (
-                "Pad intro   /   Note FX",
-                "Note graphs",
-                "Pulse sequence\n\nChord spread",
-                "Bindings",
-                "Pulse sequence\n\nPattern    Pad intro\nPattern    Verse",
-                &[Self::Patterns],
-            ),
-            Self::Modulation => (
-                "Pad   /   Filter cutoff",
-                "Mod graphs",
-                "Cutoff motion\n\nBus ducking",
-                "Target",
-                "Track    Pad\nFilter 1   /   Cutoff\nAmount    20%",
-                &[Self::Patterns, Self::Mixer],
-            ),
+            Self::Notes | Self::Modulation => return nav.grids.view(ui, nav, self),
             Self::Samples => (
                 "Strings   /   C4",
                 "Samples",
@@ -153,45 +138,11 @@ impl Component for Workspace {
             return Ok(());
         }
         match self {
-            Self::Notes => graph(p, &["Notes", "Chord", "Arpeggiator", "Output"]),
-            Self::Modulation => graph(p, &["Beat phase", "LFO", "Scale", "Cutoff"]),
+            Self::Notes | Self::Modulation => Ok(()),
             Self::Samples => wave(p, false),
             Self::Arrangement | Self::Patterns | Self::Analyze | Self::Mixer => Ok(()),
         }
     }
-}
-
-fn graph(p: &mut Painter, nodes: &[&str; 4]) -> Result<(), DrawError> {
-    let size = p.size();
-    let step = size.height() / 4.;
-    let width = (size.width() * 0.72).min(210.);
-    let x = (size.width() - width) / 2.;
-    let accent = p.color(ColorRole::Primary);
-    let ink = p.color(ColorRole::OnSurface);
-    p.fill_line(
-        Rect::new(size.width() / 2., step / 2., 2., step * 3.)?,
-        accent,
-    );
-    for (i, name) in nodes.iter().enumerate() {
-        let y = step * (i as f32 + 0.5);
-        let height = (step * 0.68).min(46.);
-        p.draw_shape(
-            Rect::new(x, y - height / 2., width, height)?,
-            Shape::rounded(Length::new(4.)?),
-            ShapeStyle::fill(p.color(ColorRole::Surface)),
-        )?;
-        p.fill_rect(Rect::new(x, y - height / 2., 3., height)?, accent);
-        let text = p.text(name, None, pert_ui::TextStyle::Caption)?;
-        text.paint(
-            p,
-            Point::new(
-                (size.width() - text.size().width()) / 2.,
-                y - text.size().height() / 2.,
-            )?,
-            ink,
-        )?;
-    }
-    Ok(())
 }
 
 struct Comparison {

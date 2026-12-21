@@ -7,8 +7,11 @@ use thiserror::Error;
 mod effects;
 pub mod filter;
 mod generators;
+pub mod grid_ports;
 pub mod lfo;
+pub mod mod_grid;
 mod modulators;
+pub mod note_grid;
 mod ports;
 mod processors;
 mod table;
@@ -155,7 +158,7 @@ fn matches_address(pattern: &str, key: &str) -> bool {
     }
 }
 
-/// Every module type with a presentation.
+/// Every DSP module type with a presentation. Note Grid has its own catalogue.
 pub fn modules() -> impl Iterator<Item = &'static ModulePresentation> {
     [
         generators::MODULES,
@@ -501,7 +504,7 @@ mod tests {
 
     #[test]
     fn texts_are_complete_sentences_and_captions_are_distinct() {
-        for module in modules() {
+        for module in modules().chain(note_grid::MODULES) {
             let at = module.variant;
             assert!(module.description.ends_with('.'), "{at}");
             assert!(!module.tags.is_empty(), "{at}");

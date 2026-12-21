@@ -8,6 +8,7 @@
 mod envelope;
 mod faders;
 mod graph;
+pub(super) mod grid;
 mod mseg;
 mod native;
 mod waveform;
@@ -29,6 +30,7 @@ use synth_project_v2::authoring::revision::ExpectedRevision;
 /// What a card shows instead of, or beside, some of its fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
+    Grid(grid::Widget),
     Waveform,
     Envelope,
     Faders,
@@ -158,25 +160,39 @@ pub(super) struct Commit {
 }
 
 impl Commit {
+    /// Controlled text saves already run in the event handler. Canvas gestures
+    /// queue the same transaction through the mailbox below.
+    pub(in crate::views::module) fn apply(
+        at: &Target,
+        fields: &[(String, String)],
+        expected: ExpectedRevision,
+    ) -> Result<(), RuntimeError> {
+        match Self::publish(at, fields, expected) {
+            Ok(()) => at.status.set(String::new()),
+            Err(error) => at.status.set(error.to_string()),
+        }
+    }
+
+    pub(super) fn publish(
+        at: &Target,
+        fields: &[(String, String)],
+        expected: ExpectedRevision,
+    ) -> Result<(), Error> {
+        at.owner
+            .borrow_mut()
+            .write_fields_json(expected, at.node, fields)?;
+        for (path, _) in fields {
+            song::follow_field(&at.owner, at.node, path)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn new(ui: &mut Runtime, target: &Target, live: &mut Live) -> Result<Self, Error> {
         let at = target.clone();
         let mailbox: Mailbox<Proposal> = ui.mailbox(
             Capacity::new(1)?,
             move |_: &mut Runtime, (fields, expected): Proposal| {
-                let written = at
-                    .owner
-                    .borrow_mut()
-                    .write_fields_json(expected, at.node, &fields);
-                match written {
-                    Ok(()) => {
-                        at.status.set(String::new())?;
-                        for (path, _) in &fields {
-                            song::follow_field(&at.owner, at.node, path).map_err(app_error)?;
-                        }
-                    }
-                    Err(error) => at.status.set(error.to_string())?,
-                }
-                Ok(())
+                Self::apply(&at, &fields, expected)
             },
         )?;
         let sender = mailbox.sender();
@@ -222,6 +238,7 @@ pub(super) fn build(
     };
     let mut commit = || Commit::new(ui, target, live);
     let (key, help, editor) = match kind {
+        Kind::Grid(widget) => return grid::build(ui, widget, fields, columns, live),
         Kind::Waveform => (
             "waveform-editor",
             waveform::HELP,

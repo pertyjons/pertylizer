@@ -26,6 +26,11 @@ pub struct ScriptValue {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorEdit {
+    SetGridPosition {
+        graph: GraphId,
+        node: NodeId,
+        position: CanvasPosition,
+    },
     /// Save a DSP module's canvas position. A graph without a layout gets one,
     /// spanning the whole instrument unless its other graph already has its own.
     SetNodePosition {
@@ -93,6 +98,15 @@ pub(super) fn editor(
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
     match edit {
+        EditorEdit::SetGridPosition {
+            graph,
+            node,
+            position,
+        } => {
+            grids::require_node(base.data(), graph, node)?;
+            grids::require_node(candidate, graph, node)?;
+            save_position(candidate, batch, graph, node, position, created, touched)?;
+        }
         EditorEdit::SetNodePosition {
             graph,
             node,
@@ -106,12 +120,7 @@ pub(super) fn editor(
             {
                 return Err(EditError::Missing(EntityIdentity::of(node)));
             }
-            let layout = layout_for(candidate, batch, graph, created)?;
-            match layout.nodes.iter_mut().find(|n| n.node == node) {
-                Some(entry) => entry.position = position,
-                None => layout.nodes.push(NodeLayout { node, position }),
-            }
-            touched.insert(EditedEntity::Layout(layout.id));
+            save_position(candidate, batch, graph, node, position, created, touched)?;
         }
         EditorEdit::SetGroupProperty {
             layout,
@@ -143,7 +152,10 @@ pub(super) fn editor(
             touched.insert(EditedEntity::Group(group));
         }
         EditorEdit::RemoveNodeReferences { layout, node } => {
-            if !base.data().dsp_nodes().any(|n| n.id == node) {
+            if !base.data().dsp_nodes().any(|n| n.id == node)
+                && crate::authoring::parameter_fields::grid::GridSource::find(base.data(), node)
+                    .is_none()
+            {
                 return Err(EditError::Missing(EntityIdentity::of(node)));
             }
             if !base.data().editor.layouts.iter().any(|l| l.id == layout) {
@@ -155,14 +167,7 @@ pub(super) fn editor(
                 .iter_mut()
                 .find(|l| l.id == layout)
                 .ok_or(EditError::Missing(EntityIdentity::of(layout)))?;
-            target.nodes.retain(|n| n.node != node);
-            for group in &mut target.groups {
-                group.members.retain(|id| *id != node);
-                group.inputs.retain(|p| p.node != node);
-                group.outputs.retain(|p| p.node != node);
-                touched.insert(EditedEntity::Group(group.id));
-            }
-            touched.insert(EditedEntity::Layout(layout));
+            remove_references(target, node, touched);
         }
         EditorEdit::SetFocusedInstrument(target) => {
             let instrument = target
@@ -461,4 +466,37 @@ pub(super) fn configuration(
     target.definition = configuration;
     effects.touched.insert(EditedEntity::Node(node));
     Ok(())
+}
+
+pub(super) fn save_position(
+    candidate: &mut ProjectCandidate,
+    batch: &mut AllocationBatch,
+    graph: GraphId,
+    node: NodeId,
+    position: CanvasPosition,
+    created: &mut Vec<EntityIdentity>,
+    touched: &mut BTreeSet<EditedEntity>,
+) -> Result<(), EditError> {
+    let layout = layout_for(candidate, batch, graph, created)?;
+    match layout.nodes.iter_mut().find(|n| n.node == node) {
+        Some(entry) => entry.position = position,
+        None => layout.nodes.push(NodeLayout { node, position }),
+    }
+    touched.insert(EditedEntity::Layout(layout.id));
+    Ok(())
+}
+
+pub(super) fn remove_references(
+    target: &mut GraphLayout,
+    node: NodeId,
+    touched: &mut BTreeSet<EditedEntity>,
+) {
+    target.nodes.retain(|n| n.node != node);
+    for group in &mut target.groups {
+        group.members.retain(|id| *id != node);
+        group.inputs.retain(|p| p.node != node);
+        group.outputs.retain(|p| p.node != node);
+        touched.insert(EditedEntity::Group(group.id));
+    }
+    touched.insert(EditedEntity::Layout(target.id));
 }

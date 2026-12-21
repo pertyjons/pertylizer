@@ -106,7 +106,7 @@ fn section(place: Place, fields: &[Field], members: &[usize]) -> Section {
             Kind::Choice { .. } => section.choices.push(index),
             Kind::Dial(_) | Kind::Step { .. } => section.numbers.push(index),
             Kind::Switch => section.switches.push(index),
-            Kind::Reference => section.references.push(index),
+            Kind::Reference(_) => section.references.push(index),
         }
     }
     // Parallel arrays of one length are columns of one table.

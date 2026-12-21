@@ -8,7 +8,7 @@ use super::{
     binding::Control,
     build::Part,
     editor::Commit,
-    field::{self, Field, Kind},
+    field::{Field, Kind},
 };
 use crate::{document::Error, views::patch::PatchNames};
 use pert_ui::{
@@ -19,11 +19,7 @@ use serde_json::Value;
 use std::{collections::BTreeMap, rc::Rc};
 use synth_project_v2::choices::MacroSource;
 use synth_project_v2::{
-    authoring::{
-        parameter_domains::{self, ChoiceOption},
-        parameter_fields::ParameterOwner,
-        presentation,
-    },
+    authoring::{parameter_domains::ChoiceOption, parameter_fields::ParameterOwner},
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     mod_matrix::{ModMatrixDefinition, ModMatrixPosition, ModulationParameter, ModulationSource},
@@ -233,10 +229,8 @@ impl Choices {
                 }
                 continue;
             }
-            let variant = ParameterOwner::Native(&node.definition).variant()?;
-            for port in presentation::ports(&variant).iter().filter(|p| {
-                p.direction == synth_project_v2::authoring::presentation::PortDirection::Output
-            }) {
+            let kind = super::ModuleType::of(&node.definition)?;
+            for port in kind.outputs() {
                 let value = serde_json::to_value(ModulationSource::Signal {
                     node: node.id,
                     port: PortKey::try_from(port.key.to_owned())?,
@@ -251,7 +245,7 @@ impl Choices {
                     help: Some(port.description),
                 });
             }
-            let module = presentation::module(&variant);
+            let variant = kind.variant();
             let mut targets: Vec<(String, String, Option<&'static str>)> = Vec::new();
             // Pitch is a control of oscillators and samplers rather than a stored field.
             if variant == "oscillator" {
@@ -267,20 +261,11 @@ impl Choices {
                     Some("Pitch of the sampler."),
                 ));
             }
-            for domain in parameter_domains::fields(&variant) {
-                let key = domain.path.trim_start_matches('/');
-                if key.contains('/') || !matches!(field::kind(domain)?, Kind::Dial(_)) {
-                    continue;
-                }
-                let placed = module.and_then(|m| m.field(domain.path));
-                targets.push((
-                    key.to_owned(),
-                    placed
-                        .as_ref()
-                        .map_or_else(|| field::caption(key), |p| p.text.label.to_owned()),
-                    placed.map(|p| p.text.description),
-                ));
-            }
+            targets.extend(
+                kind.continuous()?
+                    .into_iter()
+                    .map(|field| (field.key.to_owned(), field.label, field.help)),
+            );
             for (key, label, help) in targets {
                 let target = ModulationParameter {
                     node: node.id,

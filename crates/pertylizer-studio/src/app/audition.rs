@@ -1375,6 +1375,15 @@ impl Controller {
         }
         Ok(())
     }
+    #[cfg(test)]
+    pub(super) fn running_revision(&self) -> Option<ProjectRevision> {
+        self.state
+            .running_snapshot
+            .borrow()
+            .as_ref()
+            .map(ProjectSnapshot::revision)
+    }
+
     pub(super) fn playing_arrangement(&self) -> bool {
         self.state
             .current

@@ -306,13 +306,23 @@ fn auto_open_waits_for_velocity_release_and_ignores_deselection() -> TestResult 
 
 #[test]
 fn independent_copy_refuses_shared_note_graph_but_link_is_available() -> TestResult {
+    check_graph_copy(false)?;
+    check_graph_copy(true)
+}
+
+fn check_graph_copy(on_pattern: bool) -> TestResult {
     let mut data = arrangement::lab()
         .map_err(app_error)?
         .core
         .snapshot()
         .document()
         .candidate();
-    data.patterns[0].notes[0].note_graph = Some(data.note_graphs[0].id);
+    let graph = Some(data.note_graphs[0].id);
+    if on_pattern {
+        data.patterns[0].note_graph = graph;
+    } else {
+        data.patterns[0].notes[0].note_graph = graph;
+    }
     let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
     let r = open(&mut lab, Workspace::Arrangement, "timeline")?;
     let at = Point::new(

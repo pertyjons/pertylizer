@@ -16,6 +16,7 @@ use synth_project_v2::{
 pub(super) enum Object {
     Placement(PlacementId),
     Pattern(PatternId),
+    UnboundGrid(GraphId),
     NoteFx(PatternId, Option<NoteId>, GraphId),
     Modulation(GraphId, Option<TrackId>),
     Track(TrackId),
@@ -28,11 +29,18 @@ struct Item {
 }
 
 impl Object {
+    pub(super) fn grid(self) -> Option<GraphId> {
+        match self {
+            Self::NoteFx(_, _, id) | Self::UnboundGrid(id) | Self::Modulation(id, _) => Some(id),
+            _ => None,
+        }
+    }
+
     pub(super) fn workspace(self) -> Workspace {
         match self {
             Self::Placement(..) => Workspace::Arrangement,
             Self::Pattern(_) => Workspace::Patterns,
-            Self::NoteFx(..) => Workspace::Notes,
+            Self::UnboundGrid(_) | Self::NoteFx(..) => Workspace::Notes,
             Self::Modulation(..) => Workspace::Modulation,
             Self::Track(_) => Workspace::Mixer,
         }
@@ -42,6 +50,7 @@ impl Object {
             Self::Placement(id) => format!("Placement {}", id.as_u64()),
             Self::Pattern(id) => format!("Pattern {}", id.as_u64()),
             Self::Track(id) => format!("Track {}", id.as_u64()),
+            Self::UnboundGrid(id) => format!("Note Grid {}", id.as_u64()),
             Self::NoteFx(pattern, note, graph) => format!(
                 "Pattern {}{} · Graph {}",
                 pattern.as_u64(),
@@ -62,6 +71,17 @@ impl Object {
             other => other,
         }
     }
+}
+
+// Follow a graph across its first or last binding, never between owners.
+fn binding_transition(current: Object, rows: impl FnOnce() -> Vec<Item>) -> Option<Item> {
+    let graph = current.grid()?;
+    let unbound = |target| matches!(target, Object::UnboundGrid(_) | Object::Modulation(_, None));
+    let mut candidates = rows()
+        .into_iter()
+        .filter(|row| row.target.grid() == Some(graph) && unbound(row.target) != unbound(current));
+    let candidate = candidates.next()?;
+    candidates.next().is_none().then_some(candidate)
 }
 
 fn inventory(data: &ProjectCandidate, view: Workspace) -> Vec<Item> {
@@ -91,9 +111,6 @@ fn rows_for(data: &ProjectCandidate, view: Workspace, only: Option<Object>) -> V
         }
         Workspace::Patterns => {
             for p in &data.patterns {
-                if only.is_some_and(|id| id.related() != Object::Pattern(p.id)) {
-                    continue;
-                }
                 push(
                     Object::Pattern(p.id),
                     format!(
@@ -106,11 +123,10 @@ fn rows_for(data: &ProjectCandidate, view: Workspace, only: Option<Object>) -> V
             }
         }
         Workspace::Notes => {
+            let mut bound = std::collections::BTreeSet::new();
             for p in &data.patterns {
-                if only.is_some_and(|id| id.related() != Object::Pattern(p.id)) {
-                    continue;
-                }
                 let mut binding = |note: Option<NoteId>, graph: GraphId| {
+                    bound.insert(graph);
                     if only.is_some_and(|id| id != Object::NoteFx(p.id, note, graph)) {
                         return;
                     }
@@ -134,6 +150,16 @@ fn rows_for(data: &ProjectCandidate, view: Workspace, only: Option<Object>) -> V
                     if let Some(graph) = note.note_graph {
                         binding(Some(note.id), graph);
                     }
+                }
+            }
+            for grid in &data.note_graphs {
+                if !bound.contains(&grid.id)
+                    && only.is_none_or(|o| o == Object::UnboundGrid(grid.id))
+                {
+                    push(
+                        Object::UnboundGrid(grid.id),
+                        format!("{} · Unbound", grid.name),
+                    );
                 }
             }
         }
@@ -237,7 +263,12 @@ impl Browser {
                     };
                     let item = rows_for(snapshot.document().data(), *view, Some(current.target))
                         .into_iter()
-                        .find(|row| row.target == current.target);
+                        .find(|row| row.target == current.target)
+                        .or_else(|| {
+                            binding_transition(current.target, || {
+                                inventory(snapshot.document().data(), *view)
+                            })
+                        });
                     let removed = item.is_none();
                     signal.set(item)?;
                     if removed {
@@ -292,6 +323,20 @@ impl Browser {
                 _ => None,
             })
     }
+    pub(super) fn restore_selection(
+        &self,
+        view: Workspace,
+        previous: Option<Object>,
+    ) -> Result<(), RuntimeError> {
+        let row = previous.and_then(|object| {
+            self.items(view)
+                .into_iter()
+                .find(|item| item.target == object)
+        });
+        self.selection(view)
+            .ok_or(RuntimeError::Unmounted)?
+            .set(row)
+    }
     fn items(&self, view: Workspace) -> Vec<Item> {
         inventory(self.owner.borrow().core.snapshot().document().data(), view)
     }
@@ -301,10 +346,11 @@ impl Browser {
     }
     pub(super) fn select(&self, object: Object) -> Result<Option<String>, RuntimeError> {
         let view = object.workspace();
-        let item = self
-            .items(view)
-            .into_iter()
-            .find(|item| item.target == object);
+        let items = self.items(view);
+        let item = items.into_iter().find(|item| item.target == object);
+        if item.is_none() && object.grid().is_some() {
+            return Ok(None);
+        }
         let caption = item.as_ref().map(|i| i.caption.clone());
         if let Some(selection) = self.selection(view) {
             selection.set(item)?;
@@ -441,6 +487,9 @@ impl Navigation {
                 };
                 item.target
             }
+            Object::UnboundGrid(_) => {
+                return self.status.set("This grid has no pattern binding.".into());
+            }
             Object::Modulation(_, None) => {
                 return self
                     .status
@@ -450,4 +499,21 @@ impl Navigation {
         };
         self.show(ui, Editor::Object(target), Visit::Follow(source))
     }
+}
+
+#[test]
+fn modulation_follows_only_unambiguous_binding_transitions() -> Result<(), crate::document::Error> {
+    let graph = GraphId::try_from(1)?;
+    let free = Object::Modulation(graph, None);
+    let a = Object::Modulation(graph, Some(TrackId::try_from(2)?));
+    let b = Object::Modulation(graph, Some(TrackId::try_from(3)?));
+    let row = |target| Item {
+        target,
+        caption: String::new(),
+    };
+    assert_eq!(binding_transition(a, || vec![row(free)]), Some(row(free)));
+    assert_eq!(binding_transition(free, || vec![row(b)]), Some(row(b)));
+    assert_eq!(binding_transition(a, || vec![row(b)]), None);
+    assert_eq!(binding_transition(free, || vec![row(a), row(b)]), None);
+    Ok(())
 }

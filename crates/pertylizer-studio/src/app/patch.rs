@@ -1,9 +1,10 @@
 //! Patch-specific tree, canvas and local tool layout.
 use super::{SongOwner, context::Instruments, palette, workspace::Navigation};
-use crate::views::{outline, patch::PatchCanvas};
+use crate::components::panels::{Browser, editor};
+use crate::views::{outline, patch};
 use pert_ui::{
-    EdgeMode, Icon, ListSelection, RegionLayout, SelectionMode, ToolEdge, ToolWindow,
-    ToolWindowLayout, Tree, TreeController, TreeSource, prelude::*,
+    Icon, ListSelection, RegionLayout, SelectionMode, ToolEdge, ToolWindow, Tree, TreeController,
+    TreeSource, prelude::*,
 };
 use std::rc::Rc;
 pub(super) const PATCH_HELP: [&str; 4] = [
@@ -85,7 +86,7 @@ pub(super) fn build(
                 panels.expand("script").map(|_| ())
             })
         };
-        let canvas = PatchCanvas::instrument(
+        let canvas = patch::instrument(
             ui,
             owner.clone(),
             instrument,
@@ -93,7 +94,7 @@ pub(super) fn build(
             crate::views::patch::Surroundings {
                 navigation: &navigation,
                 edit: Some(edit.clone()),
-                origin: crate::views::patch::Origin::of(&layouts),
+                origin: crate::views::graph::Origin::of(&layouts),
             },
         )
         .map_err(pert_ui::ApplicationError::from)?;
@@ -194,18 +195,7 @@ pub(super) fn build(
         active: instrument_selection.active(),
         selected: default,
     };
-    let activate = navigation.clone();
-    let module_list = pert_ui::VirtualList::new(modules.read_only(), MetricRole::ControlHeight)?
-        .selection(selection.clone())
-        .on_selection_change(move |_, change| {
-            if change.origin == pert_ui::ChangeOrigin::User
-                && let Some(key) = &change.active
-            {
-                activate.activate(key)?;
-            }
-            Ok(())
-        })
-        .on_activate(move |_, key| navigation.activate(key));
+    let module_list = navigation.browser(modules.read_only())?;
     let requests = projection.navigation.clone();
     let instrument_tree = Tree::new(&instruments, MetricRole::ControlHeight)?.on_selection_change(
         move |_, change| {
@@ -229,28 +219,29 @@ pub(super) fn build(
     } else {
         projection.context_menu(ui, canvas)?
     };
-    let editor = ToolWindowLayout::new(canvas)
+    let editor = editor(canvas, &panels)
         .detachable(true)
-        .controller(&panels)
-        .edge(ToolEdge::Left, EdgeMode::Stripe)
         .window(
-            ToolWindow::new(
-                "instruments",
-                "Instruments",
-                instrument_tree.key("instrument-tree"),
-            )
-            .icon(Icon::Tune)
-            .extent(Length::new(224.0)?)
-            .expanded(true),
-        )
-        .window(
-            ToolWindow::new("modules", "Modules", module_list.key("module-tree"))
-                .group(pert_ui::StripeGroup::End)
-                .icon(Icon::Folder)
-                .extent(Length::new(224.0)?)
+            Browser::Graph
+                .window(
+                    "instruments",
+                    "Instruments",
+                    instrument_tree.key("instrument-tree"),
+                    Icon::Tune,
+                )
                 .expanded(true),
         )
-        .edge(ToolEdge::Right, EdgeMode::Stripe)
+        .window(
+            Browser::Graph
+                .window(
+                    "modules",
+                    "Modules",
+                    module_list.key("module-tree"),
+                    Icon::Folder,
+                )
+                .group(pert_ui::StripeGroup::End)
+                .expanded(true),
+        )
         .window(inspector)
         .window(
             ToolWindow::new("script", "Script", script_editor)

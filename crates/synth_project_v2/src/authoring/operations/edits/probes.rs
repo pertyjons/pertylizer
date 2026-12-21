@@ -3,16 +3,11 @@
 //! Captured effect order belongs to the graph view, even where its serialized
 //! array is stored on the containing channel or bus.
 use super::*;
+use crate::authoring::parameter_fields::grid::GridSource;
 use crate::document::{ChannelStrip, InstrumentInstance, PatchDefinition};
 
 fn node(data: &ProjectCandidate, id: NodeId) -> Option<&crate::graph::GraphNode> {
     data.dsp_nodes().find(|n| n.id == id)
-}
-fn grid_module(data: &ProjectCandidate, id: NodeId) -> Option<&NodeDefinition> {
-    data.mod_grids
-        .iter()
-        .flat_map(crate::mod_grid::ModGridDefinition::module_definitions)
-        .find_map(|(key, def)| (key == id).then_some(def))
 }
 fn edge(data: &ProjectCandidate, id: EdgeId) -> Option<&crate::graph::GraphEdge> {
     data.dsp_graph_captures()
@@ -33,6 +28,77 @@ fn channel(data: &ProjectCandidate, id: ChannelId) -> Option<&ChannelStrip> {
         .iter()
         .map(|i| &i.channel)
         .find(|c| c.id == id)
+}
+fn grid_edge(
+    data: &ProjectCandidate,
+    id: EdgeId,
+) -> (
+    Option<&crate::note_grid::NoteGridEdge>,
+    Option<&crate::mod_grid::ModGridEdge>,
+) {
+    (
+        data.note_graphs
+            .iter()
+            .flat_map(|g| &g.edges)
+            .find(|e| e.id == id),
+        data.mod_grids
+            .iter()
+            .flat_map(|g| &g.data().edges)
+            .find(|e| e.id == id),
+    )
+}
+
+// Strip independently compared configurations and edge contents. Keep membership,
+// order and descriptions in the graph record.
+fn note_grid(data: &ProjectCandidate, id: GraphId) -> Option<&crate::note_grid::NoteGrid> {
+    data.note_graphs.iter().find(|g| g.id == id)
+}
+fn mod_grid(data: &ProjectCandidate, id: GraphId) -> Option<&crate::mod_grid::ModGridCandidate> {
+    data.mod_grids.iter().map(|g| g.data()).find(|g| g.id == id)
+}
+fn grid_changed(old: &ProjectCandidate, new: &ProjectCandidate, id: GraphId) -> bool {
+    match (note_grid(old, id), note_grid(new, id)) {
+        (Some(a), Some(b)) => {
+            return a.name != b.name
+                || a.description != b.description
+                || a.color != b.color
+                || a.output != b.output
+                || !a
+                    .nodes
+                    .iter()
+                    .map(|n| (n.id, &n.description))
+                    .eq(b.nodes.iter().map(|n| (n.id, &n.description)))
+                || !a
+                    .edges
+                    .iter()
+                    .map(|e| e.id)
+                    .eq(b.edges.iter().map(|e| e.id));
+        }
+        (None, None) => {}
+        _ => return true,
+    }
+    match (mod_grid(old, id), mod_grid(new, id)) {
+        (Some(a), Some(b)) => {
+            a.name != b.name
+                || a.description != b.description
+                || a.color != b.color
+                || a.scope != b.scope
+                || a.version != b.version
+                || a.assigned_tracks != b.assigned_tracks
+                || !a
+                    .nodes
+                    .iter()
+                    .map(|n| (n.id, &n.description))
+                    .eq(b.nodes.iter().map(|n| (n.id, &n.description)))
+                || !a
+                    .edges
+                    .iter()
+                    .map(|e| e.id)
+                    .eq(b.edges.iter().map(|e| e.id))
+        }
+        (None, None) => false,
+        _ => true,
+    }
 }
 fn graph_changed(old: &ProjectCandidate, new: &ProjectCandidate, id: GraphId) -> bool {
     let a = old.dsp_graph_captures().find(|g| g.graph().id == id);
@@ -55,7 +121,7 @@ fn graph_changed(old: &ProjectCandidate, new: &ProjectCandidate, id: GraphId) ->
                     .map(|e| e.id)
                     .eq(b.graph().edges.iter().map(|e| e.id))
         }
-        (None, None) => false,
+        (None, None) => grid_changed(old, new, id),
         _ => true,
     }
 }
@@ -162,10 +228,12 @@ pub(in crate::authoring::operations) fn changed(
                 != new.placements.iter().find(|p| p.id() == id)
         }
         EditedEntity::Node(id) => {
-            node(old, id) != node(new, id) || grid_module(old, id) != grid_module(new, id)
+            node(old, id) != node(new, id) || GridSource::find(old, id) != GridSource::find(new, id)
         }
         EditedEntity::Graph(id) => graph_changed(old, new, id),
-        EditedEntity::Edge(id) => edge(old, id) != edge(new, id),
+        EditedEntity::Edge(id) => {
+            edge(old, id) != edge(new, id) || grid_edge(old, id) != grid_edge(new, id)
+        }
         EditedEntity::Lane(id) => automation::find_lane(old, id) != automation::find_lane(new, id),
         EditedEntity::Note(id) => note(old, id) != note(new, id),
         EditedEntity::Pattern(id) => optional_changed(
@@ -271,9 +339,13 @@ pub(in crate::authoring::operations) fn present(
             .any(|z| z.id() == id),
         EditedEntity::Track(id) => data.tracks.iter().any(|t| t.id() == id),
         EditedEntity::Placement(id) => data.placements.iter().any(|p| p.id() == id),
-        EditedEntity::Node(id) => node(data, id).is_some() || grid_module(data, id).is_some(),
-        EditedEntity::Graph(id) => graph_ref(data, id).is_some(),
-        EditedEntity::Edge(id) => edge(data, id).is_some(),
+        EditedEntity::Node(id) => node(data, id).is_some() || GridSource::find(data, id).is_some(),
+        EditedEntity::Graph(id) => {
+            graph_ref(data, id).is_some()
+                || note_grid(data, id).is_some()
+                || mod_grid(data, id).is_some()
+        }
+        EditedEntity::Edge(id) => edge(data, id).is_some() || grid_edge(data, id) != (None, None),
         EditedEntity::Lane(id) => automation::find_lane(data, id).is_some(),
         EditedEntity::Note(id) => note(data, id).is_some(),
         EditedEntity::Pattern(id) => data.patterns.iter().any(|p| p.id == id),

@@ -5,6 +5,7 @@
 mod snapshot_backing;
 
 mod analysis;
+pub(crate) use analysis::check_topology;
 mod delay;
 pub use analysis::{
     GraphEdgeCapacity, GraphNodeCapacity, NoteGridAnalysis, NoteGridAnalysisError,
@@ -389,13 +390,21 @@ impl NoteGridConfig {
             Self::NoteLfo { .. } | Self::StepLfo { .. } | Self::Envelope { .. }
         )
     }
-    pub(crate) fn control_input(&self, key: &PortKey) -> bool {
+    /// Named scalar inputs in card order. Both Value and Gate edges target
+    /// these keys. The note-stream input is separate and has no port key.
+    #[must_use]
+    pub const fn control_inputs(&self) -> &'static [&'static str] {
         match self {
-            Self::ProbabilityGate { .. } => key.as_str() == "threshold",
-            Self::Script { .. } => matches!(key.as_str(), "in1" | "in2" | "in3" | "in4"),
-            _ => false,
+            Self::ProbabilityGate { .. } => &["threshold"],
+            Self::Script { .. } => &["in1", "in2", "in3", "in4"],
+            _ => &[],
         }
     }
+
+    pub(crate) fn control_input(&self, key: &PortKey) -> bool {
+        self.control_inputs().contains(&key.as_str())
+    }
+
     fn validate(&self) -> Result<(), NoteGridDataError> {
         match self {
             Self::Envelope { attack, decay, .. } => {

@@ -1,10 +1,10 @@
 //! Structural edits are followed by a fresh projection of the selected instrument.
 use super::*;
-use crate::views::patch::PatchCanvas;
+use crate::views::patch;
 use crate::{
     document::Error,
     song::Song,
-    views::{module::script_editor, patch::CanvasMemory},
+    views::{graph::CanvasMemory, module::script_editor},
 };
 use pert_ui::{ListSelection, MenuItem, TreeController, TreeSource};
 use pert_ui::{
@@ -31,7 +31,7 @@ pub(super) struct InstrumentEditor {
     pub id: InstrumentId,
     pub settings: super::inspector::instrument::Settings,
     pub modules: Rc<RefCell<crate::views::outline::Modules>>,
-    pub memory: CanvasMemory,
+    pub memory: CanvasMemory<synth_project_v2::authoring::operations::GraphConnection>,
     /// Opens one of the instrument's Scripts in the Script editor.
     pub edit: crate::views::module::EditScript,
 }
@@ -121,19 +121,16 @@ fn placement(
     added: Option<(GraphTarget, Point)>,
 ) -> Result<Vec<ProjectOperation>, Error> {
     let saved = crate::views::patch::saved_positions(data, instance);
-    let mut edits = Vec::new();
-    for (node, position) in editor.memory.unsaved(&saved)? {
+    let mut edits = editor.memory.position_edits(&saved, |node, position| {
         let graph = [&instance.patch.graph, &instance.channel.inserts]
             .into_iter()
-            .find(|graph| graph.nodes.iter().any(|n| n.id == node));
-        if let Some(graph) = graph {
-            edits.push(ProjectOperation::Editor(EditorEdit::SetNodePosition {
-                graph: GraphTarget::Existing(graph.id),
-                node: NodeTarget::Existing(node),
-                position,
-            }));
-        }
-    }
+            .find(|graph| graph.nodes.iter().any(|n| n.id == node))?;
+        Some(ProjectOperation::Editor(EditorEdit::SetNodePosition {
+            graph: GraphTarget::Existing(graph.id),
+            node: NodeTarget::Existing(node),
+            position,
+        }))
+    })?;
     if let Some((graph, point)) = added {
         edits.push(ProjectOperation::Editor(EditorEdit::SetNodePosition {
             graph,
@@ -235,20 +232,31 @@ impl Palette {
         let data = initial.document().data();
         let mut spot = None;
         if let Some(address) = kind.strip_prefix("reset/") {
-            let (key, path) = address.split_once('/').ok_or("Unknown reset address")?;
-            let node = key.parse::<u64>()?.try_into()?;
-            let field = song.read_field(node, &format!("/{path}"))?;
-            let expected = initial.revision().expected();
-            song.write_field_json(
-                expected,
+            let (root, address) = address.split_once('/').ok_or("Unknown reset address")?;
+            let (node, path) = address.split_once('/').ok_or("Unknown field")?;
+            let root = root.parse::<u64>()?.try_into()?;
+            let node = node.parse::<u64>()?.try_into()?;
+            let source = voice
+                .nodes
+                .iter()
+                .chain(&instance.channel.inserts.nodes)
+                .find(|n| n.id == root)
+                .ok_or("Module removed")?;
+            let reset = crate::views::module::ModuleSpec::read(source)?
+                .resets()
+                .into_iter()
+                .find(|f| f.node == node && f.path.strip_prefix('/') == Some(path))
+                .ok_or("Parameter no longer available for reset")?;
+            song.write_module_field(
+                initial.revision().expected(),
                 node,
-                &format!("/{path}"),
-                &field["default_value"].to_string(),
+                &reset.path,
+                &reset.token,
             )?;
             drop(song);
-            crate::song::follow_node(&editor.song, node)?;
+            crate::song::follow_field(&editor.song, node, &reset.path)?;
             self.selection
-                .set_active(Some(format!("module-node-{key}")))?;
+                .set_active(Some(crate::views::graph::selection_key(root)))?;
             return Ok(());
         } else if kind == "connect" || kind.starts_with("connect/") {
             let cable = match proposal {
@@ -365,7 +373,7 @@ impl Palette {
         let projected = (|| -> Result<(), Error> {
             self.rebuild(ui, instrument, editor, updated, host)?;
             self.selection
-                .set_active(focus.map(|id| format!("module-node-{}", id.as_u64())))?;
+                .set_active(focus.map(crate::views::graph::selection_key))?;
             Ok(())
         })();
         if let Err(error) = projected {
@@ -647,25 +655,15 @@ impl Palette {
                 self.selection.clear()?;
             }
         }
-        // Parameters outside instrument graphs have no PatchCanvas.
+        // Parameters outside instrument graphs have no instrument canvas.
         let data = new.document().data();
         let prior = old.document().data();
         if data.master != prior.master
             || data.returns != prior.returns
             || data.mod_grids != prior.mod_grids
+            || data.note_graphs != prior.note_graphs
         {
-            let host = ui
-                .find_descendant(&root, "parameter-host")?
-                .ok_or("Missing project parameters")?;
-            let mut live = crate::views::module::Live::default();
-            let view = crate::views::module::project_parameters(ui, owner, &mut live)?;
-            ui.reconcile_children(
-                &host,
-                vec![
-                    Retained::new(view, live)
-                        .key(format!("graphs-{}", new.revision().ordinal().as_u64())),
-                ],
-            )?;
+            refresh_parameters(ui, owner, &root)?;
         }
         Ok(())
     }
@@ -685,7 +683,7 @@ impl Palette {
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
         let revision = snapshot.revision().ordinal();
-        let mut canvas = PatchCanvas::instrument(
+        let mut canvas = patch::instrument(
             ui,
             editor.song.clone(),
             instance,
@@ -880,7 +878,7 @@ impl Palette {
         let icon = ui.fonts().material_icon("restart_alt")?;
         let selected_module = state.selection.active().map(|key| {
             key.as_deref()
-                .is_some_and(|path| path.starts_with("module-node-"))
+                .is_some_and(|path| crate::views::graph::selection_node(path).is_some())
         })?;
         let reset = Button::icon(icon, "Reset parameter", move |_| {
             let Some(instrument) = state
@@ -908,14 +906,20 @@ impl Palette {
                 .nodes
                 .iter()
                 .chain(&instance.channel.inserts.nodes)
-                .filter(|n| format!("module-node-{}", n.id.as_u64()) == key)
+                .filter(|n| crate::views::graph::selection_key(n.id) == key)
             {
-                for field in crate::views::module::resettable(&node.definition)
+                for field in crate::views::module::ModuleSpec::read(node)
                     .map_err(pert_ui::ApplicationError::from)?
+                    .resets()
                 {
                     items.push(
                         PickItem::new(
-                            format!("reset/{}/{}", node.id.as_u64(), field.key),
+                            format!(
+                                "reset/{}/{}{}",
+                                node.id.as_u64(),
+                                field.node.as_u64(),
+                                field.path
+                            ),
                             field.label,
                         )
                         .detail(field.detail),
@@ -974,4 +978,24 @@ impl Palette {
         }))
         .key("module-palette"))
     }
+}
+
+pub(super) fn refresh_parameters(
+    ui: &mut Runtime,
+    owner: &SongOwner,
+    root: &WidgetId,
+) -> Result<(), Error> {
+    let new = owner.borrow().core.snapshot();
+    let host = ui
+        .find_descendant(root, "parameter-host")?
+        .ok_or("Missing project parameters")?;
+    let mut live = crate::views::module::Live::default();
+    let view = crate::views::module::project_parameters(ui, owner, &mut live)?;
+    ui.reconcile_children(
+        &host,
+        vec![
+            Retained::new(view, live).key(format!("graphs-{}", new.revision().ordinal().as_u64())),
+        ],
+    )?;
+    Ok(())
 }

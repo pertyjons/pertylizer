@@ -1,0 +1,107 @@
+//! A single preset list for toolbar and pointer insertion.
+use super::*;
+use pert_ui::MenuItem;
+use synth_project_v2::{authoring::presentation, mod_grid::ModGridConfig as Mod};
+
+impl Editors {
+    pub(super) fn action(
+        self: &Rc<Self>,
+        view: Workspace,
+        status: &Signal<String>,
+        edit: GridEdit,
+        context: Option<GraphId>,
+    ) -> impl FnMut(&mut pert_ui::component::EventContext) -> Result<(), RuntimeError> + use<> {
+        let weak = Rc::downgrade(self);
+        let status = status.clone();
+        move |cx: &mut pert_ui::component::EventContext| {
+            let (weak, status, mut edit) = (weak.clone(), status.clone(), edit.clone());
+            cx.defer(move |ui| {
+                let Some(editors) = weak.upgrade() else {
+                    return Ok(());
+                };
+                let insert = || -> Result<(), Error> {
+                    if let Some(graph) = context
+                        && let Some(memory) = editors.memories.borrow().get(&graph)
+                        && let Some(point) = memory.menu_position.take()
+                    {
+                        match &mut edit {
+                            GridEdit::AddNote { position, .. }
+                            | GridEdit::AddMod { position, .. } => {
+                                *position = Some(memory.saved_at(point)?)
+                            }
+                            _ => return Err("Expected module preset".into()),
+                        }
+                    }
+                    editors.submit(ui, view, edit)
+                };
+                if let Err(error) = insert() {
+                    status.set(error.to_string())?
+                }
+                Ok(())
+            })?;
+            Ok(())
+        }
+    }
+
+    pub(super) fn palette(
+        self: &Rc<Self>,
+        view: Workspace,
+        grid: Grid<'_>,
+        status: &Signal<String>,
+        context: bool,
+    ) -> Result<Vec<MenuItem>, Error> {
+        let graph = grid.id();
+        let action = |edit| self.action(view, status, edit, context.then_some(graph));
+        let mut add = Vec::new();
+        match grid {
+            Grid::Notes(_) => {
+                for config in presentation::note_grid::creation_presets()? {
+                    let info = presentation::note_grid::module(&config).ok_or("Missing preset")?;
+                    add.push(MenuItem::new(
+                        info.variant,
+                        info.name,
+                        action(GridEdit::AddNote {
+                            graph,
+                            config,
+                            position: None,
+                        }),
+                    ));
+                }
+            }
+            Grid::Mod(_) => {
+                let snapshot = self.owner.borrow().core.snapshot();
+                let master = snapshot.document().data().master.id;
+                let presets = presentation::mod_grid::creation_presets(master)?;
+                for config in presets {
+                    let info = presentation::mod_grid::module(&config).ok_or("Missing preset")?;
+                    let title = match &config {
+                        Mod::Module { .. } => grid::short_name(
+                            synth_project_v2::authoring::parameter_fields::grid::GridSource::Mod(
+                                &config,
+                            ),
+                        )?,
+                        Mod::Target { .. } => "Target · Master volume",
+                        Mod::AudioTap { .. } => "Audio Tap · Master post-effects",
+                        _ => info.name,
+                    };
+                    add.push(MenuItem::new(
+                        match &config {
+                            Mod::Module { definition, .. } => format!(
+                                "module-{}",
+                                crate::views::module::ModuleType::of(definition)?.variant()
+                            ),
+                            _ => info.variant.to_owned(),
+                        },
+                        title,
+                        action(GridEdit::AddMod {
+                            position: None,
+                            graph,
+                            config: Box::new(config),
+                        }),
+                    ));
+                }
+            }
+        }
+        Ok(add)
+    }
+}

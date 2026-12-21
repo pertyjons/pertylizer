@@ -1009,3 +1009,44 @@ fn source_sanitization_keeps_last_writers_before_filtering_and_collapses_exact_d
         }
     )));
 }
+
+#[test]
+fn note_palette_presets_match_the_v1_add_menu_and_socket_roles() {
+    use synth_project_v2::authoring::presentation::note_grid;
+    use synth_sequencer::{NoteModuleConfig as V1, NoteProcessor, NoteScriptTransform};
+    let originals = [
+        V1::Processor(NoteProcessor::ScaleQuantize(Default::default())),
+        V1::Processor(NoteProcessor::Chord(Default::default())),
+        V1::Processor(NoteProcessor::Arpeggiator(Default::default())),
+        V1::Processor(NoteProcessor::Humanize(Default::default())),
+        V1::Euclidean(Default::default()),
+        V1::ProbabilityGate(Default::default()),
+        V1::NoteLfo(Default::default()),
+        V1::StepLfo(Default::default()),
+        V1::NoteEnvelope(Default::default()),
+        V1::NoteScriptTransform(NoteScriptTransform::new("out.pitch = note_pitch")),
+        V1::NoteDelay(Default::default()),
+        V1::Ratchet(Default::default()),
+    ];
+    let presets = note_grid::creation_presets().unwrap();
+    assert_eq!(presets.len(), originals.len());
+    assert_eq!(presets.len(), note_grid::MODULES.len());
+    for ((old, config), entry) in originals.iter().zip(presets).zip(note_grid::MODULES) {
+        let name = old.display_name();
+        assert_eq!(name, entry.name);
+        assert_eq!(note_grid::module(&config).unwrap().variant, entry.variant);
+        assert_eq!(
+            config,
+            qualified(&serde_json::to_value(old).unwrap()),
+            "{name}"
+        );
+        assert_eq!(config.stream_input(), old.has_stream_input(), "{name}");
+        assert_eq!(config.stream_output(), old.has_stream_output(), "{name}");
+        assert_eq!(config.value_output(), old.is_value_source(), "{name}");
+        assert_eq!(
+            config.control_inputs().len(),
+            usize::from(old.value_input_count()),
+            "{name}"
+        );
+    }
+}

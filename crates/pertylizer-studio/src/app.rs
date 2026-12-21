@@ -4,6 +4,7 @@ mod audition;
 mod commands;
 mod context;
 mod files;
+mod grids;
 mod inspector;
 mod keyboard;
 mod layout;
@@ -301,6 +302,7 @@ pub(crate) fn capture(file: &std::path::Path) -> Result<(), Box<dyn std::error::
 mod tests {
     mod audition_ui;
     mod console_ui;
+    mod grids;
     mod navigation;
     mod ui_pilot;
     mod wishlist;
@@ -961,12 +963,14 @@ mod tests {
             Ok(())
         };
         let outlined = |ui: &Runtime| {
-            ui.inspect().components.into_iter().find_map(|c| {
-                match c.details.properties.get("route_modules") {
+            ui.inspect()
+                .components
+                .into_iter()
+                .filter(|c| c.visible)
+                .find_map(|c| match c.details.properties.get("route_modules") {
                     Some(pert_ui::InspectValue::Text(s)) => Some(s.clone()),
                     _ => None,
-                }
-            })
+                })
         };
         action(&mut ui, 0, "show")?;
         assert_eq!(selected(&ui).as_deref(), Some(matrix.as_str()));
@@ -1310,11 +1314,9 @@ mod tests {
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let root = mount(&mut ui)?;
         Driver::new(&mut ui).settle()?;
+        let patch = ui.find_descendant(&root, "patch-view")?.ok_or("patch")?;
         let stripe = ui
-            .find_descendant(
-                &ui.find_descendant(&root, "patch-view")?.ok_or("patch")?,
-                "stripe-left",
-            )?
+            .find_descendant(&patch, "stripe-left")?
             .ok_or("left stripe")?;
         let visible = |ui: &Runtime, key: &str| {
             ui.inspect()
@@ -1344,7 +1346,7 @@ mod tests {
             );
         }
         for key in ["instruments", "modules"] {
-            let panel = ui.find_descendant(&root, key)?.ok_or("panel")?;
+            let panel = ui.find_descendant(&patch, key)?.ok_or("panel")?;
             let hide = ui.find_descendant(&panel, "hide")?.ok_or("hide button")?;
             Driver::new(&mut ui).click(&hide)?;
         }
