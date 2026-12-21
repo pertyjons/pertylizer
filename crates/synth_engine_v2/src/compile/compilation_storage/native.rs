@@ -357,20 +357,28 @@ fn ceilings_with_maxima(
             e(n),
             e(add(add(steps, modulation)?, mul(n, 2)?)?),
         ))?,
-        tables: LoweringTableStorageQuote::for_shape(LoweringTableShape::new(
-            BindingTableShape::new(
-                e(parameters),
-                e(mul(n, controls)?),
-                e(mul(base, taps)?),
-                e(mul(n, taps)?),
+        tables: {
+            let instance_groups = e(add(mul(n, 2)?, edges)?);
+            let sum_groups = e(n);
+            let mut shape = LoweringTableShape::new(
+                BindingTableShape::new(
+                    e(parameters),
+                    e(mul(n, controls)?),
+                    e(mul(base, taps)?),
+                    e(mul(n, taps)?),
+                    e(n),
+                ),
+                instance_groups,
+                sum_groups,
                 e(n),
-            ),
-            e(add(mul(n, 2)?, edges)?),
-            e(n),
-            e(n),
-            e(n),
-            e(n),
-        ))?,
+                e(n),
+                e(n),
+            );
+            if s.voice_grants.get() > 0 {
+                shape = shape.with_local_voice_groups(instance_groups, sum_groups, e(voices));
+            }
+            LoweringTableStorageQuote::for_shape(shape)?
+        },
         note: NoteBindingStorageQuote::for_shape(NoteBindingShape::new(
             e(parameters),
             e(n),

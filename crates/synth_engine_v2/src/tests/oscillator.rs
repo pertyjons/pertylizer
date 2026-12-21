@@ -863,3 +863,155 @@ fn compiled_oscillator_routes_all_four_outputs_and_control_audio_mod_ports() {
         assert_ne!(dry, wet, "audio modulation port {name} must change output");
     }
 }
+
+#[test]
+fn static_block_and_phase_fast_paths_are_bit_identical_to_scalar_reference() {
+    use crate::dsp::Phase;
+
+    // 1. Phase::new and Phase::advance match rem_euclid(1.0) bit-for-bit across boundary values.
+    let probe_values: [f32; 16] = [
+        0.0,
+        -0.0,
+        f32::MIN_POSITIVE,
+        1.0e-7,
+        0.25,
+        0.5,
+        f32::from_bits(1.0_f32.to_bits() - 1),
+        1.0,
+        f32::from_bits(1.0_f32.to_bits() + 1),
+        1.5,
+        f32::from_bits(2.0_f32.to_bits() - 1),
+        2.0,
+        3.75,
+        -1.0e-7,
+        -0.25,
+        -2.5,
+    ];
+    for &x in &probe_values {
+        assert_eq!(
+            Phase::new(x).as_f32().to_bits(),
+            x.rem_euclid(1.0).to_bits(),
+            "Phase::new({x:?}) drifted from rem_euclid(1.0)"
+        );
+    }
+    for &base in &[
+        0.0_f32,
+        -1.0e-8_f32,
+        0.25,
+        0.75,
+        f32::from_bits(1.0_f32.to_bits() - 1),
+    ] {
+        let p = Phase::new(base);
+        for &inc in &[0.0_f32, -0.0, 0.009166667, 0.499, 0.5, -0.125, 1.25] {
+            let expected = (p.as_f32() + inc).rem_euclid(1.0);
+            assert_eq!(
+                p.advance(inc).as_f32().to_bits(),
+                expected.to_bits(),
+                "Phase({base}).advance({inc}) drifted"
+            );
+        }
+    }
+
+    // 2. apply_fm_hz zero-CV fast path matches general formula bit-for-bit.
+    for hz in [0.005_f32, 0.01, 55.0, 440.0, 12_345.6, 150_000.0] {
+        let expected = (hz * (0.0_f32 * 2.0).exp2()).clamp(0.01, 100_000.0);
+        assert_eq!(
+            crate::dsp_math::apply_fm_hz(hz, 0.0).to_bits(),
+            expected.to_bits()
+        );
+        assert_eq!(
+            crate::dsp_math::apply_fm_hz(hz, -0.0).to_bits(),
+            expected.to_bits()
+        );
+    }
+
+    // 3. OscillatorState::render_static_block matches per-sample frame() bit-for-bit.
+    let rate = SampleRate::new(48_000.0).unwrap();
+    let levels = [0.73_f32; 64];
+    for waveform in OscillatorWaveform::ALL {
+        for anti_alias in [
+            OscillatorAntiAlias::Raw,
+            OscillatorAntiAlias::PolyBlep,
+            OscillatorAntiAlias::MinBlep,
+        ] {
+            for unison in [1_u8, 5_u8] {
+                for phase_offset in [0.0_f32, 0.37_f32] {
+                    let mut settings = default_settings();
+                    settings.waveform = waveform;
+                    settings.anti_alias = anti_alias;
+                    settings.unison_voices = OscillatorUnisonCount::new(unison).unwrap();
+                    settings.unison_detune = PitchCents::new(19.0).unwrap();
+                    settings.unison_spread = NormalizedValue::new(0.8).unwrap();
+                    settings.phase = NormalizedValue::new(phase_offset).unwrap();
+                    let prepared = PreparedOscillator::new(
+                        settings,
+                        rate,
+                        crate::voice::PreparedPitchGlide::SNAP,
+                    )
+                    .unwrap();
+                    let mut ref_state = OscillatorState::initial(settings);
+                    let mut blk_state = OscillatorState::initial(settings);
+                    ref_state.trigger(settings);
+                    blk_state.trigger(settings);
+
+                    let mut ref_m = [0.0_f32; 64];
+                    let mut ref_l = [0.0_f32; 64];
+                    let mut ref_r = [0.0_f32; 64];
+                    let mut ref_p = [0.0_f32; 64];
+                    for i in 0..64 {
+                        let [m, l, r, p] = ref_state.frame(
+                            &prepared,
+                            OscillatorFrameInputs {
+                                level: Some(levels[i]),
+                                ..OscillatorFrameInputs::default()
+                            },
+                        );
+                        ref_m[i] = m;
+                        ref_l[i] = l;
+                        ref_r[i] = r;
+                        ref_p[i] = p;
+                    }
+
+                    let mut blk_m = [0.0_f32; 64];
+                    let mut blk_l = [0.0_f32; 64];
+                    let mut blk_r = [0.0_f32; 64];
+                    let mut blk_p = [0.0_f32; 64];
+                    blk_state.render_static_block(
+                        &prepared,
+                        &levels,
+                        crate::voice::oscillator::OscillatorBlockOutputs {
+                            mono: &mut blk_m,
+                            left: Some(&mut blk_l),
+                            right: Some(&mut blk_r),
+                            phase: Some(&mut blk_p),
+                        },
+                    );
+
+                    for i in 0..64 {
+                        assert_eq!(
+                            blk_m[i].to_bits(),
+                            ref_m[i].to_bits(),
+                            "{waveform:?}/{anti_alias:?}/u{unison}/p{phase_offset} mono[{i}]"
+                        );
+                        assert_eq!(
+                            blk_l[i].to_bits(),
+                            ref_l[i].to_bits(),
+                            "{waveform:?}/{anti_alias:?}/u{unison}/p{phase_offset} left[{i}]"
+                        );
+                        assert_eq!(
+                            blk_r[i].to_bits(),
+                            ref_r[i].to_bits(),
+                            "{waveform:?}/{anti_alias:?}/u{unison}/p{phase_offset} right[{i}]"
+                        );
+                        assert_eq!(
+                            blk_p[i].to_bits(),
+                            ref_p[i].to_bits(),
+                            "{waveform:?}/{anti_alias:?}/u{unison}/p{phase_offset} phase[{i}]"
+                        );
+                    }
+                    assert_eq!(blk_state, ref_state);
+                }
+            }
+        }
+    }
+}

@@ -127,16 +127,42 @@ impl<'a> VoiceProgram<'a> {
     }
 
     fn check_groups(&self) -> Result<(), ContinuationError> {
-        let count = usize::try_from(self.old.voice_instances().get())
+        if self.old.instance_group_owners != self.new.instance_group_owners
+            || self.old.sum_group_owners != self.new.sum_group_owners
+            || self.old.voice_identity_map != self.new.voice_identity_map
+        {
+            return Err(ContinuationError::Plan);
+        }
+        let default_count = usize::try_from(self.old.voice_instances().get())
             .map_err(|_| ContinuationError::Binding)?;
-        for (a, b) in [
-            (&self.old.instance_groups, &self.new.instance_groups),
-            (&self.old.sum_groups, &self.new.sum_groups),
+        for (a, b, is_sum) in [
+            (&self.old.instance_groups, &self.new.instance_groups, false),
+            (&self.old.sum_groups, &self.new.sum_groups, true),
         ] {
             if a.len() != b.len() {
                 return Err(ContinuationError::Plan);
             }
-            for (a, b) in a.iter().zip(b) {
+            for (pos, (a, b)) in a.iter().zip(b).enumerate() {
+                let count = if self.old.has_local_voice_layout() {
+                    if is_sum {
+                        let owner = self
+                            .old
+                            .sum_group_owners
+                            .get(pos)
+                            .copied()
+                            .ok_or(ContinuationError::Plan)?;
+                        self.old
+                            .voice_identity_map
+                            .iter()
+                            .filter(|entry| entry.group() == owner)
+                            .count()
+                            .max(1)
+                    } else {
+                        self.old.instance_group_len(pos)
+                    }
+                } else {
+                    default_count
+                };
                 for offset in 0..count {
                     let source = a
                         .index()

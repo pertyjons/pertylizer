@@ -304,3 +304,203 @@ pub(crate) fn report(
         |group| (group.maximum, IrObject::Instrument(group.instrument)),
     )
 }
+
+/// Whether this IR qualifies for instrument-local physical voice expansion under `SOUND-INV-025`.
+#[must_use]
+pub(crate) fn has_local_voice_groups(ir: &GraphIr) -> bool {
+    let declarations = ir.declarations();
+    !declarations.voice_groups.is_empty() && !declarations.voice_group_grants.is_empty()
+}
+
+/// Admitted physical instance count for `instrument` inside a grouped plan (at least `1`).
+pub(crate) fn group_instances(ir: &GraphIr, instrument: LogicalInstrumentIdentity) -> VoiceCount {
+    let granted = ir
+        .declarations()
+        .voice_group_grants
+        .iter()
+        .filter(|grant| grant.instrument() == instrument)
+        .fold(0_u32, |total, grant| {
+            total.saturating_add(grant.notes().get())
+        });
+    VoiceCount::measured(granted.max(1))
+}
+
+/// Physical instance count for `scope`: `1` for non-voice scopes, the instrument's granted
+/// instance count for `InstrumentVoice` in a grouped plan, and `voice_instances()` otherwise.
+pub(crate) fn scope_instances(ir: &GraphIr, scope: ExecutionScope) -> VoiceCount {
+    if !scope.is_voice() {
+        return VoiceCount::measured(1);
+    }
+    if let ExecutionScope::InstrumentVoice(instrument) = scope
+        && has_local_voice_groups(ir)
+    {
+        return group_instances(ir, instrument);
+    }
+    ir.voice_instances()
+}
+
+/// Dense 0-based group index of `instrument` in ascending `LogicalInstrumentIdentity` order,
+/// independent of declaration order and without heap allocation.
+pub(crate) fn group_index_of(
+    ir: &GraphIr,
+    instrument: LogicalInstrumentIdentity,
+) -> Option<crate::plan::VoiceGroupIndex> {
+    let groups = &ir.declarations().voice_groups;
+    if !groups.iter().any(|group| group.instrument == instrument) {
+        return None;
+    }
+    let ordinal = groups
+        .iter()
+        .filter(|group| group.instrument < instrument)
+        .count();
+    u16::try_from(ordinal)
+        .ok()
+        .map(crate::plan::VoiceGroupIndex::new)
+}
+
+/// Map `(scope, local_instance)` to the corresponding global logical identity index assigned
+/// by `GroupPolicy` (`(producer, instrument)` ascending order), without allocating.
+/// Returns `None` when a declared group has zero grants (no logical identity can ever play it).
+pub(crate) fn logical_identity_of(
+    ir: &GraphIr,
+    scope: ExecutionScope,
+    local_instance: usize,
+) -> Option<usize> {
+    if !scope.is_voice() {
+        return None;
+    }
+    if !has_local_voice_groups(ir) {
+        return Some(local_instance);
+    }
+    let ExecutionScope::InstrumentVoice(instrument) = scope else {
+        return Some(local_instance);
+    };
+    let declarations = ir.declarations();
+    let target_local = u32::try_from(local_instance).ok()?;
+    let mut global_start = 0_u32;
+    let mut local_seen = 0_u32;
+    for (producer, decl) in declarations.note_producers.iter().enumerate() {
+        let mut grant_start = global_start;
+        let mut grant_count = 0_u32;
+        for grant in &declarations.voice_group_grants {
+            if usize::from(grant.producer().as_u16()) != producer {
+                continue;
+            }
+            if grant.instrument() < instrument {
+                grant_start = grant_start.checked_add(grant.notes().get())?;
+            } else if grant.instrument() == instrument {
+                grant_count = grant.notes().get();
+            }
+        }
+        if target_local < local_seen.saturating_add(grant_count) {
+            let offset = target_local.checked_sub(local_seen)?;
+            return usize::try_from(grant_start.checked_add(offset)?).ok();
+        }
+        local_seen = local_seen.checked_add(grant_count)?;
+        global_start = global_start.checked_add(decl.simultaneous_notes.get())?;
+    }
+    None
+}
+
+/// Build the flat global-logical-identity -> `(group, local_instance)` table for a grouped plan.
+/// Empty for ungrouped plans.
+pub(crate) fn build_identity_map(
+    ir: &GraphIr,
+) -> Result<Vec<crate::plan::VoiceIdentityEntry>, crate::compile::storage::PreparationStorageError>
+{
+    use crate::compile::storage::{PreparationStage, StorageContext};
+    if !has_local_voice_groups(ir) {
+        return Ok(Vec::new());
+    }
+    let declarations = ir.declarations();
+    let total = usize::try_from(ir.identity_indices()).map_err(|_| {
+        crate::compile::storage::PreparationStorageError::Layout {
+            stage: PreparationStage::LoweringTables,
+        }
+    })?;
+    let storage = StorageContext::new(PreparationStage::LoweringTables);
+    let mut map = storage.reserve(total, "voice identity map")?;
+    for _ in 0..total {
+        storage.push(
+            &mut map,
+            crate::plan::VoiceIdentityEntry::EMPTY,
+            "voice identity map",
+        )?;
+    }
+    let mut global_start = 0_u32;
+    for (producer, decl) in declarations.note_producers.iter().enumerate() {
+        for group in &declarations.voice_groups {
+            let instrument = group.instrument();
+            let Some(group_idx) = group_index_of(ir, instrument) else {
+                continue;
+            };
+            let mut grant_start = global_start;
+            let mut grant_count = 0_u32;
+            for grant in &declarations.voice_group_grants {
+                if usize::from(grant.producer().as_u16()) != producer {
+                    continue;
+                }
+                if grant.instrument() < instrument {
+                    grant_start = grant_start.checked_add(grant.notes().get()).ok_or(
+                        crate::compile::storage::PreparationStorageError::Layout {
+                            stage: PreparationStage::LoweringTables,
+                        },
+                    )?;
+                } else if grant.instrument() == instrument {
+                    grant_count = grant.notes().get();
+                }
+            }
+            if grant_count == 0 {
+                continue;
+            }
+            let mut local_base = 0_u32;
+            for earlier_producer in 0..producer {
+                for grant in &declarations.voice_group_grants {
+                    if usize::from(grant.producer().as_u16()) == earlier_producer
+                        && grant.instrument() == instrument
+                    {
+                        local_base = local_base.checked_add(grant.notes().get()).ok_or(
+                            crate::compile::storage::PreparationStorageError::Layout {
+                                stage: PreparationStage::LoweringTables,
+                            },
+                        )?;
+                    }
+                }
+            }
+            for offset in 0..grant_count {
+                let global_idx = usize::try_from(grant_start.checked_add(offset).ok_or(
+                    crate::compile::storage::PreparationStorageError::Layout {
+                        stage: PreparationStage::LoweringTables,
+                    },
+                )?)
+                .map_err(|_| {
+                    crate::compile::storage::PreparationStorageError::Layout {
+                        stage: PreparationStage::LoweringTables,
+                    }
+                })?;
+                let local_idx = crate::plan::LocalVoiceIndex::new(
+                    u16::try_from(local_base.checked_add(offset).ok_or(
+                        crate::compile::storage::PreparationStorageError::Layout {
+                            stage: PreparationStage::LoweringTables,
+                        },
+                    )?)
+                    .map_err(|_| {
+                        crate::compile::storage::PreparationStorageError::Layout {
+                            stage: PreparationStage::LoweringTables,
+                        }
+                    })?,
+                );
+                let slot = map
+                    .get_mut(global_idx)
+                    .ok_or_else(|| storage.capacity("voice identity map"))?;
+                *slot = crate::plan::VoiceIdentityEntry::new(group_idx, local_idx);
+            }
+        }
+        global_start = global_start
+            .checked_add(decl.simultaneous_notes.get())
+            .ok_or(crate::compile::storage::PreparationStorageError::Layout {
+                stage: PreparationStage::LoweringTables,
+            })?;
+    }
+    Ok(map)
+}

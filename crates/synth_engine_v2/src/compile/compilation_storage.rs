@@ -59,11 +59,11 @@ impl Ceilings {
             ir::ExecutionScope,
             validate::{FanIn, PortDirection},
         };
-        let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
-        let instances = |scope: ExecutionScope| {
-            if scope.is_voice() { voices } else { 1 }
+        let instances = |scope: ExecutionScope| -> Result<usize, PreparationStorageError> {
+            usize::try_from(ir.scope_voice_instances(scope).get()).map_err(|_| layout())
         };
-        let (mut authored, mut voice_nodes, mut base, mut feedback, mut outputs) = (0, 0, 0, 0, 0);
+        let (mut authored, mut voice_nodes, mut voice_buffers, mut base, mut feedback, mut outputs) =
+            (0, 0, 0, 0, 0, 0);
         let (mut parameters, mut addresses, mut taps, mut tap_addresses, mut notes, mut magnitudes) =
             (0, 0, 0, 0, 0, 0);
         let mut widest = 0;
@@ -76,10 +76,13 @@ impl Ceilings {
                 outputs = add(outputs, 1)?;
                 continue;
             };
-            let count = instances(node.scope());
+            let count = instances(node.scope())?;
             widest = widest.max(count);
             authored = add(authored, 1)?;
-            voice_nodes = add(voice_nodes, usize::from(node.scope().is_voice()))?;
+            if node.scope().is_voice() {
+                voice_nodes = add(voice_nodes, 1)?;
+                voice_buffers = add(voice_buffers, count)?;
+            }
             base = add(base, count)?;
             let controls = d
                 .controls
@@ -112,7 +115,7 @@ impl Ceilings {
             let Some(target) = ir.node(edge.to().0) else {
                 continue;
             };
-            let count = instances(target.scope());
+            let count = instances(target.scope())?;
             let descriptor = ir.descriptor(target.kind());
             let (mut ports, mut sum_ports) = (0, 0);
             if let Some(ref d) = descriptor {
@@ -156,7 +159,7 @@ impl Ceilings {
                     })
                     .count()
             });
-            modulation_ops = add(modulation_ops, mul(controls, instances(target.scope()))?)?;
+            modulation_ops = add(modulation_ops, mul(controls, instances(target.scope())?)?)?;
             if let crate::ir::IrModulationSource::Signal {
                 node: source_node,
                 timing: crate::ir::ModulationTiming::PreviousQuantum,
@@ -164,23 +167,50 @@ impl Ceilings {
             } = modulation.source_kind()
                 && let Some(source) = ir.node(source_node)
             {
-                modulation_ops = add(modulation_ops, instances(source.scope()))?;
+                modulation_ops = add(modulation_ops, instances(source.scope())?)?;
             }
         }
         let sums = ir.voice_sum_port_count();
-        let boundary = if voices > 1 || ir.declarations().stealing.steals() {
-            sums
-        } else {
-            0
-        };
-        let extra = add(
-            add(widening, compensation)?,
-            add(summed, mul(boundary, voices)?)?,
-        )?;
+        let steals = ir.declarations().stealing.steals();
+        let mut boundary = 0_usize;
+        let mut sum_steps = 0_usize;
+        for id in ir.voice_sum_sources() {
+            let Some(node) = ir.node(*id) else {
+                continue;
+            };
+            let count = instances(node.scope())?;
+            if count > 1 || steals {
+                let ports = ir.output_count(*id);
+                boundary = add(boundary, ports)?;
+                sum_steps = add(sum_steps, mul(ports, count)?)?;
+            }
+        }
+        let extra = add(add(widening, compensation)?, add(summed, sum_steps)?)?;
         let steps = add(base, extra)?;
         let widths = add(add(base, widening)?, add(compensation, boundary)?)?;
         let operations = add(add(steps, modulation_ops)?, add(feedback, outputs)?)?;
         let e = PreparationEntries::new;
+        let instance_groups = e(add(add(voice_nodes, compensated)?, sums)?);
+        let sum_groups = e(sums);
+        let mut table_shape = LoweringTableShape::new(
+            BindingTableShape::new(
+                e(parameters),
+                e(addresses),
+                e(taps),
+                e(tap_addresses),
+                e(notes),
+            ),
+            instance_groups,
+            sum_groups,
+            e(authored),
+            e(authored - voice_nodes),
+            e(ir.nodes().len()),
+        );
+        if ir.has_local_voice_groups() {
+            let identities = usize::try_from(ir.identity_indices()).map_err(|_| layout())?;
+            table_shape =
+                table_shape.with_local_voice_groups(instance_groups, sum_groups, e(identities));
+        }
         Ok(Self {
             lookup: LoweringLookupStorageQuote::for_shape(LoweringLookupShape::new(
                 e(ir.nodes().len()),
@@ -195,20 +225,7 @@ impl Ceilings {
                 e(authored),
                 e(operations),
             ))?,
-            tables: LoweringTableStorageQuote::for_shape(LoweringTableShape::new(
-                BindingTableShape::new(
-                    e(parameters),
-                    e(addresses),
-                    e(taps),
-                    e(tap_addresses),
-                    e(notes),
-                ),
-                e(add(add(voice_nodes, compensated)?, sums)?),
-                e(sums),
-                e(authored),
-                e(authored - voice_nodes),
-                e(ir.nodes().len()),
-            ))?,
+            tables: LoweringTableStorageQuote::for_shape(table_shape)?,
             note: NoteBindingStorageQuote::for_shape(NoteBindingShape::new(
                 e(parameters),
                 e(notes),
@@ -217,7 +234,7 @@ impl Ceilings {
             ))?,
             input: InputWorkStorageQuote::for_shape(InputWorkShape::new(
                 e(voice_nodes),
-                e(mul(voice_nodes, voices)?),
+                e(voice_buffers),
                 e(compensated),
                 e(compensated_instances),
                 e(if compensated > 0 { widest } else { 0 }),

@@ -42,6 +42,7 @@ impl SessionParameters {
         let replaced = cell.pending.map(|(prior, _)| prior);
         cell.pending = Some((version, value));
         cell.version = Some(version);
+        self.has_pending = true;
         Ok(replaced)
     }
 
@@ -80,7 +81,7 @@ impl SessionParameters {
         clock: SampleTime,
     ) -> Result<(), PublicationFault> {
         let len = self.cells.len();
-        if len == 0 {
+        if len == 0 || !self.has_pending {
             return Ok(());
         }
         let share = publication.share(ProducerClass::Session).get();
@@ -93,34 +94,37 @@ impl SessionParameters {
         }
         // Drain prioritized replacement seeds first so an ordinary post-begin update on
         // an earlier slot cannot displace an admitted first-quantum seed.
-        let mut seed_index = 0;
-        while seed_index < len && remaining > 0 {
-            if let Some(cell) = self.cells.get_mut(seed_index)
-                && cell.seeded
-                && let Some((version, value)) = cell.pending
-            {
-                publication.charge(
-                    ProducerClass::Session,
-                    TimedEvent::new(
-                        EventEnvelope::new(epoch, clock, TimeSource::Arrival),
-                        EventPayload::SetParameter {
-                            slot: cell.slot,
-                            value,
-                        },
-                    ),
-                )?;
-                cell.pending = None;
-                cell.seeded = false;
-                cell.staged = Some(version);
-                remaining = remaining.saturating_sub(1);
+        if self.has_seeded {
+            let mut seed_index = 0;
+            while seed_index < len && remaining > 0 {
+                if let Some(cell) = self.cells.get_mut(seed_index)
+                    && cell.seeded
+                    && let Some((version, value)) = cell.pending
+                {
+                    publication.charge(
+                        ProducerClass::Session,
+                        TimedEvent::new(
+                            EventEnvelope::new(epoch, clock, TimeSource::Arrival),
+                            EventPayload::SetParameter {
+                                slot: cell.slot,
+                                value,
+                            },
+                        ),
+                    )?;
+                    cell.pending = None;
+                    cell.seeded = false;
+                    cell.staged = Some(version);
+                    self.has_staged = true;
+                    remaining = remaining.saturating_sub(1);
+                }
+                seed_index += 1;
             }
-            seed_index += 1;
+            if remaining > 0 {
+                self.has_seeded = false;
+            }
         }
-        let start = if self.drain_cursor < len {
-            self.drain_cursor
-        } else {
-            0
-        };
+        let cursor_usize = self.drain_cursor as usize;
+        let start = if cursor_usize < len { cursor_usize } else { 0 };
         let mut cursor = start;
         let mut inspected = 0;
         while inspected < len && remaining > 0 {
@@ -140,6 +144,7 @@ impl SessionParameters {
                 cell.pending = None;
                 cell.seeded = false;
                 cell.staged = Some(version);
+                self.has_staged = true;
                 remaining = remaining.saturating_sub(1);
             }
             cursor += 1;
@@ -148,11 +153,18 @@ impl SessionParameters {
             }
             inspected += 1;
         }
-        self.drain_cursor = cursor;
+        if remaining > 0 {
+            self.has_pending = false;
+            self.has_seeded = false;
+        }
+        self.drain_cursor = u32::try_from(cursor).unwrap_or(0);
         Ok(())
     }
 
     pub(crate) fn commit_staged(&mut self) {
+        if !self.has_staged {
+            return;
+        }
         let mut index = 0;
         while index < self.cells.len() {
             if let Some(cell) = self.cells.get_mut(index)
@@ -162,9 +174,13 @@ impl SessionParameters {
             }
             index += 1;
         }
+        self.has_staged = false;
     }
 
     pub(crate) fn cancel_all(&mut self) {
+        if !self.has_pending && !self.has_seeded && !self.has_staged {
+            return;
+        }
         let mut index = 0;
         while index < self.cells.len() {
             if let Some(cell) = self.cells.get_mut(index) {
@@ -182,5 +198,8 @@ impl SessionParameters {
             }
             index += 1;
         }
+        self.has_pending = false;
+        self.has_seeded = false;
+        self.has_staged = false;
     }
 }

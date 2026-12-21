@@ -833,3 +833,92 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
         NodeState::MultimodeFilter(s) if (s.key_number - 60.0).abs() < 1e-6
     ));
 }
+
+#[test]
+fn static_block_and_cached_coefficients_are_bit_identical_to_per_sample_frame() {
+    let rate = SampleRate::new(48_000.0).unwrap();
+    let mut input = [0.0_f32; 64];
+    for (i, sample) in input.iter_mut().enumerate() {
+        *sample = if i % 7 == 0 {
+            0.0
+        } else {
+            ((i as f32 * 0.37).sin()) * 0.85
+        };
+    }
+
+    for model in [
+        FilterModel::Standard,
+        FilterModel::Fluid,
+        FilterModel::Screamer,
+        FilterModel::Acid,
+        FilterModel::Karlsen,
+    ] {
+        for mode in [
+            FilterMode::Lowpass,
+            FilterMode::Highpass,
+            FilterMode::Bandpass,
+            FilterMode::Notch,
+            FilterMode::Peak,
+            FilterMode::LowShelf,
+            FilterMode::HighShelf,
+        ] {
+            for drive in [0.5_f32, 1.0, 2.5] {
+                let settings = MultimodeFilterSettings {
+                    model,
+                    mode,
+                    cutoff: Hertz::new(920.0).unwrap(),
+                    resonance: NormalizedValue::new(0.45).unwrap(),
+                    key_tracking: NormalizedValue::new(0.75).unwrap(),
+                    drive: crate::quantities::Gain::new(drive).unwrap(),
+                    morph: NormalizedValue::new(0.62).unwrap(),
+                    envelope_amount: crate::controller::BipolarValue::new(0.5).unwrap(),
+                    cutoff_mod: crate::controller::BipolarValue::new(0.8).unwrap(),
+                    ..default_settings()
+                };
+                let prepared = PreparedMultimodeFilter::new(settings, rate).unwrap();
+                let mut ref_state = MultimodeFilterState::initial();
+                let mut blk_state = MultimodeFilterState::initial();
+                ref_state.set_normalized_key(72.0 / 127.0);
+                blk_state.set_normalized_key(72.0 / 127.0);
+
+                let cutoff_cv = 0.25_f32;
+                let res_cv = 0.1_f32;
+                let mut ref_out = [0.0_f32; 64];
+                for i in 0..64 {
+                    ref_out[i] = ref_state.frame(
+                        &prepared,
+                        MultimodeFilterFrameInputs {
+                            input: input[i],
+                            cutoff_hz: 1100.0,
+                            resonance: 0.4,
+                            cutoff_cv,
+                            res_cv,
+                        },
+                    );
+                }
+
+                let mut blk_out = [0.0_f32; 64];
+                blk_state.render_static_block(
+                    &prepared,
+                    crate::voice::filter::StaticFilterControls {
+                        cutoff_hz: 1100.0,
+                        resonance: 0.4,
+                        cutoff_cv,
+                        res_cv,
+                    },
+                    Some(&input),
+                    &mut blk_out,
+                );
+
+                for i in 0..64 {
+                    assert_eq!(
+                        blk_out[i].to_bits(),
+                        ref_out[i].to_bits(),
+                        "{model:?}/{mode:?}/drive={drive} sample[{i}] drifted"
+                    );
+                }
+                assert_eq!(blk_state, ref_state);
+            }
+        }
+    }
+}

@@ -626,13 +626,8 @@ fn arena_upper_bound(ir: &GraphIr, profile: &HostProfile) -> u64 {
         .iter()
         .fold(u64::from(ir.state_records(0).get()), |total, n| {
             total.saturating_add(
-                (ir.output_count(n.id()).saturating_sub(1) as u64).saturating_mul(
-                    if n.scope().is_voice() {
-                        u64::from(ir.voice_instances().get())
-                    } else {
-                        1
-                    },
-                ),
+                (ir.output_count(n.id()).saturating_sub(1) as u64)
+                    .saturating_mul(u64::from(ir.scope_voice_instances(n.scope()).get())),
             )
         });
     // **Samples**, not buffers, since ADR-0041 clause 2: an authored node writes `Q` and
@@ -776,15 +771,7 @@ fn build_rows(
         ScratchWriteWidths::new(
             crate::render::release_group_writes(ir.max_writes_per_note())
                 .fanned_out(ir.sample_positioned_fan_out())
-                .widest(crate::quantities::WritesPerNote::at_least(
-                    ir.steal_expansion().get().saturating_add(
-                        if ir.declarations().stealing.steals() {
-                            paths.map_or(0, crate::latency::PathLatencies::voice_groups)
-                        } else {
-                            0
-                        },
-                    ),
-                )),
+                .widest(ir.steal_expansion_with_paths(paths)),
             ir.max_writes_per_note(),
         ),
         ir.modulated_sample_positioned_rows(),
@@ -820,11 +807,8 @@ fn build_rows(
         u32::try_from(ir.nodes().iter().fold(0_usize, |total, node| {
             let per_instance =
                 crate::node::declaration(node.kind()).map_or(0, |declared| declared.taps.len());
-            let instances = if node.scope().is_voice() {
-                usize::try_from(ir.voice_instances().get()).unwrap_or(usize::MAX)
-            } else {
-                1
-            };
+            let instances =
+                usize::try_from(ir.scope_voice_instances(node.scope()).get()).unwrap_or(usize::MAX);
             total.saturating_add(per_instance.saturating_mul(instances))
         }))
         .unwrap_or(u32::MAX),
@@ -1651,10 +1635,13 @@ struct Lowered {
     prepared_tunings: Vec<crate::tuning::PreparedTuning>,
     prepared_samples: Vec<crate::sample::PreparedSample>,
     prepared_sampler_maps: Box<[crate::sample::prepared::PreparedSamplerMap]>,
-    /// The first step of each `N`-instance group, and the voice-sum groups among them
+    /// The first step of each instance group, and the voice-sum groups among them
     /// (ADR-0058).
     instance_groups: Vec<NodeSlot>,
+    instance_group_owners: Vec<crate::plan::VoiceGroupIndex>,
     sum_groups: Vec<NodeSlot>,
+    sum_group_owners: Vec<crate::plan::VoiceGroupIndex>,
+    voice_identity_map: Vec<crate::plan::VoiceIdentityEntry>,
     /// How many leading operations are the modulation pre-pass (`SOUND-INV-027`).
     prepass: usize,
     /// Per-slot voice ownership for `PreviousQuantum` delayed modulation captures.
@@ -1747,7 +1734,10 @@ impl Lowered {
             paths,
             declarations.stealing,
             self.instance_groups,
+            self.instance_group_owners,
             self.sum_groups,
+            self.sum_group_owners,
+            self.voice_identity_map,
             self.prepass,
             self.delayed_modulation_voices,
         ))
@@ -1803,14 +1793,18 @@ fn lower(
         mut note_targets,
         mut note_addresses,
         mut instance_groups,
+        mut instance_group_owners,
         mut sum_groups,
+        mut sum_group_owners,
     } = lowering_tables::Initial::new(ir, paths)?;
 
     // SOUND-INV-034: keep bounded strip/send records until their IDs are resolved.
     let mut routing = routing::Pending::new(ir)?;
-    // `P06-S001`: instantiate the voice scope once per producer identity index,
-    // sharing one prepared record per authored node; other scopes render once.
-    let voices = usize::try_from(ir.voice_instances().get()).unwrap_or(usize::MAX);
+    // `SOUND-INV-025`: grouped plans instantiate each `InstrumentVoice` once per admitted
+    // identity granted to that instrument; ungrouped plans instantiate once per global
+    // identity index.
+    let local_groups = ir.has_local_voice_groups();
+    let voice_identity_map = crate::ir::voice_groups::build_identity_map(ir)?;
     let input_work::Work {
         mut voice_slots,
         mut aligned,
@@ -1863,10 +1857,25 @@ fn lower(
             lower_output(ir, profile, validated, warnings, &mut state, &slots, *id)?;
             continue;
         };
-        let in_voice = ir
+        let scope = ir
             .scope_of(*id)
-            .is_some_and(crate::ir::ExecutionScope::is_voice);
-        let instances = if in_voice { voices } else { 1 };
+            .unwrap_or(crate::ir::ExecutionScope::Global);
+        let in_voice = scope.is_voice();
+        let instances =
+            usize::try_from(ir.scope_voice_instances(scope).get()).unwrap_or(usize::MAX);
+        let voice_group = if local_groups {
+            match scope {
+                crate::ir::ExecutionScope::InstrumentVoice(instrument) => {
+                    crate::ir::voice_groups::group_index_of(ir, instrument)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let logical_instance = |local: usize| -> usize {
+            crate::ir::voice_groups::logical_identity_of(ir, scope, local).unwrap_or(local)
+        };
 
         let mut context = node::PrepareContext {
             base_rate: rate,
@@ -1935,7 +1944,7 @@ fn lower(
                                     port.layout(),
                                     *edge,
                                     *conversion,
-                                    instance_role(in_voice, instance),
+                                    instance_role(in_voice, logical_instance(instance)),
                                     warnings,
                                 )?,
                                 None => source,
@@ -1964,7 +1973,7 @@ fn lower(
                         prepared,
                         crate::node::kernels::pair_inputs(Some(source), None),
                         port.layout(),
-                        instance_role(in_voice, instance),
+                        instance_role(in_voice, logical_instance(instance)),
                     )?;
                     if in_voice && buffers.is_empty() {
                         lowering_tables::push(
@@ -1972,6 +1981,13 @@ fn lower(
                             slot,
                             lowering_tables::Role::InstanceGroups,
                         )?;
+                        if let Some(group) = voice_group {
+                            lowering_tables::push(
+                                &mut instance_group_owners,
+                                group,
+                                lowering_tables::Role::InstanceGroupOwners,
+                            )?;
+                        }
                     }
                     buffers.push(buffer)?;
                     state.record_inserted()?;
@@ -2044,7 +2060,7 @@ fn lower(
                             port.layout(),
                             *edge,
                             *conversion,
-                            instance_role(in_voice, instance),
+                            instance_role(in_voice, logical_instance(instance)),
                             warnings,
                         )?,
                         None => buffer,
@@ -2070,7 +2086,7 @@ fn lower(
                 prepared_slot,
                 input.inputs,
                 out_layout,
-                instance_role(in_voice, instance),
+                instance_role(in_voice, logical_instance(instance)),
             )?;
             let first = *first_node.get_or_insert(node_slot);
             // The contiguity the addressing relies on, held rather than assumed: a step
@@ -2093,7 +2109,7 @@ fn lower(
                     crate::node::kernels::pair_inputs(Some(source), Some(out)),
                     out_layout,
                     out,
-                    instance_role(in_voice, instance),
+                    instance_role(in_voice, logical_instance(instance)),
                 )?;
                 state.record_inserted()?;
             }
@@ -2109,6 +2125,13 @@ fn lower(
                 node_slot,
                 lowering_tables::Role::InstanceGroups,
             )?;
+            if let Some(group) = voice_group {
+                lowering_tables::push(
+                    &mut instance_group_owners,
+                    group,
+                    lowering_tables::Role::InstanceGroupOwners,
+                )?;
+            }
         }
         // What the scope's outside reads: the one output where there is one instance, and
         // the **voice sum** where there are several — instance 0 copied into a sum region,
@@ -2140,7 +2163,7 @@ fn lower(
                         };
                         let lane = ir
                             .scope_of(*id)
-                            .and_then(|scope| ir.unison_lane(scope, instance));
+                            .and_then(|scope| ir.unison_lane(scope, logical_instance(instance)));
                         let prepared = state.prepare(
                             lane.filter(|lane| {
                                 lane.pan != [crate::quantities::Gain::UNITY; 2]
@@ -2170,6 +2193,18 @@ fn lower(
                                 step,
                                 lowering_tables::Role::SumGroups,
                             )?;
+                            if let Some(group) = voice_group {
+                                lowering_tables::push(
+                                    &mut instance_group_owners,
+                                    group,
+                                    lowering_tables::Role::InstanceGroupOwners,
+                                )?;
+                                lowering_tables::push(
+                                    &mut sum_group_owners,
+                                    group,
+                                    lowering_tables::Role::SumGroupOwners,
+                                )?;
+                            }
                         }
                     }
                 }
@@ -2262,8 +2297,7 @@ fn lower(
                             timing: crate::ir::ModulationTiming::PreviousQuantum,
                             ..
                         } => {
-                            let Some(base_slot) = delayed_base_slot(ir, modulation.id(), voices)
-                            else {
+                            let Some(base_slot) = delayed_base_slot(ir, modulation.id()) else {
                                 fault = fault.or(Some(CompileError::DestinationWithoutSlot {
                                     node: source,
                                 }));
@@ -2292,7 +2326,7 @@ fn lower(
                             read,
                         } => {
                             let Some(src_base) =
-                                parameter_row_base(ir, &order, voices, src_node, src_param)
+                                parameter_row_base(ir, &order, src_node, src_param)
                             else {
                                 fault = fault.or(Some(CompileError::DestinationWithoutSlot {
                                     node: src_node,
@@ -2333,7 +2367,8 @@ fn lower(
                         processing_rate,
                         unison: ir
                             .scope_of(*id)
-                            .and_then(|scope| ir.unison_lane(scope, instance)),
+                            .and_then(|scope| ir.unison_lane(scope, logical_instance(instance))),
+                        voice_group,
                         sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
                             && ir.sampler_in_direct_note_island(*id)
                         {
@@ -2629,7 +2664,7 @@ fn lower(
         state.push_op(PlanOp::FeedbackWrite { node, source })?;
     }
 
-    let delayed_count = delayed_capture_count(ir, voices);
+    let delayed_count = delayed_capture_count(ir);
     let mut delayed_modulation_voices = if delayed_count == 0 {
         Vec::new()
     } else {
@@ -2646,10 +2681,12 @@ fn lower(
         else {
             continue;
         };
-        let is_voice = ir
+        let src_scope = ir
             .scope_of(source)
-            .is_some_and(crate::ir::ExecutionScope::is_voice);
-        let src_instances = if is_voice { voices } else { 1 };
+            .unwrap_or(crate::ir::ExecutionScope::Global);
+        let is_voice = src_scope.is_voice();
+        let src_instances =
+            usize::try_from(ir.scope_voice_instances(src_scope).get()).unwrap_or(usize::MAX);
         for src_inst in 0..src_instances {
             let buffer = match voice_slots.get(&source)? {
                 Some(per_instance) => per_instance.get(src_inst).copied(),
@@ -2664,9 +2701,15 @@ fn lower(
                 slot: crate::plan::DelayedModulationSlot::new(next_delayed_slot),
                 source: buffer,
             })?;
+            let logical_owner = if is_voice {
+                crate::ir::voice_groups::logical_identity_of(ir, src_scope, src_inst)
+                    .map(crate::plan::VoiceInstanceIndex::measured)
+            } else {
+                None
+            };
             storage::StorageContext::new(storage::PreparationStage::LoweringSchedule).push(
                 &mut delayed_modulation_voices,
-                is_voice.then(|| crate::plan::VoiceInstanceIndex::measured(src_inst)),
+                logical_owner,
                 "delayed modulation voices",
             )?;
             next_delayed_slot = next_delayed_slot.saturating_add(1);
@@ -2705,7 +2748,10 @@ fn lower(
         non_voice_state_nodes,
         authored_state_nodes,
         instance_groups,
+        instance_group_owners,
         sum_groups,
+        sum_group_owners,
+        voice_identity_map,
         parameter_targets,
         parameter_addresses,
         taps,
@@ -2730,7 +2776,7 @@ fn lower(
     })
 }
 
-fn delayed_capture_count(ir: &GraphIr, voices: usize) -> usize {
+fn delayed_capture_count(ir: &GraphIr) -> usize {
     let mut total = 0_usize;
     for modulation in ir.modulations() {
         if let crate::ir::IrModulationSource::Signal {
@@ -2739,25 +2785,16 @@ fn delayed_capture_count(ir: &GraphIr, voices: usize) -> usize {
             ..
         } = modulation.source_kind()
         {
-            let count = if ir
-                .scope_of(node)
-                .is_some_and(crate::ir::ExecutionScope::is_voice)
-            {
-                voices
-            } else {
-                1
-            };
+            let count = ir.scope_of(node).map_or(1, |scope| {
+                usize::try_from(ir.scope_voice_instances(scope).get()).unwrap_or(usize::MAX)
+            });
             total = total.saturating_add(count);
         }
     }
     total
 }
 
-fn delayed_base_slot(
-    ir: &GraphIr,
-    target_id: crate::ir::ModulationId,
-    voices: usize,
-) -> Option<usize> {
+fn delayed_base_slot(ir: &GraphIr, target_id: crate::ir::ModulationId) -> Option<usize> {
     let mut slot = 0_usize;
     for modulation in ir.modulations() {
         if let crate::ir::IrModulationSource::Signal {
@@ -2769,14 +2806,9 @@ fn delayed_base_slot(
             if modulation.id() == target_id {
                 return Some(slot);
             }
-            let count = if ir
-                .scope_of(node)
-                .is_some_and(crate::ir::ExecutionScope::is_voice)
-            {
-                voices
-            } else {
-                1
-            };
+            let count = ir.scope_of(node).map_or(1, |scope| {
+                usize::try_from(ir.scope_voice_instances(scope).get()).unwrap_or(usize::MAX)
+            });
             slot = slot.saturating_add(count);
         }
     }
@@ -2786,7 +2818,6 @@ fn delayed_base_slot(
 fn parameter_row_base(
     ir: &GraphIr,
     order: &[NodeId],
-    voices: usize,
     target_node: NodeId,
     target_param: crate::ir::ParameterId,
 ) -> Option<usize> {
@@ -2796,7 +2827,8 @@ fn parameter_row_base(
         let Some(descriptor) = ir.descriptor(node.kind()) else {
             continue;
         };
-        let instances = if node.scope().is_voice() { voices } else { 1 };
+        let instances =
+            usize::try_from(ir.scope_voice_instances(node.scope()).get()).unwrap_or(usize::MAX);
         for spec in &descriptor.controls {
             if !spec.law.admits_writes() {
                 continue;

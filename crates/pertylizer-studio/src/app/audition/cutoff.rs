@@ -1063,7 +1063,7 @@ impl Lane {
     }
 }
 
-/// Each 240-frame render crosses a 64-frame control boundary. Confirm every
+/// Each 256-frame render crosses four 64-frame control boundaries. Confirm every
 /// submitted slot before acknowledging the latest UI publication.
 pub(super) fn applied(
     plan: &Audition,

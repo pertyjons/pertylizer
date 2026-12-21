@@ -164,7 +164,14 @@ impl Phase {
 
     #[inline]
     pub(crate) fn new(value: f32) -> Self {
-        Self(value.rem_euclid(1.0))
+        if (0.0..1.0).contains(&value) {
+            Self(value)
+        } else if (1.0..2.0).contains(&value) {
+            // Exact in IEEE-754 by Sterbenz's lemma; matches `rem_euclid(1.0)` bit-for-bit.
+            Self(value - 1.0)
+        } else {
+            Self(value.rem_euclid(1.0))
+        }
     }
 
     #[inline]
@@ -174,6 +181,12 @@ impl Phase {
 
     #[inline]
     pub(crate) fn advance(self, increment: f32) -> Self {
+        if increment == 0.0
+            && (0.0..1.0).contains(&self.0)
+            && self.0.to_bits() != (-0.0_f32).to_bits()
+        {
+            return self;
+        }
         Self::new(self.0 + increment)
     }
 

@@ -129,6 +129,13 @@ impl PitchGlideState {
         self.initialized
     }
 
+    /// Whether advancing the glide smoother leaves pitch and glide state unchanged.
+    #[inline]
+    #[must_use]
+    pub(crate) fn is_settled(&self, glide: PreparedPitchGlide) -> bool {
+        glide.is_snap() || !self.initialized || self.remaining_log2 == 0.0
+    }
+
     /// Advance one sample toward the current target and return the instantaneous frequency.
     ///
     /// When `glide.is_snap()` (`glide_time == 0`) or uninitialized (before any positive

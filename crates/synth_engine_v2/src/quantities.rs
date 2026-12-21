@@ -344,6 +344,9 @@ counted_quantity!(
 pub struct CostRatio(f32);
 
 impl CostRatio {
+    /// Zero predicted cost (empty plan).
+    pub const ZERO: Self = Self(0.0);
+
     /// A budget. Must be finite and above zero.
     pub fn limit(value: f32) -> Result<Self, QuantityError> {
         if !value.is_finite() {

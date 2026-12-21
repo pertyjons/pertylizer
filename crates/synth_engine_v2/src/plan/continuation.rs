@@ -108,6 +108,7 @@ impl CompiledPlan {
             max_events_per_quantum: _,
             compiled_event_share: _,
             note_producer_ranges: _,
+            voice_instance_count: _,
             note_producer_holds: _,
             voice_group_grants: _,
             grouped_voice_policy: _,
@@ -118,9 +119,13 @@ impl CompiledPlan {
             path_latencies: _,
             stealing: _,
             instance_groups: _,
+            instance_group_owners: _,
             sum_groups: _,
+            sum_group_owners: _,
+            voice_identity_map: _,
             prepass: _,
             delayed_modulation_voices: _,
+            predicted_quantum_cost_ratio: _,
         } = self;
         if !(self.regions == other.regions
             && self.node_timings == other.node_timings
@@ -141,7 +146,10 @@ impl CompiledPlan {
             && self.path_latencies == other.path_latencies
             && self.stealing == other.stealing
             && self.instance_groups == other.instance_groups
+            && self.instance_group_owners == other.instance_group_owners
             && self.sum_groups == other.sum_groups
+            && self.sum_group_owners == other.sum_group_owners
+            && self.voice_identity_map == other.voice_identity_map
             && self.prepass == other.prepass
             && self.delayed_modulation_voices == other.delayed_modulation_voices)
             || !self.prepared_scripts.is_empty()

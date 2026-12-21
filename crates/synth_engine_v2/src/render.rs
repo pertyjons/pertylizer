@@ -937,6 +937,9 @@ pub struct PreparedRenderer {
     /// Whether the plan writes the carry at all, decided once at preparation so the
     /// loop does not re-derive a topology fact per quantum.
     has_output: bool,
+    /// Whether any sample-positioned parameter row receives modulation (`SOUND-INV-027`).
+    /// When false, `collect_timed_controls` skips both full-row scans per quantum.
+    has_modulated_sample_rows: bool,
     /// Fixed-length scratch for one call's resolved events.
     ///
     /// Allocated to `max_events_per_quantum` times the quanta a call can render, and
@@ -1069,17 +1072,25 @@ impl PreparedRenderer {
                     },
                 ) = (prepared, state)
                 {
-                    let ordinal = plan
-                        .instance_groups()
-                        .iter()
-                        .filter_map(|first| step.node().index().checked_sub(first.index()))
-                        .filter(|offset| *offset < plan.voice_instances().get() as usize)
-                        .min()
-                        .unwrap_or(0);
+                    let (local_ordinal, logical_ordinal) = match step.role() {
+                        crate::plan::NodeRole::Local(index) => {
+                            let logical = index.as_usize();
+                            let local = if plan.has_local_voice_layout() {
+                                plan.voice_identity_entry(logical)
+                                    .map_or(0, |entry| entry.local().as_usize())
+                            } else {
+                                logical
+                            };
+                            (local, logical)
+                        }
+                        _ => (0, 0),
+                    };
                     *voice = crate::script::ScriptVoiceId::new(
-                        u32::try_from(ordinal).unwrap_or(u32::MAX),
+                        u32::try_from(local_ordinal).unwrap_or(u32::MAX),
                     );
-                    *seed = initial.for_voice(*voice);
+                    *seed = initial.for_voice(crate::script::ScriptVoiceId::new(
+                        u32::try_from(logical_ordinal).unwrap_or(u32::MAX),
+                    ));
                     if let Some(script) = plan.prepared_scripts().get(program.index()) {
                         registers.reset_for(&script.code, 0, seed.as_u64());
                     } else {
@@ -1199,11 +1210,42 @@ impl PreparedRenderer {
         )?;
         let mut record_instance =
             storage.filled(node_states.len(), u16::MAX, "renderer record instances")?;
-        for first in plan.instance_groups() {
-            for instance in 0..voices {
-                if let Some(entry) = record_instance.get_mut(storage::add(first.index(), instance)?)
-                {
-                    *entry = u16::try_from(instance).unwrap_or(u16::MAX);
+        if plan.has_local_voice_layout() {
+            let owners = plan.instance_group_owners();
+            let groups = plan.instance_groups();
+            let group_count = groups.len().min(owners.len());
+            if let Some(ordered) = per_node.get_mut(..group_count) {
+                for (slot, index) in ordered.iter_mut().enumerate() {
+                    *index = slot;
+                }
+                ordered.sort_unstable_by_key(|&index| owners.get(index).copied());
+                for (logical, entry) in plan.voice_identity_map().iter().enumerate() {
+                    let logical_tag = u16::try_from(logical).unwrap_or(u16::MAX);
+                    let local = entry.local().as_usize();
+                    let target_owner = Some(entry.group());
+                    let start =
+                        ordered.partition_point(|&index| owners.get(index).copied() < target_owner);
+                    for &index in &ordered[start..] {
+                        if owners.get(index).copied() != target_owner {
+                            break;
+                        }
+                        if let Some(first) = groups.get(index)
+                            && let Some(slot) =
+                                record_instance.get_mut(storage::add(first.index(), local)?)
+                        {
+                            *slot = logical_tag;
+                        }
+                    }
+                }
+            }
+        } else {
+            for first in plan.instance_groups() {
+                for instance in 0..voices {
+                    if let Some(entry) =
+                        record_instance.get_mut(storage::add(first.index(), instance)?)
+                    {
+                        *entry = u16::try_from(instance).unwrap_or(u16::MAX);
+                    }
                 }
             }
         }
@@ -1222,6 +1264,13 @@ impl PreparedRenderer {
             .ops()
             .iter()
             .any(|op| matches!(op, PlanOp::Output { .. }));
+        let has_modulated_sample_rows =
+            modulated
+                .iter()
+                .zip(plan.parameter_targets())
+                .any(|(&is_mod, target)| {
+                    is_mod && matches!(target.rate, crate::plan::ControlRate::Sample)
+                });
 
         Ok(Self {
             producer_runtime: crate::producer_programs::ProducerRuntime::prepare(
@@ -1271,6 +1320,7 @@ impl PreparedRenderer {
             prepass_marks,
             record_instance,
             has_output,
+            has_modulated_sample_rows,
             event_scratch: storage.filled(
                 shape.events.get(),
                 DueEvent::FILL,

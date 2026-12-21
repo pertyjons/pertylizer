@@ -151,6 +151,12 @@ impl PreparedArrangementProgram {
             rate,
         }))
     }
+
+    /// Compiled Sound Core render plan backing this arrangement program.
+    #[must_use]
+    pub fn plan(&self) -> &CompiledPlan {
+        &self.plan
+    }
 }
 
 /// Result of attempting to install a pre-compiled candidate on [`ArrangementPlayback`].

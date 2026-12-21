@@ -508,7 +508,10 @@ mod tests {
         // A disconnected request channel ends the loop on the first settled block.
         let mut device = Device::preloading(gate)?;
         let mut pcm = [0.; super::super::device::BLOCK * 2];
-        plan.render(&mut pcm)?;
+        // Leave 16 held-note frames in the renderer carry so the release block inside
+        // `render()` observes audible signal before the zero-release envelope settles.
+        let pre_samples = (super::super::device::BLOCK - 16) * 2;
+        plan.render(&mut pcm[..pre_samples])?;
         device.publish(&pcm)?;
         assert!(!device.playing());
         let (sender, incoming) = mpsc::channel();

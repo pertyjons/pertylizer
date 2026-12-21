@@ -39,7 +39,6 @@ impl CompilerWarningStorageQuote {
     /// Count all current warning producers without allocation or DSP, before validation.
     /// Invalid unknown edge targets are not lowered; structural validation handles them.
     pub fn for_graph(ir: &GraphIr) -> Result<Self, PreparationStorageError> {
-        let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
         let outputs = ir
             .nodes()
             .iter()
@@ -55,7 +54,8 @@ impl CompilerWarningStorageQuote {
             let Some(target) = ir.node(edge.to().0) else {
                 continue;
             };
-            let instances = if target.scope().is_voice() { voices } else { 1 };
+            let instances = usize::try_from(ir.scope_voice_instances(target.scope()).get())
+                .map_err(|_| layout())?;
             let copies = ir.descriptor(target.kind()).map_or(Ok(1), |descriptor| {
                 let ports = descriptor
                     .ports

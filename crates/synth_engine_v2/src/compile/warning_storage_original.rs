@@ -351,6 +351,10 @@ mod post_lowering {
             });
         }
         plan.producer_programs = programs;
+        let predicted = ir
+            .predicted_quantum_cost_ratio(profile.capabilities().sample_rate())
+            .unwrap_or(profile.limits().cost().predicted_quantum_cost_ratio());
+        plan.set_predicted_quantum_cost_ratio(predicted);
         Ok(plan)
     }
 }

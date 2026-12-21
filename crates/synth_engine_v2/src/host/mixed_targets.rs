@@ -686,9 +686,10 @@ fn build_partition(
     for _ in 0..quote.nodes() {
         store.push(&mut declared_sums, false, "declared partition sums")?;
     }
-    for first in plan.instance_groups() {
+    for (position, first) in plan.instance_groups().iter().enumerate() {
         let shared = plan.sum_groups().contains(first);
-        for index in 0..voices {
+        let group_len = plan.instance_group_len(position);
+        for index in 0..group_len {
             let node = NodeSlot::new(
                 first
                     .index()
@@ -698,7 +699,13 @@ fn build_partition(
             let expected = if shared {
                 NodeRole::SharedSum
             } else {
-                NodeRole::Local(VoiceInstanceIndex::measured(index))
+                let local = crate::plan::LocalVoiceIndex::new(
+                    u16::try_from(index).map_err(|_| MixedTargetError::InstancePartition)?,
+                );
+                let logical = plan
+                    .instance_group_logical_voice(position, local)
+                    .unwrap_or(index);
+                NodeRole::Local(VoiceInstanceIndex::measured(logical))
             };
             let role_index = roles
                 .binary_search_by_key(&node, |(node, _)| *node)
@@ -751,6 +758,84 @@ fn build_partition(
             .parameter_targets()
             .get(address.slot.index())
             .ok_or(MixedTargetError::InstancePartition)?;
+        if let Some(group) = target.voice_group {
+            if target.controller && matches!(target.rate, ControlRate::Sample) {
+                return Err(MixedTargetError::SampleController { slot: address.slot });
+            }
+            let mut first_local: Option<u32> = None;
+            let mut local_count = 0_u32;
+            for global in compiled_indices.clone() {
+                let Some(entry) = plan.voice_identity_entry(global as usize) else {
+                    return Err(MixedTargetError::InstancePartition);
+                };
+                if entry.group() != group {
+                    continue;
+                }
+                let local = entry.local().as_u32();
+                match first_local {
+                    None => {
+                        first_local = Some(local);
+                        local_count = 1;
+                    }
+                    Some(start) if local == start.saturating_add(local_count) => {
+                        local_count = local_count
+                            .checked_add(1)
+                            .ok_or(MixedTargetError::InstancePartition)?;
+                    }
+                    Some(_) => return Err(MixedTargetError::InstancePartition),
+                }
+            }
+            let Some(start) = first_local else {
+                continue;
+            };
+            let span = ParameterInstanceSpan::checked(start, local_count, target.instances)
+                .ok_or(MixedTargetError::InstancePartition)?;
+            for local in span.indices() {
+                let row_index = address
+                    .slot
+                    .index()
+                    .checked_add(local as usize)
+                    .ok_or(MixedTargetError::InstancePartition)?;
+                let row = ParameterRow::new(plan.id(), row_index);
+                if compiled_rows.binary_search(&row).is_err() {
+                    return Err(MixedTargetError::InstancePartition);
+                }
+                let restored = restored_rows
+                    .get_mut(row.index())
+                    .ok_or(MixedTargetError::InstancePartition)?;
+                if *restored {
+                    return Err(MixedTargetError::InstancePartition);
+                }
+                *restored = true;
+                restored_count += 1;
+            }
+            for global in live_span.indices() {
+                let Some(entry) = plan.voice_identity_entry(global as usize) else {
+                    return Err(MixedTargetError::InstancePartition);
+                };
+                if entry.group() != group {
+                    continue;
+                }
+                let row_index = address
+                    .slot
+                    .index()
+                    .checked_add(entry.local().as_usize())
+                    .ok_or(MixedTargetError::InstancePartition)?;
+                let row = ParameterRow::new(plan.id(), row_index);
+                if live_rows.binary_search(&row).is_err() {
+                    return Err(MixedTargetError::InstancePartition);
+                }
+            }
+            store.push(
+                &mut restoration_groups,
+                MixedRestorationGroup {
+                    parameter: address.slot,
+                    instances: span,
+                },
+                "partition restoration groups",
+            )?;
+            continue;
+        }
         if target.instances != plan.voice_instances() {
             continue;
         }
@@ -892,6 +977,14 @@ fn expand_parameter(
         return Err(invalid());
     }
     for index in range.indices() {
+        if let Some(group) = first.voice_group {
+            let entry = plan
+                .voice_identity_entry(index as usize)
+                .ok_or_else(invalid)?;
+            if entry.group() != group {
+                continue;
+            }
+        }
         let identity = u16::try_from(index).map_err(|_| invalid())?;
         let row = plan
             .parameter_row_for_identity(parameter, identity)

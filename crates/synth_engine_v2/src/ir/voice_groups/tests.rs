@@ -504,3 +504,591 @@ fn fenced_group_compilation_preserves_actual_structural_warnings() {
     let plan = outcome.into_plan().unwrap();
     assert!(plan.has_voice_group_policy());
 }
+
+#[test]
+fn grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_foreign_identities()
+{
+    use crate::{
+        ir::{StealingPolicy, VoiceAllocation},
+        looping::{CompiledLoopStream, LoopSettings},
+        node::AMPLIFIER_CONTROL,
+        oversampling::InstrumentRate,
+        quantities::{Hertz, MidiNote, NormalizedValue, PitchCents, Seconds, Velocity},
+        render::AudioBlockMut,
+        schedule::{AdmittedCompiledStream, CompiledPayload as PlanPayload, PlanEvent},
+        time::PlanPosition,
+        transport::LoopInterval,
+        tuning::PreparedTuning,
+    };
+
+    let build_pair = |stealing: StealingPolicy, unison_second: bool| {
+        let mut decl = declarations(2, 3);
+        decl.stealing = stealing;
+        for grant in &mut decl.voice_group_grants {
+            *grant = grant.with_stealing(stealing);
+        }
+        let s1 = ExecutionScope::InstrumentVoice(instrument(1));
+        let s2 = ExecutionScope::InstrumentVoice(instrument(2));
+        let mut builder = GraphIr::builder()
+            .node(
+                NodeId::new(1),
+                IrNodeKind::Sine {
+                    frequency: Hertz::new(220.0).unwrap(),
+                    amplitude: Amplitude::UNITY,
+                },
+                s1,
+            )
+            .node(
+                NodeId::new(2),
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::ZERO,
+                    velocity_sensitivity: NormalizedValue::FULL,
+                    shaping: crate::voice::EnvelopeShaping::LINEAR,
+                },
+                s1,
+            )
+            .node(NodeId::new(3), IrNodeKind::Amplifier, s1)
+            .node(
+                NodeId::new(11),
+                IrNodeKind::Sine {
+                    frequency: Hertz::new(440.0).unwrap(),
+                    amplitude: Amplitude::UNITY,
+                },
+                s2,
+            )
+            .node(
+                NodeId::new(12),
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::ZERO,
+                    velocity_sensitivity: NormalizedValue::FULL,
+                    shaping: crate::voice::EnvelopeShaping::LINEAR,
+                },
+                s2,
+            )
+            .node(NodeId::new(13), IrNodeKind::Amplifier, s2)
+            .node(NodeId::new(20), IrNodeKind::Mix, ExecutionScope::Global)
+            .node(NodeId::new(21), IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (NodeId::new(1), PortId::FIRST),
+                (NodeId::new(3), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (NodeId::new(2), PortId::FIRST),
+                (NodeId::new(3), AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (NodeId::new(3), PortId::FIRST),
+                (NodeId::new(20), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (NodeId::new(11), PortId::FIRST),
+                (NodeId::new(13), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (NodeId::new(12), PortId::FIRST),
+                (NodeId::new(13), AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (NodeId::new(13), PortId::FIRST),
+                (NodeId::new(20), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (NodeId::new(20), PortId::FIRST),
+                (NodeId::new(21), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .tuning(s1, PreparedTuning::equal_temperament().unwrap())
+            .declaring(decl);
+        if unison_second {
+            builder = builder.instrument_performance(
+                s2,
+                PreparedTuning::equal_temperament().unwrap(),
+                Seconds::ZERO,
+                InstrumentRate::Base,
+                VoiceAllocation::Unison(crate::ir::UnisonSettings::new(
+                    PitchCents::new(12.0).unwrap(),
+                    NormalizedValue::new(0.5).unwrap(),
+                )),
+            );
+        } else {
+            builder = builder.tuning(s2, PreparedTuning::equal_temperament().unwrap());
+        }
+        builder.build().unwrap()
+    };
+
+    // 1. Asymmetric instrument capacities compile to exact local instance counts and match
+    //    `ir.steal_expansion() == plan.steal_expansion()`.
+    let stealing = StealingPolicy::Oldest {
+        fade: FrameCount::new(16),
+    };
+    let ir = build_pair(stealing, false);
+    let host = profile(1, 8);
+    let plan = compile(&ir, &RenderConfig::new(host)).into_plan().unwrap();
+    assert_eq!(plan.voice_instances().get(), 5);
+    assert_eq!(ir.steal_expansion(), plan.steal_expansion());
+
+    let p1 = plan
+        .resolve_parameter(NodeId::new(1), crate::ir::parameters::SINE_FREQUENCY)
+        .unwrap();
+    let p2 = plan
+        .resolve_parameter(NodeId::new(11), crate::ir::parameters::SINE_FREQUENCY)
+        .unwrap();
+    assert_eq!(plan.parameter_targets()[p1.index()].instances.get(), 2);
+    assert_eq!(plan.parameter_targets()[p2.index()].instances.get(), 3);
+    // Foreign identities are rejected by `parameter_row_for_identity`.
+    assert!(plan.parameter_row_for_identity(p1, 0).is_some());
+    assert!(plan.parameter_row_for_identity(p1, 1).is_some());
+    assert!(plan.parameter_row_for_identity(p1, 2).is_none());
+    assert!(plan.parameter_row_for_identity(p2, 1).is_none());
+    assert!(plan.parameter_row_for_identity(p2, 2).is_some());
+    assert!(plan.parameter_row_for_identity(p2, 4).is_some());
+
+    // 2. Stealing on Instrument 1 (3 notes on a 2-voice grant) renders with zero audio-thread
+    //    allocations and never resets or fades a held note on Instrument 2.
+    let slot1 = plan.resolve_note(NodeId::new(2)).unwrap();
+    let slot2 = plan.resolve_note(NodeId::new(12)).unwrap();
+    let render_with_events = |target_plan: &crate::plan::CompiledPlan,
+                              events: &[PlanEvent],
+                              frames: usize|
+     -> Vec<f32> {
+        let admitted = AdmittedCompiledStream::admit(target_plan, events).unwrap();
+        let mut owner = CompiledLoopStream::prepare(
+            target_plan.clone(),
+            admitted,
+            host,
+            LoopSettings::new(
+                LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(1024)).unwrap(),
+                PlanPosition::ZERO,
+                PreparedBytes::limit(1_000_000).unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let mut out = vec![0.0_f32; frames * 2];
+        for chunk in out.chunks_mut(128 * 2) {
+            let chunk_frames = chunk.len() / 2;
+            assert_eq!(
+                crate::render_allocation::count_allocs(|| {
+                    owner
+                        .render(
+                            AudioBlockMut::new(chunk, chunk_frames, ChannelLayout::Stereo).unwrap(),
+                        )
+                        .unwrap();
+                }),
+                0
+            );
+        }
+        assert!(owner.fault().is_none());
+        out
+    };
+    let inst2_only = render_with_events(
+        &plan,
+        &[PlanEvent::new(
+            PlanPosition::ZERO,
+            PlanPayload::NoteOn {
+                slot: slot2,
+                key: MidiNote::new(69).unwrap(),
+                velocity: Velocity::FULL,
+            },
+        )],
+        512,
+    );
+    assert!(inst2_only.iter().any(|s| *s != 0.0));
+
+    let with_steal = render_with_events(
+        &plan,
+        &[
+            PlanEvent::new(
+                PlanPosition::ZERO,
+                PlanPayload::NoteOn {
+                    slot: slot2,
+                    key: MidiNote::new(69).unwrap(),
+                    velocity: Velocity::FULL,
+                },
+            ),
+            PlanEvent::new(
+                PlanPosition::ZERO,
+                PlanPayload::NoteOn {
+                    slot: slot1,
+                    key: MidiNote::new(60).unwrap(),
+                    velocity: Velocity::FULL,
+                },
+            ),
+            PlanEvent::new(
+                PlanPosition::new(32),
+                PlanPayload::NoteOn {
+                    slot: slot1,
+                    key: MidiNote::new(64).unwrap(),
+                    velocity: Velocity::FULL,
+                },
+            ),
+            // Third simultaneous note on Instrument 1 forces a steal fade+reset across quantum boundary.
+            PlanEvent::new(
+                PlanPosition::new(56),
+                PlanPayload::NoteOn {
+                    slot: slot1,
+                    key: MidiNote::new(67).unwrap(),
+                    velocity: Velocity::FULL,
+                },
+            ),
+            PlanEvent::new(
+                PlanPosition::new(128),
+                PlanPayload::NoteOff {
+                    slot: slot1,
+                    key: MidiNote::new(64).unwrap(),
+                },
+            ),
+            PlanEvent::new(
+                PlanPosition::new(128),
+                PlanPayload::NoteOff {
+                    slot: slot1,
+                    key: MidiNote::new(67).unwrap(),
+                },
+            ),
+        ],
+        512,
+    );
+    // Once Instrument 1's voices release (frame 128 + 64 quantum carry = frame 192),
+    // Instrument 2's untouched voice must remain bit-identical to `inst2_only`.
+    assert_eq!(
+        &with_steal[256 * 2..],
+        &inst2_only[256 * 2..],
+        "stealing on Instrument 1 must not disturb Instrument 2's held voice"
+    );
+
+    // 3. Unison in a grouped instrument (`unison_second = true`) compiles and renders cleanly.
+    let unison_ir = build_pair(StealingPolicy::None, true);
+    let unison_plan = compile(&unison_ir, &RenderConfig::new(host))
+        .into_plan()
+        .unwrap();
+    let u_slot2 = unison_plan.resolve_note(NodeId::new(12)).unwrap();
+    let u_out = render_with_events(
+        &unison_plan,
+        &[PlanEvent::new(
+            PlanPosition::ZERO,
+            PlanPayload::NoteOn {
+                slot: u_slot2,
+                key: MidiNote::new(60).unwrap(),
+                velocity: Velocity::FULL,
+            },
+        )],
+        256,
+    );
+    assert!(u_out.iter().any(|s| *s != 0.0));
+}
+
+#[test]
+fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
+    use crate::{
+        ir::StealingPolicy,
+        looping::{CompiledLoopStream, LoopSettings},
+        node::AMPLIFIER_CONTROL,
+        publish::PublicationArbiter,
+        quantities::{Hertz, MidiNote, NormalizedValue, Seconds, Velocity},
+        render::AudioBlockMut,
+        schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent},
+        stream::{ActivationRequest, StreamControl},
+        time::{PlanPosition, SampleTime, StreamAnchor},
+        transport::LoopInterval,
+        tuning::PreparedTuning,
+    };
+
+    // Instrument 1 has a 1-voice grant (`instances == 1`, `voice_group == Some(0)`),
+    // while Instrument 2 has 2 voices so the plan carries multiple logical identities.
+    let stealing = StealingPolicy::Oldest {
+        fade: FrameCount::new(8),
+    };
+    let mut decl = declarations(1, 2);
+    decl.stealing = stealing;
+    for grant in &mut decl.voice_group_grants {
+        *grant = grant.with_stealing(stealing);
+    }
+    let s1 = ExecutionScope::InstrumentVoice(instrument(1));
+    let s2 = ExecutionScope::InstrumentVoice(instrument(2));
+    let ir = GraphIr::builder()
+        .node(
+            NodeId::new(1),
+            IrNodeKind::Sine {
+                frequency: Hertz::new(220.0).unwrap(),
+                amplitude: Amplitude::UNITY,
+            },
+            s1,
+        )
+        .node(
+            NodeId::new(2),
+            IrNodeKind::Envelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: NormalizedValue::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
+            },
+            s1,
+        )
+        .node(NodeId::new(3), IrNodeKind::Amplifier, s1)
+        .node(
+            NodeId::new(11),
+            IrNodeKind::Sine {
+                frequency: Hertz::new(440.0).unwrap(),
+                amplitude: Amplitude::UNITY,
+            },
+            s2,
+        )
+        .node(
+            NodeId::new(12),
+            IrNodeKind::Envelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: NormalizedValue::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
+            },
+            s2,
+        )
+        .node(NodeId::new(13), IrNodeKind::Amplifier, s2)
+        .node(NodeId::new(20), IrNodeKind::Mix, ExecutionScope::Global)
+        .node(NodeId::new(21), IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (NodeId::new(1), PortId::FIRST),
+            (NodeId::new(3), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (NodeId::new(2), PortId::FIRST),
+            (NodeId::new(3), AMPLIFIER_CONTROL),
+            SignalDomain::Control,
+        )
+        .connect(
+            (NodeId::new(3), PortId::FIRST),
+            (NodeId::new(20), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (NodeId::new(11), PortId::FIRST),
+            (NodeId::new(13), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (NodeId::new(12), PortId::FIRST),
+            (NodeId::new(13), AMPLIFIER_CONTROL),
+            SignalDomain::Control,
+        )
+        .connect(
+            (NodeId::new(13), PortId::FIRST),
+            (NodeId::new(20), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (NodeId::new(20), PortId::FIRST),
+            (NodeId::new(21), PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .tuning(s1, PreparedTuning::equal_temperament().unwrap())
+        .tuning(s2, PreparedTuning::equal_temperament().unwrap())
+        .declaring(decl)
+        .build()
+        .unwrap();
+
+    let host = profile(1, 8);
+    let plan = compile(&ir, &RenderConfig::new(host)).into_plan().unwrap();
+    let slot1 = plan.resolve_note(NodeId::new(2)).unwrap();
+    let gate1 = plan.note_targets()[slot1.index()].parameter;
+    assert_eq!(plan.parameter_targets()[gate1.index()].instances.get(), 1);
+    assert!(
+        plan.parameter_targets()[gate1.index()]
+            .voice_group
+            .is_some()
+    );
+
+    // Note A (key 60) starts at 0 and releases at 192. Note B (key 64) starts at 128
+    // and stays held until 384. Seeking to 64 omits Note A's NoteOn so its NoteOff at 192
+    // becomes a crossing release while Note B is held on the same 1-voice grouped gate.
+    let events = vec![
+        PlanEvent::new(
+            PlanPosition::new(0),
+            CompiledPayload::NoteOn {
+                slot: slot1,
+                key: MidiNote::new(60).unwrap(),
+                velocity: Velocity::FULL,
+            },
+        ),
+        PlanEvent::new(
+            PlanPosition::new(128),
+            CompiledPayload::NoteOn {
+                slot: slot1,
+                key: MidiNote::new(64).unwrap(),
+                velocity: Velocity::FULL,
+            },
+        ),
+        PlanEvent::new(
+            PlanPosition::new(192),
+            CompiledPayload::NoteOff {
+                slot: slot1,
+                key: MidiNote::new(60).unwrap(),
+            },
+        ),
+        PlanEvent::new(
+            PlanPosition::new(384),
+            CompiledPayload::NoteOff {
+                slot: slot1,
+                key: MidiNote::new(64).unwrap(),
+            },
+        ),
+    ];
+    let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
+
+    // 1. Activation path (`stream/crossing.rs`): seeking to position 64 at sample 64 must
+    //    suppress Note A's crossing release at 192 so Note B (128..384) stays audible.
+    let (mut control, mut renderer) = StreamControl::open(
+        plan.clone(),
+        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+    )
+    .unwrap();
+    let mut scheduler = CompiledEventScheduler::prepare(&mut control, &stream).unwrap();
+    let mut arbiter = PublicationArbiter::prepare(&host).unwrap();
+    let activation = control
+        .plan_activation(
+            &stream,
+            ActivationRequest {
+                at: SampleTime::new(64),
+                position: PlanPosition::new(64),
+                loop_interval: None,
+            },
+        )
+        .unwrap();
+    scheduler.offer(&mut renderer, activation).unwrap();
+    let mut activated_out = vec![0.0_f32; 448 * 2];
+    for chunk in activated_out.chunks_mut(128 * 2) {
+        let frames = chunk.len() / 2;
+        scheduler
+            .render(
+                &mut renderer,
+                &mut arbiter,
+                AudioBlockMut::new(chunk, frames, ChannelLayout::Stereo).unwrap(),
+            )
+            .unwrap();
+    }
+    // Sample 64 adopts plan position 64 (so plan pos 192 lands at sample 192 + 64 carry = 256,
+    // and plan pos 384 lands at sample 384 + 64 carry = 448). Sample 300..360 must stay audible!
+    let activated_post_crossing = &activated_out[300 * 2..360 * 2];
+    assert!(
+        activated_post_crossing.iter().any(|s| s.abs() > 0.05),
+        "held note on 1-voice grouped gate was truncated by activation crossing release"
+    );
+
+    // 2. Looping path (`looping/hot.rs`): starting inside the loop at 64 renders Note B
+    //    continuously past frame 192 (crossing release) up to its own NoteOff at 384.
+    let mut loop_stream = CompiledLoopStream::prepare(
+        plan.clone(),
+        stream,
+        host,
+        LoopSettings::new(
+            LoopInterval::new(PlanPosition::new(64), PlanPosition::new(512)).unwrap(),
+            PlanPosition::new(64),
+            PreparedBytes::limit(1_000_000).unwrap(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut out = vec![0.0_f32; 384 * 2];
+    for chunk in out.chunks_mut(128 * 2) {
+        let frames = chunk.len() / 2;
+        loop_stream
+            .render(AudioBlockMut::new(chunk, frames, ChannelLayout::Stereo).unwrap())
+            .unwrap();
+    }
+    assert!(loop_stream.fault().is_none());
+    // Frame 256..320 in output corresponds to plan position 256..320 (after 192 crossing
+    // release + 64-frame carry, well before 384 NoteOff). Note B must still be audible!
+    let post_crossing = &out[256 * 2..320 * 2];
+    assert!(
+        post_crossing.iter().any(|s| s.abs() > 0.05),
+        "held note on 1-voice grouped gate was truncated by crossing release"
+    );
+
+    // 3. Second instrument (nonzero logical identity base = 1): a crossing release on
+    //    Instrument 2 must be accepted by `scoped_target` and silence the held voice after
+    //    its crossing release position (not dropped as a foreign event).
+    let slot2 = plan.resolve_note(NodeId::new(12)).unwrap();
+    let inst2_events = vec![
+        PlanEvent::new(
+            PlanPosition::new(0),
+            CompiledPayload::NoteOn {
+                slot: slot2,
+                key: MidiNote::new(69).unwrap(),
+                velocity: Velocity::FULL,
+            },
+        ),
+        PlanEvent::new(
+            PlanPosition::new(128),
+            CompiledPayload::NoteOff {
+                slot: slot2,
+                key: MidiNote::new(69).unwrap(),
+            },
+        ),
+    ];
+    let inst2_stream = AdmittedCompiledStream::admit(&plan, &inst2_events).unwrap();
+    let (mut ctrl2, mut rend2) = StreamControl::open(
+        plan.clone(),
+        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+    )
+    .unwrap();
+    let mut sched2 = CompiledEventScheduler::prepare(&mut ctrl2, &inst2_stream).unwrap();
+    let mut arb2 = PublicationArbiter::prepare(&host).unwrap();
+    // Play 64 frames so Instrument 2's note-on at 0 is sounding on voice logical id 1,
+    // then seek to position 64 at sample 128 so NoteOff at 128 becomes a crossing release.
+    let mut warmup = vec![0.0_f32; 128 * 2];
+    sched2
+        .render(
+            &mut rend2,
+            &mut arb2,
+            AudioBlockMut::new(&mut warmup, 128, ChannelLayout::Stereo).unwrap(),
+        )
+        .unwrap();
+    assert!(
+        warmup[64 * 2..].iter().any(|s| s.abs() > 0.05),
+        "Instrument 2 note must be sounding before activation"
+    );
+    let act2 = ctrl2
+        .plan_activation(
+            &inst2_stream,
+            ActivationRequest {
+                at: SampleTime::new(128),
+                position: PlanPosition::new(64),
+                loop_interval: None,
+            },
+        )
+        .unwrap();
+    sched2.offer(&mut rend2, act2).unwrap();
+    let mut after2 = vec![0.0_f32; 256 * 2];
+    for chunk in after2.chunks_mut(128 * 2) {
+        let frames = chunk.len() / 2;
+        sched2
+            .render(
+                &mut rend2,
+                &mut arb2,
+                AudioBlockMut::new(chunk, frames, ChannelLayout::Stereo).unwrap(),
+            )
+            .unwrap();
+    }
+    // Crossing release at plan pos 128 executes at sample 192 (+ 64 carry = output offset 128).
+    // Output frames 192..256 must be silent once the crossing exclusive-gate restore lands.
+    assert!(
+        after2[192 * 2..].iter().all(|s| *s == 0.0),
+        "crossing release on second grouped instrument (nonzero logical base) was dropped"
+    );
+}

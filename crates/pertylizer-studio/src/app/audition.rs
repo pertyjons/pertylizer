@@ -270,9 +270,69 @@ fn mixer_peaks_validate_samples_and_hold_stereo_maxima() {
     }
 }
 
+/// Measured render time relative to the real-time block budget, in tenths of real-time
+/// (for example `138` represents `13.8×` the real-time block budget).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub(super) struct RenderBudgetTenths(u32);
+
+impl RenderBudgetTenths {
+    pub(super) const fn new(tenths: u32) -> Self {
+        Self(tenths)
+    }
+
+    pub(super) const fn whole(self) -> u32 {
+        self.0 / 10
+    }
+
+    pub(super) const fn tenths(self) -> u32 {
+        self.0 % 10
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ActiveUnderrun {
+    pub missing_per_second: FrameCount,
+    pub render_budget: Option<RenderBudgetTenths>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct UnderrunReport {
+    pub missing: FrameCount,
+    pub active: Option<ActiveUnderrun>,
+}
+
+fn format_underrun(report: UnderrunReport) -> String {
+    match report.active {
+        Some(ActiveUnderrun {
+            missing_per_second,
+            render_budget: Some(budget),
+        }) => format!(
+            "Audio underrun · Rendering at {}.{}× budget · {} missing frames/s ({} total)",
+            budget.whole(),
+            budget.tenths(),
+            missing_per_second.as_u64(),
+            report.missing.as_u64(),
+        ),
+        Some(ActiveUnderrun {
+            missing_per_second,
+            render_budget: None,
+        }) => format!(
+            "Audio underrun · {} missing frames/s ({} total)",
+            missing_per_second.as_u64(),
+            report.missing.as_u64(),
+        ),
+        None => format!(
+            "Audio underrun · {} missing frames",
+            report.missing.as_u64()
+        ),
+    }
+}
+
 enum Event {
     Position(SongTick, Peaks),
     PatternPosition(PatternId, ClipTick),
+    Underrun(UnderrunReport),
     ArrangementPrepared(
         synth_core_v2::DeviceSampleRate,
         BTreeSet<LiveParameterTarget>,
@@ -321,6 +381,10 @@ struct State {
     status: crate::console::Status,
     live: Signal<String>,
     warning: crate::console::Status,
+    underrun: Signal<String>,
+    underrun_missing: Cell<FrameCount>,
+    underrun_detailed: Cell<bool>,
+    last_underrun_log: Cell<Option<(std::time::Instant, FrameCount)>>,
     previous: Signal<String>,
     waiting: Cell<Option<(cutoff::PublicationId, cutoff::Phase)>>,
     drafts: RefCell<BTreeMap<LiveParameterTarget, Draft>>,
@@ -396,6 +460,49 @@ impl State {
         Ok(())
     }
 
+    fn surface_live_underrun(&self, press: &Press) -> Result<(), RuntimeError> {
+        let missing = press.missed();
+        if missing == FrameCount::ZERO
+            || self.underrun_detailed.get()
+            || missing == self.underrun_missing.get()
+        {
+            return Ok(());
+        }
+        self.record_live_underrun(
+            UnderrunReport {
+                missing,
+                active: None,
+            },
+            false,
+        )
+    }
+
+    fn record_live_underrun(
+        &self,
+        underrun: UnderrunReport,
+        detailed: bool,
+    ) -> Result<(), RuntimeError> {
+        let message = format_underrun(underrun);
+        self.underrun.set(message.clone())?;
+        self.underrun_missing.set(underrun.missing);
+        if detailed {
+            self.underrun_detailed.set(true);
+        }
+        let should_log = match self.last_underrun_log.get() {
+            None => true,
+            Some((at, logged_missing)) => {
+                underrun.missing > logged_missing
+                    && at.elapsed() >= std::time::Duration::from_secs(2)
+            }
+        };
+        if should_log {
+            eprintln!("[studio] {message}");
+            self.last_underrun_log
+                .set(Some((std::time::Instant::now(), underrun.missing)));
+        }
+        Ok(())
+    }
+
     fn end_controls(&self) -> Result<(), RuntimeError> {
         self.position.set(None)?;
         self.peaks.set(Peaks::default())?;
@@ -407,6 +514,10 @@ impl State {
         self.pending_committed.borrow_mut().clear();
         self.previous.set(String::new())?;
         self.warning.set(String::new())?;
+        self.underrun.set(String::new())?;
+        self.underrun_missing.set(FrameCount::ZERO);
+        self.underrun_detailed.set(false);
+        self.last_underrun_log.set(None);
         self.live.set(if self.waiting.take().is_some() {
             "Cutoff preview cancelled".into()
         } else {
@@ -439,11 +550,16 @@ impl State {
             return Ok(());
         }
         if let Event::PatternPosition(id, at) = report.event {
+            self.surface_live_underrun(press)?;
             return self.loop_at.set(Some((id, at)));
         }
         if let Event::Position(at, peaks) = report.event {
             self.peaks.set(peaks)?;
+            self.surface_live_underrun(press)?;
             return self.position.set(Some(at));
+        }
+        if let Event::Underrun(underrun) = report.event {
+            return self.record_live_underrun(underrun, true);
         }
         if matches!(report.event, Event::Applied) {
             // Take the single-slot UI receipt before reading the committed watermark so a
@@ -604,6 +720,7 @@ impl State {
             | Event::ArrangementUpdated(..)
             | Event::ArrangementLiveRejected(_)
             | Event::ArrangementWarning(_)
+            | Event::Underrun(_)
             | Event::Applied
             | Event::Position(..)
             | Event::PatternPosition(..) => return Ok(()),
@@ -728,6 +845,10 @@ impl Controller {
             status: console.status(ui, crate::console::Source::Audio),
             live: ui.signal(String::new()),
             warning: console.status(ui, crate::console::Source::Audio),
+            underrun: ui.signal(String::new()),
+            underrun_missing: Cell::new(FrameCount::ZERO),
+            underrun_detailed: Cell::new(false),
+            last_underrun_log: Cell::new(None),
             previous: ui.signal(String::new()),
             waiting: Cell::new(None),
             drafts: RefCell::default(),
@@ -739,21 +860,31 @@ impl Controller {
             arrangement_synced_ordinal: Cell::new(0),
             settled: Cell::new(false),
         });
+        let diagnostics = ReadSignal::combine(
+            (&state.underrun, &state.previous),
+            |(underrun, previous)| {
+                [underrun.as_str(), previous.as_str()]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            },
+        )?;
         let summary = ReadSignal::combine(
             (
                 &state.status.binding(),
                 &state.live,
                 &state.warning.binding(),
                 &state.rejection.binding(),
-                &state.previous,
+                &diagnostics,
             ),
-            |(status, live, warning, rejection, previous)| {
+            |(status, live, warning, rejection, diagnostics)| {
                 [
                     status.as_str(),
                     live.as_str(),
                     warning.as_str(),
                     rejection.as_str(),
-                    previous.as_str(),
+                    diagnostics.as_str(),
                 ]
                 .into_iter()
                 .filter(|part| !part.is_empty())
@@ -1191,6 +1322,10 @@ impl Controller {
                 state.waiting.set(None);
                 state.live.set(String::new())?;
                 state.warning.set(String::new())?;
+                state.underrun.set(String::new())?;
+                state.underrun_missing.set(FrameCount::ZERO);
+                state.underrun_detailed.set(false);
+                state.last_underrun_log.set(None);
                 preparing
             }
             Err(mpsc::TrySendError::Full(_)) => "Preview busy. Try again.".to_owned(),
@@ -1644,6 +1779,108 @@ mod tests {
         })?;
         let status = controller.status().get()?;
         assert!(status.contains("device removed") && status.contains("2 missing"));
+        Ok(())
+    }
+
+    #[test]
+    fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+        let snapshot = song.core.snapshot();
+        let ui = Runtime::new();
+        let console = crate::console::Console::new(&ui);
+        let controller = Controller::new(&ui, snapshot.clone(), &console)?;
+        let gate = Arc::new(output::Gate::default());
+        let press = Arc::new(Press {
+            missing_at_press: gate.missing(),
+            output: Some(gate.clone()),
+            source: Source::Arrangement {
+                repeat: AtomicBool::new(false),
+                seek: Default::default(),
+                updates: Arc::new(ArrangementUpdates::new(snapshot.revision())),
+            },
+            revision: snapshot.revision(),
+            controls: cutoff::Lane::default(),
+            latch: false,
+            release: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+        });
+        controller.state.current.replace(Some(press.clone()));
+        controller.state.receive(Report {
+            press: press.clone(),
+            event: Event::ArrangementPrepared(
+                synth_core_v2::DeviceSampleRate::DVD_QUALITY,
+                BTreeSet::new(),
+                None,
+            ),
+        })?;
+        assert!(!controller.status().get()?.contains("Audio underrun"));
+
+        // Simulate an empty ring for exactly 48,000 stereo frames (1 second at 48 kHz).
+        gate.start(output::Generation::FIRST);
+        let mut silence = vec![0.0_f32; 48_000 * 2];
+        gate.fill(&mut silence, || None);
+        assert_eq!(press.missed(), FrameCount::new(48_000));
+
+        // Ordinary position ticks immediately surface missing frames without stopping playback.
+        controller.state.receive(Report {
+            press: press.clone(),
+            event: Event::Position(SongTick::new(960), Peaks::default()),
+        })?;
+        let pos_status = controller.status().get()?;
+        assert!(pos_status.contains("Audio underrun"), "{pos_status}");
+        assert!(pos_status.contains("48000 missing frames"), "{pos_status}");
+        assert!(controller.playing_arrangement());
+
+        // Detailed throughput report upgrades the live diagnostic with budget ratio and rate.
+        controller.state.receive(Report {
+            press: press.clone(),
+            event: Event::Underrun(UnderrunReport {
+                missing: press.missed(),
+                active: Some(ActiveUnderrun {
+                    missing_per_second: FrameCount::new(44_500),
+                    render_budget: Some(RenderBudgetTenths::new(138)),
+                }),
+            }),
+        })?;
+        let detailed = controller.status().get()?;
+        assert!(detailed.contains("13.8× budget"), "{detailed}");
+        assert!(detailed.contains("44500 missing frames/s"), "{detailed}");
+        assert!(controller.playing_arrangement());
+
+        // Scheduling-stall underruns with a 0.0x measured render budget preserve the rate.
+        controller.state.receive(Report {
+            press: press.clone(),
+            event: Event::Underrun(UnderrunReport {
+                missing: press.missed(),
+                active: Some(ActiveUnderrun {
+                    missing_per_second: FrameCount::new(4_800),
+                    render_budget: Some(RenderBudgetTenths::new(0)),
+                }),
+            }),
+        })?;
+        let stall = controller.status().get()?;
+        assert!(stall.contains("0.0× budget"), "{stall}");
+        assert!(stall.contains("4800 missing frames/s"), "{stall}");
+
+        // Stopping and starting a fresh press starts from a clean baseline without old underruns.
+        controller.stop()?;
+        assert!(!controller.state.underrun.get()?.contains("Audio underrun"));
+        let next = Press {
+            missing_at_press: gate.missing(),
+            output: Some(gate),
+            source: Source::Arrangement {
+                repeat: AtomicBool::new(false),
+                seek: Default::default(),
+                updates: Arc::new(ArrangementUpdates::new(snapshot.revision())),
+            },
+            revision: snapshot.revision(),
+            controls: cutoff::Lane::default(),
+            latch: false,
+            release: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+        };
+        assert_eq!(next.missed(), FrameCount::ZERO);
         Ok(())
     }
 

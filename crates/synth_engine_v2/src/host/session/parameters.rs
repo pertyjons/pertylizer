@@ -27,7 +27,10 @@ pub(crate) struct SessionParameters {
     pub(super) cells: Box<[SessionParameterCell]>,
     pub(super) indices: Box<[Option<usize>]>,
     pub(super) bytes: PreparedBytes,
-    pub(super) drain_cursor: usize,
+    pub(super) drain_cursor: u32,
+    pub(super) has_pending: bool,
+    pub(super) has_seeded: bool,
+    pub(super) has_staged: bool,
 }
 
 impl SessionParameters {
@@ -37,6 +40,9 @@ impl SessionParameters {
             indices: Box::new([]),
             bytes: PreparedBytes::NONE,
             drain_cursor: 0,
+            has_pending: false,
+            has_seeded: false,
+            has_staged: false,
         }
     }
 
@@ -122,6 +128,9 @@ impl SessionParameters {
         self.indices = indices.into_boxed_slice();
         self.bytes = PreparedBytes::measured(required);
         self.drain_cursor = 0;
+        self.has_pending = false;
+        self.has_seeded = false;
+        self.has_staged = false;
         Ok(())
     }
 
@@ -177,10 +186,13 @@ impl SessionParameters {
             cell.pending = Some((version, value));
             cell.seeded = true;
             cell.staged = None;
+            self.has_pending = true;
+            self.has_seeded = true;
         } else {
             cell.pending = None;
             cell.seeded = false;
             cell.staged = Some(version);
+            self.has_staged = true;
         }
         cell.version = Some(version);
         Ok(replaced)

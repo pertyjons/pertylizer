@@ -92,9 +92,9 @@ impl PreparedRenderer {
             }
             let target = self.plan.parameter_targets().get(slot.index())?;
             if !matches!(target.rate, ControlRate::Sample)
-                || self
-                    .instance_of(target.node.index())
-                    .is_some_and(|i| i != 0)
+                || !self
+                    .plan
+                    .is_first_physical_instance(target, self.instance_of(target.node.index()))
             {
                 return None;
             }
@@ -1043,13 +1043,15 @@ impl PreparedRenderer {
         // `SOUND-INV-027`: a modulated sample-positioned row hands its composed value to the
         // quantum's first frame as one control, every quantum — the only path a value has
         // to such a kernel. Counted with the quantum's own changes, as the gate-downs are.
-        for row in 0..self.parameter_slots.len() {
-            if let Some(node) = self.modulated_sample_row_node(row)
-                && let Some(count) = self.control_starts.get_mut(node + 1)
-            {
-                #[cfg(feature = "mixed-transfer-rehearsal")]
-                self.rehearsal_usage.require_representable_add(*count, 1);
-                *count = count.saturating_add(1);
+        if self.has_modulated_sample_rows {
+            for row in 0..self.parameter_slots.len() {
+                if let Some(node) = self.modulated_sample_row_node(row)
+                    && let Some(count) = self.control_starts.get_mut(node + 1)
+                {
+                    #[cfg(feature = "mixed-transfer-rehearsal")]
+                    self.rehearsal_usage.require_representable_add(*count, 1);
+                    *count = count.saturating_add(1);
+                }
             }
         }
 
@@ -1172,8 +1174,13 @@ impl PreparedRenderer {
                 // reset one per instance step. Counted here so pass two has the room.
                 EventPayload::Fade { identity, .. } => {
                     for instance in self.steal_instances(identity, event.note_of()) {
-                        for first in self.plan.sum_groups() {
-                            let node = first.index().saturating_add(instance);
+                        for position in 0..self.plan.sum_groups().len() {
+                            let Some(slot) =
+                                self.plan.group_instance_node(position, instance, true)
+                            else {
+                                continue;
+                            };
+                            let node = slot.index();
                             if let Some(count) = self.control_starts.get_mut(node + 1) {
                                 #[cfg(feature = "mixed-transfer-rehearsal")]
                                 self.rehearsal_usage.require_representable_add(*count, 1);
@@ -1184,8 +1191,13 @@ impl PreparedRenderer {
                 }
                 EventPayload::Reset { identity } => {
                     for instance in self.steal_instances(identity, event.note_of()) {
-                        for first in self.plan.instance_groups() {
-                            let node = first.index().saturating_add(instance);
+                        for position in 0..self.plan.instance_groups().len() {
+                            let Some(slot) =
+                                self.plan.group_instance_node(position, instance, false)
+                            else {
+                                continue;
+                            };
+                            let node = slot.index();
                             if let Some(count) = self.control_starts.get_mut(node + 1) {
                                 #[cfg(feature = "mixed-transfer-rehearsal")]
                                 self.rehearsal_usage.require_representable_add(*count, 1);
@@ -1262,16 +1274,18 @@ impl PreparedRenderer {
 
         // The modulated rows' values first, at offset zero, composed by the pre-pass: a
         // positioned write later in the quantum composes with the same sum and lands after.
-        for row in 0..self.parameter_slots.len() {
-            let (Some(node), Some(target), Some(composed)) = (
-                self.modulated_sample_row_node(row),
-                self.plan.parameter_targets().get(row).copied(),
-                self.parameter_slots.get(row),
-            ) else {
-                continue;
-            };
-            let value = composed.current();
-            self.push_node_control(node, QuantumOffset::ZERO, target.control, value);
+        if self.has_modulated_sample_rows {
+            for row in 0..self.parameter_slots.len() {
+                let (Some(node), Some(target), Some(composed)) = (
+                    self.modulated_sample_row_node(row),
+                    self.plan.parameter_targets().get(row).copied(),
+                    self.parameter_slots.get(row),
+                ) else {
+                    continue;
+                };
+                let value = composed.current();
+                self.push_node_control(node, QuantumOffset::ZERO, target.control, value);
+            }
         }
         // Then the adoption gates, which also sit at offset zero, so a run comes out
         // ascending by offset. Every event in this quantum is at or after that boundary.
@@ -1516,12 +1530,13 @@ impl PreparedRenderer {
                     for instance in self.steal_instances(identity, event.note_of()) {
                         let value = crate::quantities::ParameterValue::from_frames(frames);
                         for position in 0..self.plan.sum_groups().len() {
-                            let Some(first) = self.plan.sum_groups().get(position).copied() else {
-                                break;
+                            let Some(slot) =
+                                self.plan.group_instance_node(position, instance, true)
+                            else {
+                                continue;
                             };
-                            let node = first.index().saturating_add(instance);
                             self.push_node_control(
-                                node,
+                                slot.index(),
                                 event.position.quantum_offset(),
                                 kernels::ControlIndex::FADE_OUT,
                                 value,
@@ -1532,13 +1547,13 @@ impl PreparedRenderer {
                 EventPayload::Reset { identity } => {
                     for instance in self.steal_instances(identity, event.note_of()) {
                         for position in 0..self.plan.instance_groups().len() {
-                            let Some(first) = self.plan.instance_groups().get(position).copied()
+                            let Some(slot) =
+                                self.plan.group_instance_node(position, instance, false)
                             else {
-                                break;
+                                continue;
                             };
-                            let node = first.index().saturating_add(instance);
                             self.push_node_control(
-                                node,
+                                slot.index(),
                                 event.position.quantum_offset(),
                                 kernels::ControlIndex::RESET,
                                 crate::quantities::ParameterValue::ZERO,
@@ -1914,7 +1929,7 @@ impl PreparedRenderer {
             .and_then(|row| self.plan.parameter_targets().get(row))
             .and_then(|row| {
                 row.unison
-                    .filter(|lane| u32::from(lane.last) < row.instances.get())
+                    .filter(|lane| u32::from(lane.last) < self.plan.voice_instances().get())
             });
         match lane {
             Some(lane) => lane.first..=lane.last,
@@ -2032,7 +2047,9 @@ impl PreparedRenderer {
             if let Some(slot) = self.parameter_slots.get_mut(row) {
                 slot.clear_seed_prepass();
             }
-            self.advance_row(row);
+            if self.ramp_offsets.get(row).copied().unwrap_or(usize::MAX) != usize::MAX {
+                self.advance_row(row);
+            }
         }
 
         // ADR-0058 clause 4 reaches a modulator here: its instance is reset at the frame the

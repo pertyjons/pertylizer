@@ -18,6 +18,9 @@ pub(crate) fn apply_fm(freq: Hertz, cv: BipolarValue) -> Hertz {
 /// CV saturated to `[-1, 1]`), clamped to `[0.01, 100_000]` Hz.
 #[inline]
 pub(crate) fn apply_fm_hz(base_hz: f32, cv: f32) -> f32 {
+    if cv == 0.0 {
+        return base_hz.clamp(0.01, 100_000.0);
+    }
     let clamped_cv = if cv.is_finite() {
         cv.clamp(-1.0, 1.0)
     } else {

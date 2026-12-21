@@ -31,6 +31,8 @@ const MAX_SVF_RESONANCE: f32 = 0.999;
 fn drive_pre_saturate(input: f32, drive: f32) -> f32 {
     if drive <= 1.0 {
         input * drive
+    } else if input == 0.0 {
+        input
     } else {
         let blend = 1.0 - 1.0 / drive;
         input * (1.0 - blend) + (input * drive).tanh() * blend
@@ -71,6 +73,12 @@ pub struct PreparedMultimodeFilter {
     rate: SampleRate,
     /// Upper runtime cutoff clamp (`max(20.0, rate * 0.49)`).
     max_cutoff_hz: f32,
+    /// Precomputed Fluid morph band (`0`: LP->BP, `1`: BP->HP, `2`: HP->Notch).
+    fluid_band: u8,
+    /// Precomputed Fluid morph `cos(angle)`.
+    fluid_cos: f32,
+    /// Precomputed Fluid morph `sin(angle)`.
+    fluid_sin: f32,
 }
 
 impl PreparedMultimodeFilter {
@@ -116,10 +124,22 @@ impl PreparedMultimodeFilter {
         }
 
         let max_cutoff_hz = (rate_hz * 0.49).max(MIN_EFFECTIVE_CUTOFF_HZ);
+        let scaled = morph.clamp(0.0, 1.0) * 3.0;
+        let (fluid_band, t) = if scaled < 1.0 {
+            (0_u8, scaled)
+        } else if scaled < 2.0 {
+            (1_u8, scaled - 1.0)
+        } else {
+            (2_u8, (scaled - 2.0).min(1.0))
+        };
+        let angle = t * std::f32::consts::FRAC_PI_2;
         Ok(Self {
             settings,
             rate,
             max_cutoff_hz,
+            fluid_band,
+            fluid_cos: angle.cos(),
+            fluid_sin: angle.sin(),
         })
     }
 
@@ -167,14 +187,28 @@ pub struct MultimodeFilterState {
     velocity_multiplier: f32,
     /// Effective cutoff in Hz corresponding to `last_g` (`0.0` before first frame).
     last_cutoff_hz: f32,
-    /// Cached TPT prewarp coefficient `tan(pi * last_cutoff_hz / rate)`.
+    /// Cached cutoff coefficient: `tan(pi * fc / fs)` for TPT models, or one-pole
+    /// `1 - exp(-2*pi * fc / fs)` for `Karlsen`.
     last_g: f32,
+    /// Last semitone shift passed to `exp2` (`0.0` initially).
+    last_total_st: f32,
+    /// Cached `(last_total_st / 12.0).exp2()` (`1.0` initially).
+    last_st_mult: f32,
 }
 
 impl Default for MultimodeFilterState {
     fn default() -> Self {
         Self::initial()
     }
+}
+
+/// Constant per-quantum control values for [`MultimodeFilterState::render_static_block`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StaticFilterControls {
+    pub(crate) cutoff_hz: f32,
+    pub(crate) resonance: f32,
+    pub(crate) cutoff_cv: f32,
+    pub(crate) res_cv: f32,
 }
 
 impl MultimodeFilterState {
@@ -187,6 +221,8 @@ impl MultimodeFilterState {
             velocity_multiplier: 1.0,
             last_cutoff_hz: 0.0,
             last_g: 0.0,
+            last_total_st: 0.0,
+            last_st_mult: 1.0,
         }
     }
 
@@ -198,6 +234,8 @@ impl MultimodeFilterState {
         self.key_number = KEY_TRACKING_REFERENCE_NOTE;
         self.last_cutoff_hz = 0.0;
         self.last_g = 0.0;
+        self.last_total_st = 0.0;
+        self.last_st_mult = 1.0;
     }
 
     /// Flush decaying subnormal integrator values to zero once per quantum.
@@ -236,6 +274,82 @@ impl MultimodeFilterState {
         self.last_g
     }
 
+    /// Return cached Karlsen one-pole `1 - exp(-2*pi * eff_cutoff / rate_hz)`.
+    #[inline]
+    fn karlsen_coeff(&mut self, eff_cutoff: f32, rate_hz: f32) -> f32 {
+        if eff_cutoff != self.last_cutoff_hz {
+            self.last_cutoff_hz = eff_cutoff;
+            self.last_g =
+                (1.0 - (-std::f32::consts::TAU * eff_cutoff / rate_hz).exp()).clamp(0.001, 0.999);
+        }
+        self.last_g
+    }
+
+    /// Return cached `2^(total_st / 12)`, recomputing only when `total_st` changes.
+    #[inline]
+    fn semitone_mult(&mut self, total_st: f32) -> f32 {
+        if total_st != self.last_total_st {
+            self.last_total_st = total_st;
+            self.last_st_mult = (total_st / 12.0).exp2();
+        }
+        self.last_st_mult
+    }
+
+    /// Resolve effective cutoff and resonance for a frame.
+    #[inline]
+    fn resolve_controls(
+        &mut self,
+        prepared: &PreparedMultimodeFilter,
+        cutoff_hz: f32,
+        resonance: f32,
+        cutoff_cv: f32,
+        res_cv: f32,
+    ) -> (f32, f32) {
+        let settings = &prepared.settings;
+        let base_cutoff = if cutoff_hz.is_finite() && cutoff_hz > 0.0 {
+            cutoff_hz
+        } else {
+            settings.cutoff.as_f32()
+        };
+        let base_res = if resonance.is_finite() {
+            resonance
+        } else {
+            settings.resonance.as_f32()
+        };
+        let cutoff_cv = if cutoff_cv.is_finite() {
+            cutoff_cv
+        } else {
+            0.0
+        };
+        let res_cv = if res_cv.is_finite() { res_cv } else { 0.0 };
+
+        let tracking_st =
+            (self.key_number - KEY_TRACKING_REFERENCE_NOTE) * settings.key_tracking.as_f32();
+        let cv_st = cutoff_cv
+            * settings.cutoff_mod.as_f32()
+            * settings.envelope_amount.as_f32()
+            * CUTOFF_CV_SEMITONES;
+        let total_st = (tracking_st + cv_st).clamp(-192.0, 192.0);
+        let scaled_cutoff = if total_st == 0.0 {
+            base_cutoff
+        } else {
+            base_cutoff * self.semitone_mult(total_st)
+        };
+        let scaled_cutoff = scaled_cutoff * self.velocity_multiplier;
+        let eff_cutoff = if scaled_cutoff.is_finite() {
+            scaled_cutoff
+                .max(MIN_EFFECTIVE_CUTOFF_HZ)
+                .min(prepared.max_cutoff_hz)
+        } else if scaled_cutoff > 0.0 {
+            prepared.max_cutoff_hz
+        } else {
+            MIN_EFFECTIVE_CUTOFF_HZ
+        };
+
+        let eff_res = (base_res + res_cv).clamp(0.0, 1.0);
+        (eff_cutoff, eff_res)
+    }
+
     /// Process one audio sample through the prepared multimode filter.
     ///
     /// - Effective cutoff is computed as `cutoff_hz * 2^((tracking_st + cv_st) / 12)`,
@@ -255,63 +369,35 @@ impl MultimodeFilterState {
         } else {
             0.0
         };
-        let base_cutoff = if inputs.cutoff_hz.is_finite() && inputs.cutoff_hz > 0.0 {
-            inputs.cutoff_hz
-        } else {
-            settings.cutoff.as_f32()
-        };
-        let base_res = if inputs.resonance.is_finite() {
-            inputs.resonance
-        } else {
-            settings.resonance.as_f32()
-        };
-        let cutoff_cv = if inputs.cutoff_cv.is_finite() {
-            inputs.cutoff_cv
-        } else {
-            0.0
-        };
-        let res_cv = if inputs.res_cv.is_finite() {
-            inputs.res_cv
-        } else {
-            0.0
-        };
-
-        let tracking_st =
-            (self.key_number - KEY_TRACKING_REFERENCE_NOTE) * settings.key_tracking.as_f32();
-        let cv_st = cutoff_cv
-            * settings.cutoff_mod.as_f32()
-            * settings.envelope_amount.as_f32()
-            * CUTOFF_CV_SEMITONES;
-        let total_st = (tracking_st + cv_st).clamp(-192.0, 192.0);
-        let scaled_cutoff = if total_st == 0.0 {
-            base_cutoff
-        } else {
-            base_cutoff * (total_st / 12.0).exp2()
-        };
-        let scaled_cutoff = scaled_cutoff * self.velocity_multiplier;
-        let eff_cutoff = if scaled_cutoff.is_finite() {
-            scaled_cutoff
-                .max(MIN_EFFECTIVE_CUTOFF_HZ)
-                .min(prepared.max_cutoff_hz)
-        } else if scaled_cutoff > 0.0 {
-            prepared.max_cutoff_hz
-        } else {
-            MIN_EFFECTIVE_CUTOFF_HZ
-        };
-
-        let eff_res = (base_res + res_cv).clamp(0.0, 1.0);
-        let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
+        let (eff_cutoff, eff_res) = self.resolve_controls(
+            prepared,
+            inputs.cutoff_hz,
+            inputs.resonance,
+            inputs.cutoff_cv,
+            inputs.res_cv,
+        );
         let drive = settings.drive.as_f32();
 
         let out = match settings.model {
-            FilterModel::Standard => self.process_standard(input, g, eff_res, drive, settings.mode),
-            FilterModel::Fluid => {
-                self.process_fluid(input, g, eff_res, drive, settings.morph.as_f32())
+            FilterModel::Standard => {
+                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
+                self.process_standard(input, g, eff_res, drive, settings.mode)
             }
-            FilterModel::Screamer => self.process_screamer(input, g, eff_res, drive),
-            FilterModel::Acid => self.process_acid(input, g, eff_res, drive, settings.mode),
+            FilterModel::Fluid => {
+                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
+                self.process_fluid(input, g, eff_res, drive, prepared)
+            }
+            FilterModel::Screamer => {
+                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
+                self.process_screamer(input, g, eff_res, drive)
+            }
+            FilterModel::Acid => {
+                let g = self.tan_coeff(eff_cutoff, prepared.rate.as_f32());
+                self.process_acid(input, g, eff_res, drive, settings.mode)
+            }
             FilterModel::Karlsen => {
-                self.process_karlsen(input, eff_cutoff, prepared.rate.as_f32(), eff_res, drive)
+                let cut = self.karlsen_coeff(eff_cutoff, prepared.rate.as_f32());
+                self.process_karlsen(input, cut, eff_res, drive)
             }
         };
 
@@ -320,6 +406,200 @@ impl MultimodeFilterState {
         } else {
             self.s = [0.0; 4];
             0.0
+        }
+    }
+
+    /// Bit-exact block render when no controls, CV inputs, or cutoff/resonance ramps vary
+    /// within the quantum.
+    pub(crate) fn render_static_block(
+        &mut self,
+        prepared: &PreparedMultimodeFilter,
+        controls: StaticFilterControls,
+        src: Option<&[f32]>,
+        out: &mut [f32],
+    ) {
+        let settings = &prepared.settings;
+        let (eff_cutoff, eff_res) = self.resolve_controls(
+            prepared,
+            controls.cutoff_hz,
+            controls.resonance,
+            controls.cutoff_cv,
+            controls.res_cv,
+        );
+        let drive = settings.drive.as_f32();
+        let rate_hz = prepared.rate.as_f32();
+
+        match settings.model {
+            FilterModel::Standard => {
+                let g = self.tan_coeff(eff_cutoff, rate_hz);
+                let k = 2.0 - 2.0 * eff_res.min(MAX_SVF_RESONANCE);
+                let a1 = 1.0 / (1.0 + g * (g + k));
+                let a2 = g * a1;
+                let a3 = g * a2;
+                let mode = settings.mode;
+                let mut ic1 = self.s[0];
+                let mut ic2 = self.s[1];
+                let driven_mode = drive > 1.0;
+                let blend = if driven_mode { 1.0 - 1.0 / drive } else { 0.0 };
+                let one_minus_blend = 1.0 - blend;
+                for (i, dst) in out.iter_mut().enumerate() {
+                    let raw = match src {
+                        Some(buf) => buf.get(i).copied().unwrap_or(0.0),
+                        None => *dst,
+                    };
+                    let input = if raw.is_finite() { raw } else { 0.0 };
+                    let driven = if !driven_mode {
+                        input * drive
+                    } else if input == 0.0 {
+                        input
+                    } else {
+                        input * one_minus_blend + (input * drive).tanh() * blend
+                    };
+                    let v3 = driven - ic2;
+                    let v1 = a1 * ic1 + a2 * v3;
+                    let v2 = ic2 + a2 * ic1 + a3 * v3;
+                    ic1 = 2.0 * v1 - ic1;
+                    ic2 = 2.0 * v2 - ic2;
+                    let sample = match mode {
+                        FilterMode::Lowpass => v2,
+                        FilterMode::Highpass => driven - k * v1 - v2,
+                        FilterMode::Bandpass => v1,
+                        FilterMode::Notch => driven - k * v1,
+                        FilterMode::Peak => {
+                            let hp = driven - k * v1 - v2;
+                            v2 - hp
+                        }
+                        FilterMode::LowShelf => 0.5 * driven + 0.5 * v2,
+                        FilterMode::HighShelf => {
+                            let hp = driven - k * v1 - v2;
+                            0.5 * driven + 0.5 * hp
+                        }
+                    };
+                    if sample.is_finite() {
+                        *dst = sample;
+                    } else {
+                        ic1 = 0.0;
+                        ic2 = 0.0;
+                        self.s = [0.0; 4];
+                        *dst = 0.0;
+                    }
+                }
+                self.s[0] = ic1;
+                self.s[1] = ic2;
+            }
+            FilterModel::Fluid => {
+                let g = self.tan_coeff(eff_cutoff, rate_hz);
+                let k = 2.0 - 2.0 * eff_res.min(MAX_SVF_RESONANCE);
+                let a1 = 1.0 / (1.0 + g * (g + k));
+                let a2 = g * a1;
+                let a3 = g * a2;
+                let inv_scale = drive.max(1.0);
+                let mut ic1 = self.s[0];
+                let mut ic2 = self.s[1];
+                for (i, dst) in out.iter_mut().enumerate() {
+                    let raw = match src {
+                        Some(buf) => buf.get(i).copied().unwrap_or(0.0),
+                        None => *dst,
+                    };
+                    let input = if raw.is_finite() { raw } else { 0.0 };
+                    let prod = input * drive;
+                    let saturated = (if prod == 0.0 { prod } else { prod.tanh() }) / inv_scale;
+                    let v3 = saturated - ic2;
+                    let v1 = a1 * ic1 + a2 * v3;
+                    let v2 = ic2 + a2 * ic1 + a3 * v3;
+                    ic1 = 2.0 * v1 - ic1;
+                    ic2 = 2.0 * v2 - ic2;
+                    let lp = v2;
+                    let bp = v1;
+                    let hp = saturated - k * v1 - v2;
+                    let notch = saturated - k * v1;
+                    let (a, b) = match prepared.fluid_band {
+                        0 => (lp, bp),
+                        1 => (bp, hp),
+                        _ => (hp, notch),
+                    };
+                    let sample = a * prepared.fluid_cos + b * prepared.fluid_sin;
+                    if sample.is_finite() {
+                        *dst = sample;
+                    } else {
+                        ic1 = 0.0;
+                        ic2 = 0.0;
+                        self.s = [0.0; 4];
+                        *dst = 0.0;
+                    }
+                }
+                self.s[0] = ic1;
+                self.s[1] = ic2;
+            }
+            FilterModel::Karlsen => {
+                let cut = self.karlsen_coeff(eff_cutoff, rate_hz);
+                let res_scale = eff_res * 3.9;
+                let driven_mode = drive > 1.0;
+                let blend = if driven_mode { 1.0 - 1.0 / drive } else { 0.0 };
+                let one_minus_blend = 1.0 - blend;
+                for (i, dst) in out.iter_mut().enumerate() {
+                    let raw = match src {
+                        Some(buf) => buf.get(i).copied().unwrap_or(0.0),
+                        None => *dst,
+                    };
+                    let input = if raw.is_finite() { raw } else { 0.0 };
+                    let driven = if !driven_mode {
+                        input * drive
+                    } else if input == 0.0 {
+                        input
+                    } else {
+                        input * one_minus_blend + (input * drive).tanh() * blend
+                    };
+                    let s3 = self.s[3];
+                    let fb = (if s3 == 0.0 { s3 } else { s3.tanh() }) * res_scale;
+                    let mut stage_in = driven - fb;
+                    for idx in 0..4 {
+                        let next = self.s[idx] + cut * (stage_in - self.s[idx]);
+                        self.s[idx] = next;
+                        stage_in = next;
+                    }
+                    if stage_in.is_finite() {
+                        *dst = stage_in;
+                    } else {
+                        self.s = [0.0; 4];
+                        *dst = 0.0;
+                    }
+                }
+            }
+            FilterModel::Screamer => {
+                let g = self.tan_coeff(eff_cutoff, rate_hz);
+                for (i, dst) in out.iter_mut().enumerate() {
+                    let raw = match src {
+                        Some(buf) => buf.get(i).copied().unwrap_or(0.0),
+                        None => *dst,
+                    };
+                    let input = if raw.is_finite() { raw } else { 0.0 };
+                    let sample = self.process_screamer(input, g, eff_res, drive);
+                    if sample.is_finite() {
+                        *dst = sample;
+                    } else {
+                        self.s = [0.0; 4];
+                        *dst = 0.0;
+                    }
+                }
+            }
+            FilterModel::Acid => {
+                let g = self.tan_coeff(eff_cutoff, rate_hz);
+                for (i, dst) in out.iter_mut().enumerate() {
+                    let raw = match src {
+                        Some(buf) => buf.get(i).copied().unwrap_or(0.0),
+                        None => *dst,
+                    };
+                    let input = if raw.is_finite() { raw } else { 0.0 };
+                    let sample = self.process_acid(input, g, eff_res, drive, settings.mode);
+                    if sample.is_finite() {
+                        *dst = sample;
+                    } else {
+                        self.s = [0.0; 4];
+                        *dst = 0.0;
+                    }
+                }
+            }
         }
     }
 
@@ -364,10 +644,18 @@ impl MultimodeFilterState {
     }
 
     #[inline]
-    fn process_fluid(&mut self, input: f32, g: f32, resonance: f32, drive: f32, morph: f32) -> f32 {
+    fn process_fluid(
+        &mut self,
+        input: f32,
+        g: f32,
+        resonance: f32,
+        drive: f32,
+        prepared: &PreparedMultimodeFilter,
+    ) -> f32 {
         // Continuous across all `drive >= 0`: `tanh(input * drive)` below unity
         // (reaching 0 at drive = 0), normalized by `drive` above unity.
-        let saturated = (input * drive).tanh() / drive.max(1.0);
+        let prod = input * drive;
+        let saturated = (if prod == 0.0 { prod } else { prod.tanh() }) / drive.max(1.0);
         let k = 2.0 - 2.0 * resonance.min(MAX_SVF_RESONANCE);
         let a1 = 1.0 / (1.0 + g * (g + k));
         let a2 = g * a1;
@@ -386,16 +674,12 @@ impl MultimodeFilterState {
         let hp = saturated - k * v1 - v2;
         let notch = saturated - k * v1;
 
-        let scaled = morph.clamp(0.0, 1.0) * 3.0;
-        let (a, b, t) = if scaled < 1.0 {
-            (lp, bp, scaled)
-        } else if scaled < 2.0 {
-            (bp, hp, scaled - 1.0)
-        } else {
-            (hp, notch, (scaled - 2.0).min(1.0))
+        let (a, b) = match prepared.fluid_band {
+            0 => (lp, bp),
+            1 => (bp, hp),
+            _ => (hp, notch),
         };
-        let angle = t * std::f32::consts::FRAC_PI_2;
-        a * angle.cos() + b * angle.sin()
+        a * prepared.fluid_cos + b * prepared.fluid_sin
     }
 
     #[inline]
@@ -463,20 +747,11 @@ impl MultimodeFilterState {
     }
 
     #[inline]
-    fn process_karlsen(
-        &mut self,
-        input: f32,
-        cutoff_hz: f32,
-        rate_hz: f32,
-        resonance: f32,
-        drive: f32,
-    ) -> f32 {
+    fn process_karlsen(&mut self, input: f32, cut: f32, resonance: f32, drive: f32) -> f32 {
         let driven = drive_pre_saturate(input, drive);
-        // Exact one-pole exponential corner `1 - exp(-2*pi*fc/fs)` keeps each stage's
-        // -3 dB point tuned to `cutoff_hz` (so 4 stages land at -12 dB at `cutoff_hz`).
-        let cut = (1.0 - (-std::f32::consts::TAU * cutoff_hz / rate_hz).exp()).clamp(0.001, 0.999);
         // Soft-saturated feedback bounds self-oscillation smoothly at resonance = 1.0.
-        let fb = self.s[3].tanh() * (resonance * 3.9);
+        let s3 = self.s[3];
+        let fb = (if s3 == 0.0 { s3 } else { s3.tanh() }) * (resonance * 3.9);
         let mut stage_in = driven - fb;
 
         for idx in 0..4 {

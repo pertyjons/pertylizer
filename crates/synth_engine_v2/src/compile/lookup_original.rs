@@ -536,8 +536,7 @@ pub(super) fn lower_original(
                             timing: crate::ir::ModulationTiming::PreviousQuantum,
                             ..
                         } => {
-                            let Some(base_slot) = delayed_base_slot(ir, modulation.id(), voices)
-                            else {
+                            let Some(base_slot) = delayed_base_slot(ir, modulation.id()) else {
                                 fault = fault.or(Some(CompileError::DestinationWithoutSlot {
                                     node: source,
                                 }));
@@ -566,7 +565,7 @@ pub(super) fn lower_original(
                             read,
                         } => {
                             let Some(src_base) =
-                                parameter_row_base(ir, &order, voices, src_node, src_param)
+                                parameter_row_base(ir, &order, src_node, src_param)
                             else {
                                 fault = fault.or(Some(CompileError::DestinationWithoutSlot {
                                     node: src_node,
@@ -603,6 +602,7 @@ pub(super) fn lower_original(
             for instance in 0..instances {
                 parameter_targets.push(ParameterTarget {
                     unison: None,
+                    voice_group: None,
                     processing_rate: crate::oversampling::InstrumentRate::Base,
                     sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
                         && ir.sampler_in_direct_note_island(*id)
@@ -1020,7 +1020,10 @@ pub(super) fn lower_original(
         non_voice_state_nodes,
         authored_state_nodes,
         instance_groups,
+        instance_group_owners: Vec::new(),
         sum_groups,
+        sum_group_owners: Vec::new(),
+        voice_identity_map: Vec::new(),
         parameter_targets,
         parameter_addresses,
         taps,

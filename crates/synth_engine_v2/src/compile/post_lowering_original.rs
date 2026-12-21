@@ -66,7 +66,10 @@ impl Lowered {
             paths,
             declarations.stealing,
             self.instance_groups,
+            self.instance_group_owners,
             self.sum_groups,
+            self.sum_group_owners,
+            self.voice_identity_map,
             self.prepass,
             self.delayed_modulation_voices,
         )
@@ -101,6 +104,10 @@ pub(super) fn prepare_original(
                         });
                     }
                     plan.producer_programs = programs;
+                    let predicted = ir
+                        .predicted_quantum_cost_ratio(profile.capabilities().sample_rate())
+                        .unwrap_or(profile.limits().cost().predicted_quantum_cost_ratio());
+                    plan.set_predicted_quantum_cost_ratio(predicted);
                     Ok(plan)
                 }
                 Err(error) => Err(error),

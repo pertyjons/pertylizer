@@ -1178,3 +1178,52 @@ fn ordinary_write_after_adoption_restoration_preserves_smoothing_when_modulation
         "redundant unchanged-target boundary write must not clear adoption pre-pass seed"
     );
 }
+
+#[test]
+fn settled_ramp_advance_is_bit_identical_across_segment_lengths() {
+    for frames in [0_u32, 1, 2, 31, 63, 64, 65, 128] {
+        let mut slot = SlotState::prepared(
+            ModulationLaw::NormalizedAdditive,
+            ParameterUnit::LinearAmplitude,
+            crate::node::Smoothing::None,
+            value(0.25),
+        );
+        slot.smooth_over(frames);
+        let mut buf = [0.0_f32; 64];
+        slot.advance(&mut buf);
+        assert!(buf.iter().all(|&s| s.to_bits() == 0.25_f32.to_bits()));
+
+        // Settled repeat quantum must leave every bit unchanged.
+        slot.advance(&mut buf);
+        assert!(buf.iter().all(|&s| s.to_bits() == 0.25_f32.to_bits()));
+
+        // Retarget and run through multiple quanta including post-settlement.
+        let _ = slot.write_override(value(0.9));
+        let mut prev_bits = [0_u32; 64];
+        for q in 0..4 {
+            slot.advance(&mut buf);
+            if q == 3 {
+                assert!(
+                    buf.iter().all(|&s| s.to_bits() == 0.9_f32.to_bits()),
+                    "settled post-ramp quantum must be exact target for length {frames}"
+                );
+            }
+            for (dst, &sample) in prev_bits.iter_mut().zip(&buf) {
+                *dst = sample.to_bits();
+            }
+        }
+        // Negative zero vs positive zero must never alias in settled fast path.
+        let mut zero_slot = SlotState::prepared(
+            ModulationLaw::NormalizedAdditive,
+            ParameterUnit::LinearAmplitude,
+            crate::node::Smoothing::None,
+            ParameterValue::ZERO,
+        );
+        let mut neg_buf = [-0.0_f32; 64];
+        zero_slot.advance(&mut neg_buf);
+        assert!(
+            neg_buf.iter().all(|&s| s.to_bits() == 0.0_f32.to_bits()),
+            "settled advance must overwrite -0.0 with +0.0"
+        );
+    }
+}

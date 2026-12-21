@@ -1158,10 +1158,73 @@ pub enum ParameterWritePolicy {
     NoteContext,
 }
 
+/// Dense 0-based index of one declared instrument voice group in ascending
+/// `LogicalInstrumentIdentity` order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
+pub(crate) struct VoiceGroupIndex(u16);
+
+impl VoiceGroupIndex {
+    pub(crate) const fn new(index: u16) -> Self {
+        Self(index)
+    }
+}
+
+/// Zero-based physical instance offset (`0..V_i`) within one instrument's voice group,
+/// distinct from a global logical identity index (`0..identity_indices()`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
+pub(crate) struct LocalVoiceIndex(u16);
+
+impl LocalVoiceIndex {
+    pub(crate) const FIRST: Self = Self(0);
+    pub(crate) const EMPTY: Self = Self(u16::MAX);
+
+    pub(crate) const fn new(index: u16) -> Self {
+        Self(index)
+    }
+
+    pub(crate) const fn as_usize(self) -> usize {
+        self.0 as usize
+    }
+
+    pub(crate) const fn as_u32(self) -> u32 {
+        self.0 as u32
+    }
+}
+
+/// One global logical identity index's compiled mapping to `(group, local_instance)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) struct VoiceIdentityEntry {
+    group: VoiceGroupIndex,
+    local: LocalVoiceIndex,
+}
+
+impl VoiceIdentityEntry {
+    pub(crate) const EMPTY: Self = Self {
+        group: VoiceGroupIndex(u16::MAX),
+        local: LocalVoiceIndex::EMPTY,
+    };
+
+    pub(crate) const fn new(group: VoiceGroupIndex, local: LocalVoiceIndex) -> Self {
+        Self { group, local }
+    }
+
+    pub(crate) const fn group(self) -> VoiceGroupIndex {
+        self.group
+    }
+
+    pub(crate) const fn local(self) -> LocalVoiceIndex {
+        self.local
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ParameterTarget {
     pub(crate) unison: Option<crate::ir::unison::UnisonLane>,
+    pub(crate) voice_group: Option<VoiceGroupIndex>,
     pub(crate) processing_rate: crate::oversampling::InstrumentRate,
     /// Compiled once for every sampler trigger in a directly addressed island.
     pub(crate) sampler_cut: SamplerTransportCut,
@@ -1507,6 +1570,9 @@ pub struct CompiledPlan {
     /// renderer builds its identity table from this, and a producer's position here is its
     /// `ProducerId`.
     note_producer_ranges: Vec<HeldNoteCount>,
+    voice_instance_count: VoiceCount,
+    /// Execution-aware advisory quantum CPU cost ratio computed at admission (`HOST-INV-015`).
+    predicted_quantum_cost_ratio: crate::quantities::CostRatio,
     /// The release-hold entitlement admitted to each note-on producer, in the same order.
     ///
     /// ADR-0046 clause 6 partitions `release_hold_capacity` into disjoint per-producer
@@ -1533,12 +1599,22 @@ pub struct CompiledPlan {
     path_latencies: crate::latency::PathLatencies,
     /// ADR-0058: what a note-on does when its producer holds every admitted index.
     stealing: crate::ir::StealingPolicy,
-    /// The first step of every group of `N` instance steps — each voice-scope node's and
+    /// The first step of every group of instance steps — each voice-scope node's and
     /// each voice sum's — so a steal can address one instance's steps by `first + instance`.
     instance_groups: Vec<NodeSlot>,
+    /// Owning instrument group for each entry in [`Self::instance_groups`]; empty for
+    /// ungrouped plans.
+    instance_group_owners: Vec<VoiceGroupIndex>,
     /// The subset of [`Self::instance_groups`] that are voice sums, whose steps carry the
     /// taken voice's fade.
     sum_groups: Vec<NodeSlot>,
+    /// Owning instrument group for each entry in [`Self::sum_groups`]; empty for ungrouped
+    /// plans.
+    sum_group_owners: Vec<VoiceGroupIndex>,
+    /// Maps each global logical identity index `0..identity_indices()` to its owning
+    /// instrument group and local physical instance (`SOUND-INV-025`). Empty for ungrouped
+    /// plans.
+    voice_identity_map: Vec<VoiceIdentityEntry>,
     /// How many leading operations are the **pre-pass**: the modulation sources' steps and
     /// every [`PlanOp::Modulate`], run before the quantum's positioned writes are placed so
     /// that a write composes with this quantum's modulation (`SOUND-INV-027`).
@@ -1821,9 +1897,33 @@ impl CompiledPlan {
         )?;
         bytes = bytes.checked_add(
             u64::try_from(
+                self.instance_group_owners
+                    .capacity()
+                    .checked_mul(size_of::<VoiceGroupIndex>())?,
+            )
+            .ok()?,
+        )?;
+        bytes = bytes.checked_add(
+            u64::try_from(
                 self.sum_groups
                     .capacity()
                     .checked_mul(size_of::<NodeSlot>())?,
+            )
+            .ok()?,
+        )?;
+        bytes = bytes.checked_add(
+            u64::try_from(
+                self.sum_group_owners
+                    .capacity()
+                    .checked_mul(size_of::<VoiceGroupIndex>())?,
+            )
+            .ok()?,
+        )?;
+        bytes = bytes.checked_add(
+            u64::try_from(
+                self.voice_identity_map
+                    .capacity()
+                    .checked_mul(size_of::<VoiceIdentityEntry>())?,
             )
             .ok()?,
         )?;
@@ -1921,10 +2021,18 @@ impl CompiledPlan {
         path_latencies: crate::latency::PathLatencies,
         stealing: crate::ir::StealingPolicy,
         instance_groups: Vec<NodeSlot>,
+        instance_group_owners: Vec<VoiceGroupIndex>,
         sum_groups: Vec<NodeSlot>,
+        sum_group_owners: Vec<VoiceGroupIndex>,
+        voice_identity_map: Vec<VoiceIdentityEntry>,
         prepass: usize,
         delayed_modulation_voices: Vec<Option<VoiceInstanceIndex>>,
     ) -> Self {
+        let mut voice_indices = 0_u32;
+        for range in &note_producer_ranges {
+            voice_indices = voice_indices.saturating_add(range.get());
+        }
+        let voice_instance_count = VoiceCount::measured(voice_indices.max(1));
         Self {
             id,
             ops,
@@ -1954,6 +2062,8 @@ impl CompiledPlan {
             max_events_per_quantum,
             compiled_event_share,
             note_producer_ranges,
+            voice_instance_count,
+            predicted_quantum_cost_ratio: crate::quantities::CostRatio::ZERO,
             note_producer_holds,
             voice_group_grants,
             grouped_voice_policy,
@@ -1964,7 +2074,10 @@ impl CompiledPlan {
             path_latencies,
             stealing,
             instance_groups,
+            instance_group_owners,
             sum_groups,
+            sum_group_owners,
+            voice_identity_map,
             prepass,
             delayed_modulation_voices,
         }
@@ -2040,11 +2153,141 @@ impl CompiledPlan {
         &self.sum_groups
     }
 
+    /// Whether this plan uses instrument-local physical voice expansion (`SOUND-INV-025`).
+    pub(crate) fn has_local_voice_layout(&self) -> bool {
+        !self.voice_identity_map.is_empty()
+    }
+
+    /// Look up the `(group, local_instance)` entry for one global logical identity index.
+    pub(crate) fn voice_identity_entry(
+        &self,
+        global_identity: usize,
+    ) -> Option<VoiceIdentityEntry> {
+        self.voice_identity_map.get(global_identity).copied()
+    }
+
+    /// Flat global-logical-identity -> `(group, local_instance)` map; empty for ungrouped plans.
+    pub(crate) fn voice_identity_map(&self) -> &[VoiceIdentityEntry] {
+        &self.voice_identity_map
+    }
+
+    /// Owning group for each entry in [`Self::instance_groups`]; empty for ungrouped plans.
+    pub(crate) fn instance_group_owners(&self) -> &[VoiceGroupIndex] {
+        &self.instance_group_owners
+    }
+
+    /// Whether `target`'s node is the first physical instance (`LocalVoiceIndex::FIRST`) of
+    /// its voice group (or non-voice / ungrouped instance `0`).
+    pub(crate) fn is_first_physical_instance(
+        &self,
+        target: &ParameterTarget,
+        logical_instance: Option<usize>,
+    ) -> bool {
+        match (target.voice_group, logical_instance) {
+            (Some(group), Some(logical)) => {
+                self.voice_identity_map.get(logical).is_some_and(|entry| {
+                    entry.group() == group && entry.local() == LocalVoiceIndex::FIRST
+                })
+            }
+            (Some(_), None) | (None, None) => true,
+            (None, Some(logical)) => logical == 0,
+        }
+    }
+
+    /// Resolve one `instance_groups` or `sum_groups` entry for `global_identity` without
+    /// searching, returning `None` when `global_identity` belongs to another instrument group
+    /// or lies outside the plan's logical identity partition.
+    pub(crate) fn group_instance_node(
+        &self,
+        position: usize,
+        global_identity: usize,
+        is_sum: bool,
+    ) -> Option<NodeSlot> {
+        let (groups, owners) = if is_sum {
+            (&self.sum_groups, &self.sum_group_owners)
+        } else {
+            (&self.instance_groups, &self.instance_group_owners)
+        };
+        let first = groups.get(position).copied()?;
+        if self.voice_identity_map.is_empty() {
+            if global_identity >= self.voice_instances().get() as usize {
+                return None;
+            }
+            Some(NodeSlot::new(first.index().checked_add(global_identity)?))
+        } else {
+            let entry = self.voice_identity_map.get(global_identity).copied()?;
+            let owner = owners.get(position).copied()?;
+            if owner != entry.group() {
+                return None;
+            }
+            Some(NodeSlot::new(
+                first.index().checked_add(entry.local().as_usize())?,
+            ))
+        }
+    }
+
+    /// Number of physical instances belonging to `instance_groups[position]` (cold helper).
+    pub(crate) fn instance_group_len(&self, position: usize) -> usize {
+        if self.voice_identity_map.is_empty() {
+            return self.voice_instances().get() as usize;
+        }
+        let Some(owner) = self.instance_group_owners.get(position).copied() else {
+            return 0;
+        };
+        self.voice_identity_map
+            .iter()
+            .filter(|entry| entry.group() == owner)
+            .count()
+            .max(1)
+    }
+
+    /// Map `(instance_groups[position], local)` back to its global logical identity
+    /// index (cold helper; returns `None` if the group carries zero producer grants).
+    pub(crate) fn instance_group_logical_voice(
+        &self,
+        position: usize,
+        local: LocalVoiceIndex,
+    ) -> Option<usize> {
+        if self.voice_identity_map.is_empty() {
+            let index = local.as_usize();
+            return (index < self.voice_instances().get() as usize).then_some(index);
+        }
+        let owner = self.instance_group_owners.get(position).copied()?;
+        self.voice_identity_map
+            .iter()
+            .position(|entry| entry.group() == owner && entry.local() == local)
+    }
+
     /// The renderer's side of [`crate::ir::GraphIr::steal_expansion`]: a reset writes one
-    /// control per instance group.
+    /// control per instance group belonging to the taken voice's instrument.
     pub fn steal_expansion(&self) -> crate::quantities::WritesPerNote {
         if !self.stealing.steals() {
             return crate::quantities::WritesPerNote::GATE_ONLY;
+        }
+        if self.has_local_voice_layout() {
+            let mut widest = 0_u32;
+            for (position, &owner) in self.instance_group_owners.iter().enumerate() {
+                if self.instance_group_owners[..position].contains(&owner) {
+                    continue;
+                }
+                let groups = u32::try_from(
+                    self.instance_group_owners
+                        .iter()
+                        .filter(|&&other| other == owner)
+                        .count(),
+                )
+                .unwrap_or(u32::MAX);
+                let stack = self
+                    .parameter_targets
+                    .iter()
+                    .filter(|row| row.voice_group == Some(owner))
+                    .filter_map(|row| row.unison)
+                    .map(|lane| u32::from(lane.last - lane.first) + 1)
+                    .max()
+                    .unwrap_or(1);
+                widest = widest.max(groups.saturating_mul(stack));
+            }
+            return crate::quantities::WritesPerNote::at_least(widest);
         }
         crate::quantities::WritesPerNote::at_least(
             u32::try_from(self.instance_groups.len())
@@ -2187,7 +2430,17 @@ impl CompiledPlan {
         }
         let target = self.parameter_targets.get(first.index())?;
         let instances = target.instances.get() as usize;
-        let row = if instances <= 1 {
+        let row = if let Some(group) = target.voice_group {
+            let entry = self.voice_identity_map.get(usize::from(index)).copied()?;
+            if entry.group() != group {
+                return None;
+            }
+            let voice = entry.local().as_usize();
+            if voice >= instances {
+                return None;
+            }
+            first.index().checked_add(voice)?
+        } else if instances <= 1 {
             first.index()
         } else {
             let voice = usize::from(index);
@@ -2224,12 +2477,17 @@ impl CompiledPlan {
     /// How many voice instances the plan renders: one per identity index of its producers,
     /// the sum of their ranges, and at least one — the same derivation the IR makes, over the
     /// ranges admission copied in (`P06-S001`).
-    pub fn voice_instances(&self) -> crate::quantities::VoiceCount {
-        let indices = self
-            .note_producer_ranges
-            .iter()
-            .fold(0_u32, |total, range| total.saturating_add(range.get()));
-        crate::quantities::VoiceCount::measured(indices.max(1))
+    pub const fn voice_instances(&self) -> crate::quantities::VoiceCount {
+        self.voice_instance_count
+    }
+
+    /// Execution-aware advisory quantum CPU cost ratio computed at admission (`HOST-INV-015`).
+    pub const fn predicted_quantum_cost_ratio(&self) -> crate::quantities::CostRatio {
+        self.predicted_quantum_cost_ratio
+    }
+
+    pub(crate) fn set_predicted_quantum_cost_ratio(&mut self, ratio: crate::quantities::CostRatio) {
+        self.predicted_quantum_cost_ratio = ratio;
     }
 
     /// Every declared tap by node and port, for a subscriber resolving one.

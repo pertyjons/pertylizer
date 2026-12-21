@@ -255,7 +255,7 @@ pub(crate) fn analyze(
             // The maximum above proves this subtraction is nonnegative.
             let skew = FrameCount::new(latest.as_u64() - arrival.as_u64());
             if align && skew != FrameCount::ZERO {
-                let instances = if in_voice { voices } else { 1 };
+                let instances = ir.scope_voice_instances(node.scope()).get();
                 if in_voice {
                     result.voice_groups = crate::quantities::RecordCount::measured(
                         result.voice_groups.get().saturating_add(1),

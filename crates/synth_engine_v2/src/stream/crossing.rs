@@ -192,7 +192,7 @@ pub(super) fn expand(
                         .parameter_targets()
                         .get(group.index())
                         .ok_or(super::ActivationBuildError::CrossingGateLayout)?;
-                    if target.instances.get() == 1 {
+                    if target.instances.get() == 1 && target.voice_group.is_none() {
                         arrays::push(
                             &mut output,
                             TimedEvent::new(

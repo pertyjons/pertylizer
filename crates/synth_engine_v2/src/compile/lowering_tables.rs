@@ -42,7 +42,10 @@ impl BindingTableShape {
 pub struct LoweringTableShape {
     bindings: BindingTableShape,
     instance_groups: PreparationEntries,
+    instance_group_owners: PreparationEntries,
     sum_groups: PreparationEntries,
+    sum_group_owners: PreparationEntries,
+    voice_identities: PreparationEntries,
     authored: PreparationEntries,
     non_voice: PreparationEntries,
     order: PreparationEntries,
@@ -60,19 +63,35 @@ impl LoweringTableShape {
         Self {
             bindings,
             instance_groups,
+            instance_group_owners: PreparationEntries::new(0),
             sum_groups,
+            sum_group_owners: PreparationEntries::new(0),
+            voice_identities: PreparationEntries::new(0),
             authored,
             non_voice,
             order,
         }
     }
+
+    /// Include local voice-group ownership and logical-to-local identity tables.
+    pub const fn with_local_voice_groups(
+        mut self,
+        instance_group_owners: PreparationEntries,
+        sum_group_owners: PreparationEntries,
+        voice_identities: PreparationEntries,
+    ) -> Self {
+        self.instance_group_owners = instance_group_owners;
+        self.sum_group_owners = sum_group_owners;
+        self.voice_identities = voice_identities;
+        self
+    }
+
     /// Count immutable metadata with checked arithmetic, without allocation or DSP.
     /// Compensation counts edge entries rather than expanded runtime instances.
     pub fn for_graph(
         ir: &GraphIr,
         paths: &crate::latency::PathLatencies,
     ) -> Result<Self, PreparationStorageError> {
-        let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
         let (mut p, mut pa, mut t, mut ta, mut n, mut a, mut nv, mut voice_nodes) = (
             0_usize, 0_usize, 0_usize, 0_usize, 0_usize, 0_usize, 0_usize, 0_usize,
         );
@@ -81,7 +100,8 @@ impl LoweringTableShape {
                 continue;
             };
             let voice = node.scope().is_voice();
-            let instances = if voice { voices } else { 1 };
+            let instances = usize::try_from(ir.scope_voice_instances(node.scope()).get())
+                .map_err(|_| layout())?;
             let controls = descriptor
                 .controls
                 .iter()
@@ -106,7 +126,9 @@ impl LoweringTableShape {
             .iter()
             .filter(|e| e.compensation() != FrameCount::ZERO)
             .count();
-        Ok(Self::new(
+        let instance_groups = PreparationEntries::new(add(add(voice_nodes, compensated)?, sums)?);
+        let sum_groups = PreparationEntries::new(sums);
+        let shape = Self::new(
             BindingTableShape::new(
                 PreparationEntries::new(p),
                 PreparationEntries::new(pa),
@@ -114,12 +136,22 @@ impl LoweringTableShape {
                 PreparationEntries::new(ta),
                 PreparationEntries::new(n),
             ),
-            PreparationEntries::new(add(add(voice_nodes, compensated)?, sums)?),
-            PreparationEntries::new(sums),
+            instance_groups,
+            sum_groups,
             PreparationEntries::new(a),
             PreparationEntries::new(nv),
             PreparationEntries::new(ir.nodes().len()),
-        ))
+        );
+        if ir.has_local_voice_groups() {
+            let identities = usize::try_from(ir.identity_indices()).map_err(|_| layout())?;
+            Ok(shape.with_local_voice_groups(
+                instance_groups,
+                sum_groups,
+                PreparationEntries::new(identities),
+            ))
+        } else {
+            Ok(shape)
+        }
     }
 }
 const fn layout() -> PreparationStorageError {
@@ -153,7 +185,10 @@ impl LoweringTableStorageQuote {
             STORAGE.bytes::<NoteTarget>(b.notes.get())?,
             STORAGE.bytes::<NoteAddress>(b.notes.get())?,
             STORAGE.bytes::<NodeSlot>(s.instance_groups.get())?,
+            STORAGE.bytes::<crate::plan::VoiceGroupIndex>(s.instance_group_owners.get())?,
             STORAGE.bytes::<NodeSlot>(s.sum_groups.get())?,
+            STORAGE.bytes::<crate::plan::VoiceGroupIndex>(s.sum_group_owners.get())?,
+            STORAGE.bytes::<crate::plan::VoiceIdentityEntry>(s.voice_identities.get())?,
             STORAGE.bytes::<StateRow>(s.authored.get())?,
             STORAGE.bytes::<StateRow>(s.non_voice.get())?,
         ] {
@@ -193,7 +228,9 @@ pub(super) enum Role {
     Notes,
     NoteAddresses,
     InstanceGroups,
+    InstanceGroupOwners,
     SumGroups,
+    SumGroupOwners,
     Order,
     TapReads,
     Authored,
@@ -209,7 +246,9 @@ impl Role {
             Self::Notes => "lowering note rows",
             Self::NoteAddresses => "lowering note addresses",
             Self::InstanceGroups => "lowering instance groups",
+            Self::InstanceGroupOwners => "lowering instance group owners",
             Self::SumGroups => "lowering sum groups",
+            Self::SumGroupOwners => "lowering sum group owners",
             Self::Order => "lowering walk order",
             Self::TapReads => "lowering tapped indices",
             Self::Authored => "lowering authored state rows",
@@ -235,7 +274,9 @@ pub(super) struct Initial {
     pub(super) note_targets: Vec<NoteTarget>,
     pub(super) note_addresses: Vec<NoteAddress>,
     pub(super) instance_groups: Vec<NodeSlot>,
+    pub(super) instance_group_owners: Vec<crate::plan::VoiceGroupIndex>,
     pub(super) sum_groups: Vec<NodeSlot>,
+    pub(super) sum_group_owners: Vec<crate::plan::VoiceGroupIndex>,
 }
 impl Initial {
     pub(super) fn new(
@@ -255,7 +296,12 @@ impl Initial {
             note_targets: reserve(b.notes.get(), Role::Notes)?,
             note_addresses: reserve(b.notes.get(), Role::NoteAddresses)?,
             instance_groups: reserve(s.instance_groups.get(), Role::InstanceGroups)?,
+            instance_group_owners: reserve(
+                s.instance_group_owners.get(),
+                Role::InstanceGroupOwners,
+            )?,
             sum_groups: reserve(s.sum_groups.get(), Role::SumGroups)?,
+            sum_group_owners: reserve(s.sum_group_owners.get(), Role::SumGroupOwners)?,
         })
     }
 }

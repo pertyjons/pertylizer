@@ -1138,6 +1138,30 @@ storage assigned to compiled signal lifetimes.
     A plan with one identity index compiles to today's schedule exactly, which is what keeps
     every existing render bit-identical.
 
+    **Instrument-local physical expansion for grouped plans.** When a validated plan declares
+    `voice_groups` and `voice_group_grants`, each `ExecutionScope::InstrumentVoice(instrument)`
+    is instantiated **once per admitted identity index granted to that instrument** (and once
+    when a declared group carries zero grants), rather than once per global identity index
+    across all instruments. The global logical identity pool `0..identity_indices()` remains
+    partitioned by `GroupPolicy` and maps in `O(1)` (`voice_identity_map`) from each global
+    logical identity index to `(group, local_instance)`. Every per-instance resource —
+    scheduled node steps, voice-sum steps, parameter rows, ramp buffers, observation taps,
+    delayed modulation captures, timed-control scratch, arena regions, and `CompileReport`
+    figures — charges and allocates each instrument's own admitted instance count (`O(Σ V_i)`),
+    while `max_active_voices` continues to admit against the total logical identity pool
+    `Σ V_i` and `voices_per_instrument` admits each group's declared maximum. A `SetParameter`
+    fans out over its control's `V_i` rows; note gates, magnitudes, bends, releases, steal
+    fades, and steal resets map each global logical identity to its owning group's local
+    instance and ignore foreign identities; deterministic per-instance seeding (noise and
+    script voices) and pre-pass reset/assignment marks continue to key on each physical
+    instance's mapped global logical identity while script parameter-layer reads index the
+    local instance offset. Ungrouped plans (empty `voice_groups` / `voice_group_grants`)
+    continue to compile to the dense global-identity schedule unchanged.
+    *Falsifier:* any grouped plan whose ungranted instrument voices produce silent zero
+    renders bit-identical PCM under instrument-local expansion and dense global expansion,
+    while doubling identical instruments scales voice-scoped scheduled steps linearly (`~2×`)
+    rather than quadratically (`~4×`).
+
     **A full producer steals under the plan's declared policy, or refuses**
     ([ADR-0058](../decisions/ADR-0058-voice-allocation-and-stealing.md)). `PlanDeclarations`
     carries one `StealingPolicy` — `None`, the default and the refusal above; `Oldest`; or

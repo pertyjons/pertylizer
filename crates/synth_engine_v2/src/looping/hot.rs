@@ -161,7 +161,7 @@ impl LoopSource {
                 .get(group.index())
                 .copied()
                 .ok_or(LoopFault::PreparedState)?;
-            if target.instances.get() == 1 {
+            if target.instances.get() == 1 && target.voice_group.is_none() {
                 if emitted >= bound.get() {
                     return Err(LoopFault::PreparedState);
                 }

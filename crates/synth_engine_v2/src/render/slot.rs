@@ -204,6 +204,17 @@ impl SlotState {
     /// own filter convention. Every later frame holds the target. A slot with nothing
     /// remaining fills its value.
     pub(crate) fn advance(&mut self, out: &mut [f32]) {
+        if self.remaining == 0 {
+            let value = self.value.as_f32();
+            if let (Some(&first), Some(&last)) = (out.first(), out.last())
+                && first.to_bits() == value.to_bits()
+                && last.to_bits() == value.to_bits()
+            {
+                return;
+            }
+            out.fill(value);
+            return;
+        }
         for frame in out.iter_mut() {
             if self.remaining > 0 {
                 self.remaining -= 1;

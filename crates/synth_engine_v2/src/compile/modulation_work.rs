@@ -22,7 +22,6 @@ impl ModulationWorkShape {
     }
     /// Count immutable metadata without executing nodes or allocating scratch.
     pub fn for_graph(ir: &GraphIr) -> Result<Self, PreparationStorageError> {
-        let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
         let mut deferred = 0;
         for modulation in ir.modulations() {
             let (id, parameter) = modulation.target();
@@ -39,7 +38,8 @@ impl ModulationWorkShape {
                     .filter(|spec| spec.parameter == parameter && spec.law.admits_writes())
                     .count()
             });
-            let instances = if target.scope().is_voice() { voices } else { 1 };
+            let instances = usize::try_from(ir.scope_voice_instances(target.scope()).get())
+                .map_err(|_| layout())?;
             deferred = add(deferred, mul(matches, instances)?)?;
         }
         Ok(Self::new(

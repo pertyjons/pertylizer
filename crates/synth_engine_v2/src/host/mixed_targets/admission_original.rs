@@ -219,6 +219,14 @@ fn expand_parameter_original(
         return Err(invalid());
     }
     for index in range.indices() {
+        if let Some(group) = first.voice_group {
+            let entry = plan
+                .voice_identity_entry(index as usize)
+                .ok_or_else(invalid)?;
+            if entry.group() != group {
+                continue;
+            }
+        }
         let identity = u16::try_from(index).map_err(|_| invalid())?;
         let row = plan
             .parameter_row_for_identity(parameter, identity)

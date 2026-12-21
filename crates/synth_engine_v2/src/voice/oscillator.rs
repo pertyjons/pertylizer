@@ -408,10 +408,14 @@ fn minblep_lookup(fractional_pos: f32) -> f32 {
 #[must_use]
 pub(crate) fn minblep_residual(phase_since_edge: f32, dt: f32) -> f32 {
     let dt = dt.max(f32::EPSILON);
-    let period_samples = 1.0 / dt;
     let mut d = phase_since_edge / dt;
-    let mut sum = 0.0_f32;
-    for _ in 0..4 {
+    if d >= MINBLEP_SAMPLES {
+        return 0.0;
+    }
+    let period_samples = 1.0 / dt;
+    let mut sum = minblep_lookup(d / MINBLEP_SAMPLES) - 1.0;
+    d += period_samples;
+    for _ in 1..4 {
         if d >= MINBLEP_SAMPLES {
             break;
         }
@@ -533,22 +537,24 @@ impl PreparedOscillator {
 
     #[inline]
     #[allow(clippy::cast_possible_truncation)]
-    fn generate_single_sample(
+    fn sample_at_dt(
         &self,
         freq_hz: f32,
+        dt: f32,
         phase: Phase,
         phase_mod: f32,
         effective_pw: f32,
-    ) -> (f32, Phase) {
-        let rate_hz = self.rate.as_f32();
-        // Clamp phase increment below Nyquist so BLEP/BLAMP transition windows stay valid.
-        let dt = (freq_hz / rate_hz).clamp(0.0, 0.499);
-        let p_phase = phase
-            .advance(phase_mod)
-            .advance(self.settings.phase.as_f32());
+    ) -> f32 {
+        let phase_offset = self.settings.phase.as_f32();
+        let p_phase =
+            if phase_mod == 0.0 && phase_offset == 0.0 && (0.0..1.0).contains(&phase.as_f32()) {
+                phase
+            } else {
+                phase.advance(phase_mod).advance(phase_offset)
+            };
         let p = p_phase.as_f32();
 
-        let sample = match self.settings.waveform {
+        match self.settings.waveform {
             OscillatorWaveform::Sine => (p * std::f32::consts::TAU).sin(),
             OscillatorWaveform::Triangle => {
                 // `Phase::triangle()` is `4p - 1` on `[0, 0.5)` and `3 - 4p` on `[0.5, 1)`:
@@ -608,11 +614,25 @@ impl PreparedOscillator {
             }
             OscillatorWaveform::DsfSaw => {
                 let denom = (2.0 * freq_hz).max(f32::EPSILON);
-                let num_harmonics = (rate_hz / denom).floor().clamp(1.0, 100_000.0) as u32;
+                let num_harmonics =
+                    (self.rate.as_f32() / denom).floor().clamp(1.0, 100_000.0) as u32;
                 dsf_sawtooth(p_phase, num_harmonics, DSF_ROLLOFF)
             }
-        };
+        }
+    }
 
+    #[inline]
+    fn generate_single_sample(
+        &self,
+        freq_hz: f32,
+        phase: Phase,
+        phase_mod: f32,
+        effective_pw: f32,
+    ) -> (f32, Phase) {
+        let rate_hz = self.rate.as_f32();
+        // Clamp phase increment below Nyquist so BLEP/BLAMP transition windows stay valid.
+        let dt = (freq_hz / rate_hz).clamp(0.0, 0.499);
+        let sample = self.sample_at_dt(freq_hz, dt, phase, phase_mod, effective_pw);
         (sample, phase.advance(dt))
     }
 }
@@ -651,6 +671,14 @@ pub(crate) struct OscillatorFrameInputs {
     pub(crate) sync_connected: bool,
     /// Resolved quantum-rate linear output gain, or `None` to use `prepared.settings.level`.
     pub(crate) level: Option<f32>,
+}
+
+/// Output slices populated by [`OscillatorState::render_static_block`].
+pub(crate) struct OscillatorBlockOutputs<'a> {
+    pub(crate) mono: &'a mut [f32],
+    pub(crate) left: Option<&'a mut [f32]>,
+    pub(crate) right: Option<&'a mut [f32]>,
+    pub(crate) phase: Option<&'a mut [f32]>,
 }
 
 impl OscillatorState {
@@ -790,6 +818,120 @@ impl OscillatorState {
             let out_r = right * level;
             let mono = (out_l + out_r) * 0.5;
             [mono, out_l, out_r, raw_phase]
+        }
+    }
+
+    /// Bit-exact block render when no controls, glide movement, or modulation inputs apply.
+    pub(crate) fn render_static_block(
+        &mut self,
+        prepared: &PreparedOscillator,
+        levels: &[f32],
+        mut outputs: OscillatorBlockOutputs<'_>,
+    ) {
+        let out = &mut *outputs.mono;
+        let aux_l = &mut outputs.left;
+        let aux_r = &mut outputs.right;
+        let aux_phase = &mut outputs.phase;
+        let settings = &prepared.settings;
+        let authored_level = settings.level.as_f32();
+        let glided_pitch = self.glide.current_hz(self.pitch, prepared.glide);
+        let base_hz = (glided_pitch.as_f32() * prepared.pitch_scale).clamp(0.01, 100_000.0);
+        let freq_hz = match settings.fm_mode {
+            OscillatorFmMode::Exponential => base_hz,
+            OscillatorFmMode::Linear => base_hz.clamp(1.0, 100_000.0),
+        };
+        let effective_pw = settings.pulse_width.as_f32().clamp(0.01, 0.99);
+        let rate_hz = prepared.rate.as_f32();
+        let n = settings.unison_voices.as_usize();
+
+        if n == 1 {
+            let dt = (freq_hz / rate_hz).clamp(0.0, 0.499);
+            let mut phase = self.phases[0];
+            for (i, mono_slot) in out.iter_mut().enumerate() {
+                let raw_phase = phase.as_f32();
+                let raw_level = levels
+                    .get(i)
+                    .or(levels.last())
+                    .copied()
+                    .unwrap_or(authored_level);
+                let level = if raw_level.is_finite() {
+                    raw_level
+                } else {
+                    0.0
+                };
+                let sample = prepared.sample_at_dt(freq_hz, dt, phase, 0.0, effective_pw);
+                phase = phase.advance(dt);
+                let val = sample * level;
+                *mono_slot = val;
+                if let Some(buf) = aux_l.as_deref_mut()
+                    && let Some(slot) = buf.get_mut(i)
+                {
+                    *slot = val;
+                }
+                if let Some(buf) = aux_r.as_deref_mut()
+                    && let Some(slot) = buf.get_mut(i)
+                {
+                    *slot = val;
+                }
+                if let Some(buf) = aux_phase.as_deref_mut()
+                    && let Some(slot) = buf.get_mut(i)
+                {
+                    *slot = raw_phase;
+                }
+            }
+            self.phases[0] = phase;
+        } else {
+            let mut voice_freqs = [0.0_f32; MAX_UNISON];
+            let mut voice_dts = [0.0_f32; MAX_UNISON];
+            for j in 0..n {
+                let vf = freq_hz * prepared.unison_detune_ratios[j];
+                voice_freqs[j] = vf;
+                voice_dts[j] = (vf / rate_hz).clamp(0.0, 0.499);
+            }
+            let gain = prepared.unison_norm_gain;
+            for (i, mono_slot) in out.iter_mut().enumerate() {
+                let raw_phase = self.phases[0].as_f32();
+                let raw_level = levels
+                    .get(i)
+                    .or(levels.last())
+                    .copied()
+                    .unwrap_or(authored_level);
+                let level = if raw_level.is_finite() {
+                    raw_level
+                } else {
+                    0.0
+                };
+                let mut left = 0.0_f32;
+                let mut right = 0.0_f32;
+                for j in 0..n {
+                    let phase = self.phases[j];
+                    let dt = voice_dts[j];
+                    let sample =
+                        prepared.sample_at_dt(voice_freqs[j], dt, phase, 0.0, effective_pw);
+                    self.phases[j] = phase.advance(dt);
+                    let (pan_l, pan_r) = prepared.unison_pan_gains[j];
+                    left += sample * pan_l * gain;
+                    right += sample * pan_r * gain;
+                }
+                let out_l = left * level;
+                let out_r = right * level;
+                *mono_slot = (out_l + out_r) * 0.5;
+                if let Some(buf) = aux_l.as_deref_mut()
+                    && let Some(slot) = buf.get_mut(i)
+                {
+                    *slot = out_l;
+                }
+                if let Some(buf) = aux_r.as_deref_mut()
+                    && let Some(slot) = buf.get_mut(i)
+                {
+                    *slot = out_r;
+                }
+                if let Some(buf) = aux_phase.as_deref_mut()
+                    && let Some(slot) = buf.get_mut(i)
+                {
+                    *slot = raw_phase;
+                }
+            }
         }
     }
 }

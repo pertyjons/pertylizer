@@ -1167,13 +1167,18 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // lies past the node's instance rows, so a bad index selects nothing rather than a
         // neighbour's row. No allocation, no call beyond the branch.
         "then_some",
-        // ADR-0058's steal expansion. `sum_groups` and `instance_groups` are `CompiledPlan`
-        // slice reads of tables lowering built — the first step of each `N`-instance group —
-        // indexed by position in a bounded loop, the same shape as `parameter_targets`.
+        // ADR-0058's steal expansion and grouped crossing-restore checks. `sum_groups`,
+        // `instance_groups`, `group_instance_node`, and `is_first_physical_instance` are
+        // `CompiledPlan` slice reads of tables lowering built — the first step of each
+        // instance group plus O(1) owner/local lookup via `voice_identity_map`
+        // (`SOUND-INV-025`) — indexed by position with `.get()` and checked addition,
+        // allocating and locking nowhere.
         // `from_frames` and `as_frames` carry a fade length through a `ParameterValue`: a
         // clamp and a cast each way, no allocation and no branch beyond the clamp.
         "sum_groups",
         "instance_groups",
+        "group_instance_node",
+        "is_first_physical_instance",
         "from_frames",
         "as_frames",
         // `voice_instances` is a `const fn` field read on the plan — the partition's size —

@@ -41,21 +41,18 @@ impl LoweringScheduleShape {
         validated: &Validated,
         paths: &crate::latency::PathLatencies,
     ) -> Result<Self, PreparationStorageError> {
-        let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
         let (mut authored, mut base, mut feedback, mut outputs) =
             (0_usize, 0_usize, 0_usize, 0_usize);
         let mut auxiliary_widths = 0;
         for node in ir.nodes() {
+            let count = scope_instances(ir, node.scope())?;
             auxiliary_widths = add(
                 auxiliary_widths,
-                mul(
-                    ir.output_count(node.id()).saturating_sub(1),
-                    instances(node.scope(), voices),
-                )?,
+                mul(ir.output_count(node.id()).saturating_sub(1), count)?,
             )?;
             if ir.descriptor(node.kind()).is_some() {
                 authored = add(authored, 1)?;
-                base = add(base, instances(node.scope(), voices))?;
+                base = add(base, count)?;
             } else {
                 outputs = add(outputs, 1)?;
             }
@@ -71,7 +68,7 @@ impl LoweringScheduleShape {
             let target = ir
                 .node(edge.to().0)
                 .ok_or_else(|| STORAGE.capacity("schedule edge target"))?;
-            let count = instances(target.scope(), voices);
+            let count = scope_instances(ir, target.scope())?;
             let descriptor = ir.descriptor(target.kind());
             let (mut ports, mut sum_ports) = (0_usize, 0_usize);
             if let Some(ref descriptor) = descriptor {
@@ -124,12 +121,20 @@ impl LoweringScheduleShape {
         if matched_paths != paths.edges().len() {
             return Err(STORAGE.capacity("unknown schedule latency edge"));
         }
-        let boundary = if voices > 1 || ir.declarations().stealing.steals() {
-            ir.voice_sum_port_count()
-        } else {
-            0
-        };
-        let sums = mul(boundary, voices)?;
+        let steals = ir.declarations().stealing.steals();
+        let mut boundary = 0_usize;
+        let mut sums = 0_usize;
+        for id in ir.voice_sum_sources() {
+            let Some(node) = ir.node(*id) else {
+                continue;
+            };
+            let count = scope_instances(ir, node.scope())?;
+            if count > 1 || steals {
+                let ports = ir.output_count(*id);
+                boundary = add(boundary, ports)?;
+                sums = add(sums, mul(ports, count)?)?;
+            }
+        }
         let converters = ir.decimator_ports();
         let extra = add(
             add(widening, compensation)?,
@@ -154,7 +159,7 @@ impl LoweringScheduleShape {
             });
             modulation_ops = add(
                 modulation_ops,
-                mul(matches, instances(target.scope(), voices))?,
+                mul(matches, scope_instances(ir, target.scope())?)?,
             )?;
             if let crate::ir::IrModulationSource::Signal {
                 node: source_node,
@@ -165,7 +170,7 @@ impl LoweringScheduleShape {
                 let source = ir
                     .node(source_node)
                     .ok_or_else(|| STORAGE.capacity("schedule modulation source"))?;
-                modulation_ops = add(modulation_ops, instances(source.scope(), voices))?;
+                modulation_ops = add(modulation_ops, scope_instances(ir, source.scope())?)?;
             }
         }
         let operations = add(add(steps, modulation_ops)?, add(feedback, outputs)?)?;
@@ -189,8 +194,8 @@ fn add(a: usize, b: usize) -> Result<usize, PreparationStorageError> {
 fn mul(a: usize, b: usize) -> Result<usize, PreparationStorageError> {
     a.checked_mul(b).ok_or_else(layout)
 }
-const fn instances(scope: ExecutionScope, voices: usize) -> usize {
-    if scope.is_voice() { voices } else { 1 }
+fn scope_instances(ir: &GraphIr, scope: ExecutionScope) -> Result<usize, PreparationStorageError> {
+    usize::try_from(ir.scope_voice_instances(scope).get()).map_err(|_| layout())
 }
 fn latency_eligible(domain: SignalDomain, kind: IrNodeKind) -> bool {
     domain != SignalDomain::Event && !matches!(kind, IrNodeKind::FeedbackDelay)

@@ -31,7 +31,7 @@ struct InputCable {
     target: (NodeId, PortId),
     widens: bool,
     summed: bool,
-    voice: bool,
+    instances: u32,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -155,12 +155,18 @@ impl Resources {
         ir: &GraphIr,
         layout: crate::quantities::ChannelLayout,
     ) -> u64 {
-        let voices = u64::from(ir.voice_instances().get());
-        let sums = if voices > 1 || ir.declarations.stealing.steals() {
-            (ir.voice_sum_port_count() as u64).saturating_mul(voices)
-        } else {
-            0
-        };
+        let steals = ir.declarations.stealing.steals();
+        let sums = self.voice_sources.iter().fold(0_u64, |total, id| {
+            let Some(node) = self.node(ir, *id) else {
+                return total;
+            };
+            let instances = u64::from(ir.scope_voice_instances(node.scope()).get());
+            if instances > 1 || steals {
+                total.saturating_add((ir.output_count(*id) as u64).saturating_mul(instances))
+            } else {
+                total
+            }
+        });
         u64::from(self.reached_mono_output && layout.channels() > 1)
             .saturating_add(sums)
             .saturating_add(ir.decimator_ports() as u64)
@@ -452,7 +458,7 @@ impl Resources {
                         target: edge.to(),
                         widens: source_layout != port.layout(),
                         summed: port.fan_in() == crate::validate::FanIn::Summed,
-                        voice: target.scope().is_voice(),
+                        instances: ir.scope_voice_instances(target.scope()).get(),
                     },
                     "resource input cables",
                 )?;
@@ -481,7 +487,6 @@ impl Resources {
         }
         targets.sort_unstable();
         targets.dedup();
-        let voices = ir.voice_instances().get();
         let mut rows = 0u32;
         for (node, parameter) in targets {
             let Some(node) = out.node(ir, node) else {
@@ -492,7 +497,7 @@ impl Resources {
                     spec.parameter == parameter && spec.rate == crate::plan::ControlRate::Sample
                 })
             }) {
-                rows = rows.saturating_add(if node.scope().is_voice() { voices } else { 1 });
+                rows = rows.saturating_add(ir.scope_voice_instances(node.scope()).get());
             }
         }
         out.modulated_rows = ModulatedControlRowCount(rows);
@@ -524,7 +529,7 @@ impl Resources {
             total = total.saturating_add(
                 widened
                     .saturating_add(accumulates)
-                    .saturating_mul(if first.voice { u64::from(voices) } else { 1 }),
+                    .saturating_mul(u64::from(first.instances)),
             );
             cursor = end;
         }

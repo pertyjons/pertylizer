@@ -240,6 +240,7 @@ impl PreparedRenderer {
             prepass_marks: _,
             record_instance: _,
             has_output: _,
+            has_modulated_sample_rows: _,
             event_scratch: _,
             scratch_len: _,
             quantum_counts: _,
@@ -273,6 +274,10 @@ impl PreparedRenderer {
         // The fixed physical lanes retain pending fade-to-reset bindings across relocation.
         core::mem::swap(&mut self.record_instance, &mut prepared.record_instance);
         core::mem::swap(&mut self.has_output, &mut prepared.has_output);
+        core::mem::swap(
+            &mut self.has_modulated_sample_rows,
+            &mut prepared.has_modulated_sample_rows,
+        );
         core::mem::swap(&mut self.event_scratch, &mut prepared.event_scratch);
         core::mem::swap(&mut self.quantum_counts, &mut prepared.quantum_counts);
         core::mem::swap(&mut self.timed_controls, &mut prepared.timed_controls);

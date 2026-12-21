@@ -2770,6 +2770,7 @@ impl GraphIr {
     /// `latency::analyze`'s storage-extent guard so both account for oversampled scopes and
     /// conversion filters identically.
     pub(crate) fn history_bytes(&self, rate: SampleRate, voices: u64) -> u64 {
+        let grouped = self.has_local_voice_groups();
         let history = self.nodes.iter().fold(0_u64, |total, node| {
             let processing = self.scope_rate(node.scope());
             let script_delay = match node.kind() {
@@ -2783,7 +2784,13 @@ impl GraphIr {
             let per_instance =
                 crate::node::history_bytes(node.kind(), processing.effective(rate).unwrap_or(rate))
                     .saturating_add(script_delay);
-            let instances = if node.scope().is_voice() { voices } else { 1 };
+            let instances = if grouped {
+                u64::from(self.scope_voice_instances(node.scope()).get())
+            } else if node.scope().is_voice() {
+                voices
+            } else {
+                1
+            };
             total.saturating_add(per_instance.saturating_mul(instances))
         });
         self.voice_sum_sources().iter().fold(history, |total, id| {
@@ -2843,7 +2850,7 @@ impl GraphIr {
             let per_instance = self
                 .slot_bytes(node.kind())
                 .saturating_add(quantum_rows.saturating_mul(extra));
-            let instances = if node.scope().is_voice() { voices } else { 1 };
+            let instances = u64::from(self.scope_voice_instances(node.scope()).get());
             total.saturating_add(per_instance.saturating_mul(instances))
         });
         // The per-node run table of `SOUND-INV-024`'s buffers: one entry per state record
@@ -2919,19 +2926,19 @@ impl GraphIr {
     /// review found the charge stated over every plan. [`crate::plan::CompiledPlan`] derives
     /// the same figure from its target table, and a test holds the two equal.
     pub fn sample_positioned_fan_out(&self) -> VoiceCount {
-        let fans_out = self.nodes.iter().any(|node| {
-            node.scope().is_voice()
+        let mut widest = 1_u32;
+        for node in &self.nodes {
+            if node.scope().is_voice()
                 && self.descriptor(node.kind()).is_some_and(|descriptor| {
                     descriptor.controls.iter().any(|spec| {
                         spec.rate == crate::plan::ControlRate::Sample && spec.law.admits_writes()
                     })
                 })
-        });
-        if fans_out {
-            self.voice_instances()
-        } else {
-            VoiceCount::measured(1)
+            {
+                widest = widest.max(self.scope_voice_instances(node.scope()).get());
+            }
         }
+        VoiceCount::measured(widest)
     }
 
     /// How many controls a steal's widest expansion writes at one render position: a reset
@@ -2941,8 +2948,57 @@ impl GraphIr {
     /// Charged beside a note-on's expansion and a write's fan-out; the plan derives the same
     /// figure from its instance groups, and a test holds the two equal.
     pub fn steal_expansion(&self) -> WritesPerNote {
+        self.steal_expansion_with_paths(None)
+    }
+
+    pub(crate) fn steal_expansion_with_paths(
+        &self,
+        paths: Option<&crate::latency::PathLatencies>,
+    ) -> WritesPerNote {
         if !self.declarations.stealing.steals() {
             return WritesPerNote::GATE_ONLY;
+        }
+        if self.has_local_voice_groups() {
+            let mut widest = 0_u32;
+            for group in &self.declarations.voice_groups {
+                let scope = ExecutionScope::InstrumentVoice(group.instrument());
+                let voice_nodes = self
+                    .nodes
+                    .iter()
+                    .filter(|node| node.scope() == scope && self.descriptor(node.kind()).is_some())
+                    .count();
+                let sums = self
+                    .voice_sum_sources()
+                    .iter()
+                    .filter_map(|id| self.node(*id))
+                    .filter(|node| node.scope() == scope)
+                    .fold(0_usize, |total, node| {
+                        total.saturating_add(self.output_count(node.id()))
+                    });
+                let compensated = paths.map_or(0_usize, |latencies| {
+                    let latency_edges = latencies.edges();
+                    self.edges
+                        .iter()
+                        .filter(|edge| self.scope_of(edge.to().0) == Some(scope))
+                        .filter(|edge| {
+                            latency_edges
+                                .binary_search_by_key(&edge.id(), |row| row.edge())
+                                .ok()
+                                .and_then(|at| latency_edges.get(at))
+                                .is_some_and(|row| {
+                                    row.compensation() != crate::time::FrameCount::ZERO
+                                })
+                        })
+                        .count()
+                });
+                let stack = self.stack_width(scope);
+                let per_group =
+                    u32::try_from(voice_nodes.saturating_add(sums).saturating_add(compensated))
+                        .unwrap_or(u32::MAX)
+                        .saturating_mul(stack);
+                widest = widest.max(per_group);
+            }
+            return WritesPerNote::at_least(widest);
         }
         let voice_nodes = self
             .nodes
@@ -2950,6 +3006,9 @@ impl GraphIr {
             .filter(|node| node.scope().is_voice() && self.descriptor(node.kind()).is_some())
             .count();
         let sums = self.voice_sum_port_count();
+        let compensated = paths.map_or(0_usize, |latencies| {
+            usize::try_from(latencies.voice_groups()).unwrap_or(usize::MAX)
+        });
         let stack = self
             .tunings()
             .iter()
@@ -2957,7 +3016,7 @@ impl GraphIr {
             .max()
             .unwrap_or(1);
         WritesPerNote::at_least(
-            u32::try_from(voice_nodes.saturating_add(sums))
+            u32::try_from(voice_nodes.saturating_add(sums).saturating_add(compensated))
                 .unwrap_or(u32::MAX)
                 .saturating_mul(stack),
         )
@@ -2965,6 +3024,18 @@ impl GraphIr {
 
     pub fn voice_instances(&self) -> VoiceCount {
         VoiceCount::measured(self.identity_indices().max(1))
+    }
+
+    /// Whether this IR qualifies for instrument-local physical voice expansion (`SOUND-INV-025`).
+    #[must_use]
+    pub fn has_local_voice_groups(&self) -> bool {
+        voice_groups::has_local_voice_groups(self)
+    }
+
+    /// Physical instance count for `scope` (`1` for non-voice scopes, the instrument's
+    /// granted voice count in grouped plans, and `voice_instances()` otherwise).
+    pub fn scope_voice_instances(&self, scope: ExecutionScope) -> VoiceCount {
+        voice_groups::scope_instances(self, scope)
     }
 
     /// The identity partition's size: the sum of every producer's `simultaneous_notes`, and
@@ -2989,17 +3060,16 @@ impl GraphIr {
     }
 
     /// How many **state** records the plan schedules: a node with a kernel once per instance
-    /// of its scope — `voice_instances` for the voice scope, one otherwise — plus what the
+    /// of its scope — `scope_voice_instances` for voice scopes, one otherwise — plus what the
     /// compiler inserted. This is what the renderer keeps one state, one control run and one
     /// buffer run per.
     pub fn state_records(&self, inserted: u64) -> RecordCount {
-        let voices = u64::from(self.voice_instances().get());
         let scheduled = self
             .nodes
             .iter()
             .filter(|node| node.kind().is_source())
             .fold(0_u64, |total, node| {
-                total.saturating_add(if node.scope().is_voice() { voices } else { 1 })
+                total.saturating_add(u64::from(self.scope_voice_instances(node.scope()).get()))
             });
         RecordCount::measured(u32::try_from(scheduled.saturating_add(inserted)).unwrap_or(u32::MAX))
     }
@@ -3076,34 +3146,264 @@ impl GraphIr {
     /// The predicted median cost of one quantum, as a fraction of its real-time
     /// budget.
     ///
-    /// The model is EVD-0003's measured per-voice slope and intercept — 1.173 ms of
-    /// CPU per second of audio per voice, plus 0.428 ms — scaled by the prepared
-    /// rate against the rate it was measured at. The scaling is what `HOST-INV-011`
-    /// requires: a block carries the same work at every sample rate while its
-    /// real-time budget shrinks with the rate, so a policy stated in frames reads a
-    /// 192 kHz plan as no more expensive than a 44.1 kHz one when it is more than
-    /// four times as expensive per second.
+    /// For declaration-only plans (`nodes.is_empty()`), this preserves EVD-0003's
+    /// voice-only slope (1.173 ms/s/voice + 0.428 ms/s at 44.1 kHz). For executable
+    /// graphs, it prices every scheduled node by its effective physical instance count
+    /// (`scope_voice_instances`, reflecting local voice layouts when qualified), its
+    /// oversampling factor (`scope_rate`), its DSP kernel characteristics (oscillator
+    /// unison lanes and anti-aliasing mode, filter model, drive and key tracking,
+    /// sampler playback, and channel/bus/master effects), plus modulation edges and
+    /// script instruction work, calibrated against V2 release measurements at 48 kHz.
     ///
-    /// Every figure behind it was measured on V1, offline, with no host and no
-    /// callback deadline, on one machine. It may warn; it may not decide.
+    /// Scales linearly with `sample_rate` as `HOST-INV-011` requires. Remains strictly
+    /// advisory (`HOST-INV-015`): it may warn; it may not refuse admission.
     pub fn predicted_quantum_cost_ratio(
         &self,
         sample_rate: crate::quantities::SampleRate,
     ) -> Option<CostRatio> {
-        /// Milliseconds of CPU per second of rendered audio, per voice.
+        /// Milliseconds of CPU per second of rendered audio, per voice (EVD-0003).
         const MS_PER_SECOND_PER_VOICE: f32 = 1.173;
-        /// Fixed milliseconds of CPU per second of rendered audio.
+        /// Fixed milliseconds of CPU per second of rendered audio (EVD-0003).
         const MS_PER_SECOND_FIXED: f32 = 0.428;
-        /// The rate EVD-0003's figures were measured at.
-        const MEASURED_AT_HZ: f32 = 44_100.0;
+        /// Reference sample rate for EVD-0003 declaration-only scaling.
+        const EVD_0003_HZ: f32 = 44_100.0;
+        /// Reference sample rate for calibrated V2 node-graph weights.
+        const V2_CALIBRATED_HZ: f64 = 48_000.0;
+        /// Fixed per-plan scheduling/carry overhead at 48 kHz (ms CPU per second of audio).
+        const V2_FIXED_MS_PER_SECOND: f64 = 0.5;
+        /// Per-modulation-edge prepass overhead per physical target instance at 48 kHz
+        /// (ms CPU per second of audio).
+        const MODULATION_EDGE_MS_PER_SECOND: f64 = 0.04;
+        /// Per-delayed-modulation capture overhead per physical source instance at 48 kHz
+        /// (ms CPU per second of audio).
+        const DELAYED_CAPTURE_MS_PER_SECOND: f64 = 0.02;
+        /// Per-script-instruction-per-quantum overhead at 48 kHz (ms CPU per second of audio).
+        const SCRIPT_INSN_MS_PER_SECOND: f64 = 0.002;
 
         let voices = self.identity_indices();
         if voices == 0 && self.nodes.is_empty() {
             return CostRatio::measured(0.0).ok();
         }
-        let cost_ms = MS_PER_SECOND_PER_VOICE.mul_add(voices as f32, MS_PER_SECOND_FIXED);
-        let ratio = cost_ms / 1_000.0 * (sample_rate.as_f32() / MEASURED_AT_HZ);
-        CostRatio::measured(ratio).ok()
+        let has_dsp_nodes = self.nodes.iter().any(|node| node.kind().is_source());
+        if !has_dsp_nodes {
+            let cost_ms = MS_PER_SECOND_PER_VOICE.mul_add(voices as f32, MS_PER_SECOND_FIXED);
+            let ratio = cost_ms / 1_000.0 * (sample_rate.as_f32() / EVD_0003_HZ);
+            return CostRatio::measured(ratio).ok();
+        }
+
+        let mut total_ms = V2_FIXED_MS_PER_SECOND;
+        for node in &self.nodes {
+            if !node.kind().is_source() {
+                continue;
+            }
+            let instances = f64::from(self.scope_voice_instances(node.scope()).get());
+            let oversample = f64::from(self.scope_rate(node.scope()).multiplier());
+            total_ms += Self::node_cpu_ms_per_second(node.kind()) * instances * oversample;
+        }
+        for modulation in &self.modulations {
+            let target_instances = self
+                .scope_of(modulation.target().0)
+                .map_or(1_u32, |scope| self.scope_voice_instances(scope).get());
+            total_ms += f64::from(target_instances) * MODULATION_EDGE_MS_PER_SECOND;
+            if let IrModulationSource::Signal {
+                node,
+                timing: ModulationTiming::PreviousQuantum,
+                ..
+            } = modulation.source_kind()
+            {
+                let source_instances = self
+                    .scope_of(node)
+                    .map_or(1_u32, |scope| self.scope_voice_instances(scope).get());
+                total_ms += f64::from(source_instances) * DELAYED_CAPTURE_MS_PER_SECOND;
+            }
+        }
+        let (script_work, _) = self.script_instructions_per_quantum();
+        total_ms += (script_work.get() as f64) * SCRIPT_INSN_MS_PER_SECOND;
+
+        let ratio = (total_ms / 1_000.0) * (f64::from(sample_rate.as_f32()) / V2_CALIBRATED_HZ);
+        if !ratio.is_finite() || ratio > f64::from(f32::MAX) {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        CostRatio::measured(ratio as f32).ok()
+    }
+
+    /// Calibrated V2 release CPU cost per physical node instance at 1× 48 kHz, in
+    /// milliseconds of CPU per second of rendered audio (advisory model, `HOST-INV-015`).
+    fn node_cpu_ms_per_second(kind: IrNodeKind) -> f64 {
+        match kind {
+            IrNodeKind::Oscillator { settings } => {
+                let lanes = f64::from(settings.unison_voices.as_u8());
+                let per_lane = match settings.waveform {
+                    crate::voice::OscillatorWaveform::DsfSaw => 0.95,
+                    crate::voice::OscillatorWaveform::Sine => 0.65,
+                    _ => match settings.anti_alias {
+                        crate::voice::OscillatorAntiAlias::MinBlep => 0.75,
+                        crate::voice::OscillatorAntiAlias::PolyBlep => 0.45,
+                        crate::voice::OscillatorAntiAlias::Raw => 0.30,
+                    },
+                };
+                0.25 + lanes * per_lane
+            }
+            IrNodeKind::MultimodeFilter { settings } => {
+                let base = match settings.model {
+                    crate::voice::FilterModel::Standard => 0.35,
+                    crate::voice::FilterModel::Fluid => 0.75,
+                    crate::voice::FilterModel::Screamer => 0.85,
+                    crate::voice::FilterModel::Acid => 0.90,
+                    crate::voice::FilterModel::Karlsen => 0.95,
+                };
+                let drive = if settings.drive.as_f32() > 1.0 {
+                    0.80
+                } else {
+                    0.0
+                };
+                let key_track = if settings.key_tracking.as_f32() > 0.0 {
+                    0.08
+                } else {
+                    0.0
+                };
+                base + drive + key_track
+            }
+            IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. } => 0.55,
+            IrNodeKind::Sine { .. } | IrNodeKind::Saw { .. } | IrNodeKind::SubOscillator { .. } => {
+                0.30
+            }
+            IrNodeKind::Filter { .. } => 0.35,
+            IrNodeKind::Wavetable { .. }
+            | IrNodeKind::MathOscillator { .. }
+            | IrNodeKind::SidOscillator { .. }
+            | IrNodeKind::ChaoticOsc { .. }
+            | IrNodeKind::FractalOsc { .. }
+            | IrNodeKind::LadderFilter { .. }
+            | IrNodeKind::FormantFilter { .. }
+            | IrNodeKind::BodyResonance { .. }
+            | IrNodeKind::AmFormant { .. } => 0.85,
+            IrNodeKind::VocalTract { .. }
+            | IrNodeKind::VoiceSynth { .. }
+            | IrNodeKind::Fof { .. }
+            | IrNodeKind::AdditiveOsc { .. }
+            | IrNodeKind::GranularOsc { .. }
+            | IrNodeKind::PadSynth { .. }
+            | IrNodeKind::LaSynth { .. }
+            | IrNodeKind::Fooglers { .. }
+            | IrNodeKind::ModalResonator { .. } => 1.50,
+            other => Self::effect_or_utility_cpu_ms_per_second(other),
+        }
+    }
+
+    fn effect_or_utility_cpu_ms_per_second(kind: IrNodeKind) -> f64 {
+        match kind {
+            IrNodeKind::Convolver { .. } => 6.0,
+            IrNodeKind::Reverb { .. }
+            | IrNodeKind::EnsembleChorus { .. }
+            | IrNodeKind::Chorus { .. }
+            | IrNodeKind::ShimmerReverb { .. }
+            | IrNodeKind::ReverseGateReverb { .. }
+            | IrNodeKind::GranularFx { .. }
+            | IrNodeKind::PhaseVocoder { .. }
+            | IrNodeKind::SpectralBlur { .. }
+            | IrNodeKind::Vocoder { .. } => 2.5,
+            IrNodeKind::Distortion { .. }
+            | IrNodeKind::HardClipDistortion { .. }
+            | IrNodeKind::TubeDistortion { .. }
+            | IrNodeKind::FoldbackDistortion { .. }
+            | IrNodeKind::BitcrushDistortion { .. }
+            | IrNodeKind::VariableDistortion { .. }
+            | IrNodeKind::Waveshaper { .. }
+            | IrNodeKind::Phaser { .. }
+            | IrNodeKind::Univibe { .. }
+            | IrNodeKind::Flanger { .. }
+            | IrNodeKind::TransientShaper { .. }
+            | IrNodeKind::CrossoverSplitter { .. }
+            | IrNodeKind::FrequencyShifter { .. }
+            | IrNodeKind::BbdDelay { .. }
+            | IrNodeKind::Delay { .. }
+            | IrNodeKind::Eq { .. }
+            | IrNodeKind::TiltEq { .. }
+            | IrNodeKind::Limiter { .. }
+            | IrNodeKind::Compressor { .. }
+            | IrNodeKind::MidSide { .. } => 1.5,
+            IrNodeKind::Script { .. }
+            | IrNodeKind::AudioScript { .. }
+            | IrNodeKind::NoteScript { .. } => 0.35,
+            IrNodeKind::Noise { .. }
+            | IrNodeKind::MechanicalNoise { .. }
+            | IrNodeKind::Lfo { .. }
+            | IrNodeKind::Mseg { .. }
+            | IrNodeKind::DriftGenerator { .. }
+            | IrNodeKind::RingMod { .. }
+            | IrNodeKind::KineticModulator { .. }
+            | IrNodeKind::BeatDetector { .. }
+            | IrNodeKind::PitchTracker { .. }
+            | IrNodeKind::EnvelopeFollower { .. }
+            | IrNodeKind::Euclidean { .. }
+            | IrNodeKind::RandomGates { .. }
+            | IrNodeKind::TuringMachine { .. }
+            | IrNodeKind::SpatialPanner { .. }
+            | IrNodeKind::KeyboardPanner { .. }
+            | IrNodeKind::VectorMixer { .. } => 0.25,
+            IrNodeKind::Envelope { .. }
+            | IrNodeKind::AuxEnvelope { .. }
+            | IrNodeKind::VoiceAmplifier { .. }
+            | IrNodeKind::Amplifier
+            | IrNodeKind::VoiceOutput { .. }
+            | IrNodeKind::Mixer { .. } => 0.14,
+            IrNodeKind::Balance { .. }
+            | IrNodeKind::Trim { .. }
+            | IrNodeKind::MasterGain { .. }
+            | IrNodeKind::Channel { .. }
+            | IrNodeKind::Send { .. }
+            | IrNodeKind::PostFaderSend { .. }
+            | IrNodeKind::VelocityScaler { .. }
+            | IrNodeKind::StereoVelocityScaler { .. }
+            | IrNodeKind::Gain { .. }
+            | IrNodeKind::SoftClip
+            | IrNodeKind::HardClamp
+            | IrNodeKind::Mix
+            | IrNodeKind::MonoSum
+            | IrNodeKind::ControlSum
+            | IrNodeKind::StereoToMono
+            | IrNodeKind::Latency { .. }
+            | IrNodeKind::FeedbackDelay
+            | IrNodeKind::Monitor
+            | IrNodeKind::StereoMonitor
+            | IrNodeKind::AudioInput { .. }
+            | IrNodeKind::Silence
+            | IrNodeKind::Constant { .. }
+            | IrNodeKind::ControlConstant { .. }
+            | IrNodeKind::TransportClock { .. }
+            | IrNodeKind::Impulse { .. }
+            | IrNodeKind::Controller { .. }
+            | IrNodeKind::NoteSource { .. }
+            | IrNodeKind::Output
+            | IrNodeKind::Oscillator { .. }
+            | IrNodeKind::MultimodeFilter { .. }
+            | IrNodeKind::Sampler { .. }
+            | IrNodeKind::NoteSampler { .. }
+            | IrNodeKind::Sine { .. }
+            | IrNodeKind::Saw { .. }
+            | IrNodeKind::SubOscillator { .. }
+            | IrNodeKind::Filter { .. }
+            | IrNodeKind::Wavetable { .. }
+            | IrNodeKind::MathOscillator { .. }
+            | IrNodeKind::SidOscillator { .. }
+            | IrNodeKind::ChaoticOsc { .. }
+            | IrNodeKind::FractalOsc { .. }
+            | IrNodeKind::LadderFilter { .. }
+            | IrNodeKind::FormantFilter { .. }
+            | IrNodeKind::BodyResonance { .. }
+            | IrNodeKind::AmFormant { .. }
+            | IrNodeKind::VocalTract { .. }
+            | IrNodeKind::VoiceSynth { .. }
+            | IrNodeKind::Fof { .. }
+            | IrNodeKind::AdditiveOsc { .. }
+            | IrNodeKind::GranularOsc { .. }
+            | IrNodeKind::PadSynth { .. }
+            | IrNodeKind::LaSynth { .. }
+            | IrNodeKind::Fooglers { .. }
+            | IrNodeKind::ModalResonator { .. } => 0.08,
+        }
     }
 }
 
@@ -3492,13 +3792,30 @@ impl GraphIrBuilder {
                 count.saturating_add(producer.simultaneous_notes.get())
             })
             .max(1);
+        let grouped = !self.declarations.voice_groups.is_empty()
+            && !self.declarations.voice_group_grants.is_empty();
         for program in &self.scripts {
             let scope = self
                 .nodes
                 .iter()
                 .find(|node| node.id() == program.node())
                 .map_or(ExecutionScope::Global, |node| node.scope());
-            let instances = if scope.is_voice() { voices } else { 1 };
+            let instances = if !scope.is_voice() {
+                1
+            } else if let ExecutionScope::InstrumentVoice(instrument) = scope
+                && grouped
+            {
+                self.declarations
+                    .voice_group_grants
+                    .iter()
+                    .filter(|grant| grant.instrument() == instrument)
+                    .fold(0_u32, |total, grant| {
+                        total.saturating_add(grant.notes().get())
+                    })
+                    .max(1)
+            } else {
+                voices
+            };
             let rate = self
                 .tunings
                 .iter()
@@ -3966,5 +4283,230 @@ mod tests {
             .predicted_quantum_cost_ratio(SampleRate::new(48_000.0).expect("valid rate"))
             .expect("the model produces a finite ratio");
         assert_eq!(ratio.as_f32(), 0.0);
+    }
+
+    #[test]
+    fn execution_aware_cost_model_distinguishes_unison_filter_drive_oversampling_and_effects() {
+        let rate_48 = SampleRate::new(48_000.0).expect("valid rate");
+        let rate_96 = SampleRate::new(96_000.0).expect("valid rate");
+        let decl = PlanDeclarations {
+            note_producers: vec![NoteProducerDeclaration {
+                compiled: true,
+                simultaneous_notes: HeldNoteCount::measured(8),
+                simultaneous_holds: EventCount::NONE,
+            }],
+            held_notes: HeldNoteCount::measured(8),
+            voices_per_instrument: VoiceCount::measured(8),
+            ..PlanDeclarations::default()
+        };
+
+        let light_osc = crate::voice::OscillatorSettings {
+            waveform: crate::voice::OscillatorWaveform::Sawtooth,
+            frequency: Hertz::A4,
+            detune: crate::quantities::PitchCents::ZERO,
+            octave: crate::quantities::Semitones::ZERO,
+            pulse_width: NormalizedValue::new(0.5).expect("valid"),
+            level: crate::quantities::Gain::UNITY,
+            phase: NormalizedValue::ZERO,
+            fm_mode: crate::voice::OscillatorFmMode::Exponential,
+            fm_amount: crate::controller::BipolarValue::MAX,
+            unison_voices: crate::voice::OscillatorUnisonCount::ONE,
+            unison_detune: crate::quantities::PitchCents::new(10.0).expect("valid"),
+            unison_spread: NormalizedValue::new(0.5).expect("valid"),
+            unison_phase_random: NormalizedValue::ZERO,
+            cross_mod_amount: NormalizedValue::ZERO,
+            anti_alias: crate::voice::OscillatorAntiAlias::PolyBlep,
+            glide_time: Seconds::ZERO,
+            seed: crate::voice::VoiceNoiseSeed::from_identity(1),
+        };
+
+        let mut heavy_osc = light_osc;
+        heavy_osc.anti_alias = crate::voice::OscillatorAntiAlias::MinBlep;
+        heavy_osc.unison_voices = crate::voice::OscillatorUnisonCount::new(5).expect("valid");
+
+        let light_flt = crate::voice::MultimodeFilterSettings {
+            mode: crate::voice::FilterMode::Lowpass,
+            model: crate::voice::FilterModel::Standard,
+            cutoff: Hertz::new(1_000.0).expect("valid"),
+            resonance: NormalizedValue::ZERO,
+            velocity_sensitivity: NormalizedValue::ZERO,
+            key_tracking: NormalizedValue::ZERO,
+            drive: crate::quantities::Gain::UNITY,
+            envelope_amount: crate::controller::BipolarValue::ZERO,
+            cutoff_mod: crate::controller::BipolarValue::ZERO,
+            morph: NormalizedValue::ZERO,
+        };
+        let mut heavy_flt = light_flt;
+        heavy_flt.model = crate::voice::FilterModel::Karlsen;
+        heavy_flt.drive = crate::quantities::Gain::new(3.0).expect("valid");
+        heavy_flt.key_tracking = NormalizedValue::FULL;
+
+        let reverb = crate::inserts::ReverbSettings {
+            room_size: NormalizedValue::new(0.5).expect("valid"),
+            pre_delay: Seconds::new(0.01).expect("valid"),
+            damping: NormalizedValue::new(0.5).expect("valid"),
+            width: NormalizedValue::FULL,
+            mix: NormalizedValue::new(0.3).expect("valid"),
+            decay: NormalizedValue::new(0.5).expect("valid"),
+            diffusion: NormalizedValue::new(0.5).expect("valid"),
+            low_cut: Hertz::new(80.0).expect("valid"),
+        };
+
+        let light = GraphIr::builder()
+            .node(
+                NodeId::new(1),
+                IrNodeKind::Oscillator {
+                    settings: light_osc,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                NodeId::new(2),
+                IrNodeKind::MultimodeFilter {
+                    settings: light_flt,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
+            .declaring(decl.clone())
+            .build()
+            .expect("light graph");
+
+        let heavy = GraphIr::builder()
+            .node(
+                NodeId::new(1),
+                IrNodeKind::Oscillator {
+                    settings: heavy_osc,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                NodeId::new(2),
+                IrNodeKind::MultimodeFilter {
+                    settings: heavy_flt,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                NodeId::new(4),
+                IrNodeKind::Reverb { settings: reverb },
+                ExecutionScope::Global,
+            )
+            .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
+            .declaring(decl.clone())
+            .build()
+            .expect("heavy graph");
+
+        let oversampled = GraphIr::builder()
+            .node(
+                NodeId::new(1),
+                IrNodeKind::Oscillator {
+                    settings: light_osc,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                NodeId::new(2),
+                IrNodeKind::MultimodeFilter {
+                    settings: light_flt,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
+            .instrument_scope(
+                ExecutionScope::Voice,
+                PreparedTuning::equal_temperament().expect("12-TET"),
+                Seconds::ZERO,
+                crate::oversampling::InstrumentRate::Quadruple,
+            )
+            .declaring(decl)
+            .build()
+            .expect("oversampled graph");
+
+        let light_48 = light
+            .predicted_quantum_cost_ratio(rate_48)
+            .expect("light ratio")
+            .as_f32();
+        let light_96 = light
+            .predicted_quantum_cost_ratio(rate_96)
+            .expect("light 96k ratio")
+            .as_f32();
+        let heavy_48 = heavy
+            .predicted_quantum_cost_ratio(rate_48)
+            .expect("heavy ratio")
+            .as_f32();
+        let over_48 = oversampled
+            .predicted_quantum_cost_ratio(rate_48)
+            .expect("oversampled ratio")
+            .as_f32();
+
+        assert!(
+            heavy_48 > light_48 * 3.0,
+            "5-lane MinBlep + driven Karlsen + Reverb must predict >3x light graph: light={light_48}, heavy={heavy_48}"
+        );
+        assert!(
+            over_48 > light_48 * 3.0,
+            "4x oversampling must scale voice DSP cost: light={light_48}, 4x={over_48}"
+        );
+        assert!(
+            (light_96 - light_48 * 2.0).abs() < 1e-6,
+            "HOST-INV-011 sample-rate scaling must remain linear: 48k={light_48}, 96k={light_96}"
+        );
+
+        // Polyphonic modulation edges and delayed captures must scale with physical voice width.
+        let build_modulated = |voices: u32, with_mod: bool| {
+            let mut b = GraphIr::builder()
+                .node(
+                    NodeId::new(1),
+                    IrNodeKind::Lfo {
+                        restart_on_assignment: false,
+                        waveform: LfoWaveform::Sine,
+                        rate: Hertz::new(2.0).expect("valid"),
+                        depth: NormalizedValue::FULL,
+                        phase_offset: crate::quantities::PhaseOffset::ZERO,
+                        polarity: LfoPolarity::Bipolar,
+                        tempo_sync: None,
+                        seed: None,
+                    },
+                    ExecutionScope::Voice,
+                )
+                .node(
+                    NodeId::new(2),
+                    IrNodeKind::Oscillator {
+                        settings: light_osc,
+                    },
+                    ExecutionScope::Voice,
+                )
+                .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
+                .declaring(PlanDeclarations {
+                    note_producers: vec![NoteProducerDeclaration {
+                        compiled: true,
+                        simultaneous_notes: HeldNoteCount::measured(voices),
+                        simultaneous_holds: EventCount::NONE,
+                    }],
+                    held_notes: HeldNoteCount::measured(voices),
+                    voices_per_instrument: VoiceCount::measured(voices),
+                    ..PlanDeclarations::default()
+                });
+            if with_mod {
+                b = b.modulate_with_timing(
+                    (NodeId::new(1), PortId::FIRST),
+                    (NodeId::new(2), parameters::OSCILLATOR_LEVEL),
+                    ModulationDepth::new(ModulationUnit::Normalized, 0.5).expect("valid"),
+                    ModulationTiming::PreviousQuantum,
+                );
+            }
+            b.build()
+                .expect("modulated graph")
+                .predicted_quantum_cost_ratio(rate_48)
+                .expect("ratio")
+                .as_f32()
+        };
+        let mod_delta_1v = build_modulated(1, true) - build_modulated(1, false);
+        let mod_delta_64v = build_modulated(64, true) - build_modulated(64, false);
+        assert!(
+            mod_delta_1v > 0.0 && (mod_delta_64v / mod_delta_1v - 64.0).abs() < 0.5,
+            "modulation cost delta must scale linearly with physical voices: 1v={mod_delta_1v}, 64v={mod_delta_64v}"
+        );
     }
 }

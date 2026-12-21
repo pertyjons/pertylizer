@@ -3973,6 +3973,11 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     else {
         return;
     };
+    if *segment == Segment::Idle && io.controls.is_empty() {
+        io.out.fill(0.0);
+        *level = 0.0;
+        return;
+    }
     let mut run = Run {
         stage: *segment,
         level: *level,
@@ -3988,14 +3993,14 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
 
     let authored_sustain = sustain.as_f32();
     let mut sustain = authored_sustain;
-    let mut decay_frames = frames_of_scaled(decay, time_scale, rate);
+    let mut decay_frames = SegmentFrames::NONE;
+    let mut decay_frames_valid = false;
     // The envelope's own port table admits one channel, so a frame is a sample and an
     // offset indexes `out` directly. Deriving the frame from the channel count anyway
     // would be arithmetic defending against a layout this kind cannot be given.
     let mut due = 0_usize;
     for (frame, sample) in io.out.iter_mut().enumerate() {
         sustain = control_at(sustains, frame, authored_sustain);
-        decay_frames = frames_of_scaled(control_at(decays, frame, decay), time_scale, rate);
         // Before `hand_over` and before the write, which is exactly where the boundary
         // path put a gate when it was an ordinary control: the edge is applied to the
         // level the frame was going to start from. `while` rather than `if` because two
@@ -4050,6 +4055,10 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 _ => {}
             }
         }
+        if run.stage == Segment::Attack && run.remaining == SegmentFrames::NONE {
+            decay_frames = frames_of_scaled(control_at(decays, frame, decay), time_scale, rate);
+            decay_frames_valid = true;
+        }
         run.hand_over(sustain, decay_frames, shaping);
         let level = match run.stage {
             Segment::Idle => 0.0,
@@ -4080,6 +4089,13 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     }
     // Settled before it is stored, so a quantum that ends exactly on a segment boundary
     // leaves the state on the segment that follows rather than on the exhausted one.
+    if run.stage == Segment::Attack
+        && run.remaining == SegmentFrames::NONE
+        && (!decay_frames_valid || !decays.is_empty())
+    {
+        let last_frame = io.out.len().saturating_sub(1);
+        decay_frames = frames_of_scaled(control_at(decays, last_frame, decay), time_scale, rate);
+    }
     run.hand_over(sustain, decay_frames, shaping);
     // And the level stored is the one the **next** sample will have, not the last one
     // written: the counter has already moved past it. A gate edge arriving at a quantum
@@ -4540,6 +4556,47 @@ pub fn balance(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     let frames = io.out.len() / channels;
     let source = io.inputs[0];
     let mut held = *muted;
+    if io.controls.is_empty() {
+        if held {
+            io.out.fill(0.0);
+            return;
+        }
+        if ramp_is_constant(level) && ramp_is_constant(pan) {
+            let volume = level.first().copied().unwrap_or(1.0);
+            let position = pan.first().copied().unwrap_or(0.0);
+            let left = (1.0 - position).sqrt() * volume;
+            let right = (1.0 + position).sqrt() * volume;
+            match source {
+                InputBuffer::Patched(src) => {
+                    for frame in 0..frames {
+                        for channel in 0..channels {
+                            let index = frame * channels + channel;
+                            let input = src.get(index).copied().unwrap_or(0.0);
+                            let gain = if channel == 0 { left } else { right };
+                            if let Some(sample) = io.out.get_mut(index) {
+                                *sample = input * gain;
+                            }
+                        }
+                    }
+                }
+                InputBuffer::InPlace => {
+                    for frame in 0..frames {
+                        for channel in 0..channels {
+                            let index = frame * channels + channel;
+                            let gain = if channel == 0 { left } else { right };
+                            if let Some(sample) = io.out.get_mut(index) {
+                                *sample *= gain;
+                            }
+                        }
+                    }
+                }
+                InputBuffer::Unpatched => {
+                    io.out.fill(0.0);
+                }
+            }
+            return;
+        }
+    }
     let mut due = 0_usize;
     for frame in 0..frames {
         while let Some(control) = io.controls.get(due) {
@@ -4728,6 +4785,33 @@ fn scale_by_level(io: &mut NodeIo<'_>) {
     let channels = io.channels.channels().max(1);
     let frames = io.out.len() / channels;
     let source = io.inputs[0];
+    if ramp_is_constant(level) {
+        let gain = level.first().copied().unwrap_or(1.0);
+        match source {
+            InputBuffer::Patched(src) => {
+                if gain == 1.0 && src.len() == io.out.len() {
+                    io.out.copy_from_slice(src);
+                    return;
+                }
+                for (index, sample) in io.out.iter_mut().enumerate() {
+                    let input = src.get(index).copied().unwrap_or(0.0);
+                    *sample = input * gain;
+                }
+            }
+            InputBuffer::InPlace => {
+                if gain == 1.0 {
+                    return;
+                }
+                for sample in io.out.iter_mut() {
+                    *sample *= gain;
+                }
+            }
+            InputBuffer::Unpatched => {
+                io.out.fill(0.0);
+            }
+        }
+        return;
+    }
     for frame in 0..frames {
         let gain = level.get(frame).or(level.last()).copied().unwrap_or(1.0);
         for channel in 0..channels {
@@ -5176,6 +5260,88 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     let decay = 0.17 + 0.80 * settings.decay.as_f32();
     let coupling = 0.06 + 0.44 * settings.diffusion.as_f32();
     let hp = 1.0 - (-std::f32::consts::TAU * settings.low_cut.as_f32() / rate).exp();
+    if io.controls.is_empty() {
+        let source = io.inputs[0];
+        let mix = settings.mix.as_f32();
+        let width = settings.width.as_f32();
+        let Some((left_line, right_line)) = io.history.split_at_mut_checked(io.history.len() / 2)
+        else {
+            return;
+        };
+        let (Some((pl, l)), Some((pr, r))) = (
+            left_line.split_at_mut_checked(pre),
+            right_line.split_at_mut_checked(pre),
+        ) else {
+            for frame in 0..io.out.len() / 2 {
+                let i = frame * 2;
+                let dry0 = stage_input(source, io.out, i);
+                let dry1 = stage_input(source, io.out, i + 1);
+                io.out[i] = finite_or_zero(dry0 * (1.0 - mix));
+                io.out[i + 1] = finite_or_zero(dry1 * (1.0 - mix));
+            }
+            return;
+        };
+        if l.is_empty() || r.is_empty() {
+            for frame in 0..io.out.len() / 2 {
+                let i = frame * 2;
+                let dry0 = stage_input(source, io.out, i);
+                let dry1 = stage_input(source, io.out, i + 1);
+                io.out[i] = finite_or_zero(dry0 * (1.0 - mix));
+                io.out[i + 1] = finite_or_zero(dry1 * (1.0 - mix));
+            }
+            return;
+        }
+        let delay_l = rate * room;
+        let delay_r = rate * room * 1.173;
+        let whole_l = (delay_l as usize) % l.len();
+        let frac_l = delay_l.fract();
+        let whole_r = (delay_r as usize) % r.len();
+        let frac_r = delay_r.fract();
+        let l_len = l.len();
+        let r_len = r.len();
+        let mut cur = *cursor;
+        let mut lo = *low;
+        let mut in_lo = *input_low;
+        for frame in 0..io.out.len() / 2 {
+            let i = frame * 2;
+            let dry = [
+                stage_input(source, io.out, i),
+                stage_input(source, io.out, i + 1),
+            ];
+            let pos = cur % l_len;
+            let newer_l = (pos + l_len - whole_l) % l_len;
+            let older_l = (newer_l + l_len - 1) % l_len;
+            let wet_l = l[newer_l] + (l[older_l] - l[newer_l]) * frac_l;
+            let pos_r = pos % r_len;
+            let newer_r = (pos_r + r_len - whole_r) % r_len;
+            let older_r = (newer_r + r_len - 1) % r_len;
+            let wet_r = r[newer_r] + (r[older_r] - r[newer_r]) * frac_r;
+            let mut input = dry;
+            if pre > 0 {
+                let pi = cur % pre;
+                input = [pl[pi], pr[pi]];
+                pl[pi] = dry[0];
+                pr[pi] = dry[1];
+            }
+            in_lo[0] = flush(in_lo[0] + hp * (input[0] - in_lo[0]));
+            input[0] -= in_lo[0];
+            lo[0] = flush(lo[0] + damping * (wet_l - lo[0]));
+            in_lo[1] = flush(in_lo[1] + hp * (input[1] - in_lo[1]));
+            input[1] -= in_lo[1];
+            lo[1] = flush(lo[1] + damping * (wet_r - lo[1]));
+            l[pos] = flush(input[0] + decay * ((1.0 - coupling) * lo[0] + coupling * lo[1]));
+            r[pos] = flush(input[1] + decay * ((1.0 - coupling) * lo[1] - coupling * lo[0]));
+            cur = cur.wrapping_add(1);
+            let mid = (wet_l + wet_r) * 0.5;
+            let side = (wet_l - wet_r) * 0.5 * width;
+            io.out[i] = finite_or_zero(dry[0] * (1.0 - mix) + finite_or_zero(mid + side) * mix);
+            io.out[i + 1] = finite_or_zero(dry[1] * (1.0 - mix) + finite_or_zero(mid - side) * mix);
+        }
+        *cursor = cur;
+        *low = lo;
+        *input_low = in_lo;
+        return;
+    }
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
         if reset {
             left.fill(0.0);
@@ -7078,6 +7244,17 @@ pub fn velocity_scaler(_prepared: &PreparedNode, state: &mut NodeState, io: &mut
     let sensitivity = io.timeline.rate.ramp(io.ramps, 0);
     let source = io.inputs[0];
     let mut held = *velocity;
+    if io.controls.is_empty() && ramp_is_constant(sensitivity) {
+        let s = sensitivity.first().copied().unwrap_or(1.0);
+        let scale = (1.0 - s) + s * held.as_f32();
+        for index in 0..io.out.len() {
+            let input = stage_input(source, io.out, index);
+            if let Some(sample) = io.out.get_mut(index) {
+                *sample = input * scale;
+            }
+        }
+        return;
+    }
     let mut due = 0_usize;
     let channels = io.channels.channels();
     for frame in 0..io.out.len() / channels {
@@ -7208,6 +7385,10 @@ pub fn copy(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
     let fading = matches!(state, NodeState::Sum { fade_total, .. } if *fade_total != 0)
         || !io.controls.is_empty();
     if !fading {
+        if source.len() == io.out.len() {
+            io.out.copy_from_slice(source);
+            return;
+        }
         for frame in 0..frames {
             for channel in 0..channels {
                 let read = frame * source_channels + channel.min(source_channels - 1);
@@ -7311,6 +7492,10 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         zero_sampler_outputs(io, 0);
         return;
     };
+    if *playback == Playback::Idle && io.controls.is_empty() && glide.is_settled(*prepared_glide) {
+        zero_sampler_outputs(io, 0);
+        return;
+    }
     let level = io.timeline.rate.ramp(io.ramps, 0);
     let sensitivity = io.timeline.rate.ramp(io.ramps, 1);
     let sustain_frames = SUSTAIN_FADE_FRAMES * u32::from(io.timeline.rate.multiplier());
@@ -8006,8 +8191,67 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
     let authored_level = level.as_f32();
     let authored_pan = pan.as_f32();
     let source = io.inputs[0];
+    let cv_in = io.inputs[1];
+    let (aux0, rest) = io.auxiliary.split_at_mut(1);
+    let mut out_l_buf = aux0[0].as_deref_mut();
+    let mut out_r_buf = rest[0].as_deref_mut();
+    if ramp_is_constant(levels) && ramp_is_constant(pans) {
+        let level_now = control_at(levels, 0, authored_level);
+        let pan_now = control_at(pans, 0, authored_pan);
+        let (gain_l, gain_r) = if pan_now.to_bits() == authored_pan.to_bits() {
+            (*left, *right)
+        } else {
+            dsp_math::pan_gains(pan_now)
+        };
+        for frame in 0..io.out.len() {
+            let cv = match cv_in {
+                InputBuffer::Unpatched => 1.0,
+                InputBuffer::Patched(values) => {
+                    let raw = values.get(frame).copied().unwrap_or(0.0);
+                    if !raw.is_finite() {
+                        0.0
+                    } else if *cv_bipolar {
+                        raw
+                    } else {
+                        raw.max(0.0)
+                    }
+                }
+                InputBuffer::InPlace => 0.0,
+            };
+            let raw_input = stage_input(source, io.out, frame);
+            let input = if raw_input.is_finite() {
+                raw_input
+            } else {
+                0.0
+            };
+            let raw_gain = level_now * cv;
+            let gain = if raw_gain.is_finite() { raw_gain } else { 0.0 };
+            let raw_scaled = input * gain;
+            let scaled = if raw_scaled.is_finite() {
+                raw_scaled
+            } else {
+                0.0
+            };
+            let l = scaled * gain_l;
+            let r = scaled * gain_r;
+            if let Some(sample) = io.out.get_mut(frame) {
+                *sample = (l + r) * 0.5;
+            }
+            if let Some(buf) = out_l_buf.as_deref_mut()
+                && let Some(out_l) = buf.get_mut(frame)
+            {
+                *out_l = l;
+            }
+            if let Some(buf) = out_r_buf.as_deref_mut()
+                && let Some(out_r) = buf.get_mut(frame)
+            {
+                *out_r = r;
+            }
+        }
+        return;
+    }
     for frame in 0..io.out.len() {
-        let cv = match io.inputs[1] {
+        let cv = match cv_in {
             InputBuffer::Unpatched => 1.0,
             InputBuffer::Patched(values) => {
                 let raw = values.get(frame).copied().unwrap_or(0.0);
@@ -8047,17 +8291,36 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         if let Some(sample) = io.out.get_mut(frame) {
             *sample = (l + r) * 0.5;
         }
-        if let Some(out_l) = io.auxiliary[0]
-            .as_deref_mut()
-            .and_then(|buf| buf.get_mut(frame))
+        if let Some(buf) = out_l_buf.as_deref_mut()
+            && let Some(out_l) = buf.get_mut(frame)
         {
             *out_l = l;
         }
-        if let Some(out_r) = io.auxiliary[1]
-            .as_deref_mut()
-            .and_then(|buf| buf.get_mut(frame))
+        if let Some(buf) = out_r_buf.as_deref_mut()
+            && let Some(out_r) = buf.get_mut(frame)
         {
             *out_r = r;
+        }
+    }
+}
+
+#[inline]
+fn apply_output_limiting(
+    value: f32,
+    limiting: crate::output::OutputLimiting,
+    threshold: f32,
+) -> f32 {
+    match limiting {
+        crate::output::OutputLimiting::Unbounded => value,
+        crate::output::OutputLimiting::HardClamp => value.clamp(-1.0, 1.0),
+        crate::output::OutputLimiting::SoftKnee => {
+            let magnitude = value.abs();
+            if magnitude > threshold {
+                let excess = magnitude - threshold;
+                value.signum() * (threshold + (1.0 - threshold) * (excess / (1.0 + excess)).tanh())
+            } else {
+                value
+            }
         }
     }
 }
@@ -8084,6 +8347,46 @@ pub fn voice_output(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         (side, InputBuffer::Unpatched) | (InputBuffer::Unpatched, side) => Some([side, side]),
         (l, r) => Some([l, r]),
     };
+    if io.controls.is_empty() && !*dither {
+        if *muted {
+            memory.reset();
+            io.out.fill(0.0);
+            return;
+        }
+        let frames = io.out.len() / 2;
+        let gl = *left;
+        let gr = *right;
+        let thresh = *threshold;
+        match split {
+            Some([InputBuffer::Patched(src_l), InputBuffer::Patched(src_r)]) => {
+                for frame in 0..frames {
+                    let idx = frame * 2;
+                    let raw_l = src_l.get(frame).copied().unwrap_or(0.0);
+                    let raw_r = src_r.get(frame).copied().unwrap_or(0.0);
+                    let vl = if raw_l.is_finite() { raw_l } else { 0.0 } * gl;
+                    let vr = if raw_r.is_finite() { raw_r } else { 0.0 } * gr;
+                    io.out[idx] = apply_output_limiting(vl, *limiting, thresh);
+                    io.out[idx + 1] = apply_output_limiting(vr, *limiting, thresh);
+                }
+                return;
+            }
+            None => {
+                if let InputBuffer::Patched(src) = io.inputs[0] {
+                    for frame in 0..frames {
+                        let idx = frame * 2;
+                        let raw_l = src.get(idx).copied().unwrap_or(0.0);
+                        let raw_r = src.get(idx + 1).copied().unwrap_or(0.0);
+                        let vl = if raw_l.is_finite() { raw_l } else { 0.0 } * gl;
+                        let vr = if raw_r.is_finite() { raw_r } else { 0.0 } * gr;
+                        io.out[idx] = apply_output_limiting(vl, *limiting, thresh);
+                        io.out[idx + 1] = apply_output_limiting(vr, *limiting, thresh);
+                    }
+                    return;
+                }
+            }
+            _ => {}
+        }
+    }
     let mut due = 0_usize;
     for index in 0..io.out.len() {
         let frame = index / 2;
@@ -10317,15 +10620,46 @@ pub fn voice_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
     choir(prepared, state, io);
 }
 
+/// Whether a monotone per-quantum parameter ramp holds one constant bit pattern.
+#[inline]
+fn ramp_is_constant(ramp: &[f32]) -> bool {
+    match (ramp.first(), ramp.last()) {
+        (Some(&first), Some(&last)) => first.to_bits() == last.to_bits(),
+        _ => true,
+    }
+}
+
 /// Render the native multi-waveform oscillator voice.
 pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (PreparedNode::Oscillator(prepared), NodeState::Oscillator(s)) = (prepared, state) else {
         return;
     };
+    let levels = io.timeline.rate.ramp(io.ramps, 0);
+    let mut mod_unpatched = true;
+    for port in 0..9 {
+        if !matches!(io.inputs[port], InputBuffer::Unpatched) {
+            mod_unpatched = false;
+            break;
+        }
+    }
+    if io.controls.is_empty() && s.glide.is_settled(prepared.glide) && mod_unpatched {
+        let (aux0, rest) = io.auxiliary.split_at_mut(1);
+        let (aux1, rest2) = rest.split_at_mut(1);
+        s.render_static_block(
+            prepared,
+            levels,
+            crate::voice::oscillator::OscillatorBlockOutputs {
+                mono: io.out,
+                left: aux0[0].as_deref_mut(),
+                right: aux1[0].as_deref_mut(),
+                phase: rest2[0].as_deref_mut(),
+            },
+        );
+        return;
+    }
     let pwm_connected = !matches!(io.inputs[2], InputBuffer::Unpatched)
         || !matches!(io.inputs[7], InputBuffer::Unpatched);
     let sync_connected = !matches!(io.inputs[4], InputBuffer::Unpatched);
-    let levels = io.timeline.rate.ramp(io.ramps, 0);
     let authored_level = prepared.settings.level.as_f32();
     let mut next = 0;
     for i in 0..io.out.len() {
@@ -10379,6 +10713,29 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     }
 }
 
+/// Extract a constant CV value when a control input is unpatched or holds one constant
+/// finite/bit-identical sample across the quantum.
+#[inline]
+fn constant_voice_cv(buffer: InputBuffer<'_>, frames: usize) -> Option<f32> {
+    match buffer {
+        InputBuffer::Unpatched => Some(0.0),
+        InputBuffer::Patched(values) => {
+            if values.len() < frames {
+                return None;
+            }
+            let first = values.first().copied().unwrap_or(0.0);
+            let bits = first.to_bits();
+            for index in 1..frames {
+                if values.get(index).copied().unwrap_or(0.0).to_bits() != bits {
+                    return None;
+                }
+            }
+            Some(if first.is_finite() { first } else { 0.0 })
+        }
+        InputBuffer::InPlace => None,
+    }
+}
+
 /// Render the native multimode and character filter voice.
 pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (PreparedNode::MultimodeFilter(prepared), NodeState::MultimodeFilter(s)) =
@@ -10390,6 +10747,36 @@ pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut
         io.timeline.rate.ramp(io.ramps, 0),
         io.timeline.rate.ramp(io.ramps, 1),
     );
+    let frames = io.out.len();
+    if io.controls.is_empty()
+        && ramp_is_constant(cutoffs)
+        && ramp_is_constant(resonances)
+        && let (Some(cutoff_cv), Some(res_cv)) = (
+            constant_voice_cv(io.inputs[1], frames),
+            constant_voice_cv(io.inputs[2], frames),
+        )
+    {
+        let cutoff_hz = control_at(cutoffs, 0, prepared.settings().cutoff.as_f32());
+        let resonance = control_at(resonances, 0, prepared.settings().resonance.as_f32());
+        let src = match io.inputs[0] {
+            InputBuffer::Patched(buf) => Some(buf),
+            InputBuffer::InPlace => None,
+            InputBuffer::Unpatched => Some(&[][..]),
+        };
+        s.render_static_block(
+            prepared,
+            crate::voice::filter::StaticFilterControls {
+                cutoff_hz,
+                resonance,
+                cutoff_cv,
+                res_cv,
+            },
+            src,
+            io.out,
+        );
+        s.flush_subnormals();
+        return;
+    }
     let mut next = 0;
     for i in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, i) {
@@ -10479,14 +10866,57 @@ pub fn mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
         io.out.fill(0.0);
         return;
     }
+    let master = f64::from(settings.master.as_f32());
+    let mut patched: [(&[f32], f64); 8] = [(&[], 0.0); 8];
+    let mut count = 0_usize;
+    let mut has_in_place = false;
+    for (port, gain) in settings.input_levels.iter().enumerate() {
+        match io.inputs[port] {
+            InputBuffer::Patched(buf) => {
+                patched[count] = (buf, f64::from(gain.as_f32()));
+                count += 1;
+            }
+            InputBuffer::InPlace => {
+                has_in_place = true;
+                break;
+            }
+            InputBuffer::Unpatched => {}
+        }
+    }
+    if !has_in_place {
+        let active = &patched[..count];
+        for (frame, dst) in io.out.iter_mut().enumerate() {
+            let mut sum = 0.0_f64;
+            for &(buf, gain) in active {
+                let raw = buf.get(frame).copied().unwrap_or(0.0);
+                let val = if raw.is_finite() { raw } else { 0.0 };
+                sum += f64::from(val) * gain;
+            }
+            let output = sum * master;
+            *dst = if settings.limiter_enabled {
+                if output == 0.0 {
+                    output as f32
+                } else {
+                    output.tanh() as f32
+                }
+            } else {
+                finite_audio(output as f32)
+            };
+        }
+        return;
+    }
     for frame in 0..io.out.len() {
         let mut sum = 0.0_f64;
         for (port, gain) in settings.input_levels.iter().enumerate() {
             sum += f64::from(voice_cv(io.inputs[port], io.out, frame)) * f64::from(gain.as_f32());
         }
-        let output = sum * f64::from(settings.master.as_f32());
+        let output = sum * master;
         io.out[frame] = if settings.limiter_enabled {
-            output.tanh() as f32
+            if output == 0.0 {
+                output as f32
+            } else {
+                output.tanh() as f32
+            }
         } else {
             finite_audio(output as f32)
         };

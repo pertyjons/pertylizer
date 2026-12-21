@@ -205,6 +205,13 @@ impl PreparedRenderer {
             .ops()
             .iter()
             .any(|op| matches!(op, PlanOp::Output { .. }));
+        let has_modulated_sample_rows =
+            modulated
+                .iter()
+                .zip(plan.parameter_targets())
+                .any(|(&is_mod, target)| {
+                    is_mod && matches!(target.rate, crate::plan::ControlRate::Sample)
+                });
 
         Ok(Self {
             producer_runtime: crate::producer_programs::ProducerRuntime::prepare(
@@ -247,6 +254,7 @@ impl PreparedRenderer {
             prepass_marks,
             record_instance,
             has_output,
+            has_modulated_sample_rows,
             event_scratch: vec![DueEvent::FILL; events_per_quantum.saturating_mul(quanta_per_call)],
             scratch_len: 0,
             quantum_counts: vec![0; quanta_per_call],

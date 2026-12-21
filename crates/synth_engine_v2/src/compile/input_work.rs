@@ -47,13 +47,14 @@ impl InputWorkShape {
     /// Count the same immutable IR and latency analysis without allocation or DSP.
     /// The schedule quote separately validates complete eligible latency coverage.
     pub fn for_graph(ir: &GraphIr, paths: &PathLatencies) -> Result<Self, PreparationStorageError> {
-        let voices = voices(ir)?;
-        let (mut voice_nodes, mut instances) = (0_usize, 0_usize);
+        let (mut voice_nodes, mut voice_buffers, mut instances) = (0_usize, 0_usize, 0_usize);
         for node in ir.nodes() {
             if ir.descriptor(node.kind()).is_some() {
-                instances = instances.max(instance_count(node.scope(), voices));
+                let count = scope_instances(ir, node.scope())?;
+                instances = instances.max(count);
                 if node.scope().is_voice() {
                     voice_nodes = add(voice_nodes, 1)?;
+                    voice_buffers = add(voice_buffers, count)?;
                 }
             }
         }
@@ -63,7 +64,7 @@ impl InputWorkShape {
             let target = ir
                 .node(edge.to().0)
                 .ok_or_else(|| STORAGE.capacity("input edge target"))?;
-            let count = instance_count(target.scope(), voices);
+            let count = scope_instances(ir, target.scope())?;
             if compensated(paths, edge.id()) {
                 aligned_edges = add(aligned_edges, 1)?;
                 aligned_buffers = add(aligned_buffers, count)?;
@@ -91,7 +92,7 @@ impl InputWorkShape {
         }
         Ok(Self::new(
             PreparationEntries::new(voice_nodes),
-            PreparationEntries::new(mul(voice_nodes, voices)?),
+            PreparationEntries::new(voice_buffers),
             PreparationEntries::new(aligned_edges),
             PreparationEntries::new(aligned_buffers),
             PreparationEntries::new(if aligned_edges == 0 { 0 } else { instances }),
@@ -111,11 +112,8 @@ fn add(a: usize, b: usize) -> Result<usize, PreparationStorageError> {
 fn mul(a: usize, b: usize) -> Result<usize, PreparationStorageError> {
     a.checked_mul(b).ok_or_else(layout)
 }
-fn voices(ir: &GraphIr) -> Result<usize, PreparationStorageError> {
-    usize::try_from(ir.voice_instances().get()).map_err(|_| layout())
-}
-const fn instance_count(scope: ExecutionScope, voices: usize) -> usize {
-    if scope.is_voice() { voices } else { 1 }
+fn scope_instances(ir: &GraphIr, scope: ExecutionScope) -> Result<usize, PreparationStorageError> {
+    usize::try_from(ir.scope_voice_instances(scope).get()).map_err(|_| layout())
 }
 fn compensated(paths: &PathLatencies, edge: EdgeId) -> bool {
     paths
@@ -453,11 +451,10 @@ impl Work {
             additional: Scratch::new(shape.additional, "additional input buffers")?,
             outs: Scratch::new(shape.instances, "authored output buffers")?,
         };
-        let voices = voices(ir)?;
         let mut at = 0;
         for node in ir.nodes() {
             if node.scope().is_voice() && ir.descriptor(node.kind()).is_some() {
-                let capacity = Span::from_len(at, voices)?;
+                let capacity = Span::from_len(at, scope_instances(ir, node.scope())?)?;
                 let _ = capacity.slice(&work.voice_slots.payload)?;
                 at = capacity.end.get();
                 STORAGE.push(
@@ -486,7 +483,7 @@ impl Work {
                 let target = ir
                     .node(edge.to().0)
                     .ok_or_else(|| STORAGE.capacity("input edge target"))?;
-                let capacity = Span::from_len(at, instance_count(target.scope(), voices))?;
+                let capacity = Span::from_len(at, scope_instances(ir, target.scope())?)?;
                 let _ = capacity.slice(&work.aligned.payload)?;
                 at = capacity.end.get();
                 STORAGE.push(

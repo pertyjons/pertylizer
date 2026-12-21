@@ -35,7 +35,9 @@ impl CompiledPlan {
             note_magnitudes: NoteMagnitudeTarget, prepared_tunings: crate::tuning::PreparedTuning,
             prepared_samples: crate::sample::PreparedSample, note_producer_ranges: HeldNoteCount,
             note_producer_holds: EventCount, voice_group_grants: crate::ir::VoiceGroupGrant,
-            authored_sources: crate::ir::AuthoredSourceDeclaration, instance_groups: NodeSlot, sum_groups: NodeSlot,
+            authored_sources: crate::ir::AuthoredSourceDeclaration, instance_groups: NodeSlot,
+            instance_group_owners: VoiceGroupIndex, sum_groups: NodeSlot,
+            sum_group_owners: VoiceGroupIndex, voice_identity_map: VoiceIdentityEntry,
             delayed_modulation_voices: Option<VoiceInstanceIndex>,
         );
         bytes = STORAGE.add(
