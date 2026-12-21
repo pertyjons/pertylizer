@@ -260,6 +260,22 @@ a format change and needs approval.
   (such as `sampler/direction = PingPong`).
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
+- **Real-time structural live reload.** Arrangement playback streams live
+  parameter, drag-preview, and mixer edits on the audio thread (`ed21933c`,
+  `8c29b7a6`), while topology, module, cable, and note edits still require
+  recompiling/restarting playback. Wiring state-preserving plan replacement
+  with crossfaded reload into Studio remains open.
+- **Audio settings and render budgets.** Settings → Audio is not yet
+  connected. Exposing user-configurable buffer/latency targets and Core V2
+  admission budgets (such as voice and `max_observation_taps` limits) remains
+  open alongside the existing adaptive render-ahead and CPU advisory.
+- **Note Inspector follow-ups and pattern preview.** Per-note `legato`,
+  `glide`, and `vibrato` are editable in Note Inspector and auditioned
+  natively in arrangement playback (`71302519`). Remaining read-only
+  expression fields (`accent`, `gate`, `ghost`, `probability`), `ornament`
+  editing, `Make unique` for existing placements, and articulated pattern
+  preview (`Bar::read` still requires plain notes) remain open. See
+  [inspector-plan.md](inspector-plan.md).
 - **Not connected.** Settings → Audio, Help → About and
   the module kebab menu's settings. The [workspace plan](workspace-plan.md)
   distinguishes layout previews from connected workflows.

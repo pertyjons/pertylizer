@@ -29,6 +29,19 @@ editing operations and a bound test pattern for the
 [Studio walkthrough](../../crates/pertylizer-studio/NEXT.md#note-grid)
 and continue with Mod Grid in [view priority order](ROADMAP.md#view-priorities).
 
+### Studio real-time playback and articulation status
+
+Real-time arrangement streaming with live parameter/mixer edits (`ed21933c`),
+Core V2 hot-path optimization with adaptive buffering and CPU advisory
+(`8c29b7a6`), and end-to-end per-note `legato`, `glide`, and `vibrato` across
+`synth_engine_v2`, `synth_native_render`, and Studio Note Inspector (`71302519`)
+are merged on `main`. Open Studio follow-ups — structural live reload during
+playback, Settings → Audio and configurable render budgets, per-track mixer
+meters, remaining Note Inspector expression/ornament fields, articulated
+pattern preview, and `Make unique` — are tracked in
+[Studio open work](../../crates/pertylizer-studio/NEXT.md#open-work) and
+[Mixer backlog](../../crates/pertylizer-studio/NEXT.md#mixer-backlog).
+
 ## Native catalogue completion (ADR-0104) — complete
 
 The [catalogue completion record](native-catalogue-completion.md#completion-record)

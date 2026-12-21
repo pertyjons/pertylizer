@@ -30,12 +30,20 @@ All engine, V2, file format and dependency work stays outside this worktree.
   automation, editing graph bindings and inspecting automation tracks
   are outside this Studio slice.
 
-## Deferred engine and operation work
+## Engine integration status and remaining work
 
-These are follow-up questions for the respective owners. They do not
-authorize changes outside Studio. [NativeIntent::prepare](../synth_native_render/src/owned_patch_sources.rs)
-currently refuses shaped legato, glide and vibrato. Instrument glide and
-voice mode do not establish per-note support.
+Per-note `legato`, `glide`, and `vibrato` are now implemented end-to-end in
+`synth_engine_v2`, [NativeIntent::prepare](../synth_native_render/src/owned_patch_sources.rs),
+and Studio Note Inspector (`71302519`), and auditioned natively in arrangement
+playback. Remaining open items:
+
+- Unlock editing for `accent`, `gate`, `ghost`, `probability`, and `ornament`
+  in Note Inspector (currently displayed read-only while preserved across edits).
+- Decide whether [pattern preview](src/app/audition/sequence.rs) (`Bar::read`)
+  should support articulated notes or stay plain-only while arrangement playback
+  remains the native audition path.
+- Add an operation-boundary `Make unique` action for existing placements
+  (copying owned references and retargeting without breaking placement identity).
 
 ### Existing V2 behavior to retain
 
