@@ -37,6 +37,17 @@ impl RecordingContext for ArmContext {
         } = draft;
         note_pin_bytes(base)
     }
+    fn projection_retained_bytes(
+        projection: &OwnedNoteProjection,
+    ) -> Result<RecordingBytes, RecordingError> {
+        projection
+            .notes
+            .capacity()
+            .checked_mul(size_of::<ProjectedRecordedNote>())
+            .and_then(|n| u64::try_from(n).ok())
+            .map(RecordingBytes::new)
+            .ok_or(RecordingError::Capacity("note projection byte arithmetic"))
+    }
     fn acknowledges_original_tempo(draft: &CommitDraft) -> bool {
         draft.acknowledge_original_tempo
     }
@@ -194,7 +205,7 @@ fn note_context_pin(context: &ArmContext) -> Result<RecordingBytes, RecordingErr
     } = context;
     note_pin_bytes(base)
 }
-fn note_pin_bytes(snapshot: &ProjectSnapshot) -> Result<RecordingBytes, RecordingError> {
+pub(super) fn note_pin_bytes(snapshot: &ProjectSnapshot) -> Result<RecordingBytes, RecordingError> {
     retained_pin_bytes(snapshot)
         .map(RecordingBytes::new)
         .ok_or(RecordingError::Capacity("note snapshot pin arithmetic"))
@@ -239,7 +250,7 @@ pub(super) fn quantize(
 /// application preparation allocates them. Only CommitNotes enters this seam.
 /// The bound uses the actual maximum-width serialized Note shape, not a guessed
 /// per-note constant; replacement can only reduce the encoded document size.
-fn check_note_preparation(
+pub(super) fn check_note_preparation(
     snapshot: &crate::authoring::revision::ProjectSnapshot,
     edit: &AtomicEdit,
     limits: RecordingLimits,

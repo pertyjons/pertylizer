@@ -107,6 +107,18 @@ impl<E: RecordedPcmEvidence> RecordingContext for RecordingIntent<E> {
             ),
         }
     }
+    fn projection_retained_bytes(
+        projection: &RecordingProjection<E>,
+    ) -> Result<RecordingBytes, RecordingError> {
+        match projection {
+            RecordingProjection::Notes(projection) => {
+                ArmContext::projection_retained_bytes(projection)
+            }
+            RecordingProjection::Audio(projection) => with_payload::<OwnedAudioProjection<E>>(
+                AudioArmContext::<E>::projection_retained_bytes(projection)?,
+            ),
+        }
+    }
     fn acknowledges_original_tempo(draft: &RecordingDraft) -> bool {
         match draft {
             RecordingDraft::Notes(draft) => ArmContext::acknowledges_original_tempo(draft),

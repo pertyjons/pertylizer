@@ -3,11 +3,33 @@ use crate::quantities::ProjectionTickCount;
 use crate::tempo::{MusicalTick, TempoError, TempoMap};
 use crate::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
 
-pub(in crate::recording) struct ProjectionTable {
+#[must_use]
+pub struct ProjectionTable {
     start: MusicalTick,
     positions: Box<[PlanPosition]>,
 }
 impl ProjectionTable {
+    /// Certify and prepare a bounded forward-law inverse table over `[start, end]`
+    /// off-thread (`TAKE-INV-004`). Every integer tick in the closed interval is
+    /// verified nondecreasing under `tempo.position_of`.
+    pub fn prepare_bounded(
+        tempo: &TempoMap,
+        start: MusicalTick,
+        end: MusicalTick,
+        max_ticks: ProjectionTickCount,
+        max_bytes: crate::quantities::PreparedBytes,
+    ) -> Result<Self, FrameProjectionError> {
+        let count = Self::count(start, end, max_ticks)?;
+        Self::prepare(
+            tempo,
+            start,
+            count,
+            AllocationBudget {
+                occupied: crate::quantities::PreparedBytes::measured(0),
+                limit: max_bytes,
+            },
+        )
+    }
     pub(in crate::recording) fn count(
         start: MusicalTick,
         end: MusicalTick,
@@ -70,10 +92,13 @@ impl ProjectionTable {
             positions: positions.into_boxed_slice(),
         })
     }
-    pub(in crate::recording) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.positions.len()
     }
-    pub(in crate::recording) fn lookup_time(
+    pub fn is_empty(&self) -> bool {
+        self.positions.is_empty()
+    }
+    pub fn lookup_time(
         &self,
         anchor: StreamAnchor,
         time: SampleTime,
@@ -89,10 +114,7 @@ impl ProjectionTable {
         }
         self.lookup(position)
     }
-    pub(in crate::recording) fn lookup(
-        &self,
-        position: PlanPosition,
-    ) -> Result<TickProjection, FrameProjectionError> {
+    pub fn lookup(&self, position: PlanPosition) -> Result<TickProjection, FrameProjectionError> {
         let Some((&first, &last)) = self.positions.first().zip(self.positions.last()) else {
             return Err(FrameProjectionError::OutsideTable { position });
         };

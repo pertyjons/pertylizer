@@ -46,7 +46,7 @@ unit!(NativeFrameError, i64, as_i64);
 
 /// Backend-local source generation and performed occurrence, qualified by the
 /// retained capture capability. Neither is a canonical project identity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
 pub struct RecordedSourceGeneration(std::num::NonZeroU64);
 impl RecordedSourceGeneration {
@@ -61,7 +61,7 @@ impl RecordedSourceGeneration {
         self.0.get()
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
 pub struct RecordedOccurrenceOrdinal(std::num::NonZeroU64);
 impl RecordedOccurrenceOrdinal {
@@ -76,7 +76,7 @@ impl RecordedOccurrenceOrdinal {
         self.0.get()
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
 pub struct RecordedOccurrence {
     source: RecordedSourceGeneration,

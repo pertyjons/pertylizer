@@ -19,6 +19,9 @@ pub trait RecordingContext: sealed::Context {
     fn arm_retained_bytes(&self) -> Result<RecordingBytes, RecordingError>;
     fn first_draft_retained_bytes(&self) -> Result<RecordingBytes, RecordingError>;
     fn draft_retained_bytes(draft: &Self::Draft) -> Result<RecordingBytes, RecordingError>;
+    fn projection_retained_bytes(
+        projection: &Self::Projection,
+    ) -> Result<RecordingBytes, RecordingError>;
     fn acknowledges_original_tempo(draft: &Self::Draft) -> bool;
     fn validate_arm(&self) -> Result<(), RecordingError>;
     fn validate_draft(&self, draft: &Self::Draft, first: bool) -> Result<(), RecordingError>;

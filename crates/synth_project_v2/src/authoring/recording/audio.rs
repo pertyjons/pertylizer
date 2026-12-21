@@ -306,6 +306,11 @@ impl<E: RecordedPcmEvidence> RecordingContext for AudioArmContext<E> {
         } = draft;
         retention(base, material.metadata_bytes()?.as_u64())
     }
+    fn projection_retained_bytes(
+        projection: &OwnedAudioProjection<E>,
+    ) -> Result<RecordingBytes, RecordingError> {
+        projection.retained_bytes()
+    }
     fn acknowledges_original_tempo(draft: &ImportRecordedAudio) -> bool {
         draft.acknowledge_original_tempo
     }

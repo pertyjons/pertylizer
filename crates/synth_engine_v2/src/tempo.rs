@@ -222,7 +222,7 @@ pub struct TempoMap {
 }
 
 impl TempoMap {
-    pub(crate) const fn sample_rate(&self) -> SampleRate {
+    pub const fn sample_rate(&self) -> SampleRate {
         self.sample_rate
     }
     pub(crate) fn bytes_held(&self) -> usize {

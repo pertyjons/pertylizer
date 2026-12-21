@@ -383,6 +383,49 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     ) -> Result<AttemptCapability, RecordingError> {
         Ok(self.row(self.index(capture)?)?.attempt.clone())
     }
+    /// Perform a bounded off-thread preview projection of a sealed, complete, quiescent take
+    /// (e.g., for pass selection and carry-out inspection).
+    ///
+    /// Calls `refresh` to verify current backend quality/quiescence (which may advance
+    /// `QualityVersion` if backend quality changed) and `backend.project` bounded by
+    /// `self.limits.projection_bytes`, without advancing attempt custody or modifying
+    /// `row.projection`. Commit still re-verifies quality and projects under
+    /// `prepare_commit` / `publish_commit`.
+    pub fn project_for_preview(
+        &mut self,
+        capture: &CaptureCapability,
+    ) -> Result<<B::Context as RecordingContext>::Projection, RecordingError> {
+        let index = self.index(capture)?;
+        self.refresh(index)?;
+        if self.backend.has_active_capture() {
+            return Err(RecordingError::ActiveCapture);
+        }
+        let row = self.row(index)?;
+        if row.prepared.is_some() {
+            return Err(RecordingError::Busy);
+        }
+        if row
+            .result
+            .as_ref()
+            .is_some_and(|result| result.effect() != OperationEffect::None)
+        {
+            return Err(RecordingError::Intent("successful capture is terminal"));
+        }
+        if row.observation.state != CaptureState::Complete
+            || row.observation.saturated
+            || !row.observation.sources_quiescent
+        {
+            return Err(RecordingError::Unresolved);
+        }
+        let take = row.take;
+        let projection = self.backend.project(take, self.limits)?;
+        if B::Context::projection_retained_bytes(&projection)?.as_u64()
+            > self.limits.projection_bytes.as_u64()
+        {
+            return Err(RecordingError::Capacity("preview projection storage"));
+        }
+        Ok(projection)
+    }
     pub fn result_acknowledgement(
         &self,
         binding: &ResultBinding,

@@ -90,6 +90,11 @@ impl RecordingContext for MetadataContext {
             .override_bytes
             .unwrap_or_else(|| retention(&draft.notes.base, draft.text.capacity())))
     }
+    fn projection_retained_bytes(
+        projection: &TrackedProjection,
+    ) -> Result<RecordingBytes, RecordingError> {
+        ArmContext::projection_retained_bytes(&projection.notes)
+    }
     fn acknowledges_original_tempo(draft: &MetadataDraft) -> bool {
         ArmContext::acknowledges_original_tempo(&draft.notes)
     }

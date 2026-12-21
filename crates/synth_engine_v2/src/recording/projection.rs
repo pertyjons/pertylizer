@@ -8,7 +8,7 @@ use crate::{
     tempo::{MusicalTick, TempoError},
     time::{FrameDelta, PlanPosition, SampleTime, TimeError},
 };
-pub(in crate::recording) use table::ProjectionTable;
+pub use table::ProjectionTable;
 use thiserror::Error;
 
 /// A nearest musical tick and its signed forward-frame error, before grid snapping.

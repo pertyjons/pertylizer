@@ -649,6 +649,17 @@ pub use arrangement_playback::{
     ArrangementPlayback, ArrangementProgress, PreparedArrangementProgram, ReplaceAttempt,
     ReplaceCompiledAttempt, ReplacementStatus,
 };
+#[cfg(not(test))]
+#[path = "pattern_loop.rs"]
+pub mod pattern_loop;
+#[cfg(not(test))]
+pub use pattern_loop::{
+    LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource, LoopPassIndex, LoopPosition,
+    LoopWrapCount, MappedInputPosition, MonitorDispatchOutcome, MonitorRefusalReason, OverlayNote,
+    OverlayTakeId, OverlayUpdateReport, PatternLoopPlayback, PatternLoopProgress,
+    PatternLoopWindow, PatternPlaybackDiagnostic, PatternUpdateClassification,
+    PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck, classify_pattern_update,
+};
 
 #[cfg(test)]
 mod tests {

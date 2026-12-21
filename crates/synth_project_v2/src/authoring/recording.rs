@@ -3,6 +3,8 @@ mod audio;
 pub use audio::*;
 mod backend;
 mod context;
+mod loop_notes;
+pub use loop_notes::*;
 mod mixed;
 mod notes;
 pub use context::RecordingContext;
