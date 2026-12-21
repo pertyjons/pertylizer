@@ -282,7 +282,8 @@ fn synthetic_multi_instrument_scaling_metrics_and_determinism()
 
     // Print summary for easy inspection under `--nocapture` and assert linear scaling falsifier.
     let base_ops = rows[0].1.node_ops as f64;
-    let base_taps = rows[0].1.taps;
+    let master_taps = 1_usize; // One shared MasterMonitor tap per project.
+    let per_instrument_taps = rows[0].1.taps - master_taps;
     for (count, metrics, digest) in &rows {
         let ratio = metrics.node_ops as f64 / base_ops;
         println!(
@@ -303,8 +304,8 @@ fn synthetic_multi_instrument_scaling_metrics_and_determinism()
         );
         assert_eq!(
             metrics.taps,
-            base_taps * count,
-            "observation taps must scale linearly with identical instruments"
+            per_instrument_taps * count + master_taps,
+            "observation taps must scale linearly with identical instruments plus one shared master monitor tap"
         );
     }
     Ok(())

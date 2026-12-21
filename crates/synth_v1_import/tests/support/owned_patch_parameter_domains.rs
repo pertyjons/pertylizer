@@ -1337,10 +1337,21 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
                 description: String::new(),
                 definition: serde_json::from_str(&json!({variant:config}).to_string()).unwrap(),
             };
-            assert!(
-                owned_patch::refuses_unavailable_parameter_routes(&node),
-                "{variant} needs an executable fixture"
+            let is_observer = matches!(
+                variant,
+                "oscilloscope" | "signal_monitor" | "spectrum_analyzer" | "level_meter"
             );
+            if is_observer {
+                assert!(
+                    !owned_patch::refuses_unavailable_parameter_routes(&node),
+                    "{variant} observer must compile as a passive tap node"
+                );
+            } else {
+                assert!(
+                    owned_patch::refuses_unavailable_parameter_routes(&node),
+                    "{variant} needs an executable fixture"
+                );
+            }
             let modulation = captured_dsp_source(&modulation_cases::source());
             let mut candidate = modulation.document().candidate();
             let source = candidate.instruments[0]
@@ -1372,10 +1383,6 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
                     })
                 ),
                 "{variant} needs a modulation fixture"
-            );
-            let is_observer = matches!(
-                variant,
-                "oscilloscope" | "signal_monitor" | "spectrum_analyzer" | "level_meter"
             );
             for field in fields(variant) {
                 assert!(

@@ -2,6 +2,7 @@
 //! seamless Q-frame crossfade replacement on structural edits.
 
 use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue};
+use super::observation::ObservationMap;
 use super::{offline_export, preparation, selected_sources};
 use crate::owned_patch::{MixPolicy, compile, sources};
 use std::collections::BTreeMap;
@@ -14,15 +15,16 @@ use synth_engine_v2::{
             transfer::{
                 PreparedSessionCommand, SessionAudio, SessionControl, SessionTransferLimits,
                 replacement::{
-                    PlanReplacementOutcome, PreparedPlanReplacement, RunningEditMode,
-                    RunningReplacementRequest,
+                    ObservationAdmission, PlanReplacementOutcome, PreparedPlanReplacement,
+                    RunningEditMode, RunningReplacementRequest,
                 },
             },
         },
     },
+    observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
     plan::CompiledPlan,
     profile::HostProfile,
-    quantities::{ChannelLayout, EventCount, PreparedBytes},
+    quantities::{ChannelLayout, EventCount, PreparedBytes, TapCount},
     render::AudioBlockMut,
     schedule::exact::AdmittedExactCompiledStream,
     tempo::{MusicalTick, TempoMap},
@@ -37,6 +39,7 @@ use synth_project_v2::{
 };
 
 const PARAM_BUDGET: PreparedBytes = PreparedBytes::measured(4 << 20);
+const OBSERVATION_HANDOFF_BUDGET: PreparedBytes = PreparedBytes::measured(1 << 20);
 const REPLACEMENT_TIMELINE_LIMIT: u32 = 131_072;
 
 fn rendering(reason: impl std::fmt::Display) -> JobError {
@@ -103,6 +106,7 @@ pub struct PreparedArrangementProgram {
     end_tick: SongTick,
     end_frame: FrameCount,
     params: LiveParameterTable,
+    observation: ObservationMap,
     host: HostProfile,
     rate: DeviceSampleRate,
 }
@@ -138,6 +142,7 @@ impl PreparedArrangementProgram {
             return Err(preparation("arrangement has zero frames"));
         }
         let params = LiveParameterTable::for_program(snapshot, &program, rate);
+        let observation = ObservationMap::for_program(snapshot, &program);
         let plan = std::sync::Arc::clone(program.shared_plan());
         let stream = program.notes().stream().try_copy().map_err(preparation)?;
         Ok(Box::new(Self {
@@ -147,6 +152,7 @@ impl PreparedArrangementProgram {
             end_tick,
             end_frame,
             params,
+            observation,
             host,
             rate,
         }))
@@ -156,6 +162,11 @@ impl PreparedArrangementProgram {
     #[must_use]
     pub fn plan(&self) -> &CompiledPlan {
         &self.plan
+    }
+
+    /// Resolved observation tap map for this compiled arrangement.
+    pub fn observation(&self) -> &ObservationMap {
+        &self.observation
     }
 }
 
@@ -225,10 +236,12 @@ struct PendingReplacement {
     fading: bool,
     fade_remaining: usize,
     fade_musical_pos: u64,
+    plan: std::sync::Arc<CompiledPlan>,
     clock: TempoMap,
     end_tick: SongTick,
     end_frame: FrameCount,
     params: LiveParameterTable,
+    observation: ObservationMap,
     param_warning: Option<String>,
     /// Active overrides that must persist across future seeks/loops once installed.
     active_overrides: BTreeMap<LiveParameterTarget, ActiveOverride>,
@@ -244,6 +257,7 @@ struct PendingReplacement {
 pub struct ArrangementPlayback {
     control: SessionControl,
     audio: SessionAudio,
+    plan: std::sync::Arc<CompiledPlan>,
     clock: TempoMap,
     end_tick: SongTick,
     end_frame: FrameCount,
@@ -251,6 +265,8 @@ pub struct ArrangementPlayback {
     host: HostProfile,
     transfers: SessionTransferLimits,
     params: LiveParameterTable,
+    observation: ObservationMap,
+    observers: Option<ObservationSubscriptions>,
     param_warning: Option<String>,
     version: Option<UpdateVersion>,
     /// Live overrides currently active on the playing session, republished after any
@@ -296,10 +312,12 @@ impl ArrangementPlayback {
             end_tick,
             end_frame,
             mut params,
+            observation,
             host,
             rate,
         } = *compiled;
         let transfers = session_transfers()?;
+        let active_plan = std::sync::Arc::clone(&plan);
         let (mut control, mut audio) =
             SessionControl::prepare_exact(plan, stream, host, transfers).map_err(preparation)?;
 
@@ -321,6 +339,7 @@ impl ArrangementPlayback {
         Ok(Self {
             control,
             audio,
+            plan: active_plan,
             clock,
             end_tick,
             end_frame,
@@ -328,6 +347,8 @@ impl ArrangementPlayback {
             host,
             transfers,
             params,
+            observation,
+            observers: None,
             param_warning,
             version: None,
             active_overrides: BTreeMap::new(),
@@ -356,6 +377,52 @@ impl ArrangementPlayback {
 
     pub fn parameter_warning(&self) -> Option<&str> {
         self.param_warning.as_deref()
+    }
+
+    /// Compiled Sound Core plan currently active on this arrangement playback session.
+    ///
+    /// While a running replacement crossfade is active, returns the incoming successor plan
+    /// so new telemetry subscriptions align with the already-switched producer.
+    #[must_use]
+    pub fn plan(&self) -> &CompiledPlan {
+        match &self.pending_replacement {
+            Some(pending) if pending.fading => &pending.plan,
+            _ => &self.plan,
+        }
+    }
+
+    /// Resolved authored-to-tap map for the currently active arrangement plan.
+    ///
+    /// While a running replacement crossfade is active, returns the incoming successor map.
+    pub fn observation(&self) -> &ObservationMap {
+        match &self.pending_replacement {
+            Some(pending) if pending.fading => &pending.observation,
+            _ => &self.observation,
+        }
+    }
+
+    /// Arm lock-free cross-thread telemetry streaming over this session's declared taps.
+    ///
+    /// Returns the non-real-time [`TelemetryConsumer`] that can subscribe, unsubscribe, and
+    /// read decimated tap frames concurrently while [`Self::render`] runs. Survives running
+    /// structural plan replacements automatically.
+    pub fn enable_telemetry(
+        &mut self,
+        slot_capacity: TapCount,
+    ) -> Result<TelemetryConsumer, JobError> {
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot enable telemetry while a plan replacement is in flight",
+            ));
+        }
+        let mut store =
+            ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
+        let (producer, consumer) =
+            TelemetryTransport::prepare(&self.host, &self.plan, slot_capacity)
+                .map_err(preparation)?;
+        store.attach_telemetry(producer);
+        self.observers = Some(store);
+        Ok(consumer)
     }
 
     fn active_params(&self) -> &LiveParameterTable {
@@ -697,8 +764,10 @@ impl ArrangementPlayback {
             end_tick: new_end_tick,
             end_frame: new_end_frame,
             params: mut new_params,
+            observation: new_observation,
             ..
         } = *compiled;
+        let next_plan = std::sync::Arc::clone(&plan);
 
         // Validate overrides for targets that still exist before consuming a replacement credit.
         let mut validated_overrides = Vec::new();
@@ -770,16 +839,50 @@ impl ArrangementPlayback {
             }
         }
 
+        if let Some(observers) = self.observers.as_mut() {
+            let mut admission = ObservationAdmission::from(observers.prepare_handoff(
+                &self.plan,
+                &next_plan,
+                OBSERVATION_HANDOFF_BUDGET,
+            ));
+            if let Some(telemetry) = observers.telemetry_mut() {
+                let _ = telemetry.take_retired_handoff();
+                match telemetry.prepare_handoff_mapped(
+                    &self.plan,
+                    &next_plan,
+                    OBSERVATION_HANDOFF_BUDGET,
+                    |old_slot| self.observation.remap_slot(old_slot, &new_observation),
+                ) {
+                    Ok(handoff) => {
+                        let _ = telemetry.stage_handoff(handoff);
+                    }
+                    Err(error) => {
+                        // ADR-0084: failed observation preparation never rejects an admitted sound
+                        // replacement. Carry the refusal into installation so active subscriptions
+                        // end cleanly while the sound edit proceeds.
+                        let _ = telemetry.clear_staged_handoff();
+                        admission = ObservationAdmission::Refused(error);
+                    }
+                }
+            }
+            if let Err(error) = candidate.attach_observation(admission) {
+                let _ = self.control.cancel_replacement(candidate);
+                return Err(preparation(error));
+            }
+        }
+
         self.version = planned_version;
         self.pending_replacement = Some(PendingReplacement {
             candidate,
             fading: false,
             fade_remaining: 0,
             fade_musical_pos: 0,
+            plan: next_plan,
             clock: new_clock,
             end_tick: new_end_tick,
             end_frame: new_end_frame,
             params: new_params,
+            observation: new_observation,
             param_warning,
             active_overrides: next_active_overrides,
             deferred_overrides,
@@ -793,25 +896,32 @@ impl ArrangementPlayback {
     ) -> Result<ReplacementStatus, JobError> {
         let PendingReplacement {
             candidate,
+            plan,
             clock,
             end_tick,
             end_frame,
             params,
+            observation,
             param_warning,
             active_overrides,
             deferred_overrides,
             ..
         } = pending;
+        if let Some(telemetry) = self.observers.as_mut().and_then(|o| o.telemetry_mut()) {
+            let _ = telemetry.take_retired_handoff();
+        }
         let receipt = self
             .control
             .collect_replacement(candidate)
             .map_err(|(_, error)| rendering(error))?;
         match receipt.outcome {
             PlanReplacementOutcome::Installed(snapshot) => {
+                self.plan = plan;
                 self.clock = clock;
                 self.end_tick = end_tick;
                 self.end_frame = end_frame;
                 self.params = params;
+                self.observation = observation;
                 self.param_warning = param_warning;
                 self.active_overrides = active_overrides;
                 if let PlaybackState::Playing(anchor) = snapshot.playback {
@@ -939,7 +1049,9 @@ impl ArrangementPlayback {
                         ChannelLayout::Stereo,
                     )
                     .map_err(rendering)?;
-                    self.audio.render(block).map_err(rendering)?;
+                    self.audio
+                        .render_observed(block, self.observers.as_mut())
+                        .map_err(rendering)?;
                     self.audio_frames_pulled = self
                         .audio_frames_pulled
                         .checked_add(carry)
@@ -975,7 +1087,9 @@ impl ArrangementPlayback {
                             let slice = &mut samples[offset * 2..(offset + step) * 2];
                             let block = AudioBlockMut::new(slice, step, ChannelLayout::Stereo)
                                 .map_err(rendering)?;
-                            self.audio.render(block).map_err(rendering)?;
+                            self.audio
+                                .render_observed(block, self.observers.as_mut())
+                                .map_err(rendering)?;
                             step
                         }
                         Ok(_) | Err(_) => {
@@ -987,14 +1101,26 @@ impl ArrangementPlayback {
                                 };
                             let mut pending =
                                 self.pending_replacement.take().ok_or(JobError::State)?;
-                            let candidate =
+                            let candidate = if let Some(observers) = self.observers.as_mut() {
+                                match self.audio.begin_running_replacement_observed(
+                                    pending.candidate,
+                                    observers,
+                                ) {
+                                    Ok(cand) => cand,
+                                    Err((cand, error)) => {
+                                        let _ = self.control.cancel_replacement(cand);
+                                        return Err(rendering(error));
+                                    }
+                                }
+                            } else {
                                 match self.audio.begin_running_replacement(pending.candidate) {
                                     Ok(cand) => cand,
                                     Err((cand, error)) => {
                                         let _ = self.control.cancel_replacement(cand);
                                         return Err(rendering(error));
                                     }
-                                };
+                                }
+                            };
                             pending.candidate = candidate;
                             if pending.candidate.outcome().is_some() {
                                 replacement_event = Some(self.finish_replacement(pending)?);
@@ -1026,9 +1152,19 @@ impl ArrangementPlayback {
                         let slice = &mut samples[offset * 2..(offset + emit_step) * 2];
                         let block = AudioBlockMut::new(slice, emit_step, ChannelLayout::Stereo)
                             .map_err(rendering)?;
-                        self.audio
-                            .render_running_replacement(&mut pending.candidate, block)
-                            .map_err(rendering)?;
+                        if let Some(observers) = self.observers.as_mut() {
+                            self.audio
+                                .render_running_replacement_observed(
+                                    &mut pending.candidate,
+                                    block,
+                                    observers,
+                                )
+                                .map_err(rendering)?;
+                        } else {
+                            self.audio
+                                .render_running_replacement(&mut pending.candidate, block)
+                                .map_err(rendering)?;
+                        }
                         pending.fade_remaining = pending.fade_remaining.saturating_sub(emit_step);
                         pending.fade_musical_pos = pending
                             .fade_musical_pos
@@ -1049,9 +1185,19 @@ impl ArrangementPlayback {
                             ChannelLayout::Stereo,
                         )
                         .map_err(rendering)?;
-                        self.audio
-                            .render_running_replacement(&mut pending.candidate, block)
-                            .map_err(rendering)?;
+                        if let Some(observers) = self.observers.as_mut() {
+                            self.audio
+                                .render_running_replacement_observed(
+                                    &mut pending.candidate,
+                                    block,
+                                    observers,
+                                )
+                                .map_err(rendering)?;
+                        } else {
+                            self.audio
+                                .render_running_replacement(&mut pending.candidate, block)
+                                .map_err(rendering)?;
+                        }
                         pending.fade_remaining = 0;
                         discarded_fade =
                             u64::try_from(discard_frames).map_err(|_| JobError::State)?;
@@ -1092,7 +1238,9 @@ impl ArrangementPlayback {
                             ChannelLayout::Stereo,
                         )
                         .map_err(rendering)?;
-                        self.audio.render(block).map_err(rendering)?;
+                        self.audio
+                            .render_observed(block, self.observers.as_mut())
+                            .map_err(rendering)?;
                         self.audio_frames_pulled = self
                             .audio_frames_pulled
                             .checked_add(jump_left)
@@ -1114,7 +1262,9 @@ impl ArrangementPlayback {
                 let slice = &mut samples[offset * 2..(offset + step) * 2];
                 let block =
                     AudioBlockMut::new(slice, step, ChannelLayout::Stereo).map_err(rendering)?;
-                self.audio.render(block).map_err(rendering)?;
+                self.audio
+                    .render_observed(block, self.observers.as_mut())
+                    .map_err(rendering)?;
                 step
             };
 
@@ -1184,10 +1334,17 @@ impl ArrangementPlayback {
 
         if let Some(mut pending) = self.pending_replacement.take() {
             if pending.fading && pending.candidate.outcome().is_none() {
-                if let Err(error) = self
-                    .audio
-                    .interrupt_running_reset_after_quiescence(&mut pending.candidate)
-                {
+                let interrupt_result = if let Some(observers) = self.observers.as_mut() {
+                    self.audio
+                        .interrupt_running_reset_observed_after_quiescence(
+                            &mut pending.candidate,
+                            observers,
+                        )
+                } else {
+                    self.audio
+                        .interrupt_running_reset_after_quiescence(&mut pending.candidate)
+                };
+                if let Err(error) = interrupt_result {
                     record(rendering(error));
                 }
                 if let Err((_, error)) = self.control.collect_replacement(pending.candidate) {
@@ -1200,6 +1357,9 @@ impl ArrangementPlayback {
             } else if let Err((_, error)) = self.control.cancel_replacement(pending.candidate) {
                 record(rendering(error));
             }
+        }
+        if let Some(observers) = self.observers.as_mut() {
+            observers.end();
         }
         if let Err(error) = self.audio.close_after_quiescence() {
             record(rendering(error));

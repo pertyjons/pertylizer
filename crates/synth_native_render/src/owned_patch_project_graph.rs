@@ -538,16 +538,16 @@ impl ProjectGraphQuote {
             let limiter = usize::from(policy == MixPolicy::V1Saturation);
             shape.nodes = IrStorageEntries::new(sum(
                 shape.nodes.get(),
-                sum(effects, 2 + limiter, "empty master nodes")?,
+                sum(effects, 3 + limiter, "empty master nodes")?,
                 "empty master nodes",
             )?);
             shape.edges = IrStorageEntries::new(sum(
                 shape.edges.get(),
-                sum(effects, 1 + limiter, "empty master edges")?,
+                sum(effects, 2 + limiter, "empty master edges")?,
                 "empty master edges",
             )?);
             authored = sum(authored, effects, "empty master authored bindings")?;
-            derived = sum(derived, 2 + limiter, "empty master derived bindings")?;
+            derived = sum(derived, 3 + limiter, "empty master derived bindings")?;
             dispositions = sum(
                 dispositions,
                 sum(effects, 2, "empty master dispositions")?,
@@ -1523,6 +1523,10 @@ fn empty_master(
             PerformanceStage::MasterLimiter => (
                 DerivedNodeRole::MasterLimiter { owner },
                 IrNodeKind::HardClamp,
+            ),
+            PerformanceStage::MasterMonitor => (
+                DerivedNodeRole::MasterMonitor { owner },
+                IrNodeKind::StereoMonitor,
             ),
             PerformanceStage::Output => (
                 DerivedNodeRole::GraphOutput {

@@ -1,6 +1,7 @@
 //! Device-free, single-key preview of one captured instrument. Cold host only.
 use super::{
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
+    observation::ObservationMap,
     offline_export, preparation,
 };
 use crate::owned_patch::{GraphRoute, MixPolicy, VoiceOwnership, compile_route, sources};
@@ -11,7 +12,10 @@ use synth_engine_v2::{
         input::{InputCapacity, InputLimits, SimulatedNoteInput},
         live::{AuditionId, AuditionOutcome, LiveInputStream, UpdateVersion},
     },
-    quantities::{ChannelLayout, EventCount, PreparedBytes, VoiceCount},
+    observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
+    plan::CompiledPlan,
+    profile::HostProfile,
+    quantities::{ChannelLayout, EventCount, PreparedBytes, TapCount, VoiceCount},
     recording::notes::Midi1Input,
     render::AudioBlockMut,
 };
@@ -43,6 +47,10 @@ pub enum CutoffControls {
 #[must_use]
 pub struct Audition {
     stream: LiveInputStream,
+    plan: CompiledPlan,
+    host: HostProfile,
+    observation: ObservationMap,
+    observers: Option<ObservationSubscriptions>,
     source: ConnectionGeneration,
     key: MidiNote,
     range: KeyRange,
@@ -223,6 +231,8 @@ impl Audition {
                 (table, None)
             }
         };
+        let plan = graph.plan.clone();
+        let observation = ObservationMap::for_audition(snapshot, instance, &graph);
         let mut stream = LiveInputStream::prepare(
             graph.plan,
             host,
@@ -244,6 +254,10 @@ impl Audition {
         }
         Ok(Self {
             stream,
+            plan,
+            host,
+            observation,
+            observers: None,
             source,
             key,
             range,
@@ -264,6 +278,32 @@ impl Audition {
 
     pub const fn voices(&self) -> VoiceCount {
         self.voices
+    }
+
+    /// Compiled Sound Core plan backing this instrument audition.
+    #[must_use]
+    pub fn plan(&self) -> &CompiledPlan {
+        &self.plan
+    }
+
+    /// Resolved authored-to-tap map for this instrument audition.
+    pub fn observation(&self) -> &ObservationMap {
+        &self.observation
+    }
+
+    /// Arm lock-free cross-thread telemetry streaming over this audition's declared taps.
+    pub fn enable_telemetry(
+        &mut self,
+        slot_capacity: TapCount,
+    ) -> Result<TelemetryConsumer, JobError> {
+        let mut store =
+            ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
+        let (producer, consumer) =
+            TelemetryTransport::prepare(&self.host, &self.plan, slot_capacity)
+                .map_err(preparation)?;
+        store.attach_telemetry(producer);
+        self.observers = Some(store);
+        Ok(consumer)
     }
 
     fn queue(&mut self, bytes: [u8; 3]) -> Result<AuditionId, JobError> {
@@ -510,7 +550,12 @@ impl Audition {
         let frames = samples.len() / 2;
         let output =
             AudioBlockMut::new(samples, frames, ChannelLayout::Stereo).map_err(rendering)?;
-        let rendered = self.stream.render(output).map_err(rendering);
+        let rendered = if let Some(observers) = self.observers.as_mut() {
+            self.stream.render_observed(output, observers)
+        } else {
+            self.stream.render(output)
+        }
+        .map_err(rendering);
         let mut failure = None;
         for pending in [&mut self.onset, &mut self.release]
             .into_iter()

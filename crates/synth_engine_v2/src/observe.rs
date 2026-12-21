@@ -37,7 +37,12 @@ use crate::time::FrameCount;
 
 mod handoff;
 pub(crate) mod hot;
+pub mod transport;
 pub use handoff::{ObservationConfiguration, ObservationHandoff, ObservationHandoffError};
+pub use transport::{
+    Decimation, DecimationFactor, TelemetryConsumer, TelemetryHandle, TelemetryHandoff,
+    TelemetryProducer, TelemetryRead, TelemetryRefused, TelemetryTransport,
+};
 
 /// One store's checked plan-handoff generation, independent of its subscription IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +203,7 @@ pub struct ObservationSubscriptions {
     plan: PlanId,
     ring_frames: FrameCount,
     subscriptions: Vec<Subscription>,
+    telemetry: Option<TelemetryProducer>,
 }
 
 impl ObservationSubscriptions {
@@ -216,7 +222,26 @@ impl ObservationSubscriptions {
             plan: plan.id(),
             ring_frames: profile.limits().observation().telemetry_ring_frames(),
             subscriptions: Vec::new(),
+            telemetry: None,
         })
+    }
+
+    /// Attach a lock-free cross-thread [`TelemetryProducer`] to receive rendered quanta and
+    /// plan handoffs alongside this store. Returns any previously attached producer.
+    pub fn attach_telemetry(&mut self, producer: TelemetryProducer) -> Option<TelemetryProducer> {
+        self.telemetry.replace(producer)
+    }
+
+    /// Detach the currently attached [`TelemetryProducer`], if any.
+    pub fn detach_telemetry(&mut self) -> Option<TelemetryProducer> {
+        self.telemetry.take()
+    }
+
+    /// Borrow the attached [`TelemetryProducer`] for off-thread handoff staging or
+    /// retired-handoff reclamation.
+    #[must_use]
+    pub fn telemetry_mut(&mut self) -> Option<&mut TelemetryProducer> {
+        self.telemetry.as_mut()
     }
 
     /// This store's identity, which every handle it issues carries.
@@ -316,9 +341,14 @@ impl ObservationSubscriptions {
                     && subscription.consumed == 0
                     && subscription.dropped_since_read == 0
             })
+            && self
+                .telemetry
+                .as_ref()
+                .is_none_or(TelemetryProducer::is_pristine)
     }
 
-    /// Actual owned store and ring capacities, for a cold host transport budget.
+    /// Actual owned store, ring, and attached telemetry capacities, for a cold host
+    /// transport budget.
     pub fn prepared_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
         let mut bytes = self
             .subscriptions
@@ -328,6 +358,10 @@ impl ObservationSubscriptions {
         for subscription in &self.subscriptions {
             bytes =
                 bytes.checked_add(subscription.ring.capacity().checked_mul(size_of::<f32>())?)?;
+        }
+        if let Some(telemetry) = self.telemetry.as_ref() {
+            let tel_bytes = usize::try_from(telemetry.prepared_bytes()?.get()).ok()?;
+            bytes = bytes.checked_add(tel_bytes)?;
         }
         Some(crate::quantities::PreparedBytes::measured(
             u64::try_from(bytes).ok()?,

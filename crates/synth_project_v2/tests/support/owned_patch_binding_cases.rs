@@ -7,7 +7,7 @@ fn selected_binding_quote_is_allocation_free_and_matches_both_actual_output_poli
     let (data, assets) = fixture();
     let snapshot = capture(data, assets);
     let requests = requests(&snapshot);
-    for (policy, stages) in [(MixPolicy::FloatHeadroom, 7), (MixPolicy::V1Saturation, 9)] {
+    for (policy, stages) in [(MixPolicy::FloatHeadroom, 8), (MixPolicy::V1Saturation, 10)] {
         let mut quote = None;
         let measured = allocation_counter::measure(|| {
             quote = Some(

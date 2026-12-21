@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 98] = [
+const REGION: [&str; 99] = [
     "src/articulation/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
@@ -105,6 +105,7 @@ const REGION: [&str; 98] = [
     "src/render/rehearsal/hot.rs",
     "src/render/slot.rs",
     "src/observe/hot.rs",
+    "src/observe/transport/hot.rs",
     "../pertylizer/src/lowering/observation/hot.rs",
     "src/schedule/hot.rs",
     "src/publish/hot.rs",
@@ -1354,6 +1355,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "libm::fmod",
         "libm::log2f",
         "libm::log10f",
+        "core::sync::atomic::fence",
     ];
 
     let mut unresolved: Vec<String> = Vec::new();
@@ -1446,14 +1448,21 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         read_region_file("../pertylizer/src/lowering/observation/hot.rs")
             .matches("subscription.store()")
             .count();
+    let telemetry_store_calls = read_region_file("src/observe/transport/hot.rs")
+        .matches(".store(")
+        .count();
     assert_eq!(
         subscription_store_calls, 1,
         "one checked subscription identity getter"
     );
     assert_eq!(
+        telemetry_store_calls, 26,
+        "checked lock-free atomic stores in src/observe/transport/hot.rs"
+    );
+    assert_eq!(
         store_calls,
-        8 + subscription_store_calls,
-        "the five terminal-fault stores, two Panic stores, continuation terminal halt and checked subscription getter remain in the scanned region"
+        8 + subscription_store_calls + telemetry_store_calls,
+        "the five terminal-fault stores, two Panic stores, continuation terminal halt, checked subscription getter, and lock-free telemetry stores remain in the scanned region"
     );
     assert!(
         unresolved.is_empty(),

@@ -80,6 +80,7 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
         DerivedNodeRole::MasterInputSum { owner: master },
         DerivedNodeRole::MasterFader { owner: master },
         DerivedNodeRole::MasterLimiter { owner: master },
+        DerivedNodeRole::MasterMonitor { owner: master },
     ];
     let identities: std::collections::BTreeSet<_> = roles
         .into_iter()

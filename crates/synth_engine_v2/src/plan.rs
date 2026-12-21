@@ -146,6 +146,11 @@ impl PlanId {
     pub const fn as_u64(self) -> u64 {
         self.0
     }
+
+    /// Reconstruct an already-issued identity loaded from lock-free atomic transport.
+    pub(crate) const fn from_raw(raw: u64) -> Self {
+        Self(raw)
+    }
 }
 
 impl std::fmt::Display for PlanId {

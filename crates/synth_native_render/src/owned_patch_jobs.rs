@@ -637,6 +637,10 @@ pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect
 pub mod live_parameters;
 #[cfg(not(test))]
 pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
+#[path = "observation.rs"]
+pub mod observation;
+#[cfg(not(test))]
+pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent};
 #[cfg(not(test))]
 #[path = "arrangement_playback.rs"]
 pub mod arrangement_playback;

@@ -121,6 +121,9 @@ pub enum DerivedNodeRole {
     MasterLimiter {
         owner: LogicalBusIdentity,
     },
+    MasterMonitor {
+        owner: LogicalBusIdentity,
+    },
 }
 impl DerivedNodeRole {
     pub const fn namespace(self) -> ProjectNamespace {
@@ -142,7 +145,8 @@ impl DerivedNodeRole {
             | Self::ReturnSend { owner, .. }
             | Self::MasterInputSum { owner }
             | Self::MasterFader { owner }
-            | Self::MasterLimiter { owner } => owner.namespace(),
+            | Self::MasterLimiter { owner }
+            | Self::MasterMonitor { owner } => owner.namespace(),
         }
     }
 }

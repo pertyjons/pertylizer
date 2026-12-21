@@ -477,12 +477,13 @@ enum PerformanceStage {
     ChannelLimiter,
     MasterFader,
     MasterLimiter,
+    MasterMonitor,
     Output,
 }
 fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
     use PerformanceStage::{
-        ChannelLimiter, ChannelMix, InstanceTrim, MasterFader, MasterLimiter, Output, PatchTrim,
-        TrackMix, Velocity,
+        ChannelLimiter, ChannelMix, InstanceTrim, MasterFader, MasterLimiter, MasterMonitor,
+        Output, PatchTrim, TrackMix, Velocity,
     };
     match policy {
         MixPolicy::FloatHeadroom => &[
@@ -492,6 +493,7 @@ fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
             InstanceTrim,
             ChannelMix,
             MasterFader,
+            MasterMonitor,
             Output,
         ],
         MixPolicy::V1Saturation => &[
@@ -503,6 +505,7 @@ fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
             ChannelLimiter,
             MasterFader,
             MasterLimiter,
+            MasterMonitor,
             Output,
         ],
     }
@@ -2149,6 +2152,7 @@ fn lower_graph_ir<'a>(
             (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
             (NodeDefinition::Lfo(_), "retrigger", SignalDomain::Control) => PortId::new(0),
             (NodeDefinition::Lfo(_), "rate_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::SignalMonitor(_), "in", SignalDomain::Audio) => PortId::FIRST,
             _ => {
                 oscillator_audio_modulation_port(&target.definition, edge.to.port.as_str(), domain)
                     .ok_or_else(|| unsupported(edge.id, "target port/domain"))?
@@ -2454,6 +2458,13 @@ fn lower_graph_ir<'a>(
                     owner: master_owner,
                 },
                 IrNodeKind::HardClamp,
+                ExecutionScope::Global,
+            ),
+            PerformanceStage::MasterMonitor => (
+                DerivedNodeRole::MasterMonitor {
+                    owner: master_owner,
+                },
+                IrNodeKind::StereoMonitor,
                 ExecutionScope::Global,
             ),
             PerformanceStage::Output => (

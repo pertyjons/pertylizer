@@ -327,6 +327,7 @@ pub(super) fn kind(
         NodeDefinition::AudioInput(value) => IrNodeKind::AudioInput {
             settings: value.level.as_gain(),
         },
+        NodeDefinition::SignalMonitor(_) => IrNodeKind::Monitor,
         NodeDefinition::MechanicalNoise(value) => IrNodeKind::MechanicalNoise {
             settings: synth_engine_v2::voice::MechanicalNoiseSettings {
                 seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(node.id.as_u64()),

@@ -20,6 +20,9 @@ impl ObservationSubscriptions {
         for subscription in &mut self.subscriptions {
             subscription.tap = None;
         }
+        if let Some(telemetry) = self.telemetry.as_mut() {
+            telemetry.end();
+        }
     }
 
     /// Push the quantum just rendered into every subscription's ring.
@@ -52,6 +55,9 @@ impl ObservationSubscriptions {
                 continue;
             };
             subscription.append_quantum(source, tap.rate.quantum());
+        }
+        if let Some(telemetry) = self.telemetry.as_mut() {
+            telemetry.push_quantum(plan, taps, regions, buffers);
         }
     }
 }
@@ -148,6 +154,9 @@ impl ObservationSubscriptions {
         }
         self.plan = prepared.new;
         self.generation = prepared.successor;
+        if let Some(telemetry) = self.telemetry.as_mut() {
+            telemetry.apply_staged_handoff(prepared.old, prepared.new);
+        }
         Ok(())
     }
 }

@@ -554,6 +554,9 @@ pub(super) fn kind(
             )?;
             (IrNodeKind::Compressor { settings }, dormant)
         }
+        NodeDefinition::Oscilloscope(_)
+        | NodeDefinition::SpectrumAnalyzer(_)
+        | NodeDefinition::LevelMeter(_) => (IrNodeKind::StereoMonitor, None),
         _ => return Err(unsupported(node.id, "effect node kind")),
     })
 }

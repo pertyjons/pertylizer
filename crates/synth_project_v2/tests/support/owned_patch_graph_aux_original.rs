@@ -285,6 +285,13 @@ pub(super) fn lower_graph_original_aux(
                 IrNodeKind::HardClamp,
                 ExecutionScope::Global,
             ),
+            PerformanceStage::MasterMonitor => (
+                DerivedNodeRole::MasterMonitor {
+                    owner: master_owner,
+                },
+                IrNodeKind::StereoMonitor,
+                ExecutionScope::Global,
+            ),
             PerformanceStage::Output => (
                 DerivedNodeRole::GraphOutput {
                     owner: checked(LogicalGraphIdentity::new(

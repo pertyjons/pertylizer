@@ -308,6 +308,59 @@ impl SessionAudio {
         Ok(())
     }
 
+    /// Terminate a begun observed running reset after the host has fenced rendering.
+    ///
+    /// Validates that `observers` matches the installed observation store when a handoff
+    /// succeeded, ends it cleanly, records `ObservationReplacementOutcome::Interrupted`,
+    /// and marks the candidate interrupted so cold collection succeeds. Refuses foreign
+    /// stores without mutating them.
+    pub fn interrupt_running_reset_observed_after_quiescence(
+        &mut self,
+        candidate: &mut PreparedPlanReplacement,
+        observers: &mut ObservationSubscriptions,
+    ) -> Result<(), PlanReplacementError> {
+        if candidate.continuation.is_some()
+            || candidate.outcome.is_some()
+            || !self.running_transition
+        {
+            return Err(PlanReplacementError::State);
+        }
+        let next_outcome = match candidate.observation_outcome {
+            ObservationReplacementOutcome::HandedOff { generation, kind } => {
+                let matches = match &candidate.observation {
+                    Some(ObservationAdmission::Prepared(prepared)) => {
+                        prepared.matches_installed(observers)
+                    }
+                    _ => false,
+                };
+                if !matches {
+                    return Err(PlanReplacementError::State);
+                }
+                Some(ObservationReplacementOutcome::Interrupted { generation, kind })
+            }
+            ObservationReplacementOutcome::Ended(_)
+            | ObservationReplacementOutcome::Detached(_) => {
+                if candidate.observation.is_none() {
+                    return Err(PlanReplacementError::State);
+                }
+                None
+            }
+            ObservationReplacementOutcome::NotAttached
+            | ObservationReplacementOutcome::NotAttempted
+            | ObservationReplacementOutcome::Interrupted { .. } => {
+                return Err(PlanReplacementError::State);
+            }
+        };
+        self.fade_geometry(candidate)
+            .map_err(|_| PlanReplacementError::State)?;
+        if let Some(interrupted) = next_outcome {
+            observers.end();
+            candidate.observation_outcome = interrupted;
+        }
+        self.finish_interrupted_reset(candidate);
+        Ok(())
+    }
+
     /// While Fading use this entry or its observed counterpart. Failure silences the whole
     /// supplied outer block, closes the installed owner and retains both owners.
     pub fn render_running_replacement(
