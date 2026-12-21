@@ -182,7 +182,7 @@ impl Builtin {
     }
     /// Number of operands this function consumes from the stack.
     #[must_use]
-    pub fn arity(self) -> usize {
+    pub const fn arity(self) -> usize {
         match self {
             Self::Abs
             | Self::Sign

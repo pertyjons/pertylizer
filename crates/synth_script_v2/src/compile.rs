@@ -1460,11 +1460,7 @@ impl<S: Storage> Compiler<S> {
             self.emit_const(0.0);
             return;
         };
-        let n = args.len();
-        let arity_ok = n >= spec.min_arity && n <= spec.max_arity
-            // `rand` accepts 0 or 2, never 1.
-            && !(matches!(spec.kind, FnKind::Stateful(Stateful::Rand)) && n == 1);
-        if !arity_ok {
+        if !spec.accepts_arity(args.len()) {
             self.error(span, format_args!("wrong number of arguments to `{name}`"));
             for arg in args {
                 self.compile_expr(arg, depth + 1);

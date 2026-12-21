@@ -3,6 +3,8 @@
 //!
 //! Nothing is written until Apply. A reference with no binding is marked, and
 //! a name match is offered as a proposal the user confirms.
+mod completion;
+
 use super::field::{self, Kind};
 use crate::{
     document::Error,
@@ -11,7 +13,7 @@ use crate::{
 };
 use pert_ui::{
     Button, Choice, ChoiceGroup, ColorRole, DescribeContext, Dynamic, EventContext, InlineSelect,
-    Label, ReadSignal, RuntimeError, TextArea, TextStyle, Tooltip, prelude::*,
+    Label, ReadSignal, RuntimeError, TextStyle, Tooltip, prelude::*,
 };
 use std::{collections::BTreeMap, rc::Rc};
 use synth_project_v2::{
@@ -234,7 +236,12 @@ pub(crate) fn editor(
         return Err("The module is not a Script".into());
     };
     let domain = definition.domain();
-    let draft = cx.signal(definition.source().as_str().to_owned());
+    let offers = Rc::new(offers(graph, node, names)?);
+    let completion::Source {
+        heading,
+        field,
+        draft,
+    } = completion::source(cx, definition, graph, &offers, names.module(node)?)?;
     let bindings = cx.signal(script::bound(definition));
     let checked = draft.map(move |text| script::check(domain, text))?;
     let state = ReadSignal::combine((&checked, &bindings), |(check, bound)| {
@@ -242,7 +249,6 @@ pub(crate) fn editor(
     })?;
     let status = state.map(|(status, _)| status.clone())?;
     let rows = state.map(|(_, rows)| rows.clone())?;
-    let offers = Rc::new(offers(graph, node, names)?);
     let names = Rc::new(names.clone());
     let graph = Rc::new(graph.clone());
     let table = {
@@ -281,12 +287,8 @@ pub(crate) fn editor(
         Button::new("Revert", move |cx| revert(cx)).key("revert")
     };
     Ok(Column::new([
-        Label::new(format!("Source of {}", names.module(node)?))
-            .style(TextStyle::Caption)
-            .key("heading"),
-        TextArea::new(draft)
-            .style(TextStyle::Monospace)
-            .key("source"),
+        Label::new(heading).style(TextStyle::Caption).key("heading"),
+        field,
         status.key("status"),
         Tooltip::new(
             Label::new("Bindings").style(TextStyle::Caption).key("text"),
@@ -468,6 +470,100 @@ mod tests {
         assert!(proposed("rate")?);
         assert!(!proposed("waveform")?);
         assert!(!proposed("retrigger")?);
+        let addresses = completion::addresses(&graph, &offers)?;
+        use synth_script_v2::completion::{Cursor, Dialect, complete};
+        let source = "src v = lfo-1.";
+        let members = complete(
+            Cursor::new(source, source.len())?,
+            Dialect::Control,
+            &addresses,
+        )
+        .items;
+        assert!(members.iter().any(|item| item.text == "rate"));
+        assert!(members.iter().any(|item| item.text == "out"));
+        for member in members {
+            assert!(proposed(&member.text)?, "{}", member.text);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    use crate::script_tests::{DEPTH, Project};
+    use pert_ui::{KeyChord, KeyCode, Runtime, Viewport, testing::Driver};
+    use std::cell::RefCell;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    #[test]
+    fn completion_edits_only_the_draft_and_revert_reopens_the_original() -> TestResult {
+        exercise_editor(format!("{DEPTH}\nout = depth"), true)
+    }
+
+    #[test]
+    fn applying_unchanged_plain_text_preserves_crlf() -> TestResult {
+        exercise_editor(format!("{DEPTH}\r\nout = depth"), false)
+    }
+
+    fn exercise_editor(original: String, edit: bool) -> TestResult {
+        let project = Project::with(original.clone()).map_err(|e| e.to_string())?;
+        let snapshot = project.song.core.snapshot();
+        let graph = snapshot.document().data().master.effects.clone();
+        let names = PatchNames::new(&graph.nodes).map_err(|e| e.to_string())?;
+        let node = project.script;
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(420., 760., 1.)?)?;
+        let generation = ui.signal(0);
+        let saved = Rc::new(RefCell::new(Vec::new()));
+        let received = saved.clone();
+        let session = Dynamic::new(generation.read_only(), move |cx, _| {
+            let received = received.clone();
+            let generation = generation.clone();
+            let actions = Actions {
+                apply: Rc::new(move |_, draft, bindings| {
+                    received.borrow_mut().push((draft, bindings));
+                    Ok(())
+                }),
+                revert: Rc::new(move |_| generation.update(|value| *value += 1)),
+            };
+            editor(cx, &graph, node, &names, actions).unwrap()
+        });
+        let root = ui.mount_tree(session.key("session"))?;
+        Driver::new(&mut ui).settle()?;
+        let find = |ui: &Runtime, key| ui.find_descendant(&root, key).unwrap().unwrap();
+        let source = find(&ui, "source");
+        let apply = find(&ui, "apply");
+        let revert = find(&ui, "revert");
+        if !edit {
+            Driver::new(&mut ui).click(&apply)?;
+            assert_eq!(saved.borrow()[0].0, original);
+            return Ok(());
+        }
+        ui.focus(&source)?;
+        let mut driver = Driver::new(&mut ui);
+        driver.chord(KeyChord::primary('a'), KeyCode::KeyA)?;
+        driver.type_text("src cut = flt-1.cuto")?;
+        driver.key(KeyCode::Enter)?;
+        driver.type_text("\nparam intensity = 0.5\nout = cut * inten")?;
+        driver.key(KeyCode::Enter)?;
+        driver.chord(KeyChord::primary('z'), KeyCode::KeyZ)?;
+        driver.chord(KeyChord::primary('z').shifted(), KeyCode::KeyZ)?;
+        driver.settle()?;
+        assert!(saved.borrow().is_empty());
+        driver.click(&apply)?;
+        let expected = "src cut = flt-1.cutoff\nparam intensity = 0.5\nout = cut * intensity";
+        assert_eq!(saved.borrow()[0].0, expected);
+        assert_eq!(
+            saved.borrow()[0].1,
+            script::bound(&project.script(node).map_err(|e| e.to_string())?)
+        );
+        driver.click(&revert)?;
+        driver.settle()?;
+        let apply = find(&ui, "apply");
+        Driver::new(&mut ui).click(&apply)?;
+        assert_eq!(saved.borrow()[1].0, original);
         Ok(())
     }
 }

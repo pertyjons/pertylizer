@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `e37640b9`.
+pert-ui revision `1e645441`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -525,7 +525,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui
-and pert-ui-extras 0.3.183 at Git revision `e37640b9`. A clean build needs
+and pert-ui-extras 0.3.183 at Git revision `1e645441`. A clean build needs
 access to that commit, either on the remote or in Cargo's Git cache.
 The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
@@ -755,8 +755,17 @@ eye button on a route selects the matrix and outlines the cards the route
 joins.
 
 **Add module** also offers a Script. **Edit source** on a Script card opens the
-**Script** panel on the right. Type in the source: the line under it says whether
-it compiles, or where and why not. A module reference such as `lfo-1.out` or
+**Script** panel on the right. The line under the source reports compilation
+errors as you type.
+
+Type a name or press **Ctrl+Space** for YAMS suggestions. Use **↑** and **↓**
+to select, **Enter** to accept and **Esc** to dismiss. In a `src` declaration,
+type a dot after a module name such as `flt-1` to see its available outputs
+and dial parameters. The editor shows the active argument inside a function
+call. Scripts with unsupported text such as CRLF line endings open in plain
+text mode without completion to preserve their source.
+
+A module reference such as `lfo-1.out` or
 `flt-1.cutoff` reads the node its binding names, and the **Bindings** table lists
 one row per reference with a dropdown of the graph's outputs and dials under a
 heading per module. An unbound reference is marked, and **Use …** offers the module of that

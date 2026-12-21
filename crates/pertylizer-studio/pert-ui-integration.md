@@ -1,6 +1,6 @@
 # Studio and pert-ui
 
-Studio targets the public facade and extras at the same Git commit, `e37640b9`
+Studio targets the public facade and extras at the same Git commit, `1e645441`
 (0.3.183). The commit matters because two source trees can report the same
 version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
@@ -13,6 +13,21 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 The [pilot](../../plans/ui-tooling/README.md) uses scoped queries, exposed
 parts, driver input and CPU capture. Keep UI handles local. Resolve project
 fields independently of presentation and keep MCP transport in the application.
+
+## Script completion · 2026-12-21
+
+At `1e645441`, Studio enables the `document` feature of pert-ui-extras.
+[Script completion](src/views/module/script_editor/completion.rs) uses
+`Document::edit` with line numbers, caret highlighting and a synchronous
+YAMS provider. Studio selects the dialect and offers the graph's bindable
+members. The editor owns keyboard navigation, replacement and undo. A
+selection observer updates the active argument hint. The popup shows at
+most eight rows and retains up to 255 suggestions.
+
+Check `script_editor::` for member filtering, Backspace at a dot, scrolling
+to the last candidate, function calls, Apply and Revert. A source rejected
+by `TextDocument` stays in `TextArea`. Check unchanged line endings in
+`applying_unchanged_plain_text_preserves_crlf`.
 
 ## Integration review for e37640b9 · 2026-12-20
 
@@ -64,11 +79,6 @@ for profiling before layout, outside-window releases, replay and races
 against queued edits. The upstream example applications now live under
 `examples/` as individual packages. Studio does not launch them or cache
 font measurements across layout passes.
-
-Line numbers, caret highlighting and revision-checked navigation require
-the optional `document` feature of pert-ui-extras. Studio uses TextArea
-for Script drafts. A switch must preserve arbitrary project source text,
-including text that fails TextDocument validation.
 
 ## Interval editing · 2026-12-18
 

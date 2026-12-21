@@ -96,7 +96,7 @@ D starts with the [audible patch demonstration](audition-plan.md).
 
 ## Workspace integration — 2026-12-13
 
-Studio uses the root workspace and pinned pert-ui and extras 0.3.183 at `e37640b9`. Run the checks
+Studio uses the root workspace and pinned pert-ui and extras 0.3.183 at `1e645441`. Run the checks
 below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
 and the pinned public API before introducing any generic widget.
 

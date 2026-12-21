@@ -18,8 +18,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 tokio-util = "0.7"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }
 serde_json.workspace = true
-pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "e37640b9de919c74a84bec95ce2b053048be14ab", features = ["cpu"] }
-pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "e37640b9de919c74a84bec95ce2b053048be14ab" }
+pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "1e64544121400f6396f455ad918369b8b5e929ca", features = ["cpu"] }
+pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "1e64544121400f6396f455ad918369b8b5e929ca", features = ["document"] }
 synth_core_v2 = { path = "../synth_core_v2" }
 synth_project_v2 = { path = "../synth_project_v2" }
 synth_v1_import = { path = "../synth_v1_import" }

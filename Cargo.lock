@@ -3847,7 +3847,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "pert-ui"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
  "arboard",
  "pert-ui-cpu",
@@ -3861,7 +3861,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-core"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
  "loom",
  "thiserror 2.0.21",
@@ -3870,7 +3870,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-cpu"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
  "pert-ui-scene",
  "thiserror 2.0.21",
@@ -3879,15 +3879,18 @@ dependencies = [
 [[package]]
 name = "pert-ui-extras"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
+ "icu_properties",
  "pert-ui",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
 ]
 
 [[package]]
 name = "pert-ui-runtime"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
  "parley",
  "pert-ui-core",
@@ -3901,7 +3904,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-scene"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
  "miniz_oxide 0.9.1",
  "thiserror 2.0.21",
@@ -3910,7 +3913,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-wgpu"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
  "pert-ui-scene",
  "pollster",
@@ -3921,7 +3924,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-widgets"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=e37640b9de919c74a84bec95ce2b053048be14ab#e37640b9de919c74a84bec95ce2b053048be14ab"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
 dependencies = [
  "pert-ui-core",
  "pert-ui-runtime",

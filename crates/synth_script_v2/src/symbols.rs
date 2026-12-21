@@ -103,8 +103,8 @@ pub enum FnKind {
     Stateful(Stateful),
 }
 
-/// A resolved function and its accepted argument count (inclusive range).
-#[derive(Debug, Clone, Copy)]
+/// A resolved function and its arity bounds. Use [`FnSpec::accepts_arity`] for overloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FnSpec {
     pub kind: FnKind,
     pub min_arity: usize,
@@ -112,12 +112,26 @@ pub struct FnSpec {
 }
 
 impl FnSpec {
-    const fn fixed(kind: FnKind, arity: usize) -> Self {
+    const fn stateless(builtin: Builtin) -> Self {
         Self {
-            kind,
-            min_arity: arity,
-            max_arity: arity,
+            kind: FnKind::Stateless(builtin),
+            min_arity: builtin.arity(),
+            max_arity: builtin.arity(),
         }
+    }
+
+    const fn stateful(op: Stateful, min_arity: usize, max_arity: usize) -> Self {
+        Self {
+            kind: FnKind::Stateful(op),
+            min_arity,
+            max_arity,
+        }
+    }
+
+    #[must_use]
+    pub fn accepts_arity(self, count: usize) -> bool {
+        (self.min_arity..=self.max_arity).contains(&count)
+            && !(self.kind == FnKind::Stateful(Stateful::Rand) && count == 1)
     }
 }
 
@@ -269,67 +283,76 @@ pub fn constant_value(name: &str) -> Option<f32> {
     })
 }
 
-/// Resolve a function name to its kind and arity.
-#[must_use]
-pub fn resolve_fn(name: &str) -> Option<FnSpec> {
-    use Builtin as B;
-    let stateless = |b: Builtin| FnSpec::fixed(FnKind::Stateless(b), b.arity());
-    let stateful = |s: Stateful, lo: usize, hi: usize| FnSpec {
-        kind: FnKind::Stateful(s),
-        min_arity: lo,
-        max_arity: hi,
+// Generate both views so compiler lookup remains a string match and editors
+// can enumerate exactly the same spellings, including aliases.
+macro_rules! functions {
+    ($($($name:literal)|+ => $spec:expr, $args:literal;)+) => {
+        /// Ordinary expression functions with their argument hints. Array and
+        /// delay operations have separate syntax and lowering.
+        pub const FUNCTION_CATALOG: &[(&str, FnSpec, &str)] = &[
+            $($(($name, $spec, $args),)+)+
+        ];
+
+        /// Resolve a function name to its kind and arity.
+        #[must_use]
+        pub fn resolve_fn(name: &str) -> Option<FnSpec> {
+            match name {
+                $($($name)|+ => Some($spec),)+
+                _ => None,
+            }
+        }
     };
-    Some(match name {
-        "abs" => stateless(B::Abs),
-        "sign" => stateless(B::Sign),
-        "min" => stateless(B::Min),
-        "max" => stateless(B::Max),
-        "clamp" => stateless(B::Clamp),
-        "floor" => stateless(B::Floor),
-        "ceil" => stateless(B::Ceil),
-        "round" => stateless(B::Round),
-        "trunc" => stateless(B::Trunc),
-        "quantize" => stateless(B::Quantize),
-        "pow" => stateless(B::Pow),
-        "sqrt" => stateless(B::Sqrt),
-        "exp" => stateless(B::Exp),
-        "log" => stateless(B::Log),
-        "sin" => stateless(B::Sin),
-        "cos" => stateless(B::Cos),
-        "tan" => stateless(B::Tan),
-        "atan" => stateless(B::Atan),
-        "atan2" => stateless(B::Atan2),
-        "tanh" => stateless(B::Tanh),
-        "lerp" | "mix" => stateless(B::Lerp),
-        "smoothstep" => stateless(B::Smoothstep),
-        "sigmoid" => stateless(B::Sigmoid),
-        "gauss" => stateless(B::Gauss),
-        "semis" => stateless(B::Semis),
-        "mtof" => stateless(B::Mtof),
-        "ftom" => stateless(B::Ftom),
-        "dbtoa" => stateless(B::Dbtoa),
-        "atodb" => stateless(B::Atodb),
-        "mod" => stateless(B::Mod),
-        "wrap" => stateless(B::Wrap),
-        "fold" => stateless(B::Fold),
-        "unipolar" => stateless(B::Unipolar),
-        "bipolar" => stateless(B::Bipolar),
-        "lag" | "smooth" => stateful(Stateful::Lag, 2, 2),
-        "slew" => stateful(Stateful::Slew, 3, 3),
-        "sah" => stateful(Stateful::Sah, 2, 2),
-        "accum" => stateful(Stateful::Accum, 1, 2),
-        "delta" => stateful(Stateful::Delta, 1, 1),
-        "phasor" => stateful(Stateful::Phasor, 1, 2),
-        "edge" => stateful(Stateful::Edge, 1, 1),
-        "counter" => stateful(Stateful::Counter, 1, 1),
-        "rand" => stateful(Stateful::Rand, 0, 2),
-        "rand_smooth" => stateful(Stateful::RandSmooth, 1, 1),
-        "pulse" => stateful(Stateful::Pulse, 1, 1),
-        "white" => stateful(Stateful::White, 0, 0),
-        "z1" | "prev" => stateful(Stateful::Z1, 1, 1),
-        "dc_block" => stateful(Stateful::DcBlock, 1, 1),
-        _ => return None,
-    })
+}
+
+functions! {
+    "abs" => FnSpec::stateless(Builtin::Abs), "x";
+    "sign" => FnSpec::stateless(Builtin::Sign), "x";
+    "min" => FnSpec::stateless(Builtin::Min), "a, b";
+    "max" => FnSpec::stateless(Builtin::Max), "a, b";
+    "clamp" => FnSpec::stateless(Builtin::Clamp), "x, lo, hi";
+    "floor" => FnSpec::stateless(Builtin::Floor), "x";
+    "ceil" => FnSpec::stateless(Builtin::Ceil), "x";
+    "round" => FnSpec::stateless(Builtin::Round), "x";
+    "trunc" => FnSpec::stateless(Builtin::Trunc), "x";
+    "quantize" => FnSpec::stateless(Builtin::Quantize), "x, step";
+    "pow" => FnSpec::stateless(Builtin::Pow), "x, e";
+    "sqrt" => FnSpec::stateless(Builtin::Sqrt), "x";
+    "exp" => FnSpec::stateless(Builtin::Exp), "x";
+    "log" => FnSpec::stateless(Builtin::Log), "x";
+    "sin" => FnSpec::stateless(Builtin::Sin), "x";
+    "cos" => FnSpec::stateless(Builtin::Cos), "x";
+    "tan" => FnSpec::stateless(Builtin::Tan), "x";
+    "atan" => FnSpec::stateless(Builtin::Atan), "x";
+    "atan2" => FnSpec::stateless(Builtin::Atan2), "y, x";
+    "tanh" => FnSpec::stateless(Builtin::Tanh), "x";
+    "lerp" | "mix" => FnSpec::stateless(Builtin::Lerp), "a, b, t";
+    "smoothstep" => FnSpec::stateless(Builtin::Smoothstep), "a, b, x";
+    "sigmoid" => FnSpec::stateless(Builtin::Sigmoid), "x";
+    "gauss" => FnSpec::stateless(Builtin::Gauss), "x";
+    "semis" => FnSpec::stateless(Builtin::Semis), "x";
+    "mtof" => FnSpec::stateless(Builtin::Mtof), "m";
+    "ftom" => FnSpec::stateless(Builtin::Ftom), "hz";
+    "dbtoa" => FnSpec::stateless(Builtin::Dbtoa), "db";
+    "atodb" => FnSpec::stateless(Builtin::Atodb), "g";
+    "mod" => FnSpec::stateless(Builtin::Mod), "a, b";
+    "wrap" => FnSpec::stateless(Builtin::Wrap), "x, lo, hi";
+    "fold" => FnSpec::stateless(Builtin::Fold), "x, lo, hi";
+    "unipolar" => FnSpec::stateless(Builtin::Unipolar), "x";
+    "bipolar" => FnSpec::stateless(Builtin::Bipolar), "x";
+    "lag" | "smooth" => FnSpec::stateful(Stateful::Lag, 2, 2), "x, t";
+    "slew" => FnSpec::stateful(Stateful::Slew, 3, 3), "x, up, down";
+    "sah" => FnSpec::stateful(Stateful::Sah, 2, 2), "x, trig";
+    "accum" => FnSpec::stateful(Stateful::Accum, 1, 2), "x[, reset]";
+    "delta" => FnSpec::stateful(Stateful::Delta, 1, 1), "x";
+    "phasor" => FnSpec::stateful(Stateful::Phasor, 1, 2), "rate[, sync]";
+    "edge" => FnSpec::stateful(Stateful::Edge, 1, 1), "x";
+    "counter" => FnSpec::stateful(Stateful::Counter, 1, 1), "trig";
+    "rand" => FnSpec::stateful(Stateful::Rand, 0, 2), "[lo, hi]";
+    "rand_smooth" => FnSpec::stateful(Stateful::RandSmooth, 1, 1), "rate";
+    "pulse" => FnSpec::stateful(Stateful::Pulse, 1, 1), "div";
+    "white" => FnSpec::stateful(Stateful::White, 0, 0), "";
+    "z1" | "prev" => FnSpec::stateful(Stateful::Z1, 1, 1), "x";
+    "dc_block" => FnSpec::stateful(Stateful::DcBlock, 1, 1), "x";
 }
 
 /// Whether `name` is a V2 call-position-only built-in function.
@@ -404,6 +427,44 @@ pub fn is_note_event_reserved(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn function_catalog_matches_compiler() {
+        let mut names = std::collections::BTreeSet::new();
+        for &(name, spec, args) in FUNCTION_CATALOG {
+            assert!(names.insert(name));
+            assert_eq!(resolve_fn(name), Some(spec));
+            assert_eq!(args.split_terminator(',').count(), spec.max_arity, "{name}");
+            assert!(spec.accepts_arity(spec.min_arity));
+            assert!(spec.accepts_arity(spec.max_arity));
+            assert!(!spec.accepts_arity(spec.max_arity + 1));
+        }
+        assert!(!resolve_fn("rand").unwrap().accepts_arity(1));
+        for (alias, name) in [("mix", "lerp"), ("smooth", "lag"), ("prev", "z1")] {
+            assert_eq!(resolve_fn(alias), resolve_fn(name));
+            assert!(names.contains(alias));
+        }
+    }
+
+    #[test]
+    fn catalog_arities_compile_in_audio_scripts() {
+        let options = crate::CompileOptions {
+            audio_rate: true,
+            ..Default::default()
+        };
+        for &(name, spec, _) in FUNCTION_CATALOG {
+            for count in 0..=spec.max_arity + 1 {
+                let args = vec!["1"; count].join(", ");
+                let source = format!("out = {name}({args})");
+                let (program, diagnostics) = crate::compile(&source, &options);
+                assert_eq!(
+                    program.is_some(),
+                    spec.accepts_arity(count),
+                    "{source}: {diagnostics:?}"
+                );
+            }
+        }
+    }
 
     /// Every label catalog entry must resolve through its `*_from_name`, so the
     /// editor pickers can never offer an identifier the compiler rejects.

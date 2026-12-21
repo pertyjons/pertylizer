@@ -620,7 +620,8 @@ mod tests {
         d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
         d.type_text("param rate = 2 [0, 10] \"Rate\"")?;
         d.key(KeyCode::Enter)?;
-        d.type_text("src wobble = lfo-1.out")?;
+        d.type_text("src wobble = lfo-1.ou")?;
+        d.key(KeyCode::Enter)?; // Accept the member before starting the next line.
         d.key(KeyCode::Enter)?;
         d.type_text("out1 = wobble * ")?;
         d.settle()?;
@@ -776,7 +777,7 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(
             named(&mut ui, &["editor", "heading"])?,
-            "Source of Script 2"
+            "Source of Script 2 · Ctrl+Space for suggestions"
         );
         assert_eq!(said, "");
         Ok(())

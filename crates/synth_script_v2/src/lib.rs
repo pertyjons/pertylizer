@@ -16,6 +16,7 @@
 pub mod ast;
 pub mod bytecode;
 pub mod compile;
+pub mod completion;
 pub mod diag;
 pub mod eval;
 pub mod fmt;
