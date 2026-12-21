@@ -82,7 +82,7 @@ closure or evidence changes.
 | JSON-sensitive code, probes and pinned tests listed in the [matrix rule](docs/workflow/gates.md#json-feature-union-matrix-gate) | The core Rust gate plus the JSON feature-union matrix gate plus one independent uncommitted review |
 | Studio-only pert-ui revision update, including matching lockfile sources, with unchanged features and dependency edges | Targeted Rust gate on Studio, fast `crate_boundary`, affected UI checks and one independent uncommitted review. Apply stronger rows for other changes in the diff. |
 | Other feature, dependency or build configuration changes, phase exit, or release | The complete repository gate plus one independent uncommitted review |
-| Merge to `main` | The core Rust gate plus affected feature checks, adding the JSON feature-union matrix or complete repository gate when its row above applies; reuse completed branch reviews for unchanged content as described below |
+| Merge to `main` | The core Rust gate plus affected feature checks, adding the JSON feature-union matrix or complete repository gate when its row above applies. Reuse passing branch checks for an identical staged tree and completed reviews for unchanged content as described below |
 
 The commands for each gate (fast documentation, evidence, targeted Rust, core
 Rust, JSON feature-union matrix, and complete repository gate) and when each
@@ -169,6 +169,10 @@ local JSON matrix after repairs that leave the code, tests, fixtures and
 dependency resolution covered by the [local matrix rules](docs/workflow/gates.md#json-feature-union-matrix-gate)
 unchanged. CI selects its checks separately.
 
+For [squash merge reuse](docs/workflow/gates.md#squash-merge-reuse), inspect
+and stage the intended paths before the branch gate and record the tree ID
+with each result. Repeat the checks below before committing.
+
 Before the commit, inspect `git status --short`, `git diff`, and
 `git diff --cached`. Stage only the intended paths:
 
@@ -233,9 +237,13 @@ git switch main
 git merge --squash <branch>
 ```
 
-Inspect the staged squash and run the merge gate required by the table above
-(the core Rust gate plus affected feature checks, adding the JSON feature-union
-matrix or complete repository gate whenever its row above applies).
+Inspect the staged squash and select the required checks from the merge row
+above. When the staged Git tree matches the verified branch tree, reuse passing
+local checks under [Squash merge reuse](docs/workflow/gates.md#squash-merge-reuse)
+and run only missing, failed or invalidated checks. Otherwise run the selected
+merge gate. Always inspect the staged diff and resolve any
+`git diff --cached --check` failures before proceeding.
+
 See [CI selection](docs/workflow/gates.md#ci-selection). Reuse the branch's completed
 independent reviews for unchanged reviewed content. A squash merge
 alone does not require another independent review. New changes and conflict resolutions follow the risk-selected

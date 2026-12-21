@@ -2,7 +2,7 @@
 
 The commands for each gate. The table in the repository's `CLAUDE.md` (also
 `AGENTS.md` and `GEMINI.md`) decides which gate a change needs; this file says
-how to run it.
+how to run it and when local results can be reused.
 
 ## Fast edit/test iteration
 
@@ -18,6 +18,60 @@ Do not run `--workspace`, MSRV checks, or feature-matrix builds on every edit.
 Run the risk-selected gate below when preparing a commit. For implementation
 and preview requests, verify the affected behavior without starting a commit
 or merge gate by default.
+
+## Squash merge reuse
+
+Select the merge gate from the full staged diff against `main`, including
+applicable feature, evidence and JSON matrix checks. Reuse passing local
+branch checks individually when the verified branch tree, branch tip and
+staged squash match and the check's other inputs are unchanged.
+
+**On the branch**, inspect the diff and stage only the intended paths
+before the gate. Run `verified_tree=$(git write-tree)` to capture the tree
+before the commit exists. Record each passing command with the tree ID it
+actually tested. Never assign an earlier result to a repaired tree.
+
+**On both the branch and the staged squash**, inspect the index and resolve
+conflicts and whitespace errors before proceeding.
+
+```bash
+git status --short --untracked-files=all &&
+  git diff --cached &&
+  git diff --cached --check
+```
+
+Unrelated unstaged work can stay in place during the tree comparison.
+When running checks, use `git diff --exit-code` and review untracked inputs
+such as auto-discovered tests to ensure the worktree matches the staged
+contents. If necessary, run checks in a separate worktree detached at
+the matching commit, leaving unrelated edits untouched.
+
+Keep the command results and relevant inputs in the current session or
+saved test output. Include toolchain versions, dependency resolution,
+configuration, environment and relevant untracked inputs. Avoid logging
+secrets. A continuous session with unchanged inputs suffices. Rerun any
+command whose evidence is missing or whose inputs changed, including
+commands that depend on a changed branch or diff base.
+
+**After a successful squash**, set `branch` to the source branch and
+`verified_tree` to the ID recorded for the results being reused. Every reused
+result must match `staged_tree`. This comparison checks tree identity only.
+Repeat it immediately before committing if reusing results.
+
+```bash
+staged_tree=$(git write-tree) &&
+  branch_tree=$(git rev-parse --verify "${branch}^{tree}") &&
+  test "$staged_tree" = "$branch_tree" &&
+  test "$staged_tree" = "$verified_tree"
+```
+
+If tree identity is uncertain or differs, run the selected merge gate on
+the actual staged contents. Otherwise run only missing, failed or
+invalidated checks. A targeted branch gate usually leaves additional core
+checks. Even the complete gate leaves the JSON matrix separate when required.
+Report which checks ran and which results were reused. The existing rules
+for repairs, local JSON matrix reuse, independent review, CI and releases
+still apply.
 
 ## Fast Core V2 documentation gate
 
