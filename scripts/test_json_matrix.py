@@ -54,6 +54,15 @@ class MatrixSelection(unittest.TestCase):
         self.check("false")
         self.check("true", "missing-base")
 
+    def test_crate_instructions_only(self):
+        for agent in ("CLAUDE", "AGENTS", "GEMINI"):
+            self.write(f"crates/synth_project_v2/{agent}.md", "Instructions")
+        self.commit()
+        self.check("false")
+        self.write("crates/synth_project_v2/tests/fixtures/AGENTS.md", "Fixture")
+        self.commit()
+        self.check("true", "HEAD~2")
+
     def test_empty_diff(self):
         self.check("false", "HEAD")
 

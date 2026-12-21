@@ -1,7 +1,7 @@
 # MCP agent API redesign
 
 > For current Studio and headless work see [V2 MCP](mcp/README.md).
-> Phase 0 merged. Use the remaining proposal as design input for V2.
+> **Status:** Phase 0 merged. Use the remaining proposal as design input for V2.
 >
 > **Original status:** proposed; amended 2026-08-11 — the internal review's findings
 > are folded into the body below (see Review history).

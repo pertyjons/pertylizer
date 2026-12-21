@@ -47,6 +47,18 @@ being misinterpreted.
 
 ---
 
+## Read before working in an area
+
+| Area | Instructions |
+|---|---|
+| Studio and pert-ui | [Studio](crates/pertylizer-studio/CLAUDE.md) |
+| V1 application, egui and thread model | [Legacy application](crates/pertylizer/CLAUDE.md) |
+| V2 design and current specifications | [Core V2](plans/v2/README.md) |
+| V2 engine and simulator | [Engine](crates/synth_engine_v2/CLAUDE.md) |
+| V2 persistence and probes | [Project](crates/synth_project_v2/CLAUDE.md) |
+| Planning and status | [Plans](plans/README.md) |
+| Before using the synth MCP server | [Mandatory feedback rules](docs/workflow/mcp.md) |
+
 ## Required delivery workflow
 
 ### Before committing
@@ -63,111 +75,20 @@ the edited code (`cargo test -p <pkg> --test <target> <filter>` or `--lib
 a local preview, stop after verifying the affected behavior unless broader
 checks were requested.
 
-Use the strongest applicable base gate and add the JSON matrix only when
-[its selection rule](docs/workflow/gates.md#json-feature-union-matrix-gate)
-applies. This rule also governs merges, repairs and the complete repository
-gate. The complete gate includes core and evidence checks. The core gate
-includes the fast documentation gate and adds `--evidence` when the EVD-0016
-closure or evidence changes.
 
-| Change | Required verification before commit |
+Before selecting or running checks, read the
+[gate table and commands](docs/workflow/gates.md#gate-selection).
+Use the strongest applicable row, including its reviews and affected features.
+Add the [JSON matrix](docs/workflow/gates.md#json-feature-union-matrix-gate)
+only when its own rule applies, even for merges and complete gates.
+
+| Change | Base verification |
 |---|---|
-| Mechanical documentation, status, links, or indexes | `git diff --check`; for Core V2, run the fast documentation gate |
-| Documentation-checker behavior | The fast documentation gate plus author diff review; use the evidence gate when simulator selection, validation or dependency controls change |
-| Normative documentation, ADRs, specifications, process rules, or evidence conclusions | The fast documentation gate plus one independent semantic review |
-| Evidence method, harness, digest, phase exit, or Core V2 code in the EVD-0016 simulator dependency closure | The evidence gate plus the review required by the change's other risk |
-| Ordinary Studio and other Rust changes outside the `synth_engine_v2` and boundary-sensitive rows | The targeted Rust gate on every affected package plus author review of the complete diff |
-| Ordinary `synth_engine_v2` behavior | The V2 gate and targeted Rust gate on `pertylizer` plus author diff review |
-| Admission, scheduling, identity, concurrency, persistence, protocol, real-time boundaries, or production-facing APIs | The core Rust gate (plus only the affected feature-gated checks) plus one independent uncommitted review |
-| JSON-sensitive code, probes and pinned tests listed in the [matrix rule](docs/workflow/gates.md#json-feature-union-matrix-gate) | The core Rust gate plus the JSON feature-union matrix gate plus one independent uncommitted review |
-| Studio-only pert-ui revision update, including matching lockfile sources, with unchanged features and dependency edges | Targeted Rust gate on Studio, fast `crate_boundary`, affected UI checks and one independent uncommitted review. Apply stronger rows for other changes in the diff. |
-| Other feature, dependency or build configuration changes, phase exit, or release | The complete repository gate plus one independent uncommitted review |
-| Merge to `main` | The core Rust gate plus affected feature checks, adding the JSON feature-union matrix or complete repository gate when its row above applies. Reuse passing branch checks for an identical staged tree and completed reviews for unchanged content as described below |
-
-The commands for each gate (fast documentation, evidence, targeted Rust, core
-Rust, JSON feature-union matrix, and complete repository gate) and when each
-command is needed are in [`docs/workflow/gates.md`](docs/workflow/gates.md).
-Read it before running a gate.
-
-The core Rust gate includes the V2 gate. For changes to any shared crate
-listed in [the core gate](docs/workflow/gates.md#core-rust-gate), also
-verify the V1 application. Keep all applicable feature and review checks.
-
-Use the core Rust gate instead of the targeted Rust gate when a diff touches
-admission, scheduling, identity, concurrency, persistence, a protocol, a
-real-time boundary, or a production-facing API. A change does not become
-boundary-sensitive merely because it crosses two packages for ordinary UI,
-tests, formatting, diagnostic wording, or isolated non-real-time logic; run the
-targeted Rust gate over every affected package (adding fast `crate_boundary`
-when V2/V1 crate boundaries or manifests are touched).
-
-The EVD-0016 simulator must remain in `synth_engine_v2`'s system-library-free
-dependency closure because CI runs it before installing Linux system libraries.
-
-The only pre-approved Clippy exceptions are `too_many_lines` for large
-`process()` functions, `cast_precision_loss` for `usize` to `f32` conversion in
-audio code, `cast_possible_truncation` when the value is proven to fit, and
-`chunks_exact_to_as_chunks` inside an evidence harness whose recorded figures
-were measured on the existing code shape, where the rewrite would change the
-bounds checks the timed loop emits. Every exception still needs a narrowly
-scoped allowance at the relevant site.
-
-#### Who may perform an independent review
-
-This governs every table row above that requires an independent review. A
-targeted ordinary Rust change receives author diff review instead.
-A reader qualifies by two properties rather than by being a named tool:
-
-1. **It did not author the change.** A reader holding the session context in
-   which the change was written has memory of what you meant and cannot
-   independently review it.
-2. **It is a different model family from the author.** Fresh context removes
-   the memory; a different family removes the shared blind spot. Both are
-   required, because an author has judged its own findings correct where only
-   the other family caught the error.
-
-Pick the reader you are not:
-
-| Author | Reader | Command |
-|---|---|---|
-| Claude Code | Codex | `codex review --uncommitted` |
-| Codex | Claude Code | the invocation in `docs/workflow/review.md` |
-| Gemini CLI | Codex, or Claude Code | either of the above |
-
-Claude Code's `/code-review` skill may fan the review out to subagents rather
-than running it inline, which the no-delegation clause below forbids, so it must
-not be used as the reader here. Invoke Claude Code directly instead: the tool
-allowlist omits the subagent tool and `--disable-slash-commands` keeps the skill
-from being reached, so neither is left to the reader's discretion.
-
-The exact invocation and the five details it depends on are in
-[`docs/workflow/review.md`](docs/workflow/review.md). Use it as written and
-check its exit status.
-
-`CLAUDE.md`, `AGENTS.md`, and `GEMINI.md` are the same file. This rule
-therefore reaches every agent that reads it, including one invoked as a reader,
-so two clauses bound it:
-
-- **The reader performs the review itself and does not delegate it.** An
-  invoked reader must not start a third agent to review on its behalf. Doing so
-  returns the review to the author's family and can recurse between the two.
-- **If no qualifying reader is available**, property 1 still binds: run the
-  review with a reader of the author's own family. That is an approved gate
-  exception, not an independent review, and it satisfies the table's
-  requirement only as a waiver. Name the waiver and why no qualifying reader
-  was available in the commit message. The waiver is unavailable for a merge to
-  `main` and for a release; those stop until a qualifying reader is available.
-
-Read and report the findings before acting on them. One independent review
-covers one declared high-risk scope; a separate design and uncommitted review
-are not both required when the same read can inspect the final artifact. Follow
-the [review and design protocol](#review-and-design-protocol). Re-run every gate
-command affected by a repair. Reapply the table to the repair and rerun
-the complete gate for changes to build or release behavior, cross-configuration
-contracts or dependencies covered by the complete gate row. Reuse a passing
-local JSON matrix after repairs that leave the code, tests, fixtures and
-dependency resolution covered by the [local matrix rules](docs/workflow/gates.md#json-feature-union-matrix-gate)
-unchanged. CI selects its checks separately.
+| Documentation | Select by risk, including evidence and normative review |
+| Ordinary Studio or other Rust | Targeted checks on affected packages |
+| Ordinary engine V2 | V2 plus targeted V1 application |
+| Boundary-sensitive changes or merge to main | Core plus affected checks |
+| Feature, dependency or build configuration, phase exit or release | Complete, except qualifying Studio pert-ui revision updates |
 
 For [squash merge reuse](docs/workflow/gates.md#squash-merge-reuse), inspect
 and stage the intended paths before the branch gate and record the tree ID
@@ -188,77 +109,22 @@ the same commit.
 
 ### Review and design protocol
 
-Reviews are load-bearing: they catch false behavioral claims, contradictions,
-uncontrolled measurements, and contract holes that compilation cannot find.
-They must remain independent and bounded.
-
-1. **Frame the design before building.** For a measurement, durable decision,
-   or phase acceptance criterion, write the falsifier and ask *what would make
-   this wrong?* An independent design consultation is required only when the
-   method has an unresolved asymmetry or the choice crosses a safety boundary.
-2. **Do not ask the reviewer to author the frames.** A reader who wrote the
-   constraints cannot independently review them.
-   `plans/v2/PROCESS.md` requires a reader who did not author the durable
-   change; that is property 1 and it is the floor. Property 2 above is this
-   file's additional requirement and applies to every review it gates.
-3. **A criterion must be falsifiable.** State the observable symmetry,
-   threshold, artifact, or failure that can violate it.
-4. **Verify factual claims while drafting.** Check them against the code or the
-   command's actual output; do not infer facts that are cheap to inspect.
-5. **Self-audit every repair.** Search for renamed or renumbered references,
-   recount changed totals, and reread for contradictions introduced by the
-   repair.
-6. **Reread only boundary-sensitive repairs.** A focused independent reread is
-   required when a repair changes the reviewed conclusion, contract, evidence
-   method, safety boundary, or code in admission, scheduling, identity,
-   concurrency, persistence, protocol, or the real-time path. Other repairs use
-   author self-audit and affected tests. A reviewer may explicitly mark a
-   finding as requiring a focused reread. Never restart a broad review merely
-   because a repair is semantic.
-7. **State the stopping rule.** A false claim, internal contradiction, or
-   contract hole that an implementer cannot fill blocks acceptance. A request
-   for optional implementation detail does not.
-
-Do not diagnose a reader process (`codex`, `claude -p`) as hung from zero CPU
-usage alone: a healthy client may sleep while waiting for network work. Over a
-bounded observation period, inspect process state, elapsed time, wait channel,
-output progress, and the `rchar` delta in `/proc/<pid>/io`. Interrupt or retry
-only when the process has exceeded a reasonable deadline and the combined
-evidence shows no progress.
+Before designing measurements or durable decisions, reviewing or repairing,
+follow the [review protocol](docs/workflow/review.md). Independent readers
+must have fresh context, belong to a different model family and never
+delegate. Invoked readers must also read the protocol. Use its exact
+invocation. If no qualifying reader is available, a fresh same-family
+reader may substitute only under the documented waiver. Name the waiver
+and reason in the commit. No waiver applies to a merge to main or a
+release. Report findings before acting.
+Re-run affected checks and apply the focused reread rules after repairs.
 
 ### Merging a branch to `main`
 
-Work completed on a branch is always squash-merged so the feature lands on
-`main` as one commit. Before switching branches, ensure all intended branch work
-is committed and unrelated worktree changes are safe.
-
-```bash
-git switch main
-git merge --squash <branch>
-```
-
-Inspect the staged squash and select the required checks from the merge row
-above. When the staged Git tree matches the verified branch tree, reuse passing
-local checks under [Squash merge reuse](docs/workflow/gates.md#squash-merge-reuse)
-and run only missing, failed or invalidated checks. Otherwise run the selected
-merge gate. Always inspect the staged diff and resolve any
-`git diff --cached --check` failures before proceeding.
-
-See [CI selection](docs/workflow/gates.md#ci-selection). Reuse the branch's completed
-independent reviews for unchanged reviewed content. A squash merge
-alone does not require another independent review. New changes and conflict resolutions follow the risk-selected
-verification and review rules above. A prior review waiver does not become a
-qualifying independent review through merging.
-
-Then:
-
-```bash
-git commit -m "<summary of the whole branch>"
-git branch -D <branch>
-```
-
-Delete the branch only after the squash commit succeeds. Never use a plain or
-fast-forward merge for completed branch work.
+Follow the [merge procedure](docs/workflow/gates.md#merging-a-branch-to-main).
+Always squash. Reuse verified results for identical trees with unchanged
+inputs and qualifying reviews for unchanged content. Delete the branch
+only after the squash commit succeeds.
 
 ### Creating a new version
 
@@ -370,42 +236,15 @@ In `process()` functions and other real-time-critical code:
 - Use `for` loops for DSP sample processing. Keep iterator-based traversal
   outside the hot path.
 
----
+### Clippy exceptions
 
-## Architecture
-
-### Thread model
-
-- **Audio thread:** real-time and lock-free. Runs `SynthEngine::process()` and
-  communicates through `EngineCommand` and `EngineEvent` ring buffers.
-- **UI thread:** renders egui and holds `EngineHandle` for commands and shared
-  atomic state.
-- **Shared state:** `Arc<SharedSong>` keeps editable sequencer data behind an
-  `RwLock` and publishes immutable `Arc<Song>` snapshots through `ArcSwap`. The
-  audio thread reads snapshots lock-free. The UI thread uses `write()` for
-  mutations. Collect snapshots before rendering, release locks, and then draw.
-
-### GUI architecture
-
-- Import icons as `egui_remixicon::icons as ri`.
-- Panel order is TopPanel, SidePanel, `TopBottomPanel::bottom`, then CentralPanel.
-- Patch-editor modules use `egui::Area` at `Order::Background`. The keyboard
-  panel renders at `Order::Middle` for input priority.
-- Collect pattern snapshots with `collect_arrangement_data` and
-  `collect_piano_roll_data` before drawing to minimize lock hold time.
-
-### Shared widgets
-
-Small reusable widgets and composite controls belong in
-`crates/pertylizer/src/gui/widgets/controls.rs`: themed labels, icon buttons,
-toggles, drag/slider presets, and layout idioms such as `right_aligned_row`.
-
-Add a helper even for a single current caller when the primitive is a reusable
-idiom. Large view-specific composites remain with their view or chrome module;
-for example, `ModuleFrame`, `draw_module_header`, and `draw_module_footer` stay
-in `widgets/frame.rs` and call small controls helpers.
-
----
+The only pre-approved Clippy exceptions are `too_many_lines` for large
+`process()` functions, `cast_precision_loss` for `usize` to `f32` conversion in
+audio code, `cast_possible_truncation` when the value is proven to fit, and
+`chunks_exact_to_as_chunks` inside an evidence harness whose recorded figures
+were measured on the existing code shape, where the rewrite would change the
+bounds checks the timed loop emits. Every exception still needs a narrowly
+scoped allowance at the relevant site.
 
 ## Repository tools
 
@@ -432,26 +271,3 @@ ast-grep run --lang rust --pattern '$EXPR.unwrap()' crates
 Use the full `ast-grep` name; its `sg` alias is deprecated and may collide with
 `shadow-utils`. After a structural rewrite, inspect the complete diff. A
 syntactic match does not establish domain correctness or real-time safety.
-
-### Pertylizer MCP server
-
-The repository's `synth` MCP server is available at
-`http://127.0.0.1:9850/mcp`. Gemini CLI configuration is in
-`.gemini/settings.json`; Claude Code configuration is in `.mcp.json`.
-
-#### MCP feedback is mandatory
-
-This feedback rule applies only to Pertylizer's own `synth` MCP server at the
-endpoint above, not to egui inspection or unrelated MCP servers.
-
-Whenever a `synth` call errors, returns an unexpected result, is awkward to use,
-lacks a needed tool, or has a confusing or incomplete schema or description,
-stop and report:
-
-- the exact tool, arguments, and error or response;
-- why it obstructed the task and any workaround required;
-- a concrete improvement such as validation, clearer documentation, a missing
-  field, an array variant, or a new tool.
-
-Do not silently work around a `synth` MCP shortcoming; identifying these gaps is
-part of the task.

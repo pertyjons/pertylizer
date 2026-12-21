@@ -314,7 +314,11 @@ def check_link_target(source: Path, raw_target: str, errors: list[str]) -> None:
 
 
 def check_links(errors: list[str]) -> None:
-    for source in sorted(V2_ROOT.rglob("*.md")):
+    check_document_links(sorted(V2_ROOT.rglob("*.md")), errors)
+
+
+def check_document_links(sources: list[Path], errors: list[str]) -> None:
+    for source in sources:
         try:
             text = source.read_text(encoding="utf-8")
         except OSError as error:

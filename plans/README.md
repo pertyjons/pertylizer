@@ -4,6 +4,10 @@ This directory holds design and migration plans. `docs/history.md` records what 
 intended and why. Each plan states its own status and planning baseline — read that header before trusting the body,
 because a plan is only as current as its last review against the code.
 
+For a top-level plan, put `**Status:**` followed by its current state in
+the first 12 lines. The workflow check also recognizes a `## Status`
+heading followed by the state. The index and backlog are exempt.
+
 ## The active architecture effort
 
 **[v2/](v2/README.md) — Pertylizer Core V2.** The migration to a canonical project document, one application-operation

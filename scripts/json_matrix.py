@@ -49,6 +49,8 @@ def can_skip(base):
             "crates/synth_native_render/src/",
         )):
             continue
+        if re.fullmatch(r"crates/[^/]+/(AGENTS|CLAUDE|GEMINI)\.md", path):
+            continue
         if path in {"CLAUDE.md", "AGENTS.md", "GEMINI.md", "README.md"}:
             continue
         if path.startswith((STUDIO, "docs/workflow/")) and path.endswith(".md"):

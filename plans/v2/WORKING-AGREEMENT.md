@@ -22,7 +22,7 @@ state scope before editing, change the authoritative record first, run the
 smallest relevant checks, use an independent reader, and reread every semantic
 repair against its direct consumers. The current equivalent is
 [`PROCESS.md`](PROCESS.md#review-stopping-rule) together with the repository
-review rules in [`AGENTS.md`](../../AGENTS.md#review-and-design-protocol).
+[review protocol](../../docs/workflow/review.md#review-and-design-protocol).
 
 ## Semantic stopping condition
 

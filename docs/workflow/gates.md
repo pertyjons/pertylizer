@@ -1,8 +1,92 @@
 # Repository gates
 
-The commands for each gate. The table in the repository's `CLAUDE.md` (also
-`AGENTS.md` and `GEMINI.md`) decides which gate a change needs; this file says
-how to run it and when local results can be reused.
+## Gate selection
+
+Use the strongest applicable base gate and add the JSON matrix only when
+[its selection rule](#json-feature-union-matrix-gate)
+applies. This rule also governs merges, repairs and the complete repository
+gate. The complete gate includes core and evidence checks. The core gate
+includes the fast documentation gate and adds `--evidence` when the EVD-0016
+closure or evidence changes.
+
+| Change | Required verification before commit |
+|---|---|
+| Mechanical documentation, status, links, or indexes | `git diff --check`; for Core V2, run the fast documentation gate |
+| Documentation-checker behavior | The fast documentation gate plus author diff review; use the evidence gate when simulator selection, validation or dependency controls change |
+| Normative documentation, ADRs, specifications, process rules, or evidence conclusions | The fast documentation gate plus one independent semantic review |
+| Evidence method, harness, digest, phase exit, or Core V2 code in the EVD-0016 simulator dependency closure | The evidence gate plus the review required by the change's other risk |
+| Ordinary Studio and other Rust changes outside the `synth_engine_v2` and boundary-sensitive rows | The targeted Rust gate on every affected package plus author review of the complete diff |
+| Ordinary `synth_engine_v2` behavior | The V2 gate and targeted Rust gate on `pertylizer` plus author diff review |
+| Admission, scheduling, identity, concurrency, persistence, protocol, real-time boundaries, or production-facing APIs | The core Rust gate (plus only the affected feature-gated checks) plus one independent uncommitted review |
+| JSON-sensitive code, probes and pinned tests listed in the [matrix rule](#json-feature-union-matrix-gate) | The core Rust gate plus the JSON feature-union matrix gate plus one independent uncommitted review |
+| Studio-only pert-ui revision update, including matching lockfile sources, with unchanged features and dependency edges | Targeted Rust gate on Studio, fast `crate_boundary`, affected UI checks and one independent uncommitted review. Apply stronger rows for other changes in the diff. |
+| Other feature, dependency or build configuration changes, phase exit, or release | The complete repository gate plus one independent uncommitted review |
+| Merge to `main` | The core Rust gate plus affected feature checks, adding the JSON feature-union matrix or complete repository gate when its row above applies. Reuse passing branch checks for an identical staged tree and completed reviews for unchanged content as described below |
+
+The core Rust gate includes the V2 gate. For changes to any shared crate
+listed in [the core gate](#core-rust-gate), also
+verify the V1 application. Keep all applicable feature and review checks.
+
+Use the core Rust gate instead of the targeted Rust gate when a diff touches
+admission, scheduling, identity, concurrency, persistence, a protocol, a
+real-time boundary, or a production-facing API. A change does not become
+boundary-sensitive merely because it crosses two packages for ordinary UI,
+tests, formatting, diagnostic wording, or isolated non-real-time logic; run the
+targeted Rust gate over every affected package (adding fast `crate_boundary`
+when V2/V1 crate boundaries or manifests are touched).
+
+### Merging a branch to `main`
+
+Work completed on a branch is always squash-merged so the feature lands on
+`main` as one commit. Before switching branches, ensure all intended branch work
+is committed and unrelated worktree changes are safe.
+
+```bash
+git switch main
+git merge --squash <branch>
+```
+
+Inspect the staged squash and select the required checks from the merge row
+above. When the staged Git tree matches the verified branch tree, reuse passing
+local checks under [Squash merge reuse](#squash-merge-reuse)
+and run only missing, failed or invalidated checks. Otherwise run the selected
+merge gate. Always inspect the staged diff and resolve any
+`git diff --cached --check` failures before proceeding.
+
+See [CI selection](#ci-selection). Reuse the branch's completed
+independent reviews for unchanged reviewed content. A squash merge
+alone does not require another independent review. New changes and conflict resolutions follow the risk-selected
+verification and review rules above. A prior review waiver does not become a
+qualifying independent review through merging.
+
+Then:
+
+```bash
+git commit -m "<summary of the whole branch>"
+git branch -D <branch>
+```
+
+Delete the branch only after the squash commit succeeds. Never use a plain or
+fast-forward merge for completed branch work.
+
+## Gate commands
+
+Use [scripts/gate.sh](../../scripts/gate.sh) for the common command groups.
+Select the scope from the table first. The script stops at the first failure.
+
+| Argument | Scope |
+|---|---|
+| `docs` | Fast documentation and workflow checks |
+| `evidence` | Documentation with the simulator |
+| `studio` | Targeted Rust checks on Studio |
+| `v2` | V2 gate |
+| `json` | Separate eight-way matrix |
+| `full` | Complete repository gate excluding the separate JSON matrix |
+| `ci-studio` | Narrow CI build after evidence and formatting |
+
+For partial reuse, run individual missing commands below. For the
+[core gate](#core-rust-gate), combine V2 with the V1, evidence and feature
+checks required by the diff.
 
 ## Fast edit/test iteration
 
@@ -76,8 +160,9 @@ still apply.
 ## Fast Core V2 documentation gate
 
 ```bash
+python3 -B -m scripts.check_workflow
 python3 -B scripts/check_v2_docs.py
-python3 -B -m unittest scripts/test_check_v2_docs.py
+python3 -B -m unittest scripts.test_check_v2_docs scripts.test_workflow
 ```
 
 Checks structure, links, registers, Python evidence controls, specification
@@ -88,8 +173,9 @@ coverage, and active-document style without compiling Rust.
 Adds the deterministic EVD-0016 simulator (~11.5 million observations):
 
 ```bash
+python3 -B -m scripts.check_workflow
 python3 -B scripts/check_v2_docs.py --evidence
-python3 -B -m unittest scripts/test_check_v2_docs.py
+python3 -B -m unittest scripts.test_check_v2_docs scripts.test_workflow
 ```
 
 Run locally only when an evidence method, harness, digest, phase exit, or any
@@ -134,8 +220,9 @@ For ordinary `synth_engine_v2` changes also run the [targeted Rust gate](#target
 on `pertylizer` because its tests and optional features use the engine.
 
 ```bash
+python3 -B -m scripts.check_workflow
 python3 -B scripts/check_v2_docs.py
-python3 -B -m unittest scripts/test_check_v2_docs.py
+python3 -B -m unittest scripts.test_check_v2_docs scripts.test_workflow
 cargo fmt --all --check
 cargo check-v2
 cargo clippy-v2
@@ -209,7 +296,8 @@ Quality CI selects the JSON step separately. [The selector](../../scripts/json_m
 compares the PR merge to its first parent or a push to its previous tip.
 It skips changes confined to Studio sources, tests, visual references and
 Markdown, native renderer sources, Markdown under `docs/workflow/`, and
-the root `README.md`, `CLAUDE.md`, `AGENTS.md` and `GEMINI.md`.
+the root `README.md` and agent files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`)
+at repository or crate roots (`crates/<name>/`).
 An empty diff also skips the matrix. Changes under `.github/workflows/` run it.
 It also recognizes a matching Studio pert-ui revision substitution in the
 manifest and lockfile. Any other path, unavailable base or failed comparison
@@ -257,8 +345,9 @@ revision exception, plus phase exits and releases. Add the
 applies. Local Clippy runs with `-D warnings`.
 
 ```bash
+python3 -B -m scripts.check_workflow
 python3 -B scripts/check_v2_docs.py --evidence
-python3 -B -m unittest scripts/test_check_v2_docs.py
+python3 -B -m unittest scripts.test_check_v2_docs scripts.test_workflow
 cargo fmt --all --check
 cargo build
 cargo check-v2

@@ -2,7 +2,7 @@
 
 This file is the single authority for how Core V2 work is selected, evidenced,
 decided, reviewed, and closed. Repository-wide engineering and commit rules
-remain in [`AGENTS.md`](../../AGENTS.md).
+start at [`AGENTS.md`](../../AGENTS.md).
 
 ## Authorities
 
@@ -51,7 +51,8 @@ Choose the class before writing a new artifact.
 
 The default for internal code, refactoring, tests, and task execution. State an
 observable completion check in the test, task, commit scope or `NOW.md`,
-implement it, and run the risk-selected gate in `AGENTS.md`. An independent
+implement it, and run the [risk-selected gate](../../docs/workflow/gates.md#gate-selection).
+An independent
 review is not required for a package-local change outside admission,
 scheduling, identity, concurrency, persistence, protocols, production-facing
 APIs and the real-time path. No ADR is needed.
@@ -136,15 +137,16 @@ even if the roadmap named a later deadline.
 3. Build the smallest test, probe, or implementation that can answer the open
    question.
 4. Create an ADR only if the durable-decision test above is met.
-5. Run the change-appropriate gate in `AGENTS.md`.
-6. Perform author diff review when `AGENTS.md` requires no independent reader;
-   otherwise obtain the independent semantic or uncommitted review its change
-   table requires. Boundary-sensitive Rust is one trigger, not the definition
+5. Run the checks in the [gate table](../../docs/workflow/gates.md#gate-selection).
+6. Perform author diff review when the table requires no independent reader.
+   Otherwise obtain the independent semantic or uncommitted review it
+   requires. Boundary-sensitive Rust is one trigger, not the definition
    of every review-triggering change.
 7. Repair blocking findings. Independently reread only a repair that changes the
    reviewed conclusion, contract, evidence method, safety boundary, or the
-   boundary-sensitive code set named in `AGENTS.md`; otherwise self-audit and
-   rerun affected tests.
+   boundary-sensitive code named in the
+   [review protocol](../../docs/workflow/review.md#review-and-design-protocol).
+   Otherwise self-audit and rerun affected tests.
 8. Commit the coherent slice. Update `NOW.md` once only when active state or the
    selected next action changed.
 
