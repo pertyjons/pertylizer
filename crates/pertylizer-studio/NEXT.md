@@ -1,6 +1,26 @@
 # Studio work
 
-## Next layout experiment
+Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
+for implementation order and [NOW](../../plans/v2/NOW.md) for active work.
+
+## Note Grid
+
+As part of this work, add a named Note FX test pattern to Phrase Lab with
+a bound graph, compatible ports and an editable processor. Document how to
+select it in Patterns. Verify the [Core prerequisites](../../plans/v2/NOW.md#selected-studio-work--note-grid)
+for this graph before connecting the editor to saved data. A playback refusal
+does not satisfy those prerequisites. Check editing and playback separately
+and report unsupported graphs explicitly.
+
+Launch `--phrase-lab`, select that pattern in Patterns, open Note Grid and
+check that its nodes, cables and processor values match the bound graph.
+Connect two compatible ports and change a processor value. Return to Patterns
+and reopen the binding. Verify that both edits belong to the same graph.
+Undo and redo each edit, then save and reopen the project and check the
+binding, connection and value again. For an unbound pattern, show the
+absence of a binding explicitly.
+
+## Layout backlog
 
 Try the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrangement-panels)
 in `--arrangement-lab`. Try both left panels, drag patterns onto bars and
@@ -91,8 +111,12 @@ for gestures, history, track changes, master peaks and WAV output. Listen
 to both parts together and compare with the export before accepting D5.
 Individual track meters still need separate signal measurements.
 
-The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
-after this demonstration. The open items below are a backlog.
+Keep the listening checks above open alongside view development.
+
+## Mixer backlog
+
+After the first working views, measure individual track signals for their
+meters and try the [Arrangement Mini Mixer](workspace-plan.md#patterns-and-arrangement-panels).
 
 ## UI foundation
 
@@ -245,9 +269,8 @@ a format change and needs approval.
 ## Deferred ideas
 
 - **2D audio visualization API** (unscheduled). Explore a small drawing API
-  in Studio for waveforms, spectra and level meters. Try an oscilloscope and
-  spectrum view in [Analyze](src/app/preview.rs) with clearly labeled sample
-  data. Look for shared time, frequency and dB scales, overlays and drawing
+  after [Analyze](../../plans/v2/ROADMAP.md#view-priorities) works with real
+  audio. Look for shared time, frequency and dB scales, overlays and drawing
   routines that module and instrument views could reuse.
 
 ## User's chosen UI direction

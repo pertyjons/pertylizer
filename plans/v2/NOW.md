@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-16
+Last updated: 2026-12-21
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -18,13 +18,16 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
-## Selected Studio work — play a patch
+## Selected Studio work — Note Grid
 
-Start with the on-screen keyboard for the selected Studio instrument. After the
-press/release interaction works, connect it to audio and audition a filter edit.
-The [workflow order](ROADMAP.md#studio-workflow-order) defines the audible check.
-[Studio's implementation notes](../../crates/pertylizer-studio/NEXT.md)
-describe the first slice. The Phase 10D pause below applies to the shipping app.
+Start by checking the intended Note FX graph against
+[P07-R001](#phase-7-residual-obligations). Phase 10A's canonical note-processing
+work retains ownership. Verify its model and lowering coverage for the chosen
+graph before connecting the editor to saved data. Follow [PROCESS.md](PROCESS.md)
+to record and review any missing Core decisions. Add the missing graph
+editing operations and a bound test pattern for the
+[Studio walkthrough](../../crates/pertylizer-studio/NEXT.md#note-grid)
+and continue with Mod Grid in [view priority order](ROADMAP.md#view-priorities).
 
 ## Native catalogue completion (ADR-0104) — complete
 

@@ -50,7 +50,7 @@ impl Document {
     }
 }
 impl Workspace {
-    pub fn set_feedback(&self, feedback: pert_ui::Signal<String>) {
+    pub fn set_feedback(&self, feedback: crate::console::Status) {
         self.feedback.replace(Some(feedback));
     }
     pub fn can_quit(&self) -> Result<bool, Error> {

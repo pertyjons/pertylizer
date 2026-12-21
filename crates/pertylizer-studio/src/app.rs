@@ -74,10 +74,11 @@ fn mount_with_commands(
     commands: commands::Commands,
     previous: Option<(&WidgetId, crate::document::CloseDocument)>,
 ) -> Result<WidgetId, RuntimeError> {
-    let history_warning = ui.signal(String::new());
+    let history_warning = commands.console.status(ui, crate::console::Source::History);
     owner.borrow_mut().history_warning = Some(history_warning.clone());
     let nav = workspace::Navigation::new(ui, &owner)?;
-    let audition = audition::Controller::new(ui, owner.borrow().core.snapshot())?;
+    let audition =
+        audition::Controller::new(ui, owner.borrow().core.snapshot(), &commands.console)?;
     owner.borrow_mut().dial_preview = Some(audition.dial_preview());
     let patch = patch::build(ui, &owner, &nav)?;
     let session = Rc::new(Session {
@@ -126,8 +127,11 @@ fn mount_with_commands(
             _ => {}
         }
     }
-    let file_status = ui.signal(initial_status);
-    let recovery_status = ui.signal(String::new());
+    let file_status = commands.console.status(ui, crate::console::Source::Project);
+    file_status.set(initial_status)?;
+    let recovery_status = commands
+        .console
+        .status(ui, crate::console::Source::Recovery);
 
     drop(song);
     let mcp_document = endpoint
@@ -153,9 +157,9 @@ fn mount_with_commands(
     }
 
     let messages = shell::Messages {
-        file_status: file_status.clone(),
-        history_warning,
-        recovery_status,
+        file_status: file_status.binding(),
+        history_warning: history_warning.binding(),
+        recovery_status: recovery_status.binding(),
     };
     let content = shell::build(ui, &session, &commands, tabs, file_items, messages)?;
     let element = files.wrap(
@@ -296,6 +300,7 @@ pub(crate) fn capture(file: &std::path::Path) -> Result<(), Box<dyn std::error::
 #[cfg(test)]
 mod tests {
     mod audition_ui;
+    mod console_ui;
     mod navigation;
     mod ui_pilot;
     mod wishlist;
@@ -2068,6 +2073,7 @@ mod tests {
             "module-tree",
             "toggle-keyboard",
             "toggle-note-history",
+            "toggle-console",
         ] {
             let id = ui.find_descendant(&root, key)?.ok_or("control")?;
             let r = ui.bounds(&id)?.ok_or("bounds")?;
@@ -2177,6 +2183,7 @@ mod tests {
                 .map_err(crate::document::app_error)?
                 .core
                 .snapshot(),
+            &crate::console::Console::new(&ui),
         )?;
         let (keyboard, history) =
             keyboard::panels(&ui, context.clone(), tools.clone(), audition.clone())?;

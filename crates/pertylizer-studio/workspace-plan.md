@@ -5,6 +5,10 @@ Use the [workspace specification](workspace-spec.md) for UI acceptance cases.
 The [workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order), capability
 dispositions and project contracts retain their existing owners.
 
+Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
+across editors. The numbered panel experiments below describe local layout
+work. Revisit the Mini Mixer after the missing views have working versions.
+
 ## Integration baseline
 
 Use the [pert-ui inventory](pert-ui-integration.md) before designing controls.
@@ -63,7 +67,7 @@ for panel handling.
 | 3. Inspector | Use the right panel for the selected track, clip, pattern or note. Share the note inspector between both editors. For clips, show linked placements and offer Make unique. |
 | 4. Transform | Try Quantize, Humanize, transpose, reverse, time stretching and velocity scaling on selected notes. Check that one undo reverses one application. |
 | 5. Note and reference tools | Synchronize Note List with the Piano Roll selection. Use Occurrences to jump to a placement and Ghost Notes to choose reference material and opacity. |
-| 6. Mini Mixer | Try volume, pan, mute, solo, sends and a shortcut to Patch Editor in Arrangement. Live mixing and meters depend on real-time playback support. |
+| 6. Mini Mixer | Try volume, pan, mute, solo, sends and a shortcut to Patch Editor in Arrangement. Reuse live Mixer controls and check each meter against its own signal. |
 
 Keep Snap, zoom, Fit, Follow and drawing tools close to the grid. Leave
 the overview, ruler, track headers, piano keys and velocity lane aligned
@@ -214,11 +218,11 @@ directory. Investigate additions or changes of meaning before extending ranges.
 | Work | Current evidence | Next check and decision point |
 |---|---|---|
 | Shell and tools | Global keyboard and history, local panels, status toggles and whole tabs run in Studio. | Check hidden parents, focus, density and draft retention before extending detachment. Keep specialist tabs visible for comparison during this trial. Compare opening on demand before choosing a permanent strip. |
-| Play a patch | Connection Lab renders A4 with live Cutoff preview and supports Linux ALSA output. | Use Carpenter Pulse Bass. Exercise Hold or keyboard input, change cutoff, release and try an unsupported patch. Follow the [active slice](NEXT.md). |
+| Play a patch | Connection Lab renders A4 with live Cutoff preview and supports Linux ALSA output. | Use Carpenter Pulse Bass. Exercise Hold or keyboard input, change cutoff, release and try an unsupported patch. Follow the [patch walkthrough](NEXT.md#step-1--play-a-patch). |
 | Edit with confidence | `edit_with_confidence` verifies drag and cable history, native reopen, stale write refusal and exact A4 samples. | Repeat the [listening check](README.md#commands-and-history) on a device. |
 | Write a phrase | Patterns edits and loops a native phrase. Note Grid and Mod Grid show examples. | Listen to [Phrase Lab](README.md#write-a-phrase) and check edits on the next pass. |
-| Arrange a song | Arrangement places native patterns on bound tracks. The embedded Piano Roll edits linked references together. Play and Loop song use a single captured pass. | Check [Arrangement Lab](README.md#arrange-a-song) with two linked bars, one independent copy and a second instrument. Listen across the loop boundary and stop during playback. |
-| Mix and export | Mixer is a preview. Patch mixer modules use extras Fader. Project parameters exposes master and return effects. | Balance two parts and listen to the export. Inspect sends, taps and stale results before promising analysis. |
+| Arrange a song | Arrangement places native patterns on bound tracks. The embedded Piano Roll edits linked references together. Arrangement playback streams in real time. | Check [Arrangement Lab](README.md#arrange-a-song) with two linked bars, one independent copy and a second instrument. Listen across the loop boundary and stop during playback. |
+| Mix and export | Mixer supports track volume, pan, mute, solo, master gain and stereo master peaks. | Balance two parts and listen to the export. Inspect sends, taps and stale results before promising analysis. |
 | Specialist screens | Samples and Analyze show illustrative curves. Analyze can toggle a reference overlay. | Compare rendered A/B snapshots and raw sample audition with a real source before choosing their final presentation. |
 
 ### Additional V2 checks

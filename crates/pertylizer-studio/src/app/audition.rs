@@ -310,7 +310,7 @@ struct State {
     current: RefCell<Option<Arc<Press>>>,
     cancelled: RefCell<Option<(Arc<Press>, String)>>,
     rejected: RefCell<BTreeMap<LiveParameterTarget, (pert_ui::parameter::EditToken, &'static str)>>,
-    rejection: Signal<String>,
+    rejection: crate::console::Status,
     physical: Cell<Option<(InstrumentId, MidiNote)>>,
     hold: Signal<bool>,
     audio: Signal<bool>,
@@ -318,9 +318,9 @@ struct State {
     position: Signal<Option<SongTick>>,
     peaks: Signal<Peaks>,
     loop_at: Signal<Option<(PatternId, ClipTick)>>,
-    status: Signal<String>,
+    status: crate::console::Status,
     live: Signal<String>,
-    warning: Signal<String>,
+    warning: crate::console::Status,
     previous: Signal<String>,
     waiting: Cell<Option<(cutoff::PublicationId, cutoff::Phase)>>,
     drafts: RefCell<BTreeMap<LiveParameterTarget, Draft>>,
@@ -708,11 +708,15 @@ pub(super) struct Controller {
 }
 
 impl Controller {
-    pub(super) fn new(ui: &Runtime, snapshot: ProjectSnapshot) -> Result<Rc<Self>, RuntimeError> {
+    pub(super) fn new(
+        ui: &Runtime,
+        snapshot: ProjectSnapshot,
+        console: &crate::console::Console,
+    ) -> Result<Rc<Self>, RuntimeError> {
         let state = Rc::new(State {
             current: RefCell::default(),
             cancelled: RefCell::default(),
-            rejection: ui.signal(String::new()),
+            rejection: console.status(ui, crate::console::Source::Audio),
             rejected: RefCell::default(),
             physical: Cell::default(),
             hold: ui.signal(false),
@@ -721,9 +725,9 @@ impl Controller {
             peaks: ui.signal(Peaks::default()),
             loop_at: ui.signal(None),
             audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
-            status: ui.signal(String::new()),
+            status: console.status(ui, crate::console::Source::Audio),
             live: ui.signal(String::new()),
-            warning: ui.signal(String::new()),
+            warning: console.status(ui, crate::console::Source::Audio),
             previous: ui.signal(String::new()),
             waiting: Cell::new(None),
             drafts: RefCell::default(),
@@ -737,10 +741,10 @@ impl Controller {
         });
         let summary = ReadSignal::combine(
             (
-                &state.status,
+                &state.status.binding(),
                 &state.live,
-                &state.warning,
-                &state.rejection,
+                &state.warning.binding(),
+                &state.rejection.binding(),
                 &state.previous,
             ),
             |(status, live, warning, rejection, previous)| {
@@ -1056,13 +1060,13 @@ impl Controller {
         self.state.finish_cancel(false)?;
         let snapshot = self.state.snapshot.borrow();
         if let Some(message) = arrangement_refusal(snapshot.document().data()) {
-            return self.state.status.set(message.into());
+            return self.state.status.announce(message.into());
         }
         if !super::arrangement::regular_meter(&snapshot) {
             return self
                 .state
                 .status
-                .set("Arrangement playback requires constant 4/4".into());
+                .announce("Arrangement playback requires constant 4/4".into());
         }
         let initial_revision = snapshot.revision();
         drop(snapshot);
@@ -1623,7 +1627,11 @@ mod tests {
         assert!(next.diagnostic(String::new()).contains("2 missing"));
 
         let ui = Runtime::new();
-        let controller = Controller::new(&ui, song.core.snapshot())?;
+        let controller = Controller::new(
+            &ui,
+            song.core.snapshot(),
+            &crate::console::Console::new(&ui),
+        )?;
         let active = Arc::new(next);
         active.release.store(true, Ordering::Release);
         controller.state.current.replace(Some(active.clone()));
@@ -1643,7 +1651,11 @@ mod tests {
     fn repeated_cutoff_values_require_a_fresh_receipt() -> Result<(), Box<dyn std::error::Error>> {
         let ui = Runtime::new();
         let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
-        let controller = Controller::new(&ui, song.core.snapshot())?;
+        let controller = Controller::new(
+            &ui,
+            song.core.snapshot(),
+            &crate::console::Console::new(&ui),
+        )?;
         let state = &controller.state;
         let revision = song.core.snapshot().revision();
         let press = Arc::new(Press {
@@ -1695,7 +1707,11 @@ mod tests {
     fn stale_failure_cannot_clear_a_new_latch() -> Result<(), Box<dyn std::error::Error>> {
         let mut ui = Runtime::new();
         let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
-        let controller = Controller::new(&ui, song.core.snapshot())?;
+        let controller = Controller::new(
+            &ui,
+            song.core.snapshot(),
+            &crate::console::Console::new(&ui),
+        )?;
         let state = &controller.state;
         let instrument = InstrumentId::try_from(23)?;
         let note = MidiNote::new(69)?;

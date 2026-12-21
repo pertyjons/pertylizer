@@ -31,7 +31,7 @@ pub(super) struct Files {
     _listings: Mailbox<DirectoryResponse>,
     action: Rc<Cell<Action>>,
     path: Rc<RefCell<Option<PathBuf>>>,
-    status: Signal<String>,
+    status: crate::console::Status,
     replacing: Rc<Cell<Option<synth_project_v2::authoring::revision::ProjectRevision>>>,
 }
 
@@ -40,8 +40,8 @@ impl Files {
         ui: &Runtime,
         owner: Rc<RefCell<Song>>,
         path: Option<PathBuf>,
-        status: Signal<String>,
-        recovery_status: Signal<String>,
+        status: crate::console::Status,
+        recovery_status: crate::console::Status,
         mcp_document: Option<Rc<crate::mcp::OpenDocument>>,
     ) -> Result<Self, RuntimeError> {
         let directory = std::env::current_dir().map_err(pert_ui::ApplicationError::new)?;

@@ -58,6 +58,7 @@ impl Session {
 
 #[derive(Clone)]
 pub(super) struct Commands {
+    pub(super) console: crate::console::Console,
     current: Rc<RefCell<Weak<Session>>>,
     items: Vec<(&'static str, CommandId)>,
     previews: Vec<(&'static str, CommandId)>,
@@ -65,6 +66,7 @@ pub(super) struct Commands {
 
 impl Commands {
     pub(super) fn new(ui: &mut Runtime) -> Result<Self, RuntimeError> {
+        let console = crate::console::Console::new(ui);
         let current = Rc::new(RefCell::new(Weak::<Session>::new()));
         let mut items = Vec::new();
         for (key, name, chords, direction) in [
@@ -77,6 +79,7 @@ impl Commands {
             ),
         ] {
             let active = current.clone();
+            let log = console.clone();
             let id =
                 ui.register_command(name, CommandScope::Application, chords, move |ui, _| {
                     let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
@@ -87,11 +90,14 @@ impl Commands {
                         Err(error) => format!("{name} failed: {error}"),
                     };
                     let notice = session.nav.status.get()?;
-                    session.nav.status.set(if notice.is_empty() {
+                    let outcome = if notice.is_empty() {
                         message
                     } else {
                         format!("{message} · {notice}")
-                    })
+                    };
+                    session.nav.status.set(outcome.clone())?;
+                    log.print(crate::console::Source::History, &outcome);
+                    Ok(())
                 })?;
             let active = current.clone();
             ui.command_enabled(&id, move |_, _| {
@@ -171,6 +177,7 @@ impl Commands {
             previews.push((key, id));
         }
         Ok(Self {
+            console,
             current,
             items,
             previews,

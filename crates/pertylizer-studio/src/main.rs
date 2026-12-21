@@ -4,6 +4,7 @@ mod app;
 #[cfg(test)]
 mod audition_tests;
 mod components;
+mod console;
 mod document;
 mod matrix;
 mod mcp;

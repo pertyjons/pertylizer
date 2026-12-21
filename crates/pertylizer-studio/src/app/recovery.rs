@@ -8,7 +8,7 @@ pub(super) fn menu(
     owner: &SongOwner,
     root: &Rc<RefCell<Option<WidgetId>>>,
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
-    status: &Signal<String>,
+    status: &crate::console::Status,
     registry: &commands::Commands,
 ) -> MenuItem {
     type Command = fn(&crate::document::Document) -> Result<String, Error>;
@@ -116,7 +116,7 @@ impl Autosave {
     pub fn start(
         ui: &Runtime,
         owner: &SongOwner,
-        status: &Signal<String>,
+        status: &crate::console::Status,
     ) -> Result<Option<Self>, RuntimeError> {
         if !owner.borrow().core.workspace.has_recovery() {
             return Ok(None);

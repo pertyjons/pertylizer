@@ -306,7 +306,7 @@ pub(crate) type DialPreview = Rc<
 
 pub(crate) struct Song {
     pub(crate) dial_preview: Option<DialPreview>,
-    pub(crate) history_warning: Option<pert_ui::Signal<String>>,
+    pub(crate) history_warning: Option<crate::console::Status>,
     // A view rollback must never become an available redo. The id remains
     // unique across prefix trimming and branch replacement.
     rejected: Option<synth_project_v2::authoring::operations::OperationId>,

@@ -66,7 +66,7 @@ pub(crate) struct Workspace {
     files: Rc<RefCell<NativeProjectFiles>>,
     offer: Rc<RefCell<Option<RecoveryId>>>,
     render_output: Rc<RefCell<Option<std::sync::Arc<SavePath>>>>,
-    feedback: Rc<RefCell<Option<pert_ui::Signal<String>>>>,
+    feedback: Rc<RefCell<Option<crate::console::Status>>>,
     renders: Rc<RefCell<Option<synth_native_render::owned_patch::jobs::NativeJobs>>>,
 }
 impl Workspace {
@@ -237,7 +237,7 @@ pub(crate) struct Document {
     pub workspace: Workspace,
     pub(crate) id: NativeDocumentId,
     snapshot: ProjectSnapshot,
-    pub status: Option<pert_ui::Signal<String>>,
+    pub status: Option<crate::console::Status>,
 }
 pub(crate) struct CloseDocument {
     workspace: Workspace,

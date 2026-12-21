@@ -231,6 +231,25 @@ to the workspace and resets panels and splits through separate actions.
 Panel preferences carry across document changes within the running app.
 Window positions and project selections do not carry across.
 
+## Console
+
+You can also select and copy messages directly in the bottom status bar.
+Click the text and press Ctrl/Cmd+A, then Ctrl/Cmd+C to copy the full
+message, including any part clipped by the window.
+
+Click the terminal icon beside Note history or choose **View → Dock console**.
+Console shares the right bottom panel with Note history. Keyboard can stay open.
+Project and file status, recovery notices, undo/redo outcomes and playback
+messages appear newest first, even if the console was hidden. The session
+keeps up to 100 lines or 8 KiB across projects.
+Individual entries are shortened at 4 KiB. Repeated background warnings are
+shown once until they change or clear.
+
+Drag to select text and press Ctrl/Cmd+C. Use Ctrl/Cmd+A to select everything
+or **Copy all** to copy the displayed output. **Pause** freezes the display
+while messages keep arriving. **Resume** shows the latest messages. **Clear**
+empties the history and resumes updates.
+
 ## Preview an instrument
 
 Start at low volume. Run `cargo run --locked -- --connection-lab` and press
@@ -459,15 +478,16 @@ Undo any trial drops before following the steps below.
    arrangement. Turn it off to finish the current pass or press **Stop**.
 6. Compare with **File → Export arrangement as WAV (48 kHz)…**.
 
-Play prepares one stereo pass in the background from bar 1 through the end
-of the last placement. The first pass can take a moment to prepare. The
-preview uses the WAV renderer at the device rate and holds up to 128 MiB
-of stereo audio (about 5 min 49 s at 48 kHz). With Audio off, the playhead
+Play streams the arrangement from bar 1 through the end of the last
+placement. Try [live Mixer edits](#mix-and-export) during playback.
+Studio compiles structural changes in the background and can keep playing
+the last valid arrangement if an update fails. With Audio off, the playhead
 runs at a simulated 48 kHz. Playback requires constant 4/4 and supports
 the same pattern sources as export. Loop song is local to this session.
 An enabled project loop region is unsupported. Stop the pattern loop or
-release a held key first. Editing the project, switching Audio or pressing
-Panic stops playback. Press Play again to hear the new version.
+release a held key first. Switching Audio, pressing Panic or opening another
+document stops playback. Edits that break playback requirements, such as
+enabling a project loop region, also stop playback.
 
 **Next pattern** changes the source for subsequent clicks. Placing a copy
 keeps the original as source until you click the copy. **Remove placement**

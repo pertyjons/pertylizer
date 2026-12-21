@@ -95,9 +95,9 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
 }
 
 pub(super) struct Messages {
-    pub(super) file_status: Signal<String>,
-    pub(super) history_warning: Signal<String>,
-    pub(super) recovery_status: Signal<String>,
+    pub(super) file_status: ReadSignal<String>,
+    pub(super) history_warning: ReadSignal<String>,
+    pub(super) recovery_status: ReadSignal<String>,
 }
 
 pub(super) fn build(
@@ -173,12 +173,13 @@ pub(super) fn build(
             [
                 tool_button("keyboard", "Keyboard", "piano")?,
                 tool_button("note-history", "Note history", "queue_music")?,
+                tool_button("console", "Console", "terminal")?,
             ],
         )
         .essential()],
     )?;
-    let message = Label::new(status.clone())
-        .overflow(pert_ui::TextOverflow::Ellipsis)
+    let message = pert_ui::SelectableText::new(status.clone())
+        .wrap(false)
         .key("status");
     let footer = pert_ui::Grid::new(
         [pert_ui::Track::CONTENT, pert_ui::Track::weighted(1.)?],
@@ -212,7 +213,8 @@ pub(super) fn build(
         })
         .edge(ToolEdge::Bottom, EdgeMode::Panels)
         .window(keys)
-        .window(history);
+        .window(history)
+        .window(commands.console.panel(ui)?);
     let workspace = RegionLayout::new()
         .fixed()
         .top(transport.key("transport"))
@@ -222,7 +224,15 @@ pub(super) fn build(
         let tools = global.clone();
         MenuItem::new(key, label, move |_| keyboard::show(&tools, mode))
     };
-    let dock_history = global.clone();
+    let hide_keyboard = global.clone();
+    let dock_tool = |key, label, panel: &'static str| {
+        let tools = global.clone();
+        MenuItem::new(key, label, move |_| {
+            tools.set_mode(panel, pert_ui::ToolWindowMode::Docked)?;
+            tools.set_overlay(panel, false)?;
+            tools.expand(panel).map(|_| ())
+        })
+    };
     let menus = MenuBar::new(
         ui,
         vec![
@@ -242,13 +252,10 @@ pub(super) fn build(
                         pert_ui::ToolWindowMode::Window,
                     ),
                     MenuItem::new("hide", "Hide keyboard", move |_| {
-                        global.collapse("keyboard").map(|_| ())
+                        hide_keyboard.collapse("keyboard").map(|_| ())
                     }),
-                    MenuItem::new("dock-history", "Dock note history", move |_| {
-                        dock_history.set_mode("note-history", pert_ui::ToolWindowMode::Docked)?;
-                        dock_history.set_overlay("note-history", false)?;
-                        dock_history.expand("note-history").map(|_| ())
-                    }),
+                    dock_tool("dock-history", "Dock note history", "note-history"),
+                    dock_tool("dock-console", "Dock console", "console"),
                 ],
             ),
             MenuItem::submenu(

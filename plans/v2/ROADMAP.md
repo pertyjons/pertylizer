@@ -12,8 +12,36 @@ is historical design material rather than an operational authority.
 Develop V2 through musical workflows in [Studio](../../crates/pertylizer-studio/README.md),
 the permanent V2 development application in the Cargo workspace. Each step
 reuses the canonical project model, Application operations and Sound Core wherever
-they already support the workflow. Use the first missing interaction or audible
-result to select the next implementation slice.
+they already support the workflow.
+
+### View priorities
+
+Give each missing or illustrative view a working first version before polishing
+individual editors. Follow this order across Studio, including views embedded
+in existing editors.
+
+| Priority | View | First working interaction |
+|---|---|---|
+| 1 | Note Grid | Open a pattern's Note FX graph, connect nodes, edit a processor parameter and return to the pattern. |
+| 2 | Mod Grid | Connect a modulation source to a target and inspect the assignment in its project or track scope. |
+| 3 | Tracker | Enter and edit notes, then switch to Piano Roll and see the same pattern changes. |
+| 4 | Samples | Browse project samples, view the waveform, audition a sample and edit its loop. |
+| 5 | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
+| 6 | Analyze | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
+| 7 | Automation | Edit an automation curve in Arrangement and hear the result during playback. |
+| 8 | Settings | Inspect and change audio device, MIDI and application settings. |
+| 9 | Activity Log | Inspect and filter actual events, warnings and errors. |
+
+For each view, exercise the interaction from its Studio entry point with real
+V2 project data or live application state. Add missing Application operations
+as part of each view. Verify undo, redo and save/reopen for project edits.
+An example display alone leaves the view open. Defer advanced controls, individual
+Mixer track meters and the Arrangement Mini Mixer until the views are usable.
+
+### Musical demonstrations
+
+Keep the five demonstrations as end-to-end checks. Outstanding listening
+checks remain open while work on the views proceeds.
 
 1. **Play a patch.** First build an on-screen keyboard for the selected instrument.
    Then connect note press and release to V2 audio. In the Patch Editor, connect
@@ -40,8 +68,8 @@ effect on existing projects and report conversion differences and omissions.
 Existing format and external-consumer contracts retain their approval requirements.
 
 After the first exported song, use the five demonstrations to decide whether
-Studio should become the V2 product frontend and which workflow to tackle next
-(e.g. sampling, recording, automation or MIDI). V1 remains the default shipping
+Studio should become the V2 product frontend. The [view priorities](#view-priorities)
+guide Studio development while that decision is pending. V1 remains the default shipping
 application. The technical phases below govern production integration and cutover.
 A Studio demonstration grants no phase exit or approval to resume native file
 integration in the shipping application.
