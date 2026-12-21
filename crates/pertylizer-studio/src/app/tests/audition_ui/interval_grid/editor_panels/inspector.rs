@@ -368,3 +368,231 @@ fn inspector_cannot_move_a_clip_onto_an_existing_zero_length_start() -> TestResu
     assert_eq!(before.revision(), lab.revision());
     Ok(())
 }
+
+fn select_choice(lab: &mut Lab, key: &str, index: usize) -> TestResult {
+    let id = lab
+        .ui
+        .find_descendant(&lab.root, key)?
+        .ok_or_else(|| format!("Missing {key}"))?;
+    lab.ui.reveal(&id)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.settle()?;
+    let trigger = driver.exposed_part(&id, "control")?;
+    let items = driver.exposed_part(&id, "options")?;
+    driver.click(&trigger)?;
+    driver.click_item(&items, index)?;
+    driver.settle()?;
+    Ok(())
+}
+
+#[test]
+fn inspector_edits_per_note_legato_glide_vibrato_and_renders_arrangement() -> TestResult {
+    use synth_project_v2::notes::{GlideFrom, GlideInterpolation, NoteExpression, VibratoShape};
+
+    let mut data = arrangement::lab()
+        .map_err(app_error)?
+        .core
+        .snapshot()
+        .document()
+        .candidate();
+    let authority = synth_project_v2::authoring::AllocationAuthority::open(data.allocation.clone());
+    let mut batch = authority.begin();
+    let placement_id = batch.allocate().map_err(|e| e.to_string())?;
+    data.placements.push(Placement::Pattern(
+        synth_project_v2::timeline::PatternPlacement {
+            id: placement_id,
+            track: data.tracks[0].id(),
+            pattern: data.patterns[0].id,
+            start: synth_project_v2::automation::SongTick::new(0),
+            length_override: None,
+            loop_mode: synth_project_v2::timeline::LoopMode::Clip,
+            transpose: synth_project_v2::values::Transpose::try_from(
+                synth_core_v2::Semitones::ZERO,
+            )?,
+            gain: synth_project_v2::values::LinearGain::try_from(synth_core_v2::Gain::UNITY)?,
+            node_bindings: Vec::new(),
+        },
+    ));
+    data.allocation = batch
+        .candidate_snapshot(&authority)
+        .map_err(|e| e.to_string())?;
+    data.patterns[0].notes[0].expression = Some(NoteExpression {
+        vibrato: None,
+        accent: None,
+        gate: None,
+        ghost: true,
+        probability: None,
+    });
+    let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    stripe(&mut lab, "patterns-panels", "stripe-right")?;
+    let r = panel_bounds(&lab, "patterns-panels", "note-editor")?;
+    Driver::new(&mut lab.ui).click_at(Point::new(
+        r.x() + roll::LEFT + (r.width() - roll::LEFT) * 0.5 / 16.,
+        r.y() + roll::TOP + (r.height() - roll::TOP) * 12.5 / 13.,
+    )?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    tab(&mut lab, "expression")?;
+
+    // 1. Toggle Legato on and verify ghost expression is preserved.
+    lab.click("music-legato")?;
+    let snap = lab.snapshot();
+    let note = &snap.document().data().patterns[0].notes[0];
+    assert!(note.legato);
+    assert!(note.expression.as_ref().is_some_and(|e| e.ghost));
+
+    // 2. Enable Glide and edit source, time, and interpolation; reject out-of-range offset.
+    lab.click("music-glide")?;
+    enter(&mut lab, "music-glide-from", "C4")?;
+    enter(&mut lab, "music-time", "120")?;
+    select_choice(&mut lab, "music-curve", 1)?; // Stepped
+    let snap = lab.snapshot();
+    let glide = snap.document().data().patterns[0].notes[0]
+        .glide
+        .as_ref()
+        .ok_or("expected glide")?;
+    assert_eq!(glide.from, GlideFrom::Pitch(synth_core_v2::MidiNote::C4));
+    assert_eq!(glide.time.as_milliseconds().as_f32(), 120.0);
+    assert_eq!(glide.interpolation, GlideInterpolation::Stepped);
+
+    let before_invalid = lab.revision();
+    enter(&mut lab, "music-glide-from", "200")?;
+    assert_eq!(lab.revision(), before_invalid);
+
+    // Reject a named source pitch that exceeds the engine's +/-96 st glide limit (C4 -> C-1 = -60 ok,
+    // check C0 -> G9 = +115 st fails on a low note).
+    let mut low_data = snap.document().candidate();
+    low_data.patterns[0].notes[0].pitch = synth_core_v2::MidiNote::new(12)?; // C0
+    let mut low_lab = Lab::mount(Song::of(low_data).map_err(app_error)?)?;
+    open(&mut low_lab, Workspace::Patterns, "note-editor")?;
+    stripe(&mut low_lab, "patterns-panels", "stripe-right")?;
+    // Select note 0 via Pattern Inspector -> Notes page since C0 is below default roll octave.
+    tab(&mut low_lab, "notes")?;
+    let note_id = low_lab.snapshot().document().data().patterns[0].notes[0].id;
+    low_lab.click(&format!("inspect-note-{}", note_id.as_u64()))?;
+    tab(&mut low_lab, "expression")?;
+    let before_pitch_oob = low_lab.revision();
+    enter(&mut low_lab, "music-glide-from", "G9")?;
+    assert_eq!(low_lab.revision(), before_pitch_oob);
+
+    // 3. Enable Vibrato, edit waveform/rate/depth/fade-in, and reject out-of-range rate.
+    lab.click("music-vibrato")?;
+    select_choice(&mut lab, "music-shape", 1)?; // Triangle
+    enter(&mut lab, "music-rate", "6.5")?;
+    enter(&mut lab, "music-depth", "-1.5")?;
+    enter(&mut lab, "music-delay", "200")?;
+    let snap = lab.snapshot();
+    let vib = snap.document().data().patterns[0].notes[0]
+        .expression
+        .as_ref()
+        .and_then(|e| e.vibrato.as_ref())
+        .ok_or("expected vibrato")?;
+    assert_eq!(vib.shape, VibratoShape::Triangle);
+    assert_eq!(vib.rate.as_hertz().as_f32(), 6.5);
+    assert_eq!(vib.depth.as_semitones().as_f32(), -1.5);
+    assert_eq!(vib.delay.as_milliseconds().as_f32(), 200.0);
+
+    let before_invalid = lab.revision();
+    enter(&mut lab, "music-rate", "150")?;
+    assert_eq!(lab.revision(), before_invalid);
+
+    // 4. Arrangement playback renders cleanly with the edited per-note articulations.
+    let preview = synth_native_render::owned_patch::jobs::ArrangementPreview::prepare(
+        &snap,
+        synth_core_v2::DeviceSampleRate::DVD_QUALITY,
+        || false,
+    )
+    .map_err(|e| format!("arrangement preview failed: {e}"))?
+    .ok_or("arrangement preview cancelled")?;
+    assert!(
+        preview.stereo().iter().any(|f| f[0].abs() > 1e-4),
+        "expected audible arrangement preview with articulated note"
+    );
+
+    // 5. Disabling vibrato keeps unrelated ghost flag intact.
+    lab.click("music-vibrato")?;
+    let snap = lab.snapshot();
+    let expr = snap.document().data().patterns[0].notes[0]
+        .expression
+        .as_ref()
+        .ok_or("ghost expression must be preserved")?;
+    assert!(expr.vibrato.is_none());
+    assert!(expr.ghost);
+
+    // 6. Disabling vibrato on a plain note normalizes expression back to None.
+    Driver::new(&mut lab.ui).click_at(Point::new(
+        r.x() + roll::LEFT + (r.width() - roll::LEFT) * 4.5 / 16.,
+        r.y() + roll::TOP + (r.height() - roll::TOP) * 8.5 / 13.,
+    )?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.click("music-vibrato")?;
+    assert!(
+        lab.snapshot().document().data().patterns[0].notes[1]
+            .expression
+            .as_ref()
+            .and_then(|e| e.vibrato.as_ref())
+            .is_some()
+    );
+    lab.click("music-vibrato")?;
+    assert!(
+        lab.snapshot().document().data().patterns[0].notes[1]
+            .expression
+            .is_none()
+    );
+    Ok(())
+}
+
+#[test]
+fn inspector_multi_note_articulation_is_atomic_and_undoable() -> TestResult {
+    let mut data = arrangement::lab()
+        .map_err(app_error)?
+        .core
+        .snapshot()
+        .document()
+        .candidate();
+    data.patterns[0].notes[0].legato = true;
+    let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    stripe(&mut lab, "patterns-panels", "stripe-right")?;
+    let r = panel_bounds(&lab, "patterns-panels", "note-editor")?;
+    let point = |x: f32, y: f32| {
+        Point::new(
+            r.x() + roll::LEFT + (r.width() - roll::LEFT) * x / 16.,
+            r.y() + roll::TOP + (r.height() - roll::TOP) * y / 13.,
+        )
+    };
+    Driver::new(&mut lab.ui).click_at(point(0.5, 12.5)?)?;
+    lab.ui
+        .key_input(KeyCode::ShiftLeft, pert_ui::KeyAction::Press)?;
+    Driver::new(&mut lab.ui).click_at(point(4.5, 8.5)?)?;
+    lab.ui
+        .key_input(KeyCode::ShiftLeft, pert_ui::KeyAction::Release)?;
+    Driver::new(&mut lab.ui).settle()?;
+    tab(&mut lab, "expression")?;
+
+    let before = lab.snapshot();
+    // Mixed legato toggle (note 0 = true, note 1 = false) sets both to true in one undo step.
+    lab.click("music-legato")?;
+    assert!(
+        lab.snapshot().document().data().patterns[0].notes[..2]
+            .iter()
+            .all(|n| n.legato)
+    );
+    let roll = lab
+        .ui
+        .find_descendant(&lab.root, "note-editor")?
+        .ok_or("roll")?;
+    lab.ui.focus(&roll)?;
+    lab.history(KeyChord::primary('z'))?;
+    assert_eq!(lab.snapshot().document(), before.document());
+
+    // Multi-note glide toggle + time update applies atomically across both notes.
+    lab.click("music-glide")?;
+    enter(&mut lab, "music-time", "80")?;
+    let snap = lab.snapshot();
+    for note in &snap.document().data().patterns[0].notes[..2] {
+        let glide = note.glide.as_ref().ok_or("expected glide on both notes")?;
+        assert_eq!(glide.time.as_milliseconds().as_f32(), 80.0);
+    }
+    Ok(())
+}

@@ -115,7 +115,11 @@ pub(super) fn tokenize_compiled_original<E: StampSource>(
             | StampPayload::SetParameter { .. } => {
                 return Err(UnexpectedWriter { event_index });
             }
-            StampPayload::NoteOn { note, velocity } => {
+            StampPayload::NoteOn {
+                note,
+                velocity,
+                articulation,
+            } => {
                 let NoteAddress { slot, key, .. } = note;
                 crate::schedule::groups::check(&open, plan, producer, now, slot).map_err(
                     |source| {
@@ -142,6 +146,7 @@ pub(super) fn tokenize_compiled_original<E: StampSource>(
                     slot,
                     key,
                     velocity,
+                    articulation,
                 }
             }
             StampPayload::NoteOff { note } => {

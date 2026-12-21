@@ -250,12 +250,14 @@ fn same_values(a: CompiledPayload, b: CompiledPayload) -> bool {
                 crate::controller::NoteExpression::Legato {
                     key: ka,
                     velocity: va,
+                    articulation: aa,
                 },
                 crate::controller::NoteExpression::Legato {
                     key: kb,
                     velocity: vb,
+                    articulation: ab,
                 },
-            ) => ka == kb && va.as_f32().to_bits() == vb.as_f32().to_bits(),
+            ) => ka == kb && va.as_f32().to_bits() == vb.as_f32().to_bits() && aa == ab,
             (
                 crate::controller::NoteExpression::Pressure(a),
                 crate::controller::NoteExpression::Pressure(b),
@@ -379,10 +381,12 @@ fn relabel(
                     slot,
                     key,
                     velocity,
+                    articulation,
                 } => NoteEdge::On {
                     slot: bindings.note(slot).ok_or(ContinuationError::Binding)?,
                     key,
                     velocity,
+                    articulation,
                 },
                 NoteEdge::Off => NoteEdge::Off,
             },

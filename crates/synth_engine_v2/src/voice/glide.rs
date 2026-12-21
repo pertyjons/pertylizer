@@ -61,6 +61,7 @@ pub struct PitchGlideState {
     target_hz: Hertz,
     current_hz: Hertz,
     initialized: bool,
+    explicit_synced: bool,
 }
 
 impl Default for PitchGlideState {
@@ -71,6 +72,7 @@ impl Default for PitchGlideState {
             target_hz: Hertz::A4,
             current_hz: Hertz::A4,
             initialized: false,
+            explicit_synced: false,
         }
     }
 }
@@ -89,12 +91,14 @@ impl PitchGlideState {
             self.remaining_log2 = 0.0;
             self.current_hz = target;
             self.initialized = false;
+            self.explicit_synced = false;
             return;
         }
         if glide.is_snap() {
             self.remaining_log2 = 0.0;
             self.current_hz = target;
             self.initialized = true;
+            self.explicit_synced = false;
             return;
         }
         let new_log2 = f64::from(hz).log2();
@@ -103,10 +107,87 @@ impl PitchGlideState {
             self.remaining_log2 = 0.0;
             self.current_hz = target;
             self.initialized = true;
+            self.explicit_synced = false;
         } else {
-            let current_log2 = self.target_log2 + self.remaining_log2;
+            let current_log2 = if self.explicit_synced {
+                self.explicit_synced = false;
+                let cur = self.current_hz.as_f32();
+                if cur.is_finite() && cur > 0.0 {
+                    f64::from(cur).log2()
+                } else {
+                    new_log2
+                }
+            } else {
+                self.target_log2 + self.remaining_log2
+            };
             self.target_log2 = new_log2;
             self.remaining_log2 = current_log2 - new_log2;
+        }
+    }
+
+    /// Last positive target frequency received via [`Self::set_target`].
+    #[inline]
+    pub(crate) const fn target_hz(&self) -> Hertz {
+        self.target_hz
+    }
+
+    /// Keep the smoother synchronized to an explicit per-note glide's instantaneous
+    /// unvibrated pitch without overwriting [`Self::target_hz`] or calling `log2`.
+    #[inline]
+    fn sync_explicit(&mut self, hz: Hertz) {
+        self.current_hz = hz;
+        self.remaining_log2 = 0.0;
+        self.initialized = true;
+        self.explicit_synced = true;
+    }
+
+    /// Instantaneous frequency without advancing the smoother, applying per-note articulation.
+    #[inline]
+    pub(crate) fn current_hz_articulated(
+        &self,
+        fallback: Hertz,
+        glide: PreparedPitchGlide,
+        articulation: Option<crate::articulation::VoicePitchSample>,
+    ) -> Hertz {
+        let Some(art) = articulation else {
+            return self.current_hz(fallback, glide);
+        };
+        let unvibrated = if art.glide_ratio > 0.0 {
+            Hertz::new(fallback.as_f32() * art.glide_ratio).unwrap_or(fallback)
+        } else {
+            self.current_hz(fallback, glide)
+        };
+        if art.vibrato_ratio == 1.0 {
+            unvibrated
+        } else {
+            Hertz::new(unvibrated.as_f32() * art.vibrato_ratio).unwrap_or(unvibrated)
+        }
+    }
+
+    /// Advance one sample with optional per-note glide override and post-glide vibrato.
+    ///
+    /// When `articulation` is `None`, takes the exact bit-identical [`Self::next_sample`] path.
+    #[inline]
+    pub(crate) fn next_sample_articulated(
+        &mut self,
+        fallback: Hertz,
+        glide: PreparedPitchGlide,
+        articulation: Option<crate::articulation::VoicePitchSample>,
+    ) -> Hertz {
+        let Some(art) = articulation else {
+            return self.next_sample(fallback, glide);
+        };
+        let unvibrated = if art.glide_ratio > 0.0 {
+            let hz = Hertz::new(fallback.as_f32() * art.glide_ratio).unwrap_or(fallback);
+            self.sync_explicit(hz);
+            hz
+        } else {
+            self.next_sample(fallback, glide)
+        };
+        if art.vibrato_ratio == 1.0 {
+            unvibrated
+        } else {
+            Hertz::new(unvibrated.as_f32() * art.vibrato_ratio).unwrap_or(unvibrated)
         }
     }
 

@@ -157,6 +157,9 @@ impl PreparedRenderer {
         let voices = plan.voice_instances().get() as usize;
         let prepass_resets = vec![TimedControl::FILL; voices];
         let prepass_marks = vec![PrepassMarks::default(); voices];
+        let voice_articulations = vec![VoiceArticulationLane::default(); voices];
+        let voice_pitch_buffers =
+            vec![crate::articulation::VoicePitchSample::IDENTITY; voices.saturating_mul(quantum)];
         let mut record_instance = vec![u16::MAX; node_states.len()];
         for first in plan.instance_groups() {
             for instance in 0..voices {
@@ -252,6 +255,11 @@ impl PreparedRenderer {
             delayed_modulations: vec![0.0; plan.delayed_modulation_voices().len()],
             prepass_resets,
             prepass_marks,
+            voice_articulations,
+            voice_pitch_buffers,
+            voice_art_events: vec![TimedArticulation::EMPTY; events_per_quantum],
+            voice_art_event_len: 0,
+            any_voice_articulation_active: false,
             record_instance,
             has_output,
             has_modulated_sample_rows,

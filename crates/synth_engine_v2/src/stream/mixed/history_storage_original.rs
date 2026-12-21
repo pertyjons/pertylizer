@@ -18,7 +18,7 @@ impl MixedStreamControl {
         let gates = super::gate_rows(plan)?;
         for (event_index, event) in stream.iter().take(prefix_end).enumerate() {
             match event.payload() {
-                StampPayload::NoteOn { note, velocity } => {
+                StampPayload::NoteOn { note, velocity, .. } => {
                     let NoteAddress { slot, key, .. } = note;
                     match book.open_at(event.position().as_u64(), note, ()) {
                         Opened::Admitted => {}

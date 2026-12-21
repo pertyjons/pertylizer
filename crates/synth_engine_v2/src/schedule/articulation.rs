@@ -68,6 +68,7 @@ impl Press {
             expression: NoteExpression::Legato {
                 key: self.key,
                 velocity: self.velocity,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         }
     }

@@ -87,6 +87,7 @@
 
 pub mod admit;
 mod arena;
+pub mod articulation;
 pub mod compile;
 pub mod controller;
 pub mod diagnostics;

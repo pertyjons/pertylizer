@@ -156,6 +156,7 @@ fn both_original_input_families_charge_actual_backing_and_two_complete_plan_view
                         key,
                         velocity: Velocity::FULL,
                         note: reference,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                 ),
                 ExactPlanEvent::new(

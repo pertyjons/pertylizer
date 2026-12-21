@@ -91,6 +91,7 @@ fn source(plan: &CompiledPlan, reverse_labels: bool) -> AdmittedExactCompiledStr
                     key,
                     note: a,
                     velocity: Velocity::new(0.25).unwrap(),
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(
@@ -100,6 +101,7 @@ fn source(plan: &CompiledPlan, reverse_labels: bool) -> AdmittedExactCompiledStr
                     key,
                     note: b,
                     velocity: Velocity::new(0.75).unwrap(),
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(
@@ -276,6 +278,7 @@ fn same_key_exact_updates_are_classified_by_their_own_reference() {
                 key,
                 note: a,
                 velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         ExactPlanEvent::new(
@@ -285,6 +288,7 @@ fn same_key_exact_updates_are_classified_by_their_own_reference() {
                 key,
                 note: b,
                 velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
     ];

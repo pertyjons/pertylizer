@@ -39,6 +39,7 @@ pub enum NoteExpression {
     Legato {
         key: crate::quantities::MidiNote,
         velocity: crate::quantities::Velocity,
+        articulation: crate::articulation::PreparedVoiceArticulation,
     },
     /// Polyphonic pressure.
     Pressure(NormalizedValue),

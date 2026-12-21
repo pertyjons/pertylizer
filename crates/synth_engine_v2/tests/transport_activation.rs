@@ -4286,6 +4286,7 @@ fn exact_activation_keeps_a_future_same_key_note_independent_of_a_crossing_relea
                 key,
                 velocity: Velocity::FULL,
                 note,
+                articulation: synth_engine_v2::articulation::PreparedVoiceArticulation::NONE,
             },
         )
     };
@@ -4362,6 +4363,7 @@ fn exact_activation_omits_only_the_crossing_references_expression_and_bend() {
                 key,
                 note: a,
                 velocity: Velocity::FULL,
+                articulation: synth_engine_v2::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         event(
@@ -4371,6 +4373,7 @@ fn exact_activation_omits_only_the_crossing_references_expression_and_bend() {
                 key,
                 note: b,
                 velocity: Velocity::FULL,
+                articulation: synth_engine_v2::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
     ];
@@ -4466,6 +4469,7 @@ fn exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_
                     key,
                     note: notes[index],
                     velocity: Velocity::FULL,
+                    articulation: synth_engine_v2::articulation::PreparedVoiceArticulation::NONE,
                 }
             } else {
                 ExactCompiledPayload::NoteOff {

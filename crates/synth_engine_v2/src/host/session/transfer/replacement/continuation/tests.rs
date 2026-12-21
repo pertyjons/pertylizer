@@ -1279,6 +1279,7 @@ fn a_foreign_slot_in_any_witness_payload_cannot_be_relabelled_by_index_alone() {
                     slot: foreign.resolve_note(NodeId::new(2)).unwrap(),
                     key,
                     velocity,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             }
         } else {

@@ -64,6 +64,7 @@ impl MixedOneShotAudio {
                     slot: self.audio.note,
                     key,
                     velocity,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             },
         ));
@@ -667,7 +668,8 @@ fn compiled_steal_stamps_the_replacement_inside_its_own_range_in_either_order() 
                     token,
                     slot,
                     key: key(60),
-                    velocity: Velocity::FULL
+                    velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE
                 },
                 MixedCompiledPayload::Fade(token, FrameCount::new(8)),
                 MixedCompiledPayload::ResetLane {
@@ -679,7 +681,8 @@ fn compiled_steal_stamps_the_replacement_inside_its_own_range_in_either_order() 
                     token,
                     slot,
                     key: key(61),
-                    velocity: Velocity::FULL
+                    velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE
                 },
                 MixedCompiledPayload::Off(token)
             ]
@@ -1311,6 +1314,7 @@ fn mixed_ingress_audio(partition: &[usize]) -> (Vec<f32>, Vec<f32>) {
                     slot: audio.audio.note,
                     key: key(48),
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             },
         ),
@@ -1329,6 +1333,7 @@ fn mixed_ingress_audio(partition: &[usize]) -> (Vec<f32>, Vec<f32>) {
                     slot: audio.audio.note,
                     key: key(49),
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             },
         ),
@@ -1478,6 +1483,7 @@ fn private_mixed_ingress_live_rows_match_reference_before_and_after_adoption() {
                 slot: audio.audio.note,
                 key: key(48),
                 velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         event(80, first, NoteEdge::Off),
@@ -1488,6 +1494,7 @@ fn private_mixed_ingress_live_rows_match_reference_before_and_after_adoption() {
                 slot: audio.audio.note,
                 key: key(49),
                 velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         event(208, second, NoteEdge::Off),
@@ -1935,6 +1942,7 @@ fn private_one_shot_audio_preserves_held_live_output_after_compiled_release() {
                     slot: audio.audio.note,
                     key: key(48),
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             },
         );
@@ -3933,6 +3941,7 @@ fn private_effective_list_releases_old_compiled_notes_before_a_destination_on() 
                     slot: note,
                     key: key(48),
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             },
         );

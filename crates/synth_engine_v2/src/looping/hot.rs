@@ -261,6 +261,7 @@ impl LoopSource {
                 slot,
                 key,
                 velocity,
+                articulation,
             } => {
                 if self
                     .tokens
@@ -296,6 +297,7 @@ impl LoopSource {
                         slot,
                         key,
                         velocity,
+                        articulation,
                     },
                 }
             }

@@ -16,6 +16,7 @@ enum Mapping<'a> {
 pub struct QuantumTimeline<'a> {
     pub(crate) rate: crate::oversampling::InstrumentRate,
     delay_clock: Option<&'a crate::tempo::TempoMap>,
+    pitch_articulation: &'a [crate::articulation::VoicePitchSample],
     mapping: Mapping<'a>,
 }
 
@@ -25,6 +26,7 @@ impl<'a> QuantumTimeline<'a> {
         Self {
             rate: crate::oversampling::InstrumentRate::Base,
             delay_clock: None,
+            pitch_articulation: &[],
             mapping: Mapping::Linear(start),
         }
     }
@@ -35,6 +37,7 @@ impl<'a> QuantumTimeline<'a> {
         Self {
             rate: crate::oversampling::InstrumentRate::Base,
             delay_clock: None,
+            pitch_articulation: &[],
             mapping: Mapping::Mapped(positions),
         }
     }
@@ -45,6 +48,7 @@ impl<'a> QuantumTimeline<'a> {
         Self {
             rate: crate::oversampling::InstrumentRate::Base,
             delay_clock: None,
+            pitch_articulation: &[],
             mapping: Mapping::Held(position),
         }
     }
@@ -55,6 +59,33 @@ impl<'a> QuantumTimeline<'a> {
     ) -> Self {
         self.delay_clock = map;
         self
+    }
+
+    pub(crate) const fn with_pitch_articulation(
+        mut self,
+        samples: &'a [crate::articulation::VoicePitchSample],
+    ) -> Self {
+        self.pitch_articulation = samples;
+        self
+    }
+
+    /// Whether this voice carries active per-note glide or vibrato in this quantum.
+    #[inline]
+    pub(crate) const fn has_pitch_articulation(self) -> bool {
+        !self.pitch_articulation.is_empty()
+    }
+
+    /// Base-rate pitch articulation sample for `frame` (accounting for oversampling).
+    #[inline]
+    pub(crate) fn pitch_sample(
+        self,
+        frame: usize,
+    ) -> Option<crate::articulation::VoicePitchSample> {
+        if self.pitch_articulation.is_empty() {
+            return None;
+        }
+        let base_frame = frame / self.rate.factor();
+        self.pitch_articulation.get(base_frame).copied()
     }
     pub(crate) fn beat_period(self, frame: usize, rate: f32) -> Option<f64> {
         let offset = QuantumOffset::new(u16::try_from(frame / self.rate.factor()).ok()?).ok()?;

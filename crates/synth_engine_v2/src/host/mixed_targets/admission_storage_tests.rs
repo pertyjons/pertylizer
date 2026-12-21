@@ -36,6 +36,7 @@ fn input(plan: &CompiledPlan, exact: bool, populated: bool) -> MixedCompiledInpu
                         key,
                         velocity: Velocity::FULL,
                         note,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                 ));
                 events.push(ExactPlanEvent::new(

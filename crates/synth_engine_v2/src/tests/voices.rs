@@ -989,7 +989,8 @@ fn two_playable_nodes_share_one_instrument_phrase() {
             key: root,
             expression: crate::controller::NoteExpression::Legato {
                 key: next,
-                velocity: Velocity::FULL
+                velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE
             },
         }
     );
@@ -1009,6 +1010,7 @@ fn two_playable_nodes_share_one_instrument_phrase() {
                 key,
                 velocity: Velocity::FULL,
                 note: issuer.issue().unwrap(),
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         )
     };

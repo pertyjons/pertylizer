@@ -140,6 +140,8 @@ impl AuthoredNoteStream {
                                     slot: self.target,
                                     key: note.key,
                                     velocity: note.velocity,
+                                    articulation:
+                                        crate::articulation::PreparedVoiceArticulation::NONE,
                                 },
                             },
                         );

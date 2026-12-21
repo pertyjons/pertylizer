@@ -1083,7 +1083,8 @@ impl StreamControl {
                         // layer, so there is nothing of it to carry.
                         StampPayload::Expression {
                             note,
-                            expression: crate::controller::NoteExpression::Legato { key, velocity },
+                            expression:
+                                crate::controller::NoteExpression::Legato { key, velocity, .. },
                         } => {
                             if before_anchor
                                 .find_at(event.position().as_u64(), note)
@@ -1099,7 +1100,7 @@ impl StreamControl {
                             }
                         }
                         StampPayload::Bend { .. } | StampPayload::Expression { .. } => {}
-                        StampPayload::NoteOn { note, velocity } => {
+                        StampPayload::NoteOn { note, velocity, .. } => {
                             let NoteAddress { slot, key, .. } = note;
                             require_note_producer(&self.plan, event_index)?;
                             write_gate(

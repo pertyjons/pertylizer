@@ -235,6 +235,8 @@ pub enum ExactCompiledPayload {
         velocity: crate::quantities::Velocity,
         /// The reference this note is opened under.
         note: ExactNoteReference,
+        /// Prepared per-note glide and vibrato coefficients.
+        articulation: crate::articulation::PreparedVoiceArticulation,
     },
     /// Release exactly the note `note` opened.
     NoteOff {
@@ -326,9 +328,11 @@ impl ExactCompiledPayload {
                 key,
                 velocity,
                 note,
+                articulation,
             } => StampPayload::NoteOn {
                 note: exact(slot, key, note),
                 velocity,
+                articulation,
             },
             Self::NoteOff { slot, key, note } => StampPayload::NoteOff {
                 note: exact(slot, key, note),

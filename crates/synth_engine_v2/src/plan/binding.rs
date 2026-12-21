@@ -78,6 +78,7 @@ pub(crate) trait ProspectiveBindings: Copy {
                         slot,
                         key,
                         velocity,
+                        articulation,
                     },
             } => EventPayload::Note {
                 identity,
@@ -85,6 +86,7 @@ pub(crate) trait ProspectiveBindings: Copy {
                     slot: self.note(slot),
                     key,
                     velocity,
+                    articulation,
                 },
             },
             unchanged @ (EventPayload::Note {

@@ -218,6 +218,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
                     key,
                     velocity: crate::quantities::Velocity::FULL,
                     note,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(
@@ -227,6 +228,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
                     key,
                     velocity: crate::quantities::Velocity::FULL,
                     note: later,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(

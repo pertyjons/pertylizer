@@ -158,6 +158,8 @@ pub enum Fault {
     #[error(transparent)]
     Unit(#[from] synth_engine_v2::quantities::UnitError),
     #[error(transparent)]
+    Articulation(#[from] synth_engine_v2::articulation::ArticulationError),
+    #[error(transparent)]
     EnvelopeTimeScale(#[from] synth_engine_v2::voice::EnvelopeTimeScaleError),
     #[error(transparent)]
     Identity(#[from] synth_engine_v2::logical::LogicalIdentityError),

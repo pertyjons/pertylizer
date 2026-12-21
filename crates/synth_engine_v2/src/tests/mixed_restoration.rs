@@ -430,6 +430,7 @@ fn note_events(
                     slot: note,
                     key: MidiNote::MIN,
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             },
         ),
@@ -509,6 +510,7 @@ fn mixed_boundary_release_ends_only_sounding_compiled_notes() {
                             slot: note,
                             key: MidiNote::MIN,
                             velocity: Velocity::FULL,
+                            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                         },
                     },
                 )
@@ -706,6 +708,7 @@ fn mixed_boundary_release_refuses_missing_compiled_gate_or_trigger_row() {
                         slot: note,
                         key: MidiNote::MIN,
                         velocity: Velocity::FULL,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                 },
             );
@@ -768,6 +771,7 @@ fn mixed_boundary_release_and_restoration_spend_frequency_seed() {
                         slot: note,
                         key: MidiNote::MIN,
                         velocity: Velocity::FULL,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                 },
             )
@@ -949,6 +953,7 @@ fn scoped_trigger_restoration_falls_without_retriggering_or_moving_live_state() 
                     slot: note,
                     key: MidiNote::MIN,
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             },
         );
@@ -1272,6 +1277,7 @@ fn first_match_mixed_cut_stops_released_compiled_one_shots_and_preserves_live_no
                         slot: note,
                         key: MidiNote::new(key_value).unwrap(),
                         velocity: Velocity::FULL,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                 },
             )

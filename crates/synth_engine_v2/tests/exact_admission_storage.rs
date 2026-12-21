@@ -61,6 +61,7 @@ fn exact_events(
                 key: target.key(),
                 velocity: target.velocity(),
                 note,
+                articulation: synth_engine_v2::articulation::PreparedVoiceArticulation::NONE,
             },
         ));
         out.push(ExactPlanEvent::new(

@@ -187,6 +187,7 @@ impl<'a> Exact<'a> {
                 key: note.key,
                 velocity,
                 note: reference,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         );
         note
@@ -791,6 +792,7 @@ fn malformed_references_are_refused_over_the_whole_artifact() {
         key: key(midi),
         velocity: Velocity::FULL,
         note,
+        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
     };
     let off = |note, midi| ExactCompiledPayload::NoteOff {
         slot,
@@ -899,6 +901,7 @@ fn malformed_references_are_refused_over_the_whole_artifact() {
                 key: key(60),
                 velocity: Velocity::FULL,
                 note: r,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE
             }
         )]),
         Err(ExactCompiledStreamError::ForeignPlan {

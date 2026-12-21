@@ -155,6 +155,7 @@ pub(super) fn admit_projected_notes<T: ProjectedNoteIntent>(
                 key: target.key,
                 velocity: target.velocity,
                 note,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
             EdgeKind::Release => ExactCompiledPayload::NoteOff {
                 slot: target.slot,

@@ -496,7 +496,12 @@ impl LiveInputStream {
                                     &mut self.ingress,
                                     at,
                                     active_id,
-                                    crate::controller::NoteExpression::Legato { key, velocity },
+                                    crate::controller::NoteExpression::Legato {
+                                        key,
+                                        velocity,
+                                        articulation:
+                                            crate::articulation::PreparedVoiceArticulation::NONE,
+                                    },
                                 )?;
                                 (Ok(active_id), Some(prev_bend))
                             } else {
@@ -649,6 +654,8 @@ impl LiveInputStream {
                                     crate::controller::NoteExpression::Legato {
                                         key: rec.key,
                                         velocity: rec.velocity,
+                                        articulation:
+                                            crate::articulation::PreparedVoiceArticulation::NONE,
                                     },
                                 )?;
                                 if let Some(cell) = self.held[r_idx].as_mut() {
@@ -729,6 +736,8 @@ impl LiveInputStream {
                                 crate::controller::NoteExpression::Legato {
                                     key: rec.key,
                                     velocity: rec.velocity,
+                                    articulation:
+                                        crate::articulation::PreparedVoiceArticulation::NONE,
                                 },
                             )?;
                             self.held[s_idx] = None;

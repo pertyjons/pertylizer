@@ -346,6 +346,7 @@ fn normalize_candidate(
                         slot,
                         key,
                         velocity,
+                        articulation,
                     },
             } => {
                 let token = NoteToken(tokens.len());
@@ -360,6 +361,7 @@ fn normalize_candidate(
                     slot,
                     key,
                     velocity,
+                    articulation,
                 }
             }
             EventPayload::Note {

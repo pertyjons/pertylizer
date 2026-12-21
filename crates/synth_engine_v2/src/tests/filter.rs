@@ -460,6 +460,7 @@ fn key_tracking_drive_cutoff_cv_and_res_cv_affect_response_accurately() {
                     resonance: cv_s.resonance.as_f32(),
                     cutoff_cv,
                     res_cv,
+                    glide_semitones: 0.0,
                 },
             );
             if n >= 1_024 {
@@ -531,6 +532,7 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
             resonance: f32::NAN,
             cutoff_cv: f32::INFINITY,
             res_cv: f32::NEG_INFINITY,
+            glide_semitones: 0.0,
         },
     );
     assert!(bad.is_finite());
@@ -893,6 +895,7 @@ fn static_block_and_cached_coefficients_are_bit_identical_to_per_sample_frame() 
                             resonance: 0.4,
                             cutoff_cv,
                             res_cv,
+                            glide_semitones: 0.0,
                         },
                     );
                 }

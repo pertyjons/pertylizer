@@ -42,6 +42,7 @@ fn events(program: &NativeProgram) -> Vec<NoteEventRecord> {
                 key,
                 velocity,
                 note,
+                ..
             } => (
                 event.position(),
                 program

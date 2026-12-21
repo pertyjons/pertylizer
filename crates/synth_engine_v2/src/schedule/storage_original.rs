@@ -368,7 +368,11 @@ pub(super) fn commit<M: StampMinter, E: StampSource>(
             StampPayload::SetParameter { slot, value } => {
                 stamped.push(stamp(time, EventPayload::SetParameter { slot, value }));
             }
-            StampPayload::NoteOn { note, velocity } => {
+            StampPayload::NoteOn {
+                note,
+                velocity,
+                articulation,
+            } => {
                 let NoteAddress { slot, key, .. } = note;
                 let Some(producer) = compiled_producer else {
                     return Err(SchedulePrepareError::NoCompiledNoteProducer { event_index });
@@ -398,6 +402,7 @@ pub(super) fn commit<M: StampMinter, E: StampSource>(
                                     slot,
                                     key,
                                     velocity,
+                                    articulation,
                                 },
                             },
                         ));
@@ -444,6 +449,7 @@ pub(super) fn commit<M: StampMinter, E: StampSource>(
                                         slot,
                                         key,
                                         velocity,
+                                        articulation,
                                     },
                                 },
                             ));
@@ -469,6 +475,7 @@ pub(super) fn commit<M: StampMinter, E: StampSource>(
                                         slot,
                                         key,
                                         velocity,
+                                        articulation,
                                     },
                                 },
                             ));

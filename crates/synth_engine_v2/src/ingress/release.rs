@@ -297,6 +297,7 @@ impl PerformanceIngress {
                                 slot: record.note,
                                 key: record.key,
                                 velocity: record.velocity,
+                                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                             },
                         },
                         EventPayload::Reset { identity },

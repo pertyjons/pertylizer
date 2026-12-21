@@ -7492,7 +7492,11 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         zero_sampler_outputs(io, 0);
         return;
     };
-    if *playback == Playback::Idle && io.controls.is_empty() && glide.is_settled(*prepared_glide) {
+    if *playback == Playback::Idle
+        && io.controls.is_empty()
+        && glide.is_settled(*prepared_glide)
+        && !io.timeline.has_pitch_articulation()
+    {
         zero_sampler_outputs(io, 0);
         return;
     }
@@ -7501,7 +7505,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     let sustain_frames = SUSTAIN_FADE_FRAMES * u32::from(io.timeline.rate.multiplier());
     let fade_total = sustain_frames as f32;
     let offset = start_offset.as_f32();
-    let initial_pitch = glide.current_hz(*pitch, *prepared_glide);
+    let initial_pitch =
+        glide.current_hz_articulated(*pitch, *prepared_glide, io.timeline.pitch_sample(0));
     let mut run = SamplerRun {
         cursor: *cursor,
         pitch: *pitch,
@@ -7547,7 +7552,11 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                             source = selected;
                             run.cursor = cursor;
                             run.rate = sampler_rate(
-                                run.glide.current_hz(run.pitch, *prepared_glide),
+                                run.glide.current_hz_articulated(
+                                    run.pitch,
+                                    *prepared_glide,
+                                    io.timeline.pitch_sample(frame),
+                                ),
                                 source.zone.root_frequency(),
                                 source.zone.fine_factor(),
                                 *pitch_tracking,
@@ -7581,7 +7590,11 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                         run.playback = Playback::Playing;
                         run.fade_remaining = 0;
                         run.rate = sampler_rate(
-                            run.glide.current_hz(run.pitch, *prepared_glide),
+                            run.glide.current_hz_articulated(
+                                run.pitch,
+                                *prepared_glide,
+                                io.timeline.pitch_sample(frame),
+                            ),
                             source.zone.root_frequency(),
                             source.zone.fine_factor(),
                             *pitch_tracking,
@@ -7601,7 +7614,11 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                     run.pitch = control.value.into_frequency();
                     run.glide.set_target(run.pitch, *prepared_glide);
                     run.rate = sampler_rate(
-                        run.glide.current_hz(run.pitch, *prepared_glide),
+                        run.glide.current_hz_articulated(
+                            run.pitch,
+                            *prepared_glide,
+                            io.timeline.pitch_sample(frame),
+                        ),
                         source.zone.root_frequency(),
                         source.zone.fine_factor(),
                         *pitch_tracking,
@@ -7612,8 +7629,12 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 _ => {}
             }
         }
-        if !prepared_glide.is_snap() {
-            let glided_pitch = run.glide.next_sample(run.pitch, *prepared_glide);
+        if !prepared_glide.is_snap() || io.timeline.has_pitch_articulation() {
+            let glided_pitch = run.glide.next_sample_articulated(
+                run.pitch,
+                *prepared_glide,
+                io.timeline.pitch_sample(frame),
+            );
             if *pitch_tracking == crate::sample::PitchTracking::Follow {
                 run.rate = sampler_rate(
                     glided_pitch,
@@ -8698,7 +8719,10 @@ pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             }
         }
 
-        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let glided_pitch =
+            memory
+                .glide
+                .next_sample_articulated(memory.pitch, *glide, io.timeline.pitch_sample(i));
         let base = Hertz::new(
             glided_pitch.as_f32() / crate::voice::SubOscOctave::divisor(settings.octave),
         )
@@ -8815,7 +8839,10 @@ pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
 
         let dry = stage_input(io.inputs[0], io.out, i);
         let track = settings.key_track.as_f32();
-        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let glided_pitch =
+            memory
+                .glide
+                .next_sample_articulated(memory.pitch, *glide, io.timeline.pitch_sample(i));
         let base = Hertz::new(
             settings.carrier_freq.as_f32() * ratio * (1.0 - track)
                 + glided_pitch.as_f32() * ratio * track,
@@ -8922,7 +8949,10 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             norm = if sum > 0.0 { 1.0 / sum } else { 1.0 };
         }
 
-        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let glided_pitch =
+            memory
+                .glide
+                .next_sample_articulated(memory.pitch, *glide, io.timeline.pitch_sample(i));
         if glided_pitch.as_f32() <= 0.0 {
             io.out[i] = 0.0;
             continue;
@@ -9013,7 +9043,10 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
         }
 
-        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let glided_pitch =
+            memory
+                .glide
+                .next_sample_articulated(memory.pitch, *glide, io.timeline.pitch_sample(i));
         let base = dsp_math::apply_cv(
             glided_pitch,
             dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
@@ -9375,7 +9408,10 @@ pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
                 memory.active = true;
             }
         }
-        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let glided_pitch =
+            memory
+                .glide
+                .next_sample_articulated(memory.pitch, *glide, io.timeline.pitch_sample(i));
         if !memory.active {
             io.out[i] = 0.0;
             continue;
@@ -9519,7 +9555,11 @@ pub fn math_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             if event.control == SAMPLER_PITCH {
                 memory.pitch = event.value.into_frequency();
                 memory.glide.set_target(memory.pitch, *glide);
-                memory.frequency = memory.glide.current_hz(memory.pitch, *glide);
+                memory.frequency = memory.glide.current_hz_articulated(
+                    memory.pitch,
+                    *glide,
+                    io.timeline.pitch_sample(i),
+                );
             }
             if event.control == SAMPLER_TRIGGER {
                 memory.held = event.value.as_f32() > 0.0;
@@ -9531,7 +9571,10 @@ pub fn math_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
                 }
             }
         }
-        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let glided_pitch =
+            memory
+                .glide
+                .next_sample_articulated(memory.pitch, *glide, io.timeline.pitch_sample(i));
         memory.frequency = dsp_math::apply_fm(
             glided_pitch,
             BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
@@ -9690,7 +9733,10 @@ pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
                 memory.glide.set_target(memory.pitch, *glide);
             }
         }
-        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let glided_pitch =
+            memory
+                .glide
+                .next_sample_articulated(memory.pitch, *glide, io.timeline.pitch_sample(i));
         let freq = dsp_math::apply_cv(
             glided_pitch,
             dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, i)),
@@ -10286,7 +10332,9 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 s.next = 0.0;
             }
         }
-        let glided_pitch = s.glide.next_sample(s.pitch, *glide);
+        let glided_pitch =
+            s.glide
+                .next_sample_articulated(s.pitch, *glide, io.timeline.pitch_sample(i));
         let playback = f64::from(
             dsp_math::apply_cv(
                 glided_pitch,
@@ -10424,7 +10472,9 @@ pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
                 tube.reset();
             }
         }
-        let glided_pitch = s.glide.next_sample(s.pitch, *glide);
+        let glided_pitch =
+            s.glide
+                .next_sample_articulated(s.pitch, *glide, io.timeline.pitch_sample(i));
         if !s.playing {
             io.out[i] = 0.0;
             continue;
@@ -10545,6 +10595,7 @@ fn choir(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
             rate,
             crate::voice::choir::ChoirSampleInputs {
                 glide,
+                pitch_articulation: io.timeline.pitch_sample(i),
                 cv,
                 block_start: start,
                 connected: [
@@ -10587,7 +10638,8 @@ pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             if event.control == SAMPLER_PITCH {
                 let hz = event.value.into_frequency();
                 chip.s.glide.set_target(hz, *glide);
-                if glide.is_snap() || hz.as_f32() <= 0.0 {
+                if (glide.is_snap() && !io.timeline.has_pitch_articulation()) || hz.as_f32() <= 0.0
+                {
                     chip.pitch(hz);
                 }
             }
@@ -10595,8 +10647,14 @@ pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
                 chip.s.trigger();
             }
         }
-        if !glide.is_snap() && chip.s.glide.is_initialized() {
-            let hz = chip.s.glide.next_sample(Hertz::A4, *glide);
+        if (!glide.is_snap() || io.timeline.has_pitch_articulation())
+            && chip.s.glide.is_initialized()
+        {
+            let hz = chip.s.glide.next_sample_articulated(
+                chip.s.glide.target_hz(),
+                *glide,
+                io.timeline.pitch_sample(i),
+            );
             chip.pitch(hz);
         }
         let inputs = std::array::from_fn(|p| voice_cv(io.inputs[p], io.out, i));
@@ -10642,7 +10700,11 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             break;
         }
     }
-    if io.controls.is_empty() && s.glide.is_settled(prepared.glide) && mod_unpatched {
+    if io.controls.is_empty()
+        && s.glide.is_settled(prepared.glide)
+        && mod_unpatched
+        && !io.timeline.has_pitch_articulation()
+    {
         let (aux0, rest) = io.auxiliary.split_at_mut(1);
         let (aux1, rest2) = rest.split_at_mut(1);
         s.render_static_block(
@@ -10692,6 +10754,7 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 sync,
                 sync_connected,
                 level: Some(level),
+                pitch_articulation: io.timeline.pitch_sample(i),
             },
         );
         io.out[i] = mono;
@@ -10749,6 +10812,7 @@ pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut
     );
     let frames = io.out.len();
     if io.controls.is_empty()
+        && !io.timeline.has_pitch_articulation()
         && ramp_is_constant(cutoffs)
         && ramp_is_constant(resonances)
         && let (Some(cutoff_cv), Some(res_cv)) = (
@@ -10806,6 +10870,10 @@ pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut
                 resonance,
                 cutoff_cv,
                 res_cv,
+                glide_semitones: io
+                    .timeline
+                    .pitch_sample(i)
+                    .map_or(0.0, |sample| sample.filter_glide_semitones),
             },
         );
     }
@@ -10951,7 +11019,11 @@ pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
                 memory.phase_sub = 0.0;
             }
         }
-        let pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let pitch = memory.glide.next_sample_articulated(
+            memory.pitch,
+            *glide,
+            io.timeline.pitch_sample(frame),
+        );
         let fm = dsp_math::PitchCvOctaves::saturating(voice_cv(io.inputs[0], io.out, frame));
         let frequency = dsp_math::apply_cv(pitch, fm).as_f32() * transpose.as_f32();
         let position = settings.position.as_f32() + voice_cv(io.inputs[1], io.out, frame);

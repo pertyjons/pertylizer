@@ -874,11 +874,12 @@ impl PreparedRenderer {
                         slot,
                         key,
                         velocity,
+                        ..
                     },
             } => Some((identity, slot, key, velocity, true)),
             EventPayload::Expression {
                 identity,
-                expression: crate::controller::NoteExpression::Legato { key, velocity },
+                expression: crate::controller::NoteExpression::Legato { key, velocity, .. },
             } => Some((identity, event.note_of()?, key, velocity, false)),
             _ => None,
         }
@@ -2121,6 +2122,159 @@ impl PreparedRenderer {
         self.walk_ops(0, self.plan.prepass_ops(), timeline, true);
     }
 
+    /// Generate base-rate per-sample pitch articulation buffers for active voices in this quantum.
+    ///
+    /// Takes an O(1) early return when no voice has active per-note glide/vibrato and no
+    /// articulated note-on/legato arrives in the quantum, preserving zero overhead and
+    /// bit-identical execution for unarticulated plans.
+    fn prepare_quantum_articulation(&mut self, cursor: usize) {
+        self.voice_art_event_len = 0;
+        let Ok(end) = self.clock.checked_add(FrameCount::QUANTUM) else {
+            return;
+        };
+        let mut index = cursor;
+        while let Some(event) = self.event_scratch.get(index) {
+            if index >= self.scratch_len || event.position >= end {
+                break;
+            }
+            index += 1;
+            let record = match event.payload {
+                EventPayload::Note {
+                    identity,
+                    edge:
+                        NoteEdge::On {
+                            slot, articulation, ..
+                        },
+                } => {
+                    if !self.any_voice_articulation_active
+                        && self.voice_art_event_len == 0
+                        && articulation.is_none()
+                    {
+                        None
+                    } else {
+                        let span = self.performance_span(slot, identity.index());
+                        Some(crate::render::TimedArticulation {
+                            first_voice: *span.start(),
+                            last_voice: *span.end(),
+                            offset: event.position.quantum_offset(),
+                            articulation: Some(articulation),
+                        })
+                    }
+                }
+                EventPayload::Expression {
+                    identity,
+                    expression: crate::controller::NoteExpression::Legato { articulation, .. },
+                } => {
+                    if (!self.any_voice_articulation_active
+                        && self.voice_art_event_len == 0
+                        && articulation.is_none())
+                        || event.note_of().is_none()
+                    {
+                        None
+                    } else if let Some(slot) = event.note_of() {
+                        let span = self.performance_span(slot, identity.index());
+                        Some(crate::render::TimedArticulation {
+                            first_voice: *span.start(),
+                            last_voice: *span.end(),
+                            offset: event.position.quantum_offset(),
+                            articulation: Some(articulation),
+                        })
+                    } else {
+                        None
+                    }
+                }
+                EventPayload::Reset { identity } => {
+                    if !self.any_voice_articulation_active && self.voice_art_event_len == 0 {
+                        None
+                    } else {
+                        let range = self.steal_instances(identity, event.note_of());
+                        if range.start < range.end {
+                            let first = u16::try_from(range.start).unwrap_or(u16::MAX);
+                            let last =
+                                u16::try_from(range.end.saturating_sub(1)).unwrap_or(u16::MAX);
+                            Some(crate::render::TimedArticulation {
+                                first_voice: first,
+                                last_voice: last,
+                                offset: event.position.quantum_offset(),
+                                articulation: None,
+                            })
+                        } else {
+                            None
+                        }
+                    }
+                }
+                _ => None,
+            };
+            if let Some(entry) = record
+                && let Some(slot) = self.voice_art_events.get_mut(self.voice_art_event_len)
+            {
+                *slot = entry;
+                self.voice_art_event_len += 1;
+            }
+        }
+
+        if !self.any_voice_articulation_active && self.voice_art_event_len == 0 {
+            return;
+        }
+
+        let quantum = QUANTUM_FRAMES as usize;
+        let rate_hz = f64::from(self.plan.sample_rate().as_f32());
+        let event_len = self.voice_art_event_len;
+        self.any_voice_articulation_active = false;
+
+        for voice in 0..self.voice_articulations.len() {
+            let voice_u16 = u16::try_from(voice).unwrap_or(u16::MAX);
+            let mut has_event = false;
+            for ev_idx in 0..event_len {
+                if let Some(ev) = self.voice_art_events.get(ev_idx)
+                    && voice_u16 >= ev.first_voice
+                    && voice_u16 <= ev.last_voice
+                {
+                    has_event = true;
+                    break;
+                }
+            }
+            let Some(lane) = self.voice_articulations.get_mut(voice) else {
+                continue;
+            };
+            if !lane.state.is_active() && !has_event {
+                lane.active_in_quantum = false;
+                continue;
+            }
+            let buf_start = voice.saturating_mul(quantum);
+            let mut touched_active = false;
+            for frame in 0..quantum {
+                if has_event {
+                    for ev_idx in 0..event_len {
+                        if let Some(ev) = self.voice_art_events.get(ev_idx)
+                            && ev.offset.as_usize() == frame
+                            && voice_u16 >= ev.first_voice
+                            && voice_u16 <= ev.last_voice
+                        {
+                            match ev.articulation {
+                                Some(art) => lane.state.activate(art),
+                                None => lane.state.clear(),
+                            }
+                        }
+                    }
+                }
+                let sample = if lane.state.is_active() {
+                    touched_active = true;
+                    lane.state.next_sample(rate_hz)
+                } else {
+                    crate::articulation::VoicePitchSample::IDENTITY
+                };
+                if let Some(out) = self.voice_pitch_buffers.get_mut(buf_start + frame) {
+                    *out = sample;
+                }
+            }
+            lane.active_in_quantum = touched_active;
+            if touched_active || lane.state.is_active() {
+                self.any_voice_articulation_active = true;
+            }
+        }
+    }
+
     /// Run `ops[first..end]`, in order. In the pre-pass a node step is handed its
     /// instance's reset mark as its positioned controls; in the main walk it is handed its
     /// run of the quantum's collected changes.
@@ -2203,11 +2357,28 @@ impl PreparedRenderer {
                     let Some(history) = self.history.get_mut(node) else {
                         continue;
                     };
+                    let pitch_art = if prepass {
+                        &[][..]
+                    } else if let Some(voice) = instance
+                        && self
+                            .voice_articulations
+                            .get(voice)
+                            .is_some_and(|lane| lane.active_in_quantum)
+                    {
+                        let start = voice.saturating_mul(quantum);
+                        self.voice_pitch_buffers
+                            .get(start..start.saturating_add(quantum))
+                            .unwrap_or(&[])
+                    } else {
+                        &[][..]
+                    };
                     let Some(mut io) = kernels::bind(
                         &mut self.buffers,
                         self.plan.regions(),
                         step,
-                        timeline.with_delay_clock(self.plan.delay_clock.as_deref()),
+                        timeline
+                            .with_delay_clock(self.plan.delay_clock.as_deref())
+                            .with_pitch_articulation(pitch_art),
                         gates,
                         ramps,
                         kernels::NodeResources {
@@ -2589,6 +2760,7 @@ impl PreparedRenderer {
                 self.fault(&mut output);
                 return Err(error);
             }
+            self.prepare_quantum_articulation(timed);
             self.collect_timed_controls(&mut timed);
             if let Err(error) = self.merge_internal_controls() {
                 self.fault(&mut output);

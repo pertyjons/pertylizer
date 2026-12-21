@@ -165,6 +165,7 @@ fn keyed_and_exact_admission_apply_the_same_group_limit() {
                         key,
                         velocity,
                         note: issuer.issue().unwrap(),
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                 )
             })

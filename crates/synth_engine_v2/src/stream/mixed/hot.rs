@@ -361,6 +361,7 @@ impl MixedStreamAudio {
                 slot,
                 key,
                 velocity,
+                articulation,
             } => {
                 let CompiledTokenUse::Open(identity) = self.compiled_token_use(token)? else {
                     return Ok(MixedCompiledPublished::ControlAfterPanic);
@@ -371,6 +372,7 @@ impl MixedStreamAudio {
                         slot,
                         key,
                         velocity,
+                        articulation,
                     },
                 }
             }
@@ -379,6 +381,7 @@ impl MixedStreamAudio {
                 slot,
                 key,
                 velocity,
+                articulation,
             } => {
                 if self.compiled_tokens.get(token.as_usize()).copied()
                     != Some(MixedCompiledTokenState::Free)
@@ -400,6 +403,7 @@ impl MixedStreamAudio {
                         slot,
                         key,
                         velocity,
+                        articulation,
                     },
                 }
             }

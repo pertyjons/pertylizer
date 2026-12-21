@@ -1,10 +1,12 @@
 //! New projected-builder arrays; inherited projection and opaque intent behavior are separate.
-use super::{Edge, ExactEventOrigin, ExactNoteEventCount, ExactNoteTarget, ProjectedNoteIntent};
+use super::{
+    Edge, ExactEventOrigin, ExactNoteEventCount, ExactNoteTarget, HeldPhrase, ProjectedNoteIntent,
+};
 use crate::{
     plan::CompiledPlan,
     quantities::PreparedBytes,
     schedule::{
-        ScheduleEventCount, ScheduleStorageError,
+        OpenNote, ScheduleEventCount, ScheduleStorageError,
         exact::{ExactAdmissionStorageQuote, ExactNoteReference, ExactPlanEvent},
         storage as arrays,
     },
@@ -134,9 +136,16 @@ impl ProjectedNoteStorageQuote {
             construction = arrays::add(construction, bytes)?;
         }
         if mono {
+            let base_edges = note_events / 2;
             for bytes in [
-                arrays::bytes::<Edge>(note_events / 2)?,
-                arrays::bytes::<(ProjectionInputIndex, ProjectionInputIndex)>(n)?,
+                arrays::bytes::<Edge>(base_edges)?,
+                arrays::bytes::<HeldPhrase>(n)?,
+                arrays::bytes::<usize>(n)?,
+                arrays::bytes::<bool>(n)?,
+                arrays::bytes::<bool>(base_edges)?,
+                arrays::bytes::<bool>(n)?,
+                arrays::bytes::<OpenNote<ProjectionInputIndex>>(base_edges)?,
+                arrays::bytes::<OpenNote<ProjectionInputIndex>>(base_edges)?,
                 reference,
             ] {
                 construction = arrays::add(construction, bytes)?;

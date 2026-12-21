@@ -1144,6 +1144,7 @@ pub(crate) enum MixedCompiledPayload {
         slot: NoteSlot,
         key: MidiNote,
         velocity: Velocity,
+        articulation: crate::articulation::PreparedVoiceArticulation,
     },
     /// The victim fades from this sample. Its successor owns the same physical lane.
     Fade(MixedNoteToken, FrameCount),
@@ -1157,6 +1158,7 @@ pub(crate) enum MixedCompiledPayload {
         slot: NoteSlot,
         key: MidiNote,
         velocity: Velocity,
+        articulation: crate::articulation::PreparedVoiceArticulation,
     },
     /// End the occurrence the token names.
     Off(MixedNoteToken),
@@ -1246,6 +1248,7 @@ fn tokenize_steals<E: StampSource>(
                         slot,
                         key,
                         velocity,
+                        articulation,
                     },
             } => {
                 if reserved.take() == Some(identity) {
@@ -1254,6 +1257,7 @@ fn tokenize_steals<E: StampSource>(
                         slot,
                         key,
                         velocity,
+                        articulation,
                     }
                 } else {
                     MixedCompiledPayload::On {
@@ -1261,6 +1265,7 @@ fn tokenize_steals<E: StampSource>(
                         slot,
                         key,
                         velocity,
+                        articulation,
                     }
                 }
             }
@@ -1461,7 +1466,11 @@ fn tokenize_compiled<E: StampSource>(
             | StampPayload::SetParameter { .. } => {
                 return Err(UnexpectedWriter { event_index });
             }
-            StampPayload::NoteOn { note, velocity } => {
+            StampPayload::NoteOn {
+                note,
+                velocity,
+                articulation,
+            } => {
                 let NoteAddress { slot, key, .. } = note;
                 crate::schedule::groups::check(&open, plan, producer, now, slot).map_err(
                     |source| {
@@ -1492,6 +1501,7 @@ fn tokenize_compiled<E: StampSource>(
                     slot,
                     key,
                     velocity,
+                    articulation,
                 }
             }
             StampPayload::NoteOff { note } => {
@@ -5524,7 +5534,7 @@ impl MixedStreamControl {
         )?;
         for (event_index, event) in stream.iter().take(prefix_end).enumerate() {
             match event.payload() {
-                StampPayload::NoteOn { note, velocity } => {
+                StampPayload::NoteOn { note, velocity, .. } => {
                     let NoteAddress { slot, key, .. } = note;
                     match book.open_for_plan_with::<arrays::Fixed>(
                         event.position().as_u64(),
@@ -5574,7 +5584,7 @@ impl MixedStreamControl {
                 // token pairing already checked their pairing with a note.
                 StampPayload::Expression {
                     note,
-                    expression: crate::controller::NoteExpression::Legato { key, velocity },
+                    expression: crate::controller::NoteExpression::Legato { key, velocity, .. },
                 } => {
                     if let Some(held) = book.find_at(event.position().as_u64(), note) {
                         if steals {

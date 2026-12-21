@@ -671,6 +671,8 @@ pub(crate) struct OscillatorFrameInputs {
     pub(crate) sync_connected: bool,
     /// Resolved quantum-rate linear output gain, or `None` to use `prepared.settings.level`.
     pub(crate) level: Option<f32>,
+    /// Optional per-note pitch articulation (explicit glide override and post-glide vibrato).
+    pub(crate) pitch_articulation: Option<crate::articulation::VoicePitchSample>,
 }
 
 /// Output slices populated by [`OscillatorState::render_static_block`].
@@ -729,7 +731,11 @@ impl OscillatorState {
         inputs: OscillatorFrameInputs,
     ) -> [f32; 4] {
         let settings = &prepared.settings;
-        let glided_pitch = self.glide.next_sample(self.pitch, prepared.glide);
+        let glided_pitch = self.glide.next_sample_articulated(
+            self.pitch,
+            prepared.glide,
+            inputs.pitch_articulation,
+        );
         let base_hz = (glided_pitch.as_f32() * prepared.pitch_scale).clamp(0.01, 100_000.0);
 
         let raw_fm = inputs.fm * settings.fm_amount.as_f32()

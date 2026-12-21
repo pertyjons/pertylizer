@@ -156,6 +156,7 @@ enum LoopPayload {
         slot: NoteSlot,
         key: MidiNote,
         velocity: Velocity,
+        articulation: crate::articulation::PreparedVoiceArticulation,
     },
     Fade(NoteToken, FrameCount),
     Reset(NoteToken),

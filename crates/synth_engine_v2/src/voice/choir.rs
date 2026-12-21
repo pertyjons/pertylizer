@@ -56,6 +56,7 @@ fn hash(voice: usize, note: f32, salt: f32) -> f32 {
 #[derive(Clone, Copy)]
 pub(crate) struct ChoirSampleInputs {
     pub(crate) glide: PreparedPitchGlide,
+    pub(crate) pitch_articulation: Option<crate::articulation::VoicePitchSample>,
     pub(crate) cv: [f32; 3],
     pub(crate) block_start: bool,
     pub(crate) connected: [bool; 2],
@@ -179,12 +180,15 @@ impl Source {
     ) -> [f32; 3] {
         let ChoirSampleInputs {
             glide,
+            pitch_articulation,
             cv,
             block_start,
             connected,
         } = inputs;
         let [pitch_connected, vowel_connected] = connected;
-        let pitch = state.glide.next_sample(state.pitch, glide);
+        let pitch = state
+            .glide
+            .next_sample_articulated(state.pitch, glide, pitch_articulation);
         if !state.playing {
             return [0.0; 3];
         }

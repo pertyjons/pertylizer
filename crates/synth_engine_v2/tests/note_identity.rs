@@ -463,6 +463,8 @@ fn a_current_table_identity_cannot_authorize_a_foreign_plan_note_target() {
                         slot: foreign,
                         key,
                         velocity,
+                        articulation:
+                            synth_engine_v2::articulation::PreparedVoiceArticulation::NONE,
                     },
                 },
             );

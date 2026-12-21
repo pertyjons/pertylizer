@@ -536,6 +536,7 @@ fn live_notes_and_tails_sound_as_a_live_only_renderer_hears_them_across_the_loop
                             slot,
                             key: key(raw),
                             velocity: Velocity::FULL,
+                            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                         },
                     ));
                 } else {

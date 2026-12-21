@@ -28,6 +28,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                     key: ka,
                     velocity: Velocity::FULL,
                     note: first,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             (
@@ -46,6 +47,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                     key: kb,
                     velocity: Velocity::FULL,
                     note: second,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             (
@@ -72,6 +74,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                     key: ka,
                     velocity: Velocity::FULL,
                     note: third,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             (

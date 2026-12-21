@@ -260,6 +260,16 @@ pub fn timed_control_scratch_bytes(
     // writes.
     let prepass_resets = u64::from(voice_instances.get())
         .saturating_mul((size_of::<TimedControl>() + size_of::<PrepassMarks>()) as u64);
+    let articulation = u64::from(voice_instances.get())
+        .saturating_mul(
+            (size_of::<VoiceArticulationLane>()
+                + (QUANTUM_FRAMES as usize) * size_of::<crate::articulation::VoicePitchSample>())
+                as u64,
+        )
+        .saturating_add(
+            u64::from(max_events_per_quantum.get())
+                .saturating_mul(size_of::<TimedArticulation>() as u64),
+        );
     // And the queue those gate-downs wait in between adoption and the boundary quantum: one
     // control and one node index per identity the partition holds. Preparation allocates
     // both, so a budget that charged only the scratch above would report a ceiling
@@ -279,6 +289,7 @@ pub fn timed_control_scratch_bytes(
         .saturating_add(u64::from(scheduled_records.get()).saturating_mul(size_of::<u16>() as u64));
     controls
         .saturating_add(prepass_resets)
+        .saturating_add(articulation)
         .saturating_add(adoption_gates)
         .saturating_add(index)
 }
@@ -497,6 +508,8 @@ pub enum NoteEdge {
         key: crate::quantities::MidiNote,
         /// How hard it was struck.
         velocity: crate::quantities::Velocity,
+        /// Per-note pitch glide and vibrato coefficients resolved off-thread.
+        articulation: crate::articulation::PreparedVoiceArticulation,
     },
     /// The note is let go. The occurrence knows its node; nothing here has to.
     Off,
@@ -859,6 +872,29 @@ struct PendingCounts {
     last_orphan_note: Option<crate::identity::NoteIdentity>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct VoiceArticulationLane {
+    pub(crate) state: crate::articulation::VoiceArticulationState,
+    pub(crate) active_in_quantum: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct TimedArticulation {
+    pub(crate) first_voice: u16,
+    pub(crate) last_voice: u16,
+    pub(crate) offset: crate::time::QuantumOffset,
+    pub(crate) articulation: Option<crate::articulation::PreparedVoiceArticulation>,
+}
+
+impl TimedArticulation {
+    pub(crate) const EMPTY: Self = Self {
+        first_voice: 0,
+        last_voice: 0,
+        offset: crate::time::QuantumOffset::ZERO,
+        articulation: None,
+    };
+}
+
 /// An admitted plan, prepared for one stream epoch.
 #[derive(Debug)]
 #[must_use]
@@ -930,6 +966,11 @@ pub struct PreparedRenderer {
     /// bounds-checked `get` over this one.
     prepass_resets: Vec<TimedControl>,
     prepass_marks: Vec<PrepassMarks>,
+    voice_articulations: Vec<VoiceArticulationLane>,
+    voice_pitch_buffers: Vec<crate::articulation::VoicePitchSample>,
+    voice_art_events: Vec<TimedArticulation>,
+    voice_art_event_len: usize,
+    any_voice_articulation_active: bool,
     /// The voice instance each scheduled record belongs to, `u16::MAX` for a record the
     /// plan renders once; built from the plan's instance groups so the pre-pass resolves an
     /// instance by one indexed read rather than a walk over the groups.
@@ -1208,6 +1249,21 @@ impl PreparedRenderer {
             PrepassMarks::default(),
             "renderer prepass reset marks",
         )?;
+        let voice_articulations = storage.filled(
+            voices,
+            VoiceArticulationLane::default(),
+            "renderer voice articulations",
+        )?;
+        let voice_pitch_buffers = storage.filled(
+            shape.voice_pitch_samples.get(),
+            crate::articulation::VoicePitchSample::IDENTITY,
+            "renderer voice pitch buffers",
+        )?;
+        let voice_art_events = storage.filled(
+            shape.quantum_events.get(),
+            TimedArticulation::EMPTY,
+            "renderer voice articulation events",
+        )?;
         let mut record_instance =
             storage.filled(node_states.len(), u16::MAX, "renderer record instances")?;
         if plan.has_local_voice_layout() {
@@ -1318,6 +1374,11 @@ impl PreparedRenderer {
             )?,
             prepass_resets,
             prepass_marks,
+            voice_articulations,
+            voice_pitch_buffers,
+            voice_art_events,
+            voice_art_event_len: 0,
+            any_voice_articulation_active: false,
             record_instance,
             has_output,
             has_modulated_sample_rows,
@@ -1706,6 +1767,21 @@ impl PreparedRenderer {
                 self.prepass_marks
                     .len()
                     .saturating_mul(size_of::<PrepassMarks>()),
+            )
+            .saturating_add(
+                self.voice_articulations
+                    .len()
+                    .saturating_mul(size_of::<VoiceArticulationLane>()),
+            )
+            .saturating_add(
+                self.voice_pitch_buffers
+                    .len()
+                    .saturating_mul(size_of::<crate::articulation::VoicePitchSample>()),
+            )
+            .saturating_add(
+                self.voice_art_events
+                    .len()
+                    .saturating_mul(size_of::<TimedArticulation>()),
             )
             .saturating_add(self.record_instance.len().saturating_mul(size_of::<u16>()))
             .saturating_add(self.adoption_gate_slots.len() * size_of::<usize>())

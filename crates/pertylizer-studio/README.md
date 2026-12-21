@@ -377,10 +377,16 @@ until you switch back to a following mode.
   such as 1.2.000 or use ticks. Length accepts ticks or a fraction of a
   whole note such as 1/8. A quarter note is 960 ticks. Shift-select notes
   to set a common value in one undo step. A dash indicates mixed values.
-- **Expression** and **Ornament** show saved values read-only. Per-note
-  legato, glide and vibrato cannot be auditioned in native playback here.
-  If a pattern cannot be represented in the grid, its note details are
-  read-only too.
+- **Expression** lets you edit per-note **Legato**, **Glide** (mode,
+  semitone offset or source pitch, time in ms, continuous or stepped
+  interpolation), and **Vibrato** (waveform, rate in Hz, depth in semitones,
+  fade-in in ms) across single or multi-note selections in one undo step,
+  while preserving other expression fields and ornaments. Arrangement
+  playback auditions these articulations natively; legato ignores gate
+  shaping, and pattern preview still requires plain notes. **Ornament** and
+  remaining expression fields (accent, gate, ghost, probability, note graph)
+  remain read-only. If a pattern cannot be represented in the grid, its
+  General note fields are read-only too.
 - Click a clip to inspect its source, track, timing, repeat, transpose,
   gain and references. Enter a positive length in ticks or Auto to follow
   the source pattern. **Make unique** is unavailable for existing placements.

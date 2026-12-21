@@ -238,6 +238,11 @@ impl PreparedRenderer {
             delayed_modulations: _,
             prepass_resets: _,
             prepass_marks: _,
+            voice_articulations: _,
+            voice_pitch_buffers: _,
+            voice_art_events: _,
+            voice_art_event_len: _,
+            any_voice_articulation_active: _,
             record_instance: _,
             has_output: _,
             has_modulated_sample_rows: _,
@@ -271,7 +276,14 @@ impl PreparedRenderer {
             &mut prepared.delayed_modulations,
         );
         core::mem::swap(&mut self.prepass_resets, &mut prepared.prepass_resets);
-        // The fixed physical lanes retain pending fade-to-reset bindings across relocation.
+        // The fixed physical lanes retain pending fade-to-reset bindings and active
+        // per-note pitch articulation state across relocation.
+        core::mem::swap(
+            &mut self.voice_pitch_buffers,
+            &mut prepared.voice_pitch_buffers,
+        );
+        core::mem::swap(&mut self.voice_art_events, &mut prepared.voice_art_events);
+        self.voice_art_event_len = 0;
         core::mem::swap(&mut self.record_instance, &mut prepared.record_instance);
         core::mem::swap(&mut self.has_output, &mut prepared.has_output);
         core::mem::swap(

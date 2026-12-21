@@ -1644,6 +1644,7 @@ pub(crate) enum StampPayload {
     NoteOn {
         note: NoteAddress,
         velocity: crate::quantities::Velocity,
+        articulation: crate::articulation::PreparedVoiceArticulation,
     },
     NoteOff {
         note: NoteAddress,
@@ -1684,6 +1685,7 @@ impl StampSource for CompiledEvent {
             } => StampPayload::NoteOn {
                 note: NoteAddress::keyed(slot, key),
                 velocity,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
             CompiledPayload::NoteOff { slot, key } => StampPayload::NoteOff {
                 note: NoteAddress::keyed(slot, key),
@@ -1874,7 +1876,11 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                     "stamped events",
                 )?;
             }
-            StampPayload::NoteOn { note, velocity } => {
+            StampPayload::NoteOn {
+                note,
+                velocity,
+                articulation,
+            } => {
                 let NoteAddress { slot, key, .. } = note;
                 let Some(producer) = compiled_producer else {
                     return Err(SchedulePrepareError::NoCompiledNoteProducer { event_index });
@@ -1917,6 +1923,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                                         slot,
                                         key,
                                         velocity,
+                                        articulation,
                                     },
                                 },
                             ),
@@ -1980,6 +1987,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                                             slot,
                                             key,
                                             velocity,
+                                            articulation,
                                         },
                                     },
                                 ),
@@ -2015,6 +2023,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                                             slot,
                                             key,
                                             velocity,
+                                            articulation,
                                         },
                                     },
                                 ),

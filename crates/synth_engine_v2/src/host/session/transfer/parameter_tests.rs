@@ -74,6 +74,7 @@ fn exact_notes(plan: &CompiledPlan) -> AdmittedExactCompiledStream {
         key,
         note,
         velocity: crate::quantities::Velocity::new(velocity).unwrap(),
+        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
     };
     let off = |note| ExactCompiledPayload::NoteOff { slot, key, note };
     let events = [

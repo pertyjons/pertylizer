@@ -335,7 +335,7 @@ impl StreamControl {
                         // catch-up restores the destination's override, never a note's own
                         // layer, so there is nothing of it to carry.
                         StampPayload::Bend { .. } | StampPayload::Expression { .. } => {}
-                        StampPayload::NoteOn { note, velocity } => {
+                        StampPayload::NoteOn { note, velocity, .. } => {
                             let NoteAddress { slot, key, .. } = note;
                             require_note_producer(&self.plan, event_index)?;
                             write_gate(

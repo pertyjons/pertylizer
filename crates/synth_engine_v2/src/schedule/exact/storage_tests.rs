@@ -27,6 +27,7 @@ fn events(plan: &CompiledPlan, issuer: &mut ExactNoteIssuer, pairs: usize) -> Ve
                 key,
                 velocity,
                 note,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ));
         out.push(ExactPlanEvent::new(
@@ -73,6 +74,7 @@ fn complete_exact_admission_results_and_first_errors_match_frozen_parent() {
                         key,
                         velocity,
                         note,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                     1 => ExactCompiledPayload::NoteOff { slot, key, note },
                     _ => ExactCompiledPayload::Bend {
@@ -106,6 +108,7 @@ fn complete_exact_admission_results_and_first_errors_match_frozen_parent() {
                 key,
                 velocity,
                 note: other,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         )];
         assert_eq!(

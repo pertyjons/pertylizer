@@ -45,6 +45,7 @@ fn fixture(compiled_first: bool, exact: bool) -> (MixedJoinedPrepared, MixedStam
                     key,
                     velocity: Velocity::FULL,
                     note,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(

@@ -170,6 +170,8 @@ pub(crate) struct MultimodeFilterFrameInputs {
     pub(crate) cutoff_cv: f32,
     /// Direct `res_cv` control port sample.
     pub(crate) res_cv: f32,
+    /// Fractional semitone offset from explicit per-note glide for key tracking (0.0 when none).
+    pub(crate) glide_semitones: f32,
 }
 
 /// Compact per-voice mutable state for `MultimodeFilter`.
@@ -304,6 +306,7 @@ impl MultimodeFilterState {
         resonance: f32,
         cutoff_cv: f32,
         res_cv: f32,
+        glide_semitones: f32,
     ) -> (f32, f32) {
         let settings = &prepared.settings;
         let base_cutoff = if cutoff_hz.is_finite() && cutoff_hz > 0.0 {
@@ -322,9 +325,14 @@ impl MultimodeFilterState {
             0.0
         };
         let res_cv = if res_cv.is_finite() { res_cv } else { 0.0 };
+        let glide_st = if glide_semitones.is_finite() {
+            glide_semitones
+        } else {
+            0.0
+        };
 
-        let tracking_st =
-            (self.key_number - KEY_TRACKING_REFERENCE_NOTE) * settings.key_tracking.as_f32();
+        let tracking_st = (self.key_number - KEY_TRACKING_REFERENCE_NOTE + glide_st)
+            * settings.key_tracking.as_f32();
         let cv_st = cutoff_cv
             * settings.cutoff_mod.as_f32()
             * settings.envelope_amount.as_f32()
@@ -375,6 +383,7 @@ impl MultimodeFilterState {
             inputs.resonance,
             inputs.cutoff_cv,
             inputs.res_cv,
+            inputs.glide_semitones,
         );
         let drive = settings.drive.as_f32();
 
@@ -425,6 +434,7 @@ impl MultimodeFilterState {
             controls.resonance,
             controls.cutoff_cv,
             controls.res_cv,
+            0.0,
         );
         let drive = settings.drive.as_f32();
         let rate_hz = prepared.rate.as_f32();

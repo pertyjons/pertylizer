@@ -2,7 +2,11 @@
 use super::timing_sites::{NativeTimingSite, is_timing_site};
 use super::*;
 use synth_engine_v2::{
-    quantities::{MidiNote, Velocity},
+    articulation::{
+        GlideInterpolation as EngineGlideInterpolation, GlideSource as EngineGlideSource,
+        NoteArticulation, NoteGlideIntent, NoteVibratoIntent, VibratoShape as EngineVibratoShape,
+    },
+    quantities::{Hertz, MidiNote, Seconds, Semitones, Velocity},
     schedule::exact::notes::{ExactNoteTarget, ProjectedNoteIntent, admit_projected_notes},
     tempo::{
         Bpm, MusicalTick, TempoChange, TempoMap,
@@ -65,10 +69,6 @@ impl NativeIntent {
         instance: &InstrumentInstance,
         target: NoteSlot,
     ) -> Result<Self> {
-        let note = source.shaped_intent();
-        if note.legato() || note.glide().is_some() || note.vibrato().is_some() {
-            return Err(unsupported(placed.id, "unexecuted legato/glide/vibrato"));
-        }
         let mut filter = None;
         let target = if let NoteIntervalDisposition::Interval(note) = &source {
             // V1's
@@ -81,17 +81,95 @@ impl NativeIntent {
             } else if let Some(key) =
                 transpose_note(placed_key, instance.performance.transpose.as_semitones())
             {
-                Some(ExactNoteTarget::new(
-                    target,
-                    checked(MidiNote::new(key.as_u8()))?,
-                    checked(Velocity::new(
-                        note.velocity()
-                            .as_velocity()
-                            .as_unit()
-                            .as_normalized()
-                            .as_f32(),
-                    ))?,
-                ))
+                let glide = if let Some(authored) = note.glide() {
+                    let from = match authored.from {
+                        synth_project_v2::notes::GlideFrom::Semitones(offset) => {
+                            EngineGlideSource::Relative(checked(Semitones::new(
+                                offset.as_semitones().as_f32(),
+                            ))?)
+                        }
+                        synth_project_v2::notes::GlideFrom::Pitch(source_pitch) => {
+                            let placed_src =
+                                transpose_note(source_pitch, placed.transpose.as_semitones())
+                                    .ok_or_else(|| {
+                                        unsupported(
+                                            placed.id,
+                                            "glide source pitch out of MIDI range after placement transpose",
+                                        )
+                                    })?;
+                            let inst_src = transpose_note(
+                                placed_src,
+                                instance.performance.transpose.as_semitones(),
+                            )
+                            .ok_or_else(|| {
+                                unsupported(
+                                    placed.id,
+                                    "glide source pitch out of MIDI range after instrument transpose",
+                                )
+                            })?;
+                            EngineGlideSource::Key(checked(MidiNote::new(inst_src.as_u8()))?)
+                        }
+                    };
+                    let duration = checked(Seconds::new(
+                        authored.time.as_milliseconds().as_f32() / 1000.0,
+                    ))?;
+                    let interpolation = match authored.interpolation {
+                        synth_project_v2::notes::GlideInterpolation::Continuous => {
+                            EngineGlideInterpolation::Continuous
+                        }
+                        synth_project_v2::notes::GlideInterpolation::Stepped => {
+                            EngineGlideInterpolation::Stepped
+                        }
+                    };
+                    Some(checked(NoteGlideIntent::new(
+                        from,
+                        duration,
+                        interpolation,
+                    ))?)
+                } else {
+                    None
+                };
+
+                let vibrato = if let Some(authored) = note.vibrato() {
+                    let depth = checked(Semitones::new(authored.depth.as_semitones().as_f32()))?;
+                    let rate = checked(Hertz::new(authored.rate.as_hertz().as_f32()))?;
+                    let fade_in = checked(Seconds::new(
+                        authored.delay.as_milliseconds().as_f32() / 1000.0,
+                    ))?;
+                    let shape = match authored.shape {
+                        synth_project_v2::notes::VibratoShape::Sine => EngineVibratoShape::Sine,
+                        synth_project_v2::notes::VibratoShape::Triangle => {
+                            EngineVibratoShape::Triangle
+                        }
+                        synth_project_v2::notes::VibratoShape::Square => EngineVibratoShape::Square,
+                        synth_project_v2::notes::VibratoShape::Saw => EngineVibratoShape::Saw,
+                    };
+                    Some(checked(NoteVibratoIntent::new(
+                        depth, rate, fade_in, shape,
+                    ))?)
+                } else {
+                    None
+                };
+
+                let articulation = NoteArticulation {
+                    legato: note.legato(),
+                    glide,
+                    vibrato,
+                };
+                Some(
+                    ExactNoteTarget::new(
+                        target,
+                        checked(MidiNote::new(key.as_u8()))?,
+                        checked(Velocity::new(
+                            note.velocity()
+                                .as_velocity()
+                                .as_unit()
+                                .as_normalized()
+                                .as_f32(),
+                        ))?,
+                    )
+                    .with_articulation(articulation),
+                )
             } else {
                 filter = Some(VoiceFilter::InstanceTranspose);
                 None

@@ -51,10 +51,12 @@ fn positive(plan: &CompiledPlan) -> Vec<PlacedInputEvent> {
         StampPayload::NoteOn {
             note: a,
             velocity: Velocity::FULL,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         },
         StampPayload::NoteOn {
             note: b,
             velocity: Velocity::FULL,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         },
         StampPayload::Expression {
             note: a,
@@ -68,6 +70,7 @@ fn positive(plan: &CompiledPlan) -> Vec<PlacedInputEvent> {
         StampPayload::NoteOn {
             note: a,
             velocity: Velocity::FULL,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         },
         StampPayload::NoteOff { note: b },
     ]
@@ -119,6 +122,7 @@ fn fixed_tokenizer_matches_parent_on_grouped_and_legacy_structural_and_capacity_
                     0 | 1 => StampPayload::NoteOn {
                         note,
                         velocity: Velocity::FULL,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                     2 => StampPayload::NoteOff { note },
                     3 => StampPayload::Expression {
@@ -160,6 +164,7 @@ fn owner(exact: bool) -> MixedJoinedStream {
                     key,
                     velocity: Velocity::FULL,
                     note: reference,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(
@@ -311,7 +316,8 @@ fn structural_fault_wins_after_overclaim_and_exact_same_key_occurrences_keep_the
                 SampleTime::ZERO,
                 StampPayload::NoteOn {
                     note,
-                    velocity: Velocity::FULL
+                    velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE
                 }
             );
             3
@@ -343,6 +349,7 @@ fn structural_fault_wins_after_overclaim_and_exact_same_key_occurrences_keep_the
             StampPayload::NoteOn {
                 note: address(foreign, 60),
                 velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ));
         assert!(matches!(
@@ -365,15 +372,18 @@ fn structural_fault_wins_after_overclaim_and_exact_same_key_occurrences_keep_the
         StampPayload::NoteOn {
             note: a,
             velocity: Velocity::FULL,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         },
         StampPayload::NoteOn {
             note: b,
             velocity: Velocity::FULL,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         },
         StampPayload::NoteOff { note: a },
         StampPayload::NoteOn {
             note: c,
             velocity: Velocity::FULL,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         },
         StampPayload::NoteOff { note: b },
     ]

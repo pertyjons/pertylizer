@@ -32,6 +32,8 @@ pub(super) struct Shape {
     pub(super) delayed_modulations: PreparationEntries,
     pub(super) ramps: PreparationEntries,
     pub(super) voices: PreparationEntries,
+    pub(super) voice_pitch_samples: PreparationEntries,
+    pub(super) quantum_events: PreparationEntries,
     pub(super) carry_samples: PreparationEntries,
     pub(super) arena: PreparationEntries,
     pub(super) events: PreparationEntries,
@@ -88,6 +90,7 @@ impl Shape {
             )?,
             add(count(plan.modulated_sample_positioned_rows())?, records)?,
         )?;
+        let voices = count(plan.voice_instances().get())?;
         Ok(Self {
             records: PreparationEntries::new(records),
             record_ends: PreparationEntries::new(add(records, 1)?),
@@ -99,7 +102,9 @@ impl Shape {
             }),
             delayed_modulations: PreparationEntries::new(plan.delayed_modulation_voices().len()),
             ramps: PreparationEntries::new(mul(ramps, quantum)?),
-            voices: PreparationEntries::new(count(plan.voice_instances().get())?),
+            voices: PreparationEntries::new(voices),
+            voice_pitch_samples: PreparationEntries::new(mul(voices, quantum)?),
+            quantum_events: PreparationEntries::new(events),
             carry_samples: PreparationEntries::new(mul(
                 add(max_block, quantum)?,
                 plan.channel_layout().channels(),
@@ -128,6 +133,10 @@ impl Shape {
             STORAGE.bytes::<f32>(self.delayed_modulations.get())?,
             STORAGE.bytes::<TimedControl>(self.voices.get())?,
             STORAGE.bytes::<PrepassMarks>(self.voices.get())?,
+            STORAGE.bytes::<VoiceArticulationLane>(self.voices.get())?,
+            STORAGE
+                .bytes::<crate::articulation::VoicePitchSample>(self.voice_pitch_samples.get())?,
+            STORAGE.bytes::<TimedArticulation>(self.quantum_events.get())?,
             STORAGE.bytes::<u16>(self.records.get())?,
             STORAGE.bytes::<f32>(self.carry_samples.get())?,
             STORAGE.bytes::<f32>(self.carry_samples.get())?,
@@ -218,6 +227,9 @@ impl PreparedRenderer {
             delayed_modulations: f32,
             prepass_resets: TimedControl,
             prepass_marks: PrepassMarks,
+            voice_articulations: VoiceArticulationLane,
+            voice_pitch_buffers: crate::articulation::VoicePitchSample,
+            voice_art_events: TimedArticulation,
             record_instance: u16,
             input_carry: f32,
             output_carry: f32,

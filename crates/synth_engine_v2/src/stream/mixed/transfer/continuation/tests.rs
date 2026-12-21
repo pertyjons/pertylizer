@@ -1050,6 +1050,7 @@ fn exact_successor_refuses_unproved_continuation_and_returns_its_original_source
                 key: MidiNote::new(60).unwrap(),
                 note: a,
                 velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         ExactPlanEvent::new(
@@ -1059,6 +1060,7 @@ fn exact_successor_refuses_unproved_continuation_and_returns_its_original_source
                 key: MidiNote::new(64).unwrap(),
                 note: b,
                 velocity: Velocity::FULL,
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         ExactPlanEvent::new(

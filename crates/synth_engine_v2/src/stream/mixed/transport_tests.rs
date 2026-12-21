@@ -329,6 +329,7 @@ fn live_on(
             slot,
             key: key(raw),
             velocity: Velocity::FULL,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         },
     )
 }

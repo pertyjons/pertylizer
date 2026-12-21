@@ -40,6 +40,7 @@ fn fixture() -> (CompiledPlan, AdmittedExactCompiledStream, HostProfile) {
                 key,
                 note: a,
                 velocity: Velocity::new(0.25).unwrap(),
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         ExactPlanEvent::new(
@@ -49,6 +50,7 @@ fn fixture() -> (CompiledPlan, AdmittedExactCompiledStream, HostProfile) {
                 key,
                 note: b,
                 velocity: Velocity::new(0.75).unwrap(),
+                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
             },
         ),
         ExactPlanEvent::new(
@@ -246,6 +248,7 @@ fn logical_exact_crossing_charges_the_worst_case_spans_at_the_loop_share_boundar
                     key,
                     note: notes[index],
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 }
             } else {
                 ExactCompiledPayload::NoteOff {
@@ -333,6 +336,7 @@ fn exact_loop_reissues_the_stolen_lane_and_cuts_a_fade_at_wrap() {
                     key,
                     note,
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(
@@ -342,6 +346,7 @@ fn exact_loop_reissues_the_stolen_lane_and_cuts_a_fade_at_wrap() {
                     key,
                     note: second,
                     velocity: Velocity::new(0.5).unwrap(),
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
             ExactPlanEvent::new(
@@ -355,6 +360,7 @@ fn exact_loop_reissues_the_stolen_lane_and_cuts_a_fade_at_wrap() {
                     key,
                     note: third,
                     velocity: Velocity::FULL,
+                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                 },
             ),
         ],

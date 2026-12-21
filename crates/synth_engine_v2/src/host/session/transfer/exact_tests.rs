@@ -22,6 +22,7 @@ fn exact(plan: &CompiledPlan) -> AdmittedExactCompiledStream {
         key,
         note,
         velocity: Velocity::new(velocity).unwrap(),
+        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
     };
     let off = |note| ExactCompiledPayload::NoteOff { slot, key, note };
     // A's earlier release must leave the newer, louder equal-key B intact.

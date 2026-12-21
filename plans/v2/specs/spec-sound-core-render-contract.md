@@ -2112,6 +2112,50 @@ the equal-power angle is (1 + t × s) × π/4. The left gain is
 uses unit gains. At zero detune and spread a pair of identical deterministic
 voices must sum to twice the single-voice output.
 
+#### Per-note articulation (legato, glide, and vibrato)
+
+Projected note targets may carry an optional engine-validated `NoteArticulation`
+resolved off-thread into a compact `Copy` `PreparedVoiceArticulation` carried
+on `NoteOn` and `NoteExpression::Legato` events without growing `EventPayload`.
+
+- **Per-note legato**: On compiled projected note streams, a note marked
+  `legato` continues an eligible live predecessor on the same target without
+  retriggering envelopes or sampler heads. Eligibility is decided in musical
+  ticks (`pred.start_tick < succ.start_tick && pred.end_tick >= succ.start_tick`),
+  so abutting (`end == start`) and overlapping predecessors qualify while a
+  1-tick gap falls back to an ordinary attack. At an abutting boundary,
+  suppressing the predecessor's release precedes ordinary releases so the tie
+  never drops the gate. In polyphonic allocation, multiple simultaneous legato
+  notes pair deterministically 1-to-1 by `(abs_diff(key), Reverse(start_tick),
+  logical_rank)`, and an `OpenNotes` capacity/steal simulation ensures a
+  predecessor ended by voice stealing falls back to an ordinary attack rather
+  than repitching a thief voice. On `Mono`, `Legato`, and `Unison` targets,
+  per-note `legato` joins the active phrase with continuous gate (retaining
+  `Unison` stack repitch and `Mono` non-legato retrigger).
+- **Per-note glide**: `NoteGlideIntent` validates a source (`Relative(Semitones)`
+  in `±96 st` or `Key(MidiNote)` resolved through the note's `PreparedTuning`
+  after placement and instrument transpose, refusing out-of-MIDI transposed keys
+  and unpitched targets), a duration in `0..=60 s`, and `Continuous`
+  (linear-in-semitones / exponential-in-frequency) or `Stepped` (whole-semitone
+  chromatic glissando) interpolation. When present on a note, per-note glide
+  overrides instrument and oscillator `PitchGlideState` for that note while
+  syncing `PitchGlideState` lazily so subsequent unarticulated notes glide from
+  the arrived pitch without altering `target_hz`. All 15 pitched voice node
+  kinds consume the prepared per-sample pitch factor via `QuantumTimeline`
+  (indexing at `frame / factor` on oversampled islands), and `MultimodeFilter`
+  adds fractional `glide_semitones` to key tracking while excluding vibrato.
+- **Per-note vibrato**: `NoteVibratoIntent` validates signed `depth` in
+  `±48 st`, `rate` in `0..=100 Hz`, linear `fade_in` in `0..=60 s` (authored
+  `delay` semantics), and waveform (`Sine`, `Triangle`, `Square`, `Saw`).
+  Vibrato modulates pitch post-glide on all 15 pitched voice node kinds and
+  does not modulate `MultimodeFilter` key tracking.
+- **Admission and fast path**: Per-voice `VoiceArticulationState`, per-voice
+  `VoicePitchSample` quantum buffers, and timed articulation scratch lanes are
+  charged in renderer mutable/scratch accounting and refused off-thread if over
+  budget. Unarticulated voices bypass per-sample evaluation in O(1) and pass an
+  empty pitch slice on `QuantumTimeline`, preserving bit-identical output on
+  plain renders.
+
 #### Instrument oversampling
 
 The instrument voice-sum exit implements the P08-R001 contract below.
