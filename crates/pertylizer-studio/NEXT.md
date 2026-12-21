@@ -3,11 +3,16 @@
 Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
 for implementation order and [NOW](../../plans/v2/NOW.md) for active work.
 
+## Tracker
+
+Follow the [Tracker plan](tracker-plan.md) from T1, extracting the shared
+pattern editor from Piano Roll. Verify the same notes, edits and playback across views.
+
 ## Note Grid
 
 Use the [bundled playback labs](README.md#note-grid-and-mod-grid). Keep
 Phrase Lab available for starting an empty pattern. Check editing and
-playback separately against the [Core prerequisites](../../plans/v2/NOW.md#selected-studio-work--note-grid).
+playback separately against the [Core prerequisites](../../plans/v2/NOW.md#phase-7-residual-obligations).
 A playback refusal does not establish support for the original graph.
 
 Launch `--note-grid-lab` and select **03 Ratchet pulse** in Patterns.

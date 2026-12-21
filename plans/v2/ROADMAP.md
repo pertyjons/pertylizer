@@ -22,15 +22,19 @@ in existing editors.
 
 | Priority | View | First working interaction |
 |---|---|---|
-| 1 | Note Grid | Open a pattern's Note FX graph, connect nodes, edit a processor parameter and return to the pattern. |
-| 2 | Mod Grid | Connect a modulation source to a target and inspect the assignment in its project or track scope. |
-| 3 | Tracker | Enter and edit notes, then switch to Piano Roll and see the same pattern changes. |
+| 1 | [Tracker](../../crates/pertylizer-studio/tracker-plan.md) | Enter and edit notes, then switch to Piano Roll and see the same pattern changes. |
+| 2 | Note Grid | Open a pattern's Note FX graph, connect nodes, edit a processor parameter and return to the pattern. |
+| 3 | Mod Grid | Connect a modulation source to a target and inspect the assignment in its project or track scope. |
 | 4 | Samples | Browse project samples, view the waveform, audition a sample and edit its loop. |
 | 5 | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
 | 6 | Analyze | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
 | 7 | Automation | Edit an automation curve in Arrangement and hear the result during playback. |
 | 8 | Settings | Inspect and change audio device, MIDI and application settings. |
 | 9 | Activity Log | Inspect and filter actual events, warnings and errors. |
+
+Tracker priority includes the shared editor and step entry (T1–T3), followed
+by shared loop playback and live recording (T4–T5). Resume the view order
+before the later Tracker extensions (T6–T9).
 
 For each view, exercise the interaction from its Studio entry point with real
 V2 project data or live application state. Add missing Application operations

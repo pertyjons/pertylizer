@@ -18,16 +18,23 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
-## Selected Studio work — Note Grid
+## Selected Studio work
 
-Start by checking the intended Note FX graph against
-[P07-R001](#phase-7-residual-obligations). Phase 10A's canonical note-processing
-work retains ownership. Verify its model and lowering coverage for the chosen
-graph before connecting the editor to saved data. Follow [PROCESS.md](PROCESS.md)
-to record and review any missing Core decisions. Add the missing graph
-editing operations and a bound test pattern for the
-[Studio walkthrough](../../crates/pertylizer-studio/NEXT.md#note-grid)
-and continue with Mod Grid in [view priority order](ROADMAP.md#view-priorities).
+1. Upgrade Studio's pert-ui pin and verify Studio wishlist items affected by
+   the revision change in their original workflows. Record the adopted revision,
+   results and outstanding issues in the [integration inventory](../../crates/pertylizer-studio/pert-ui-integration.md).
+2. Immediately afterward, give [Tracker](../../crates/pertylizer-studio/tracker-plan.md)
+   highest priority through T5. Start T1 by checking loop timing and recording
+   prerequisites, then extract the shared pattern editor. Tracker and Piano
+   Roll must use the same authored notes, edit operations and playback session.
+
+### Note Grid playback checks
+
+Keep [P07-R001](#phase-7-residual-obligations) open for unverified playback
+paths. Check editing and playback separately in the
+[Studio walkthrough](../../crates/pertylizer-studio/NEXT.md#note-grid).
+Phase 10A retains ownership of canonical note processing. Follow
+[PROCESS.md](PROCESS.md) for missing Core decisions.
 
 ### Studio real-time playback and articulation status
 

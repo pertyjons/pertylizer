@@ -136,5 +136,5 @@ messages. The [streaming tests](src/app/tests/grids/playback.rs) compare
 rendered samples for Ratchet and Chord → Arpeggiator across parameter and
 cable edits, undo, redo and native reload. Each comparison starts a new
 transport. Live replacement and physical audio output are separate checks.
-Keep [P07-R001](../../plans/v2/NOW.md#selected-studio-work--note-grid)
+Keep [P07-R001](../../plans/v2/NOW.md#phase-7-residual-obligations)
 open for unverified playback paths.
