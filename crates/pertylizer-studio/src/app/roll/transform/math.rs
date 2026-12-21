@@ -1,4 +1,4 @@
-//! All timing arithmetic is in ticks. Bar::grid bounds source positions to 4096 bars.
+//! All timing arithmetic is in ticks. Check the selection before bounded timing arithmetic.
 use super::*;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -64,6 +64,12 @@ impl Settings {
         let selected = bar.notes.iter().filter(|(id, _)| ids.contains(id));
         if ids.is_empty() || selected.clone().count() != ids.len() {
             return Err("Select notes in the Piano Roll".into());
+        }
+        if selected
+            .clone()
+            .any(|(_, n)| n.end().as_u64() > bar.length.as_u64() || n.length.as_u64() == 0)
+        {
+            return Err("Use individual fields to edit notes extending beyond the pattern".into());
         }
         let first = selected
             .clone()
@@ -157,6 +163,10 @@ impl Settings {
                     n.velocity = level(value)?;
                 }
             }
+            // Auto has no stored length to scale or humanize.
+            if bar.note(id)?.duration.is_none() {
+                n.length = original.length;
+            }
             if n != original {
                 changes.insert(id, n);
             }
@@ -188,6 +198,24 @@ mod tests {
             &snapshot,
             snapshot.document().data().patterns[0].id,
         )?)
+    }
+
+    #[test]
+    fn stretch_preserves_auto_length() -> Result<(), Error> {
+        let mut data = sample()?.source.document().candidate();
+        let pattern = &mut data.patterns[0];
+        let id = pattern.id;
+        let first = pattern.notes[0].id;
+        let second = pattern.notes[1].id;
+        pattern.notes[1].duration = None;
+        let snapshot = crate::song::Song::of(data)?.core.snapshot();
+        let bar = Bar::grid(&snapshot, id)?;
+        let changes = Settings::new(Tool::Stretch, STEP, [150, 0, 0, 0])?
+            .changes(&bar, &BTreeSet::from([first, second]))?;
+        let draft = bar.replacement(second, changes[&second])?;
+        assert_eq!(draft.duration, None);
+        assert_eq!(draft.start.as_u64(), 1440);
+        Ok(())
     }
 
     #[test]

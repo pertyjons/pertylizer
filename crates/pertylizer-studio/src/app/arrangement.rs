@@ -179,7 +179,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let owner = session.owner.clone();
     let browser = nav.objects.clone();
     let feedback = message.clone();
-    let inspector = roll::inspector::Inspector::new(ui)?;
+    let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
     let next_inspector = inspector.clone();
     let cycle = Button::new("Next pattern", move |_| {
         let snapshot = owner.borrow().core.snapshot();

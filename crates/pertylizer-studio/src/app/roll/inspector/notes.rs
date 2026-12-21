@@ -1,4 +1,4 @@
-use super::super::properties::{Field, NoteValue};
+use super::super::properties::{Field, NoteValue, changes};
 use super::*;
 use synth_core_v2::{Hertz, Milliseconds, Semitones};
 use synth_engine_v2::articulation::{
@@ -16,41 +16,6 @@ use synth_project_v2::{
     tuning::{TuningDefinition, TuningSelection},
     values::{ModulationRate, NoteTime, PitchOffset},
 };
-
-pub(super) fn changes(
-    snapshot: &ProjectSnapshot,
-    pattern: PatternId,
-    ids: &BTreeSet<NoteId>,
-    value: NoteValue,
-    poly: bool,
-) -> Edits {
-    let mut bar = Bar::grid(snapshot, pattern)?;
-    bar.poly |= poly;
-    let selected: Vec<_> = bar
-        .notes
-        .iter()
-        .copied()
-        .filter(|(id, _)| ids.contains(id))
-        .collect();
-    if selected.len() != ids.len() {
-        return Err("Note selection changed".into());
-    }
-    bar.notes.retain(|(id, _)| !ids.contains(id));
-    let mut ops = Vec::new();
-    for (id, old) in selected {
-        let next = value.apply(old);
-        bar.check(next, None)?;
-        bar.notes.push((id, next));
-        if next != old {
-            ops.push(Op::Musical(MusicalEdit::ReplaceNote {
-                pattern: PatternTarget::Existing(pattern),
-                note: id,
-                draft: bar.replacement(id, next),
-            }));
-        }
-    }
-    Ok(ops)
-}
 
 fn common(notes: &[&Note], show: impl Fn(&Note) -> String) -> String {
     let mut values = notes.iter().map(|n| show(n));
@@ -80,20 +45,6 @@ pub(super) fn parse_note(text: &str) -> Result<NoteValue, Error> {
 enum GlideMode {
     Semitones,
     Pitch,
-}
-
-fn note_draft(note: &Note) -> NoteDraft {
-    NoteDraft {
-        start: note.start,
-        duration: note.duration,
-        pitch: note.pitch,
-        velocity: note.velocity,
-        legato: note.legato,
-        glide: note.glide.clone(),
-        expression: note.expression.clone(),
-        ornament: note.ornament.clone(),
-        note_graph: note.note_graph,
-    }
 }
 
 fn normalize_expression(expression: &mut Option<NoteExpression>) {
@@ -154,7 +105,7 @@ fn articulation_edits(
     }
     let mut ops = Vec::new();
     for old in selected {
-        let original = note_draft(old);
+        let original = phrase::note_draft(old);
         let mut next = original.clone();
         change(&mut next)?;
         normalize_expression(&mut next.expression);

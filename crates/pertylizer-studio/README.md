@@ -357,6 +357,13 @@ whole time range or press Home for the initial zoom. Pan with the middle
 button, Shift + wheel or horizontal scroll. Scroll vertically when the rows
 do not fit. Each editor keeps its own view.
 
+In Piano Roll, **Map** shows the entire pattern in the lower right. Time
+runs from left to right and high pitches are at the top. The blue rectangle
+marks the visible notes. Click outside it to jump or drag it to pan both
+axes without changing zoom. Escape restores the previous view during a drag.
+Selected notes are highlighted and the vertical line follows playback.
+Toggle **Map** to edit notes underneath. The top overview still controls time.
+
 During a drag, the floating readout shows the proposed start, exclusive
 end and duration. Positions use bar.beat.tick with bars and beats starting
 at one. A note shows pitch and velocity. A clip shows the pattern, target
@@ -448,6 +455,52 @@ until you switch back to a following mode.
 
 On small displays, scroll the workspace horizontally to reach the side
 panels and vertically to move the lowest notes clear of the scrollbar.
+
+## Tracker
+
+Run `cargo run --locked -- --tracker-lab` for **Afterglow**, a one-bar
+exercise with a free first beat. Click the first row and enter a chord.
+The answer on beat two includes a note seven ticks after its displayed row.
+
+In **Patterns**, create or select a pattern. In **Arrangement**, select a
+pattern clip and open the bottom Piano Roll. Toggle **Tracker** in either
+editor. The notes, selection, Inspector, undo history and playback stay in
+that editor. Edits to a linked source affect all its placements.
+
+1. Click a pitch cell. Play Z S X D C V G B H N J M for the chromatic octave
+   starting at **Base**. The comma starts the next octave. With **Step
+   Record** off these keys only audition. The current preview monitors
+   one pitch at a time and cannot audition over a running loop.
+2. Enable **Poly** and **Step Record**. Hold Z, C and B together, then
+   release all three. The chord commits in one undo step. **Length** and
+   **Advance** are independent. Choose **Stay** to enter more notes at
+   the same tick. Escape, losing focus or Panic cancels an unfinished chord.
+3. Use arrows to move between rows and fields, Tab or Shift+Tab between
+   occupied voices, and the wheel to scroll. Tab leaves the grid after the last
+   occupied voice. Shift+wheel scrolls horizontally.
+   **Rows** changes display spacing. **Compact** shows pitch only.
+   Each row groups starts by the preceding grid tick. Offset shows the
+   remaining ticks. Simultaneous or colliding starts get distinct voices.
+4. **Hex** starts on. Row numbers, velocities, lengths and offsets use
+   hexadecimal. Beat labels and the shared Inspector remain decimal.
+   Type digits or A–F in a numeric cell, then press Enter to commit one edit.
+   Backspace corrects a digit and Escape cancels. For example, enter 6C
+   for velocity 108 or 00AD for a length of 173 ticks. Offsets start at the
+   row anchor and must fit within that row.
+5. Use minus and equals to decrease or increase pitch, velocity, length
+   or offset. Delete removes a pitch, resets velocity to 127, restores the
+   chosen step length or aligns a start to the row. Enter opens **Note**
+   for exact values. Use Inspector and Note List for additional fields.
+   The bracket keys move an existing note's voice hint while stopped.
+   Voices do not route audio. Conflicting hints are resolved for display.
+6. Drag the right scrollbar or click and drag the highlighted viewport in
+   the lower-right **Map** to navigate the pattern without moving the edit
+   cursor. The map shows voices across and time down. Toggle **Map** to
+   uncover cells beneath it. Manual scrolling turns off Follow.
+7. Use **Loop** for supported patterns and **Follow** to scroll with
+   playback. Cursor navigation turns Follow off. Step entry uses the edit
+   cursor even while looping. Live timestamped recording awaits the
+   [recording milestone](tracker-plan.md#t5-live-record-and-overdub).
 
 ## Note List and references
 

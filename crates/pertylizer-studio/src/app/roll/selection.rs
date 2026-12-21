@@ -29,7 +29,9 @@ impl Roll {
             edits.push(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern: PatternTarget::Existing(bar.id),
                 note,
-                draft: bar.replacement(note, tone),
+                draft: bar
+                    .replacement(note, tone)
+                    .map_err(|e| crate::document::app_error(e.into()))?,
             }));
         }
         self.batch(edits)
@@ -53,5 +55,67 @@ impl Roll {
                 ))
             })
             .collect()
+    }
+
+    /// Drag insertion and step chords share the revision guard and one undo unit.
+    pub(super) fn insert(
+        &mut self,
+        tones: &[Tone],
+        pattern: PatternId,
+        revision: ProjectRevision,
+    ) -> Result<(), RuntimeError> {
+        let Ok(bar) = &self.bar else {
+            return self.message.set("Choose a pattern".into());
+        };
+        if self.owner.borrow().core.snapshot().revision() != revision
+            || bar.source.revision() != revision
+            || bar.id != pattern
+            || self.selected.get()? != Some(pattern)
+        {
+            return self
+                .message
+                .set("Pattern changed during entry. Try again".into());
+        }
+        let mut ops = Vec::new();
+        for (i, &tone) in tones.iter().enumerate() {
+            if let Err(reason) = bar.check(tone, None) {
+                return self.message.set(reason.into());
+            }
+            if tones[..i].iter().any(|other| {
+                (!bar.poly || other.pitch == tone.pitch)
+                    && other.start < tone.end()
+                    && tone.start < other.end()
+            }) {
+                return self.message.set(
+                    "Enable Poly for chords. Overlaps at the same pitch are unavailable".into(),
+                );
+            }
+            ops.push(Op::AddNote {
+                pattern: PatternTarget::Existing(pattern),
+                draft: tone.draft(),
+            });
+        }
+        self.batch(ops)?;
+        if self.message.get()?.is_empty() {
+            let snapshot = self.owner.borrow().core.snapshot();
+            let Some(after) = snapshot
+                .document()
+                .data()
+                .patterns
+                .iter()
+                .find(|p| p.id == pattern)
+            else {
+                return self
+                    .message
+                    .set("Notes added but unavailable for selection".into());
+            };
+            self.marked = after
+                .note_order
+                .iter()
+                .copied()
+                .filter(|id| bar.note(*id).is_err())
+                .collect();
+        }
+        Ok(())
     }
 }

@@ -293,7 +293,7 @@ fn append_clip(
             gain,
         },
         Mode::Copy => {
-            let bar = Bar::grid(before, pattern)?;
+            Bar::grid(before, pattern)?;
             let data = before.document().data();
             let original = data
                 .patterns
@@ -322,13 +322,16 @@ fn append_clip(
             draft.length = original.length;
             draft.name = format!("Copy of {}", original.name);
             draft.description = original.description.clone();
+            if !original.automation.is_empty() || !original.node_slots.is_empty() {
+                return Err("Use a linked placement to preserve automation and node slots".into());
+            }
             for id in &original.note_order {
-                let (_, tone) = bar
+                let note = original
                     .notes
                     .iter()
-                    .find(|(note, _)| note == id)
+                    .find(|note| note.id == *id)
                     .ok_or("Missing source note")?;
-                draft.notes.push(bar.replacement(*id, *tone));
+                draft.notes.push(phrase::note_draft(note));
             }
             let pattern = OperationPosition::new(ops.len());
             ops.push(Op::CreatePattern(draft));

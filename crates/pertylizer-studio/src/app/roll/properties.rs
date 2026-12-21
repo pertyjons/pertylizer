@@ -161,17 +161,20 @@ pub(super) fn panel(
                             if snapshot.revision() != revision {
                                 return Err("Pattern changed. Select the note again".into());
                             }
-                            let mut bar = Bar::grid(&snapshot, pattern)?;
-                            bar.poly |= allow;
-                            let proposal = field.parse_integer(value)?.apply(tone);
-                            bar.check(proposal, Some(note))?;
-                            owner
-                                .borrow_mut()
-                                .apply(Op::Musical(MusicalEdit::ReplaceNote {
-                                    pattern: PatternTarget::Existing(pattern),
-                                    note,
-                                    draft: bar.replacement(note, proposal),
-                                }))
+                            let ops = changes(
+                                &snapshot,
+                                pattern,
+                                &BTreeSet::from([note]),
+                                field.parse_integer(value)?,
+                                allow,
+                            )?;
+                            if ops.is_empty() {
+                                return Ok(());
+                            }
+                            crate::document::apply_all(
+                                &mut owner.borrow_mut(),
+                                synth_project_v2::authoring::operations::AtomicEdit::new(ops),
+                            )
                         })();
                         if let Err(error) = result {
                             signal.set(initial)?;
@@ -186,4 +189,46 @@ pub(super) fn panel(
         Row::new(fields).key("fields")
     })
     .key(format!("{prefix}-properties")))
+}
+
+pub(super) fn changes(
+    snapshot: &synth_project_v2::authoring::revision::ProjectSnapshot,
+    pattern: PatternId,
+    ids: &BTreeSet<NoteId>,
+    value: NoteValue,
+    poly: bool,
+) -> Result<Vec<Op>, crate::document::Error> {
+    let mut bar = Bar::grid(snapshot, pattern)?;
+    bar.poly |= poly;
+    let selected: Vec<_> = bar
+        .notes
+        .iter()
+        .copied()
+        .filter(|(id, _)| ids.contains(id))
+        .collect();
+    if selected.len() != ids.len() {
+        return Err("Note selection changed".into());
+    }
+    bar.notes.retain(|(id, _)| !ids.contains(id));
+    let mut ops = Vec::new();
+    for (id, old) in selected {
+        let next = value.apply(old);
+        if next.start != old.start || next.pitch != old.pitch || next.length != old.length {
+            bar.check_change(next, None, Some(old))?;
+        }
+        bar.notes.push((id, next));
+        let explicit = matches!(value, NoteValue::Length(_)) && bar.note(id)?.duration.is_none();
+        if next != old || explicit {
+            let mut draft = bar.replacement(id, next)?;
+            if explicit {
+                draft.duration = Some(next.length);
+            }
+            ops.push(Op::Musical(MusicalEdit::ReplaceNote {
+                pattern: PatternTarget::Existing(pattern),
+                note: id,
+                draft,
+            }));
+        }
+    }
+    Ok(ops)
 }

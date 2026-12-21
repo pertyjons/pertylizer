@@ -1,6 +1,7 @@
 # Tracker and the shared pattern editor
 
-**Status:** Planned. See the [Studio queue](../../plans/v2/NOW.md#selected-studio-work). This document changes no code or contracts.
+**Status:** T1–T3 in progress on `studio/tracker-view` from 29a090d3.
+Try [Tracker Lab](README.md#tracker). See the [Studio queue](../../plans/v2/NOW.md#selected-studio-work).
 Baseline 4a9ef2f2, 2026-12-21. Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
 and [workspace ownership rules](workspace-spec.md).
 
@@ -30,6 +31,34 @@ editors retain their own selection and viewport. Retain the source placement
 for navigation and instrument context. Edits to a linked source affect every
 placement. An unplaced pattern needs an explicit audition instrument. A pending
 gesture must verify its document, revision and target before applying.
+
+## Implementation notes, 2026-12-21
+
+Both editor instances now have a Tracker toggle. The shared editor uses the
+native snapshot for complete notes and the same derived intervals for both
+views. It keeps project-owned note order for ties. The Tracker index is
+rebuilt from the editor projection and stores no editable values. The
+[interaction tests](src/app/tests/audition_ui/interval_grid/tracker.rs)
+cover step chords, cross-view undo, native reload, voice movement, selection,
+cancellation and changes during loop playback. The
+[Table probe](pert-ui-integration.md#tracker-viewport) explains local drawing.
+
+The first version uses additional voice columns for colliding starts and
+a single compact switch. Remaining work includes per-voice collapsing,
+a collision chooser, direct range editing and physical input checks.
+Implicit lengths have a one-tick visual marker in Piano Roll and an Auto
+label in Tracker. Field edits preserve the native absence of a length.
+
+The T4 trace at 29a090d3 found that Sequence::update accepts length, notes,
+order and allocation changes. It rejects editor metadata. The renderer reads
+the next snapshot only when its current pass is empty. The queue may already
+contain the next attack before a key is released. Consequently step entry
+uses the cursor, voice moves are blocked during Loop and this version does
+not promise that late edits will be audible on the next pass. The preview
+can monitor one keyboard pitch at a time outside playback. The T5 note
+commit path still prepares one linear interval. Recheck pass projection,
+clock mapping and monitoring against the separate Core work before enabling
+live Record.
 
 ## Implementation order and exit checks
 

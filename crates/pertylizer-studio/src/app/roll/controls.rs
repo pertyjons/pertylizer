@@ -6,6 +6,7 @@ use synth_project_v2::{
 };
 
 pub(super) struct Options {
+    pub tracker: tracker::Settings,
     pub note: Signal<Option<NoteId>>,
     pub inspect: Signal<bool>,
     pub follow: Signal<bool>,
@@ -49,13 +50,16 @@ pub(super) fn tools(
         (3840, "Off"),
     ]
     .map(|(n, name)| pert_ui::Choice::new(TickSpan::new(phrase::BAR.as_u64() / n), name));
+    let tracker = tracker::Settings::new(ui, inspector.tracker.clone());
     let mut row = vec![
+        pert_ui::Toggle::new(tracker.enabled.clone(), "Tracker").key(format!("{prefix}-tracker")),
         pert_ui::Toggle::new(inspect.clone(), "Note").key(format!("{prefix}-inspect")),
         pert_ui::Toggle::new(follow.clone(), "Follow").key(format!("{prefix}-follow")),
         pert_ui::InlineSelect::new(ui, snap.clone(), choices)
             .map_err(pert_ui::ApplicationError::new)?
             .label("Snap")
             .key(format!("{prefix}-snap")),
+        pert_ui::Toggle::new(tracker.map.clone(), "Map").key(format!("{prefix}-map")),
         pert_ui::Toggle::new(wide.clone(), "All keys").key(format!("{prefix}-wide")),
         pert_ui::Toggle::new(poly.clone(), "Poly").key(format!("{prefix}-poly")),
         pert_ui::Toggle::new(velocities.clone(), "Velocity").key(format!("{prefix}-velocities")),
@@ -120,6 +124,7 @@ pub(super) fn tools(
     Ok((
         Row::new(row).key(format!("{prefix}-pattern-options")),
         Options {
+            tracker,
             inspect,
             note: ui.signal(None),
             follow,
@@ -237,13 +242,15 @@ impl Roll {
                         self.apply(Op::Musical(MusicalEdit::ReplaceNote {
                             pattern: PatternTarget::Existing(bar.id),
                             note,
-                            draft: bar.replacement(
-                                note,
-                                Tone {
-                                    velocity: value,
-                                    ..*tone
-                                },
-                            ),
+                            draft: bar
+                                .replacement(
+                                    note,
+                                    Tone {
+                                        velocity: value,
+                                        ..*tone
+                                    },
+                                )
+                                .map_err(|e| crate::document::app_error(e.into()))?,
                         }))?;
                         self.publish_selection()?;
                     }
@@ -377,7 +384,11 @@ impl Roll {
             && self.level.is_none()
             && !self.grid.panning()
         {
-            self.grid.reveal(step(at))?;
+            if self.tracker.enabled {
+                self.tracker.follow(at);
+            } else {
+                self.grid.reveal(step(at))?;
+            }
         }
         Ok(())
     }

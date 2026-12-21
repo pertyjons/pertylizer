@@ -192,7 +192,6 @@ impl Commands {
         })
     }
 
-    #[cfg(test)]
     pub(super) fn session(&self) -> Result<Rc<Session>, RuntimeError> {
         self.current
             .borrow()

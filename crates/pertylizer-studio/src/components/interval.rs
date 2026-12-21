@@ -221,6 +221,7 @@ pub(crate) struct IntervalGrid {
     view: Cell<View>,
     scrubbing: bool,
     overview: Option<overview::Grab>,
+    pub corner_map: bool,
     pan: Option<(Point, Geometry)>,
 }
 
@@ -231,6 +232,7 @@ impl Default for IntervalGrid {
             view: Cell::new(View::FIT),
             scrubbing: false,
             overview: None,
+            corner_map: false,
             pan: None,
         }
     }

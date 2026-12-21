@@ -1,5 +1,6 @@
 //! Exercise the actual editor after navigating, including its project writes.
 mod editor_panels;
+mod tracker;
 use super::*;
 use crate::app::{
     arrangement,
@@ -559,5 +560,56 @@ fn live_readout_moves_with_drag_and_disappears_on_escape() -> TestResult {
         assert_eq!(bubble(&mut lab, key)?, None);
         assert_eq!(changed, lab.revision());
     }
+    Ok(())
+}
+
+#[test]
+fn piano_corner_map_navigates_time_and_pitch_without_editing() -> TestResult {
+    let mut lab = Lab::mount(crate::app::tracker_lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    lab.click("note-editor-extend")?;
+    lab.click("note-editor-wide")?;
+    let pattern = lab.session.nav.objects.pattern()?.get()?.ok_or("pattern")?;
+    let node = lab
+        .ui
+        .find_descendant(&lab.root, "note-editor")?
+        .ok_or("editor")?;
+    let rect = lab.ui.bounds(&node)?.ok_or("bounds")?;
+    let right = rect.x() + rect.width() - 8.;
+    let bottom = rect.y() + rect.height() - 8.;
+    let before = lab.revision();
+    let corner = Point::new(right - 3., bottom - 3.)?;
+    Driver::new(&mut lab.ui).click_at(corner)?;
+    assert_eq!(before, lab.revision());
+    let cell = Point::new(rect.x() + roll::LEFT + 6., rect.y() + roll::TOP + 6.)?;
+    Driver::new(&mut lab.ui).click_at(cell)?;
+    let bar = Bar::grid(&lab.snapshot(), pattern)?;
+    let (_, low) = bar.notes.last().ok_or("low note")?;
+    assert_eq!(low.start.as_u64(), BAR.as_u64());
+    assert!(low.pitch.as_u8() < 32);
+    let after = lab.revision();
+    pointer(
+        &mut lab.ui,
+        corner,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut lab.ui,
+        Point::new(right - 230., bottom - 155.)?,
+        PointerKind::Move,
+    )?;
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    pointer(
+        &mut lab.ui,
+        corner,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    Driver::new(&mut lab.ui).drag(corner, Point::new(right - 230., bottom - 155.)?)?;
+    assert_eq!(lab.revision(), after);
+    Driver::new(&mut lab.ui).click_at(cell)?;
+    let bar = Bar::grid(&lab.snapshot(), pattern)?;
+    let (_, high) = bar.notes.first().ok_or("high note")?;
+    assert_eq!(high.start.as_u64(), 0);
+    assert_eq!(high.pitch.as_u8(), 127);
     Ok(())
 }

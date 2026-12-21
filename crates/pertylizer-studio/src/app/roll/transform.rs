@@ -98,13 +98,13 @@ impl Transform {
             .changes
             .iter()
             .map(|(&note, &tone)| {
-                Op::Musical(MusicalEdit::ReplaceNote {
+                Ok(Op::Musical(MusicalEdit::ReplaceNote {
                     pattern: PatternTarget::Existing(draft.pattern),
                     note,
-                    draft: bar.replacement(note, tone),
-                })
+                    draft: bar.replacement(note, tone)?,
+                }))
             })
-            .collect();
+            .collect::<Result<Vec<_>, crate::document::Error>>()?;
         crate::document::apply_all(&mut owner.borrow_mut(), AtomicEdit::new(ops))
     }
 

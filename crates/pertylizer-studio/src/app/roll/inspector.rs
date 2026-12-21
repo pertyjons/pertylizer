@@ -31,6 +31,7 @@ pub(in crate::app) struct Inspector {
     pub(in crate::app) controller: ToolWindowController,
     pub(super) ghosts: references::Ghosts,
     pub(super) selection: Signal<Selection>,
+    pub(super) tracker: Signal<bool>,
     pub(super) poly: Signal<bool>,
     pub(super) snap: Signal<TickSpan>,
     pub(in crate::app) transform: transform::Transform,
@@ -39,7 +40,7 @@ pub(in crate::app) struct Inspector {
 }
 
 impl Inspector {
-    pub(in crate::app) fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
+    pub(in crate::app) fn new(ui: &Runtime, tracker: Signal<bool>) -> Result<Self, RuntimeError> {
         let controller = ToolWindowController::new();
         let selection = ui.signal(None);
         Ok(Self {
@@ -51,6 +52,7 @@ impl Inspector {
             selection,
             ghosts: references::Ghosts::new(ui),
             controller,
+            tracker,
             poly: ui.signal(true),
             snap: ui.signal(STEP),
             mode: ui.signal(Mode::Follow),

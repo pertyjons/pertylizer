@@ -1,9 +1,10 @@
-//! Piano Roll gestures stay local until release. Selection and edits use native IDs.
+//! One pattern editor for Piano Roll and Tracker. Gestures stay local until release.
 mod controls;
 pub(super) mod inspector;
 pub(super) mod panels;
 mod properties;
 mod selection;
+mod tracker;
 mod transform;
 use super::{
     Session, SongOwner,
@@ -36,7 +37,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let owner = session.owner.clone();
     let navigation = nav.clone();
     let feedback = message.clone();
-    let inspector = inspector::Inspector::new(ui)?;
+    let inspector = inspector::Inspector::new(ui, session.pattern_tracker.clone())?;
     let next = inspector.clone();
     let new = Button::new("New bar", move |_| {
         let before = owner.borrow().core.snapshot();
@@ -121,11 +122,18 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             .ok_or(RuntimeError::Unmounted)?,
     ])
     .key("roll-header");
-    let help = message.map(|text| {
-        if text.is_empty(){
-            "Shift+click or drag to select · Arrows to move · Drag edges to resize · Right-click to remove · Ctrl+wheel to zoom · Home to reset".to_owned()
-        } else {text.clone()}
-    })?;
+    let help = ReadSignal::combine(
+        (&message.read_only(), &inspector.tracker.read_only()),
+        |(text, tracker)| {
+            if *tracker && text.is_empty() {
+                "Z S X D C V G B … to play · Tab for voices · Type a value and press Enter · Esc cancels · − / + to adjust".to_owned()
+            } else if text.is_empty() {
+                "Shift+click or drag to select · Arrows to move · Drag edges to resize · Right-click to remove · Ctrl+wheel to zoom · Home to reset".to_owned()
+            } else {
+                text.clone()
+            }
+        },
+    )?;
     Ok(panels::viewport(
         RegionLayout::new()
             .fixed()
@@ -167,11 +175,23 @@ pub(super) fn editor(
     inspector: inspector::Inspector,
 ) -> Result<Element, RuntimeError> {
     let (tools, options) = controls::tools(ui, session, &selected, &message, key, &inspector)?;
+    let settings = options.tracker.clone();
+    let prefix = key.to_owned();
+    let entry = pert_ui::Dynamic::new(settings.enabled.read_only(), move |cx, enabled| {
+        if *enabled {
+            settings
+                .tools(cx, &prefix)
+                .unwrap_or_else(|e| Label::new(e.to_string()).key("error"))
+        } else {
+            Row::new(Vec::<Element>::new()).key("closed")
+        }
+    });
     Ok(RegionLayout::new()
         .fixed()
         .top(
             Column::new([
                 panels::toolbar(tools, "grid-actions"),
+                entry.key("entry"),
                 panels::toolbar(
                     properties::panel(session, &selected, &options, &message, key)?,
                     "note-actions",
@@ -185,6 +205,7 @@ pub(super) fn editor(
                 Roll {
                     inspector,
                     cache: None,
+                    tracker: tracker::Tracker::default(),
                     tip: pert_ui::DragTooltip::new(ui),
                     playhead: None,
                     options,
@@ -318,6 +339,10 @@ impl Drag {
 
 #[derive(PartialEq)]
 struct Inputs {
+    tracker: bool,
+    spacing: Option<TickSpan>,
+    compact: bool,
+    hex: bool,
     draft: Option<std::rc::Rc<transform::Draft>>,
     revision: ProjectRevision,
     selected: Option<PatternId>,
@@ -332,6 +357,7 @@ struct Inputs {
     reference: Option<synth_project_v2::identity::PlacementId>,
 }
 struct Roll {
+    tracker: tracker::Tracker,
     inspector: inspector::Inspector,
     tip: pert_ui::DragTooltip,
     playhead: Option<ClipTick>,
@@ -406,7 +432,7 @@ impl Roll {
             return self.message.set(reason.into());
         }
         let pattern = PatternTarget::Existing(drag.pattern);
-        let draft = tone.draft();
+
         match drag.original {
             Some((_, old)) if tone == old => Ok(()),
             Some((_, old)) if drag.zone == Zone::Body => self.translate(
@@ -418,26 +444,11 @@ impl Roll {
             Some((note, _)) => self.apply(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern,
                 note,
-                draft: bar.replacement(note, tone),
+                draft: bar
+                    .replacement(note, tone)
+                    .map_err(|e| crate::document::app_error(e.into()))?,
             })),
-            None => {
-                let mut owner = self.owner.borrow_mut();
-                if let Err(e) = owner.apply(Op::AddNote { pattern, draft }) {
-                    return self.message.set(e.to_string());
-                }
-                let after = Bar::grid(&owner.core.snapshot(), drag.pattern);
-                let Some((id, _)) = after.as_ref().ok().and_then(|b| {
-                    b.notes
-                        .iter()
-                        .find(|(id, _)| !bar.notes.iter().any(|(old, _)| old == id))
-                }) else {
-                    return self
-                        .message
-                        .set("Note added but unavailable for selection".into());
-                };
-                self.marked = BTreeSet::from([*id]);
-                self.message.set(String::new())
-            }
+            None => self.insert(&[tone], drag.pattern, drag.revision),
         }
     }
 }
@@ -478,6 +489,17 @@ impl Component for Roll {
         let opacity = u8::try_from(cx.read(&settings.opacity.read_only())?)
             .map_err(pert_ui::ApplicationError::new)?;
         let reference = cx.read(&self.options.reference)?;
+        let tracker = cx.read(&self.options.tracker.enabled.read_only())?;
+        let spacing = cx.read(&self.options.tracker.spacing.read_only())?;
+        let compact = cx.read(&self.options.tracker.compact.read_only())?;
+        let hex = cx.read(&self.options.tracker.hex.read_only())?;
+        self.tracker.hex = hex;
+        let show_map = cx.read_paint(&self.options.tracker.map.read_only())?;
+        self.tracker.show_map = show_map;
+        self.grid.corner_map = show_map;
+        let switched = self.tracker.enabled != tracker;
+        self.tracker.enabled = tracker;
+        self.tracker.compact = compact;
         self.playback(cx, selected, reference)?;
         let selection = cx.read(&self.inspector.selection.read_only())?;
         if self.drag.is_none()
@@ -492,6 +514,9 @@ impl Component for Roll {
                 .map(|(_, ids)| ids.as_ref());
             if ids.map_or(!self.marked.is_empty(), |ids| ids != &self.marked) {
                 self.marked = ids.cloned().unwrap_or_default();
+                if tracker {
+                    self.tracker.select(bar, &self.marked);
+                }
                 if let Some((_, tone)) = bar.notes.iter().find(|(id, _)| self.marked.contains(id)) {
                     self.grid.reveal(step(tone.start))?;
                     if self.high != HIGH {
@@ -509,6 +534,10 @@ impl Component for Roll {
         }
         let draft = self.read_draft(cx, revision, selected, poly)?;
         let inputs = Inputs {
+            tracker,
+            spacing,
+            compact,
+            hex,
             draft: draft.clone(),
             revision,
             selected,
@@ -533,7 +562,8 @@ impl Component for Roll {
             self.marked.clear();
             cx.notifier().request();
         }
-        let mut cancel = changed_pattern
+        let mut cancel = switched
+            || changed_pattern
             || self.band.is_some()
             || self
                 .drag
@@ -578,6 +608,10 @@ impl Component for Roll {
             }
             if let Some(draft) = &draft {
                 draft.render(bar, &mut self.originals);
+            }
+            if tracker {
+                self.tracker
+                    .refresh(bar, spacing, changed_pattern, switched, &self.marked);
             }
             let full = wide
                 || bar
@@ -637,6 +671,8 @@ impl Component for Roll {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        self.tracker
+            .resize(size, pert_ui::ScrollbarMetrics::read(cx.measurement()));
         let body = if size.width() > GRID_WIDTH
             && size.height() > TOP + 48. + if self.lane { controls::LANE } else { 0. }
         {
@@ -665,10 +701,16 @@ impl Component for Roll {
         self.tip.arrange(cx, 0, size)
     }
     fn cursor(&self, at: Point) -> Option<CursorIcon> {
+        if self.tracker.enabled {
+            return None;
+        }
         if self.grid.panning() {
             return Some(CursorIcon::Grabbing);
         }
         let g = self.grid.get()?;
+        if self.grid.corner_map && g.corner_contains(at) {
+            return Some(CursorIcon::Move);
+        }
         let zone = if let Some(drag) = &self.drag {
             drag.zone
         } else {
@@ -689,7 +731,8 @@ impl Component for Roll {
     }
     fn input_reset(&mut self) {
         self.tip.reset();
-        if self.key.take().is_some() {
+        self.tracker.cancel();
+        if self.key.take().is_some() && self.audition.held().is_some() {
             self.audition.cancel_keyboard();
         }
         self.level = None;
@@ -714,12 +757,34 @@ impl Component for Roll {
         self.publish_single_note()?;
         self.sync_transform()
     }
+    fn tab_navigation(
+        &mut self,
+        cx: &mut EventContext,
+        direction: pert_ui::FocusDirection,
+        _: KeyTransition,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if self.tracker.enabled
+            && self.bar.is_ok()
+            && self.inspector.transform.draft.get()?.is_none()
+        {
+            self.tracker_tab(cx, direction)
+        } else {
+            Ok(InputOutcome::Ignored)
+        }
+    }
+
     fn keyboard_event(
         &mut self,
         cx: &mut EventContext,
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
+        if self.tracker.enabled
+            && self.inspector.transform.draft.get()?.is_none()
+            && let Some(result) = self.tracker_key(cx, event, keyboard)?
+        {
+            return Ok(result);
+        }
         if event.transition != KeyTransition::Pressed {
             return Ok(InputOutcome::Ignored);
         }
@@ -791,6 +856,9 @@ impl Component for Roll {
         {
             self.inspector.transform.cancel()?;
             return Ok(InputOutcome::Handled);
+        }
+        if self.tracker.enabled {
+            return self.tracker_pointer(cx, event);
         }
         if self.velocity_input(cx, event)? {
             self.show_tip(cx, cx.to_local(event.position()))?;
@@ -958,6 +1026,11 @@ impl Component for Roll {
         Ok(InputOutcome::Handled)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        if self.tracker.enabled
+            && let Ok(bar) = &self.bar
+        {
+            return self.paint_tracker(p, bar);
+        }
         let ink = p.color(ColorRole::OnSurface);
         let line = p.color(ColorRole::Outline);
         let (Some(g), Ok(bar)) = (self.grid.get(), &self.bar) else {
@@ -985,8 +1058,7 @@ impl Component for Roll {
             }
         })?;
         let map_color = p.color(ColorRole::Secondary);
-        g.overview(
-            p,
+        let spans = || {
             bar.notes
                 .iter()
                 .filter(|(_, n)| (self.low..=self.high).contains(&n.pitch))
@@ -996,9 +1068,9 @@ impl Component for Roll {
                     end: step(n.end()),
                     color: map_color,
                     selected: self.marked.contains(id),
-                }),
-            self.playhead.map(step),
-        )?;
+                })
+        };
+        g.overview(p, spans(), self.playhead.map(step))?;
         let mut active_keys = [false; 128];
         if let Some(at) = self.playhead {
             for (_, n) in bar.notes.iter().take_while(|(_, n)| n.start <= at) {
@@ -1182,6 +1254,9 @@ impl Component for Roll {
             }
             Ok(())
         })?;
+        if self.grid.corner_map {
+            g.paint_corner(p, spans(), self.playhead.map(step))?;
+        }
         Ok(())
     }
 }

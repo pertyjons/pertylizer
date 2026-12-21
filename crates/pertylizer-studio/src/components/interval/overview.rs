@@ -126,7 +126,13 @@ impl Geometry {
 #[derive(Clone, Copy)]
 pub(super) struct Grab {
     before: Geometry,
-    offset: f64,
+    grip: Grip,
+}
+
+#[derive(Clone, Copy)]
+enum Grip {
+    Time(f64),
+    Corner { press: Point, origin: View },
 }
 
 impl IntervalGrid {
@@ -143,11 +149,14 @@ impl IntervalGrid {
                 && let Some(at) = local
                 && (release || event.kind() == PointerKind::Move && !event.is_refresh())
             {
-                let map = Map::new(g)?;
-                self.show(View {
-                    first: map.time(at.x()) - grab.offset,
-                    ..g.view
-                })?;
+                let view = match grab.grip {
+                    Grip::Time(offset) => View {
+                        first: Map::new(g)?.time(at.x()) - offset,
+                        ..g.view
+                    },
+                    Grip::Corner { press, origin } => Corner::new(g)?.pan(g, origin, press, at),
+                };
+                self.show(view)?;
                 cx.invalidate(Invalidation::Paint);
             }
             if release {
@@ -158,6 +167,27 @@ impl IntervalGrid {
                 }
             }
             return Ok(true);
+        }
+        if self.corner_map
+            && !event.is_outside()
+            && let (Some(at), Some(g)) = (local, self.get())
+            && Corner::fits(g)
+            && let PointerKind::Press(button) = event.kind()
+        {
+            let map = Corner::new(g)?;
+            if map.area.contains(at) {
+                if button == PointerButton::Primary {
+                    let origin = map.centered(g, at);
+                    cx.capture_pointer()?;
+                    self.overview = Some(Grab {
+                        before: g,
+                        grip: Grip::Corner { press: at, origin },
+                    });
+                    self.show(origin)?;
+                    cx.invalidate(Invalidation::Paint);
+                }
+                return Ok(true);
+            }
         }
         if event.kind() != PointerKind::Press(PointerButton::Primary) || event.is_outside() {
             return Ok(false);
@@ -182,7 +212,10 @@ impl IntervalGrid {
         if map.width < f64::from(g.columns) {
             cx.capture_pointer()?;
             let offset = map.grab(at.x());
-            self.overview = Some(Grab { before: g, offset });
+            self.overview = Some(Grab {
+                before: g,
+                grip: Grip::Time(offset),
+            });
             self.show(View {
                 first: map.time(at.x()) - offset,
                 ..g.view
@@ -207,4 +240,151 @@ impl IntervalGrid {
         }
         Ok(true)
     }
+}
+
+/// A second overview with both axes. Coordinates are normalized over the
+/// complete sheet, including pitches outside the current vertical window.
+struct Corner {
+    area: Rect,
+    window: Rect,
+}
+
+impl Corner {
+    fn fits(g: Geometry) -> bool {
+        g.body.width() >= 104. && g.body.height() >= 48.
+    }
+
+    fn new(g: Geometry) -> Result<Self, GeometryError> {
+        let body = g.body;
+        let width = (body.width() * 0.22).clamp(96., 200.);
+        let height = (body.height() * 0.36).clamp(40., 124.);
+        let x = body.x() + body.width() - width - 8.;
+        let y = body.y() + body.height() - height - 8.;
+        let area = Rect::new(x, y, width, height)?;
+        let (first, span) = g.window();
+        let columns = f64::from(g.columns);
+        let full = g.rows as f32 * g.height;
+        let w = (width * (span / columns) as f32).clamp(3., width);
+        let h = (height * body.height() / full).clamp(3., height);
+        let left = if columns > span {
+            (first / (columns - span)) as f32 * (width - w)
+        } else {
+            0.
+        };
+        let top = if full > body.height() {
+            g.view.down / (full - body.height()) * (height - h)
+        } else {
+            0.
+        };
+        Ok(Self {
+            area,
+            window: Rect::new(x + left, y + top, w, h)?,
+        })
+    }
+
+    fn centered(&self, g: Geometry, at: Point) -> View {
+        if self.window.contains(at) {
+            return g.view;
+        }
+        let (_, span) = g.window();
+        let columns = f64::from(g.columns);
+        let full = g.rows as f32 * g.height;
+        let first = f64::from((at.x() - self.area.x()) / self.area.width()) * columns - span / 2.;
+        let down = (at.y() - self.area.y()) / self.area.height() * full - g.body.height() / 2.;
+        View {
+            first: first.clamp(0., (columns - span).max(0.)),
+            down: down.clamp(0., (full - g.body.height()).max(0.)),
+            ..g.view
+        }
+    }
+
+    // Work from the exact initial view so pressing without moving doesn't
+    // shift a long pattern by rounding its origin through a screen pixel.
+    fn pan(&self, g: Geometry, mut origin: View, press: Point, at: Point) -> View {
+        let dx = self.area.width() - self.window.width();
+        let dy = self.area.height() - self.window.height();
+        if dx > 0. {
+            origin.first += f64::from(at.x() - press.x()) / f64::from(dx)
+                * (f64::from(g.columns) - g.window().1);
+        }
+        if dy > 0. {
+            origin.down += (at.y() - press.y()) / dy * (g.rows as f32 * g.height - g.body.height());
+        }
+        origin
+    }
+}
+
+impl Geometry {
+    pub fn corner_contains(self, at: Point) -> bool {
+        Corner::fits(self) && Corner::new(self).is_ok_and(|map| map.area.contains(at))
+    }
+
+    pub fn paint_corner(
+        self,
+        p: &mut Painter,
+        spans: impl Iterator<Item = Span>,
+        head: Option<f64>,
+    ) -> Result<(), DrawError> {
+        if !Corner::fits(self) {
+            return Ok(());
+        }
+        let map = Corner::new(self)?;
+        let area = map.area;
+        let accent = p.color(ColorRole::Primary);
+        let row_height = area.height() / self.rows as f32;
+        let x = |column: f64| area.x() + area.width() * (column / f64::from(self.columns)) as f32;
+        p.draw_shape(
+            area,
+            Shape::RECTANGLE,
+            ShapeStyle::fill(p.color(ColorRole::SurfaceContainer))
+                .with_border(Length::from(1), p.color(ColorRole::Outline)),
+        )?;
+        p.with_clip(area, |p| -> Result<(), DrawError> {
+            for row in (0..self.rows).rev().step_by(12) {
+                let y = area.y() + (row as f32 + 0.5) * row_height;
+                p.fill_rect(
+                    Rect::new(area.x(), y, area.width(), 1.)?,
+                    p.color(ColorRole::Outline).scale_alpha(0.16)?,
+                );
+            }
+            for note in spans {
+                let left = x(note.start);
+                let height = (row_height * 0.7).clamp(2., 5.);
+                let y = area.y() + (note.row as f32 + 0.5) * row_height - height / 2.;
+                p.fill_rect(
+                    Rect::new(left, y, (x(note.end) - left - 0.5).max(2.), height)?,
+                    p.color(if note.selected {
+                        ColorRole::Warning
+                    } else {
+                        ColorRole::OnSurface
+                    }),
+                );
+            }
+            p.draw_shape(
+                map.window,
+                Shape::RECTANGLE,
+                ShapeStyle::fill(accent.scale_alpha(0.24)?).with_border(Length::from(2), accent),
+            )?;
+            if let Some(head) = head {
+                p.fill_rect(
+                    Rect::new(x(head), area.y(), 2., area.height())?,
+                    p.color(ColorRole::Error),
+                );
+            }
+            Ok(())
+        })
+    }
+}
+
+#[test]
+fn corner_stays_inside_body() -> Result<(), GeometryError> {
+    for (width, height, visible) in [(103., 90., false), (200., 47., false), (104., 48., true)] {
+        let body = Rect::new(50., 30., width, height)?;
+        let g = Geometry::layout(body, 16, 128, 12., 16, View::FIT)?;
+        assert_eq!(
+            g.corner_contains(Point::new(50. + width - 12., 30. + height - 12.)?),
+            visible
+        );
+    }
+    Ok(())
 }

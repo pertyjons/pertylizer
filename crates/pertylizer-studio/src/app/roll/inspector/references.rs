@@ -47,7 +47,7 @@ impl Inspector {
             };
             let mut options = vec![Choice::new(None, "Other tracks")];
             for p in &snapshot.document().data().patterns {
-                if Some(p.id) != *pattern && Bar::from_pattern(p).is_ok() {
+                if Some(p.id) != *pattern && p.length.as_u64() <= phrase::BAR.as_u64() * 4096 {
                     options.push(Choice::new(
                         Some(p.id),
                         format!("P{} · {}", p.id.as_u64(), p.name),

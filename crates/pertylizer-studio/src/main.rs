@@ -64,6 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut path = None;
             let mut import = None;
             let mut lab = None;
+            let mut tracker = false;
             let mut iter = args.iter();
             while let Some(arg) = iter.next() {
                 if arg == "--project" && path.is_none() {
@@ -75,11 +76,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 } else if arg == "--mcp" && !mcp {
                     mcp = true;
                 } else if let Some(create) = lab_source(arg) {
+                    tracker = arg == "--tracker-lab";
                     if lab.replace(create).is_some() {
                         return Err("Select one project source.".into());
                     }
                 } else {
-                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab | --phrase-lab | --arrangement-lab | --note-grid-lab | --note-fx-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
+                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --import-v1 FILE | --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --note-fx-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png | --conversion-report PATH.json".into());
                 }
             }
             if (lab.is_some() && (path.is_some() || import.is_some()))
@@ -100,7 +102,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(pert_ui::ApplicationError::from)?;
                 let endpoint = mcp.then(|| crate::mcp::Endpoint::start(ui)).transpose()?;
                 let workspace = song.core.workspace.clone();
-                app::mount_document(ui, song, path.clone(), endpoint, "studio".into())?;
+                if tracker {
+                    app::mount_tracker_lab(ui, song, endpoint)?;
+                } else {
+                    app::mount_document(ui, song, path.clone(), endpoint, "studio".into())?;
+                }
                 Ok(workspace)
             })
             .on_close(|ui, workspace, window| {
@@ -124,6 +130,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, document::Error>> {
     match arg.to_str() {
         Some("--connection-lab") => Some(song::Song::connection_lab),
+        Some("--tracker-lab") => Some(app::tracker_lab),
         Some("--phrase-lab") => Some(song::Song::phrase_lab),
         Some("--arrangement-lab") => Some(app::arrangement_lab),
         Some("--note-grid-lab") => Some(song::Song::note_grid_lab),

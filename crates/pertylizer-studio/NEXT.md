@@ -5,8 +5,9 @@ for implementation order and [NOW](../../plans/v2/NOW.md) for active work.
 
 ## Tracker
 
-Follow the [Tracker plan](tracker-plan.md) from T1, extracting the shared
-pattern editor from Piano Roll. Verify the same notes, edits and playback across views.
+Exercise [Tracker Lab](README.md#tracker) in both workspaces. Complete
+the remaining [T1–T3 checks](tracker-plan.md#implementation-notes-2026-12-21).
+Keep live Record behind the T4–T5 clock, monitoring and commit checks.
 
 ## Note Grid
 

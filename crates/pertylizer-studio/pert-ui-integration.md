@@ -184,7 +184,7 @@ current use from work still to try.
 | Visits | NavigationHistory, HistoryNavigator, HistoryButtons, Breadcrumb | Use Back, Forward and the searchable list for editor visits. Evaluate side buttons and breadcrumbs when nested editing lands. |
 | Commands | CommandScope, CommandContext, CommandId, KeyChord, MenuItem::command, CommandPalette, CommandReceipt | Edit and editor destinations use runtime commands. File dialogs, global tool toggles and editing a patch still have local actions. |
 | Discovery | QuickPick, SearchField, ContentSearch, CollectionFilter, ListFilter | Module creation and connection pickers use QuickPick. Consider search and filters for large browsers. |
-| Lists and properties | Tree, TreeSource, TreeController, ListSelection, VirtualList, Table, PropertyGrid | Use Tree for instruments and VirtualList for modules. Evaluate virtual rows for Tracker and tables for routing. |
+| Lists and properties | Tree, TreeSource, TreeController, ListSelection, VirtualList, Table, PropertyGrid | Use Tree for instruments and VirtualList for modules. Use Table for Note List. See the Tracker viewport below. |
 | Numeric controls | ParameterSpec, Parameter, RemoteHost, InlineDecimal, InlineInteger, InlineSlider, NumberFormat, Toggle, InlineChoice | Keep revision-checked publication through [binding.rs](src/views/module/binding.rs). A remote submission is a proposal. V2 validates the native value. |
 | Music controls | pert-ui-extras Knob, ArcOrigin, Fader, FaderOrigin | Standard continuous and stepped dials use Knob. Mixer module inputs and master use Fader with silence and unity markers. Negative inputs invert. Master remains nonnegative. The Mixer workspace remains illustrative. |
 | Forms and drafts | TextField, TextArea, DraftEditor, Form, InlineText, Select, Collapsible, Grid | Keep local text undo in focused editors. Evaluate DraftEditor for explicit reload and conflict handling. |
@@ -296,3 +296,33 @@ Check `dragged_modules_are_saved_undone_and_reopened_in_place`.
   the integration. For revision updates use the
   [Studio dependency checks](../../docs/workflow/gates.md#targeted-rust-gate)
   and recheck open framework findings against the pinned revision.
+
+## Tracker viewport
+
+The 8e03fd1c gallery Tracker uses a read-only Table. A Studio probe with a
+frozen time column, cell ranges and 65,536 virtual rows in a 240 × 200
+viewport confirmed the 40 logical pixel minimum for a requested 32 pixel
+column. Revealing tick 120000 at 120 ticks per row put the 23 pixel row at
+y=177. Table exposes nearest-edge reveal without a centered alignment.
+The local pert-ui wishlist records the centering request.
+
+Studio retains its focused pattern editor for both presentations. It paints
+visible tracker rows, duration trails, playhead and cursor, and handles key
+presses and releases for step chords. The index contains note identities and
+positions in the current render projection. Ordinary pert-ui controls handle
+settings and numeric entry. Check the interval_grid tracker tests for loop
+continuity, note identity, cancellation, velocity edits and undo across views.
+
+Tracker uses the pinned ScrollbarMetrics and ScrollbarGeometry for the
+vertical lane, thumb, hit testing and drag conversion. The corner map needs
+the shared editor's two musical axes and independent playhead. Studio maps
+the projected voice index and full pattern time to the viewport rectangle.
+The tracker_map_and_scrollbar test clicks and drags the overlay, scrolls
+back with the thumb and checks which ticks receive subsequent step input.
+
+Piano Roll uses the same Map switch. The interval grid's existing time
+overview handles capture and cancellation for the corner map as well.
+The custom overlay projects both musical axes and the visible window from
+the same geometry used for note hit testing. Check
+`piano_corner_map_navigates_time_and_pitch_without_editing` with All keys
+and a pattern longer than one visible window.

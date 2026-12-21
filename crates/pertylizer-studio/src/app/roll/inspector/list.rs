@@ -108,8 +108,15 @@ impl TableItems for Rows {
     fn text(&self, index: usize, column: &str) -> Option<String> {
         display(self.notes.get(index)?, column)
     }
-    fn editable(&self, _: usize, _: &str) -> bool {
+    fn editable(&self, row: usize, column: &str) -> bool {
         self.editable
+            && self.notes.get(row).is_some_and(|note| match column {
+                "position" | "tick" => i64::try_from(note.start.as_u64()).is_ok(),
+                "length" => note
+                    .duration
+                    .is_none_or(|d| d.as_u64() > 0 && i64::try_from(d.as_u64()).is_ok()),
+                _ => true,
+            })
     }
 }
 
@@ -170,25 +177,32 @@ impl List {
         let id = note.id;
         let ticks = |n: u64| i64::try_from(n).map_err(pert_ui::ApplicationError::new);
         let snap = ticks(self.inspector.snap.get()?.as_u64())?;
-        let limit = ticks(pattern.length.as_u64())?;
-        let start = ticks(note.start.as_u64())?;
-        let length = ticks(note.duration.ok_or(RuntimeError::Unmounted)?.as_u64())?;
+
+        // A very long overhang must not prevent editing pitch or velocity.
+        let start = note.start.as_u64();
+        let length = note.duration.unwrap_or(TickSpan::new(1)).as_u64();
+        let available = |used: u64| ticks(pattern.length.as_u64().saturating_sub(used));
+        let last_start = if length > pattern.length.as_u64().saturating_sub(start) {
+            available(1)?
+        } else {
+            available(length)?
+        };
         let pattern = pattern.id;
         let (field, initial, min, max, step, format) = match edit.column() {
             "position" => (
                 Field::Start,
-                start,
+                ticks(start)?,
                 0,
-                limit - length,
+                last_start,
                 snap,
                 Some(timing_format(true)),
             ),
-            "tick" => (Field::Start, start, 0, limit - length, 1, None),
+            "tick" => (Field::Start, ticks(start)?, 0, last_start, 1, None),
             "length" => (
                 Field::Length,
-                length,
+                ticks(length)?,
                 1,
-                limit - start,
+                available(start)?.max(ticks(length)?),
                 snap,
                 Some(timing_format(false)),
             ),
@@ -241,7 +255,7 @@ impl List {
                 }
                 let poly = form.inspector.poly.get()?;
                 form.save(|s| {
-                    notes::changes(
+                    super::super::properties::changes(
                         s,
                         pattern,
                         &BTreeSet::from([id]),

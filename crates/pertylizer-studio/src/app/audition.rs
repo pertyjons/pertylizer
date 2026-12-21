@@ -817,6 +817,7 @@ fn arrangement_refusal(
 }
 
 pub(super) struct Controller {
+    stop_token: RefCell<Rc<()>>,
     state: Rc<State>,
     summary: ReadSignal<String>,
     requests: SyncSender<Request>,
@@ -914,6 +915,7 @@ impl Controller {
             requests,
             _reports: reports,
             resets,
+            stop_token: RefCell::default(),
         }))
     }
     pub(super) fn dial_preview(self: &Rc<Self>) -> crate::song::DialPreview {
@@ -1426,7 +1428,18 @@ impl Controller {
         Ok(())
     }
 
+    pub(super) fn stop_token(&self) -> Rc<()> {
+        self.stop_token.borrow().clone()
+    }
+    pub(super) fn looping(&self) -> bool {
+        self.state
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| matches!(p.source, Source::Pattern(..)))
+    }
     pub(super) fn stop(&self) -> Result<(), RuntimeError> {
+        self.stop_token.replace(Rc::new(()));
         self.output_changed()?;
         self.state.hold.set(false)
     }

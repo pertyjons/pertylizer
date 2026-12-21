@@ -34,6 +34,33 @@ pub(crate) fn mount_workspace(
     mount_document(ui, song, None, None, "studio".into())
 }
 
+pub(crate) fn mount_tracker_lab(
+    ui: &mut Runtime,
+    song: crate::song::Song,
+    endpoint: Option<Rc<crate::mcp::Endpoint>>,
+) -> Result<WidgetId, RuntimeError> {
+    let commands = commands::Commands::new(ui)?;
+    let root = mount_with_commands(
+        ui,
+        Rc::new(std::cell::RefCell::new(song)),
+        None,
+        endpoint,
+        "studio".into(),
+        commands.clone(),
+        None,
+    )?;
+    let session = commands.session()?;
+    session.pattern_tracker.set(true)?;
+    session.nav.show(
+        ui,
+        workspace::Editor::Preview(preview::Workspace::Patterns),
+        workspace::Visit::Open,
+    )?;
+    Ok(root)
+}
+
+pub(crate) use phrase::lab as tracker_lab;
+
 pub(crate) fn mount_document(
     ui: &mut Runtime,
     song: crate::song::Song,
@@ -57,6 +84,7 @@ type SongOwner = Rc<std::cell::RefCell<crate::song::Song>>;
 
 /// Retained by the mounted document. Runtime commands only borrow the active session.
 struct Session {
+    pattern_tracker: Signal<bool>,
     mixer: Rc<mixer::Mixer>,
     audition: Rc<audition::Controller>,
     owner: SongOwner,
@@ -83,6 +111,7 @@ fn mount_with_commands(
     owner.borrow_mut().dial_preview = Some(audition.dial_preview());
     let patch = patch::build(ui, &owner, &nav)?;
     let session = Rc::new(Session {
+        pattern_tracker: ui.signal(false),
         mixer: mixer::Mixer::new(ui, &owner).map_err(crate::document::app_error)?,
         audition,
         owner: owner.clone(),
