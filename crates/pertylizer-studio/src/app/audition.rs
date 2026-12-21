@@ -21,7 +21,8 @@ use std::{
         mpsc::{self, SyncSender},
     },
 };
-use synth_core_v2::MidiNote;
+use synth_core_v2::{Decibels, MidiNote};
+use synth_engine_v2::quantities::Amplitude;
 use synth_engine_v2::{quantities::VoiceCount, time::FrameCount};
 use synth_native_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue};
 use synth_project_v2::{
@@ -203,8 +204,74 @@ struct Report {
     press: Arc<Press>,
     event: Event,
 }
+/// Absolute stereo maxima in the rendered arrangement, before device gain.
+#[derive(Clone, Copy, PartialEq)]
+#[must_use]
+pub(super) struct Peaks([Amplitude; 2]);
+
+impl Default for Peaks {
+    fn default() -> Self {
+        Self([Amplitude::SILENT; 2])
+    }
+}
+
+impl Peaks {
+    fn measure(frames: &[[f32; 2]]) -> Result<Self, synth_project_v2::authoring::jobs::JobError> {
+        use synth_project_v2::authoring::jobs::{JobError, JobStage};
+        let mut left = 0_f32;
+        let mut right = 0_f32;
+        for &[l, r] in frames {
+            if !l.is_finite() || !r.is_finite() {
+                return Err(JobError::Execution {
+                    stage: JobStage::Rendering,
+                    message: "Non-finite stereo sample in arrangement output".into(),
+                });
+            }
+            left = left.max(l.abs());
+            right = right.max(r.abs());
+        }
+        let amplitude = |level| {
+            Amplitude::new(level).map_err(|error| JobError::Execution {
+                stage: JobStage::Rendering,
+                message: error.to_string(),
+            })
+        };
+        Ok(Self([amplitude(left)?, amplitude(right)?]))
+    }
+
+    fn include(&mut self, other: Self) {
+        for channel in 0..2 {
+            if other.0[channel] > self.0[channel] {
+                self.0[channel] = other.0[channel];
+            }
+        }
+    }
+
+    pub(super) fn dbfs(self) -> [Option<Decibels>; 2] {
+        self.0.map(|amplitude| {
+            // Silence has no finite decibel value.
+            if amplitude == Amplitude::SILENT {
+                None
+            } else {
+                Decibels::new(20. * amplitude.as_f32().log10()).ok()
+            }
+        })
+    }
+}
+
+#[test]
+fn mixer_peaks_validate_samples_and_hold_stereo_maxima() {
+    let mut peaks = Peaks::measure(&[[-1., 0.], [0.5, 0.]]).unwrap();
+    assert_eq!(peaks.dbfs(), [Some(Decibels::new(0.).unwrap()), None]);
+    peaks.include(Peaks::measure(&[[0., -1.]]).unwrap());
+    assert_eq!(peaks.dbfs(), [Some(Decibels::new(0.).unwrap()); 2]);
+    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(Peaks::measure(&[[0., value]]).is_err());
+    }
+}
+
 enum Event {
-    Position(SongTick),
+    Position(SongTick, Peaks),
     PatternPosition(PatternId, ClipTick),
     ArrangementPrepared(
         synth_core_v2::DeviceSampleRate,
@@ -249,6 +316,7 @@ struct State {
     audio: Signal<bool>,
     repeat: Signal<bool>,
     position: Signal<Option<SongTick>>,
+    peaks: Signal<Peaks>,
     loop_at: Signal<Option<(PatternId, ClipTick)>>,
     status: Signal<String>,
     live: Signal<String>,
@@ -330,6 +398,7 @@ impl State {
 
     fn end_controls(&self) -> Result<(), RuntimeError> {
         self.position.set(None)?;
+        self.peaks.set(Peaks::default())?;
         self.loop_at.set(None)?;
         self.rejected.borrow_mut().clear();
         self.rejection.set(String::new())?;
@@ -372,7 +441,8 @@ impl State {
         if let Event::PatternPosition(id, at) = report.event {
             return self.loop_at.set(Some((id, at)));
         }
-        if let Event::Position(at) = report.event {
+        if let Event::Position(at, peaks) = report.event {
+            self.peaks.set(peaks)?;
             return self.position.set(Some(at));
         }
         if matches!(report.event, Event::Applied) {
@@ -535,7 +605,7 @@ impl State {
             | Event::ArrangementLiveRejected(_)
             | Event::ArrangementWarning(_)
             | Event::Applied
-            | Event::Position(_)
+            | Event::Position(..)
             | Event::PatternPosition(..) => return Ok(()),
             Event::Bar(revision) => {
                 let Source::Pattern(_, _, sequence) = &press.source else {
@@ -648,6 +718,7 @@ impl Controller {
             hold: ui.signal(false),
             repeat: ui.signal(false),
             position: ui.signal(None),
+            peaks: ui.signal(Peaks::default()),
             loop_at: ui.signal(None),
             audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
             status: ui.signal(String::new()),
@@ -964,6 +1035,10 @@ impl Controller {
         }
         Ok(false)
     }
+    pub(super) fn peaks(&self) -> ReadSignal<Peaks> {
+        self.state.peaks.read_only()
+    }
+
     pub(super) fn position(&self) -> ReadSignal<Option<SongTick>> {
         self.state.position.read_only()
     }

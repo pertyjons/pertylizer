@@ -7,6 +7,7 @@ mod files;
 mod inspector;
 mod keyboard;
 mod layout;
+mod mixer;
 mod objects;
 pub(crate) mod palette;
 mod patch;
@@ -55,6 +56,7 @@ type SongOwner = Rc<std::cell::RefCell<crate::song::Song>>;
 
 /// Retained by the mounted document. Runtime commands only borrow the active session.
 struct Session {
+    mixer: Rc<mixer::Mixer>,
     audition: Rc<audition::Controller>,
     owner: SongOwner,
     projection: Rc<palette::Palette>,
@@ -79,6 +81,7 @@ fn mount_with_commands(
     owner.borrow_mut().dial_preview = Some(audition.dial_preview());
     let patch = patch::build(ui, &owner, &nav)?;
     let session = Rc::new(Session {
+        mixer: mixer::Mixer::new(ui, &owner).map_err(crate::document::app_error)?,
         audition,
         owner: owner.clone(),
         projection: patch.projection,
@@ -200,6 +203,7 @@ fn mount_with_commands(
     }
     let revision = patch.revision;
     let selections = session.nav.objects.observer(session.nav.status.clone());
+    let mixer = Rc::downgrade(&session.mixer);
     let audition = Rc::downgrade(&session.audition);
     let projection = Rc::downgrade(&session.projection);
     owner.borrow_mut().core.projection = Some(Box::new(move |snapshot| {
@@ -208,12 +212,14 @@ fn mount_with_commands(
             .map(|controller| controller.changed(snapshot))
             .transpose();
         let refreshed = selections(snapshot);
+        let mixed = mixer.upgrade().map_or(Ok(()), |m| m.follow(snapshot));
         let followed = projection
             .upgrade()
             .map_or(Ok(()), |palette| palette.follow(snapshot));
         revision.set(snapshot.revision().ordinal())?;
         cancelled?;
         followed?;
+        mixed?;
         refreshed
     }));
     commands.attach(&session);

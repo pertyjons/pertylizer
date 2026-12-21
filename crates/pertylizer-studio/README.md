@@ -498,6 +498,27 @@ scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
 
+## Mix and export
+
+In [Arrangement Lab](#arrange-a-song), place a pattern on Saw and another
+on Sine in the same bar. Turn on **Loop song**, press **Play**, then open
+**Mixer**. Each instrument track has its own strip, even when two tracks
+use the same instrument. Automation tracks have no audio strip.
+
+- Drag **Volume**, **Pan** or master **Gain** during playback. Escape cancels
+  the preview. Release to commit the drag as one undo step.
+- **Mute** changes the same setting as the arrangement's M button.
+  **Solo** unmutes that track and mutes the others in one project edit.
+  Switch solo tracks or press **Restore** to return to the original mutes.
+  Editing mutes separately or changing the track list ends this restore mode.
+  Saving or exporting while soloed includes the current mutes. The restore
+  state belongs to this session.
+- The master shows left and right arrangement peaks in dBFS before device
+  gain. The bars span −60 to 0 dBFS. They clear on Stop.
+
+Choose **File → Export arrangement as WAV (48 kHz)…**. Compare the balance
+and stereo placement with playback using the same output level.
+
 ## Commands and history
 
 Open **Edit → Command palette** with Ctrl/Cmd+Shift+P and search for Analyze.

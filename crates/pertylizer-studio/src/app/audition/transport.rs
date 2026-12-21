@@ -1,7 +1,7 @@
 //! Stream a live arrangement on the document's existing preview worker with
 //! background compilation, live quantum-rate parameter updates, seamless
 //! one-quantum crossfade replacement, and last-valid-plan retention.
-use super::super::{ArrangementUpdates, device::BLOCK};
+use super::super::{ArrangementUpdates, Peaks, device::BLOCK};
 use super::{Device, Event, Press, Report, Source, cutoff, send};
 use pert_ui::{SendError, UiSender};
 use std::{
@@ -218,7 +218,8 @@ pub(super) fn play(
         let mut update = deadline;
         let mut submitted = 0_usize;
         let mut finished_at: Option<usize> = None;
-        let mut submitted_positions: VecDeque<(usize, SongTick)> = VecDeque::new();
+        let mut submitted_positions = VecDeque::new();
+        let mut peaks = None::<Peaks>;
         let mut deferred_compiled: Option<(ProjectSnapshot, Box<PreparedArrangementProgram>, u8)> =
             None;
         let mut queued_replacement: Option<(ProjectSnapshot, u8)> = None;
@@ -435,7 +436,8 @@ pub(super) fn play(
                 .checked_add(BLOCK)
                 .ok_or(JobError::Limit("playback frames"))?;
             if let Some(pos) = block_position {
-                submitted_positions.push_back((submitted, pos));
+                let block_peaks = Peaks::measure(block.as_chunks::<2>().0)?;
+                submitted_positions.push_back((submitted, pos, block_peaks));
             }
 
             let consumed = if let Some(sink) = &mut device {
@@ -450,9 +452,11 @@ pub(super) fn play(
             while submitted_positions.len() > 1
                 && submitted_positions
                     .front()
-                    .is_some_and(|(end_frame, _)| *end_frame <= consumed)
+                    .is_some_and(|(end_frame, ..)| *end_frame <= consumed)
             {
-                submitted_positions.pop_front();
+                if let Some((_, _, block_peaks)) = submitted_positions.pop_front() {
+                    peaks.get_or_insert_default().include(block_peaks);
+                }
             }
 
             if !notifications.try_flush(ui, press) {
@@ -476,11 +480,14 @@ pub(super) fn play(
 
             if finished_at.is_none()
                 && Instant::now() >= update
-                && let Some(&(_, consumed_position)) = submitted_positions.front()
+                && let Some(&(_, consumed_position, current)) = submitted_positions.front()
             {
                 // A newer position replaces a missed tick. Never stall the audio producer for paint.
-                match ui.send(report(Event::Position(consumed_position))) {
-                    Ok(()) | Err(SendError::Full(_)) => {}
+                // Between device advances the front block is still playing.
+                let levels = peaks.unwrap_or(current);
+                match ui.send(report(Event::Position(consumed_position, levels))) {
+                    Ok(()) => peaks = None,
+                    Err(SendError::Full(_)) => {}
                     Err(SendError::Closed(_)) => break,
                 }
                 update = Instant::now() + Duration::from_millis(32);

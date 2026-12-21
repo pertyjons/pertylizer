@@ -81,8 +81,15 @@ D4.1 adds arrangement playback. The same test compares every stereo sample
 against the WAV payload. Run `cargo test -p pertylizer-studio arrangement_transport`
 to check empty input, position wrap, natural completion, Stop, Panic and
 undo during playback. Listen on Linux and compare the loop boundary with
-the end of the exported audio before accepting device playback. The next
-workflow is balancing the two parts in Mixer and listening to the export.
+the end of the exported audio before accepting device playback.
+
+## Step 5 — mix and export
+
+[Mix and export](README.md#mix-and-export) covers track volume, pan, mute,
+solo and master gain. Run `cargo test -p pertylizer-studio --bin pertylizer-studio audition_ui::mixer`
+for gestures, history, track changes, master peaks and WAV output. Listen
+to both parts together and compare with the export before accepting D5.
+Individual track meters still need separate signal measurements.
 
 The [roadmap](../../plans/v2/ROADMAP.md#studio-workflow-order) owns the sequence
 after this demonstration. The open items below are a backlog.

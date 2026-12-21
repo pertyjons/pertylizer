@@ -47,14 +47,7 @@ impl Workspace {
         let (heading, left, items, right, details, links): (_, _, _, _, _, &[Self]) = match self {
             Self::Arrangement => return super::arrangement::view(ui, session),
             Self::Patterns => return super::roll::view(ui, session),
-            Self::Mixer => (
-                "Channels",
-                "Channels",
-                "Pad\n\nBass\n\nLead\n\nDrums\n\nMaster",
-                "Inserts",
-                "Pad\n\nChorus\n\nReverb",
-                &[Self::Analyze, Self::Modulation],
-            ),
+            Self::Mixer => return super::mixer::view(session),
             Self::Notes => (
                 "Pad intro   /   Note FX",
                 "Note graphs",
@@ -118,14 +111,14 @@ impl Workspace {
                 ToolWindow::new("browser", left, Label::new(items).key("items"))
                     .icon(Icon::Folder)
                     .extent(Length::new(190.)?)
-                    .expanded(!matches!(self, Self::Mixer)),
+                    .expanded(true),
             )
             .window(
                 ToolWindow::new("inspector", right, Label::new(details).key("details"))
                     .icon(Icon::Tune)
                     .edge(ToolEdge::Right)
                     .extent(Length::new(208.)?)
-                    .expanded(matches!(self, Self::Mixer)),
+                    .expanded(false),
             );
         let header = Row::new(buttons).key("preview-tools");
         let header = if let Some(strip) = nav.objects.strip(nav, self)? {
@@ -156,42 +149,15 @@ impl Component for Workspace {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        let (w, h) = (size.width(), size.height());
-        let line = p.color(ColorRole::Outline);
-        let blue = p.color(ColorRole::Primary);
-        let ink = p.color(ColorRole::OnSurface);
-        if w < 100. || h < 90. {
+        if size.width() < 100. || size.height() < 90. {
             return Ok(());
         }
         match self {
-            Self::Notes => return graph(p, &["Notes", "Chord", "Arpeggiator", "Output"]),
-            Self::Modulation => return graph(p, &["Beat phase", "LFO", "Scale", "Cutoff"]),
-            Self::Samples => return wave(p, false),
-            Self::Arrangement | Self::Patterns | Self::Analyze => return Ok(()),
-            Self::Mixer => {}
+            Self::Notes => graph(p, &["Notes", "Chord", "Arpeggiator", "Output"]),
+            Self::Modulation => graph(p, &["Beat phase", "LFO", "Scale", "Cutoff"]),
+            Self::Samples => wave(p, false),
+            Self::Arrangement | Self::Patterns | Self::Analyze | Self::Mixer => Ok(()),
         }
-        let width = (w / 5.).min(118.);
-        for (i, (name, gain)) in ["Pad", "Bass", "Lead", "Drums", "Master"]
-            .into_iter()
-            .zip([0.24, 0.42, 0.32, 0.5, 0.16])
-            .enumerate()
-        {
-            let x = width * (i as f32 + 0.5);
-            p.fill_line(Rect::new(x + width / 2. - 1., 0., 1., h)?, line);
-            let label = p.text(name, None, pert_ui::TextStyle::Caption)?;
-            label.paint(p, Point::new(x - label.size().width() / 2., 12.)?, ink)?;
-            let length = h - 60.;
-            p.fill_rect(Rect::new(x - 2., 40., 4., length)?, line);
-            p.fill_rect(
-                Rect::new(x - 2., 40. + length * gain, 4., length * (1. - gain))?,
-                blue,
-            );
-            p.fill_rect(
-                Rect::new(x - width * 0.16, 40. + length * gain, width * 0.32, 10.)?,
-                ink,
-            );
-        }
-        Ok(())
     }
 }
 

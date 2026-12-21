@@ -1,4 +1,5 @@
 mod interval_grid;
+mod mixer;
 mod music;
 mod settings;
 use super::*;
