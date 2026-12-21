@@ -77,7 +77,7 @@ fn mount_with_commands(
 ) -> Result<WidgetId, RuntimeError> {
     let history_warning = commands.console.status(ui, crate::console::Source::History);
     owner.borrow_mut().history_warning = Some(history_warning.clone());
-    let nav = workspace::Navigation::new(ui, &owner)?;
+    let nav = workspace::Navigation::new(ui, &owner, commands.icons.clone())?;
     let audition =
         audition::Controller::new(ui, owner.borrow().core.snapshot(), &commands.console)?;
     owner.borrow_mut().dial_preview = Some(audition.dial_preview());
@@ -1721,7 +1721,11 @@ mod tests {
         let owner = Rc::new(std::cell::RefCell::new(
             crate::song::Song::connection_lab().map_err(crate::document::app_error)?,
         ));
-        let nav = Navigation::new(&ui, &owner)?;
+        let nav = Navigation::new(
+            &ui,
+            &owner,
+            pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?,
+        )?;
         let missing = Editor::Preview(preview::Workspace::Analyze);
         let root = ui.mount_tree(Button::new("Try", nav.open(missing)).key("try"))?;
         nav.root.replace(Some(root.clone()));

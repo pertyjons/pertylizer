@@ -1,4 +1,5 @@
 //! Render one bound field on a card, in a table or in the inspector.
+use super::super::binding::Bound;
 use super::*;
 // A typed value can replace the parameter scale. Recompute the preferred
 // arc and reset tick on the new scale, without rebuilding during previews.
@@ -212,10 +213,25 @@ impl Part {
         }
     }
 
-    fn decimal(&self, parameter: &Parameter<f32>) -> Element {
-        match pert_ui::InlineDecimal::for_parameter(parameter.clone())
+    fn decimal(&self, bound: &Bound<f32>) -> Element {
+        let target = self.target.clone();
+        let bound = bound.clone();
+        match pert_ui::InlineDecimal::for_parameter(bound.parameter.clone())
             .step(self.readout.inspector_step())
-        {
+            .and_then(|field| {
+                field.on_range_request(move |_, value| {
+                    // pert-ui reports the shortest decimal for the parameter's f32.
+                    // Leaving the spec unchanged tells the editor to reject an
+                    // unrepresentable draft and keep it visible for correction.
+                    let Ok(native) = value.to_string().parse::<f32>() else {
+                        return Ok(());
+                    };
+                    if native.is_finite() {
+                        bound.request_range(&target, native)?;
+                    }
+                    Ok(())
+                })
+            }) {
             Ok(field) => field
                 .format(self.readout.inspector_format())
                 .unit(self.readout.unit.to_string())
@@ -226,10 +242,17 @@ impl Part {
 
     fn property(&self) -> Element {
         match &self.control {
-            Control::Dial(bound) => self.decimal(&bound.parameter),
-            Control::Step(bound) => pert_ui::InlineInteger::for_parameter(bound.parameter.clone())
-                .unit(self.readout.unit.to_string())
-                .key("value"),
+            Control::Dial(bound) => self.decimal(bound),
+            Control::Step(bound) => {
+                let target = self.target.clone();
+                let bound = bound.clone();
+                match pert_ui::InlineInteger::for_parameter(bound.parameter.clone())
+                    .on_range_request(move |_, value| bound.request_range(&target, value))
+                {
+                    Ok(field) => field.unit(self.readout.unit.to_string()).key("value"),
+                    Err(error) => Label::new(error.to_string()).key("range-error"),
+                }
+            }
             Control::Choice { choice, exact } => {
                 let shown = choice.parameter.clone();
                 let select = Dynamic::new(shown.snapshot(), move |cx, _| {
@@ -237,7 +260,7 @@ impl Part {
                 })
                 .key("choice");
                 match exact {
-                    Some(bound) => Column::new([select, self.decimal(&bound.parameter)])
+                    Some(bound) => Column::new([select, self.decimal(bound)])
                         .align(pert_ui::Align::Stretch)
                         .gap(4)
                         .key("options"),

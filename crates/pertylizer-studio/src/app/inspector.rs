@@ -61,7 +61,7 @@ pub(super) fn panel(
         },
     );
     let shown = follow.shown()?;
-    let actions = mode_menu(ui, &mode, shown.clone())?;
+    let actions = mode_menu(&palette.icons, &mode, shown.clone())?;
     let source =
         crate::components::panels::inspector::visible(ui, &palette.panels, &shown, &revision)?;
     let source = ReadSignal::combine(

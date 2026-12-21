@@ -18,13 +18,25 @@ impl ModuleNavigation {
         modules: ReadSignal<pert_ui::ListSource>,
     ) -> Result<pert_ui::VirtualList, RuntimeError> {
         let clicked = self.clone();
+        let pressed = self.clone();
+        // A primary press precedes the settled selection callback. Suppress
+        // only its duplicate notification, including after external selection.
+        let press = std::rc::Rc::new(std::cell::Cell::new(None));
+        let pending = press.clone();
         let activate = self.clone();
         Ok(
             pert_ui::VirtualList::new(modules, MetricRole::ControlHeight)?
                 .selection(self.selection.clone())
+                .on_row_press(move |_, key| {
+                    pressed.activate(key)?;
+                    press.set(super::graph::selection_node(key));
+                    Ok(())
+                })
                 .on_selection_change(move |_, change| {
+                    let handled = pending.take();
                     if change.origin == pert_ui::ChangeOrigin::User
                         && let Some(key) = &change.active
+                        && handled != super::graph::selection_node(key)
                     {
                         clicked.activate(key)?;
                     }
@@ -109,7 +121,7 @@ pub(crate) struct Outline {
 
 #[derive(Clone, Default)]
 pub(crate) struct Modules {
-    rows: std::rc::Rc<Vec<(String, TextSource, ModuleNavigation)>>,
+    rows: std::rc::Rc<Vec<(String, TextSource)>>,
     details: std::rc::Rc<Vec<Entry>>,
 }
 
@@ -121,26 +133,16 @@ impl pert_ui::ListItems for Modules {
         self.rows.get(index).map(|row| row.0.clone())
     }
     fn build(&self, index: usize) -> Option<RowItem> {
-        let (key, title, navigation) = self.rows.get(index)?;
+        let (_, title) = self.rows.get(index)?;
         let label = Label::new(title.clone())
             .overflow(pert_ui::TextOverflow::Ellipsis)
             .key("label");
-        Some(
-            ModuleRow {
-                key: key.clone(),
-                navigation: navigation.clone(),
-                label: Some(label),
-            }
-            .into(),
-        )
+        Some(ModuleRow { label: Some(label) }.into())
     }
 }
 
-/// VirtualList reports changes but not a second click on the active row.
-/// Let the list own selection, focus, scrolling and keyboard navigation.
+/// Center the label vertically while preserving horizontal text insets.
 struct ModuleRow {
-    key: String,
-    navigation: ModuleNavigation,
     label: Option<Element>,
 }
 
@@ -164,25 +166,11 @@ impl Component for ModuleRow {
             Rect::new(inset, (size.height() - height) / 2., width, height)?,
         )
     }
-    fn pointer_input(
-        &mut self,
-        cx: &mut EventContext,
-        event: PointerEvent,
-    ) -> Result<InputOutcome, RuntimeError> {
-        if event.kind() == PointerKind::Press(PointerButton::Primary)
-            && !event.is_outside()
-            && cx.pointer_inside()
-            && self.navigation.selection.active().get()?.as_ref() == Some(&self.key)
-        {
-            self.navigation.activate(&self.key)?;
-        }
-        Ok(InputOutcome::Ignored)
-    }
 }
 
 impl Modules {
-    pub(super) fn add(&mut self, key: &str, title: TextSource, navigation: &ModuleNavigation) {
-        std::rc::Rc::make_mut(&mut self.rows).push((key.to_owned(), title, navigation.clone()));
+    pub(super) fn add(&mut self, key: &str, title: TextSource) {
+        std::rc::Rc::make_mut(&mut self.rows).push((key.to_owned(), title));
     }
     pub fn contains(&self, key: &str) -> bool {
         self.rows.iter().any(|row| row.0 == key)

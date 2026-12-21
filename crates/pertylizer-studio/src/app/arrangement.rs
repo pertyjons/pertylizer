@@ -310,7 +310,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             )?,
         )
         .edge(pert_ui::ToolEdge::Bottom)
-        .icon(ui.fonts().material_icon("piano")?)
+        .icon(session.nav.icons.icon("piano")?)
         .expanded(true)
         .extent(Length::new(266.)?)
         .movable(false),

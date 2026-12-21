@@ -3847,7 +3847,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "pert-ui"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "arboard",
  "pert-ui-cpu",
@@ -3861,7 +3861,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-core"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "loom",
  "thiserror 2.0.21",
@@ -3870,7 +3870,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-cpu"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "pert-ui-scene",
  "thiserror 2.0.21",
@@ -3879,7 +3879,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-extras"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "icu_properties",
  "pert-ui",
@@ -3888,12 +3888,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-material-icons"
+version = "0.3.183"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
+dependencies = [
+ "pert-ui-runtime",
+]
+
+[[package]]
+name = "pert-ui-noto"
+version = "0.3.183"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
+
+[[package]]
 name = "pert-ui-runtime"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "parley",
  "pert-ui-core",
+ "pert-ui-noto",
  "pert-ui-scene",
  "skrifa 0.50.0",
  "swash",
@@ -3904,7 +3918,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-scene"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "miniz_oxide 0.9.1",
  "thiserror 2.0.21",
@@ -3913,7 +3927,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-wgpu"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "pert-ui-scene",
  "pollster",
@@ -3924,7 +3938,7 @@ dependencies = [
 [[package]]
 name = "pert-ui-widgets"
 version = "0.3.183"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=1e64544121400f6396f455ad918369b8b5e929ca#1e64544121400f6396f455ad918369b8b5e929ca"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=8e03fd1cec1075201357b21f22e141fc3cba36bc#8e03fd1cec1075201357b21f22e141fc3cba36bc"
 dependencies = [
  "pert-ui-core",
  "pert-ui-runtime",
@@ -3997,6 +4011,7 @@ dependencies = [
  "cpal",
  "pert-ui",
  "pert-ui-extras",
+ "pert-ui-material-icons",
  "ringbuf",
  "rmcp",
  "rustix 1.1.6",

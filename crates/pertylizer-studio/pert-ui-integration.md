@@ -1,12 +1,38 @@
 # Studio and pert-ui
 
-Studio targets the public facade and extras at the same Git commit, `1e645441`
+Studio targets the facade, extras and Material Icons at Git commit `8e03fd1c`
 (0.3.183). The commit matters because two source trees can report the same
 version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
 The Linux [read-only MCP host](README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
+
+## Upgrade from 1e645441 to 8e03fd1c · 2026-12-21
+
+The 34 commits include gallery examples, typography, icon packaging, renderer
+changes and widget fixes. The runtime still supplies Noto Sans and Noto Sans
+Mono through pert-ui-noto. Studio registers Material Icons Outlined once with
+the runtime's [commands](src/app/commands.rs). Replacement documents and grid
+editors reuse that handle. Keep all three direct dependencies at one revision.
+
+| Studio workflow | Check and outcome |
+|---|---|
+| Patterns and Arrangement | `browser_emphasis_keeps_long_names_and_usage_in_place` switches rows at 100% and 125%. Selected labels use bold Noto. Names truncate inside unchanged row and usage bounds. |
+| Compact tool stripe | `scrolled_instruments_button_stays_under_pointer_until_release` opens and closes Instruments at 640 × 480 and 125%. The visible button stays in place through pointer press. Keep keyboard coverage in `narrow_browser_keeps_names_and_keyboard_activation`. |
+| Module browser | `on_row_press` handles repeated selection. The selection callback handles new selections, including keyboard movement. Enter activates the current module. See the [navigation check](#module-navigation--2026-12-18). |
+| Inspector numbers | InlineDecimal and InlineInteger use `on_range_request` with native validation. The temporary replacement includes the full current range. After the response the binding restores the base range extended only for the actual value. `inspector_cutoff_accepts_native_values_outside_dial_travel` checks cancellation, 10 Hz, rejection of −1, 50 kHz, the card and undo. Retain the card's exact editor for its compact formatting and custom stepper. |
+| Nested panels | Removing ScrollArea and EditorSpace still produces `EscapesParent` for `clear-color` in `resized_workspace`. Keep both until the compact color row fits without them. |
+| Script editor | Keep the existing document completion provider. Check Backspace, selection beyond eight candidates, draft isolation and Apply with `script_editor::`. |
+
+The new read-only monitors, fixed document marks, mounted row counts, file
+browser sizing and grid opacity are available for matching workflows. Keep
+the host's musical editing rules. The four-channel gallery Tracker illustrates
+read-only range selection. Test editing and playback separately in the
+[Tracker plan](tracker-plan.md). The 160 CPU gallery images matched the same export at 53218024 byte for byte.
+The 12 older window references now include the Console button introduced in
+4f84bd69. The CPU checks do not qualify GPU performance
+or physical input devices.
 
 ## Note Grid controls
 
@@ -53,7 +79,7 @@ stayed at 0.3.183 across this update.
 | Reference marks and working range | Standard continuous dials recompute the preferred arc and reset tick when exact input widens the scale. An interval whose normalized endpoints coincide has only a tick. Check the strokes with `extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc`. Test 10 Hz, negative input and 50 kHz with `dragging_a_dial_commits_and_escape_abandons_a_draft`. The arc does not change validation or drag limits. |
 | Atomic intervals and shared formatting | The Play page uses `RangeSlider` and `NumberFormat::display_text` for MIDI key limits. [Key range binding](src/app/inspector/key_range.rs) observes the local pair and publishes one validated KeyRange during notification. Exact edits and undo refresh the pair. Check `key_range_follows_exact_edits_and_moves_as_one_history_step`. |
 | Effective values, badges and gauges | Standard continuous knobs can show a distinct effective position. Studio has no live modulation or meter feed for it, faders or Gauge. A rendered peak cannot supply a latest reading. Badged reserves a passive margin. Keep the clickable cable link and the simultaneous LFO, envelope and matrix marks in NumberCell. |
-| Data sources and sorting | The existing trees and virtual lists use stable keys and project order. Evaluate shared DataSource views and TableSort when the pattern browser or Note List has multiple sort orders. VirtualList still lacks a repeated press callback. |
+| Data sources and sorting | The existing trees and virtual lists use stable keys and project order. Evaluate shared DataSource views and TableSort when the pattern browser or Note List has multiple sort orders. See the later module navigation update for repeated presses. |
 | Wheel and editing probes | The wheel experiment needs physical wheel and touchpad trials. Keep default input policy. The gallery's diagonal resize handles, snap guides and edge scrolling do not define Studio gestures. Interval resizing uses horizontal edges. |
 
 The global layout reserves 144 logical pixels for the editor. With a plain
@@ -108,8 +134,8 @@ AxisMapping for the viewport frame, selections and playback cursor.
 The browsers use ActivationState for a single selectable row with a
 left-aligned name and optional right-aligned pattern details. Button cannot
 lay out these two labels independently. When space runs out, keep the full
-details in Tooltip. The selected label uses a thin same-color Shadow outline
-until pert-ui supports font weight. Check alignment and selection in both
+details in Tooltip. The selected name uses `FontWeight::BOLD` at
+the normal body size. Check alignment and selection in both
 editors with `editor_panels`.
 Arrangement adds a small drag handle to the left of each name.
 The handle starts a pert-ui drag with a typed `DragPayload` and `DragPreview`.
@@ -210,10 +236,9 @@ exact entry that can extend the current parameter range.
 
 ## Module navigation · 2026-12-18
 
-VirtualList owns focus, selection, scrolling and keyboard navigation. At
-e37640b9 its selection callback skips a second press on the active row and
-activation handles Enter. Studio wraps each Label in ModuleRow to detect
-that repeated press and lets the event bubble to the list. Check
+VirtualList owns focus, selection, scrolling and keyboard navigation. Its
+row press arrives after the selection write and before settled notifications.
+Handle presses immediately and skip the matching selection notification. ModuleRow owns only the text inset and vertical alignment. Check
 `module_list_reveals_the_card_without_moving_it_in_the_project` for both
 presses, Inspector visibility and unchanged project revision. The canvas
 centers the selected card after layout. The card's cable badge opens

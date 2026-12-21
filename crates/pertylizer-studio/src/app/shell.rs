@@ -124,7 +124,7 @@ pub(super) fn build(
     let nav = &session.nav;
     let tool_button =
         |key: &'static str, name: &'static str, glyph: &str| -> Result<Element, RuntimeError> {
-            let icon = ui.fonts().material_icon(glyph)?;
+            let icon = commands.icons.icon(glyph)?;
             let open = global.expanded_binding(ui, key)?;
             let controller = global.clone();
             Ok(pert_ui::Dynamic::new(open, move |_, &expanded| {

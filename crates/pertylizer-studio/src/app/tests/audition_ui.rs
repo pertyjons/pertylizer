@@ -1637,6 +1637,30 @@ fn module_list_reveals_the_card_without_moving_it_in_the_project() -> TestResult
         panels.collapse("inspector")?;
         Driver::new(&mut lab.ui).settle()?;
     }
+    lab.session
+        .projection
+        .selection
+        .set_active(Some("module-node-42".into()))?;
+    Driver::new(&mut lab.ui).settle()?;
+    panels.collapse("inspector")?;
+    Driver::new(&mut lab.ui).settle()?;
+    let selected = lab
+        .ui
+        .find(&list, &["module-node-42"])?
+        .ok_or("oscillator")?;
+    Driver::new(&mut lab.ui).click(&selected)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(panels.is_expanded("inspector")?);
+    assert_eq!(canvas_trace(&lab.ui)?.1, "node-42");
+    panels.collapse("inspector")?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.ui.reveal_and_focus(&list)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    assert!(panels.is_expanded("inspector")?);
+    assert_eq!(canvas_trace(&lab.ui)?.1, "node-42");
+    assert_eq!(lab.revision(), before);
     Ok(())
 }
 

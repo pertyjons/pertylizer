@@ -8,7 +8,7 @@ STUDIO = "crates/pertylizer-studio/"
 MANIFEST = STUDIO + "Cargo.toml"
 URL = b"https://github.com/pertyjons/pert-ui.git"
 PIN = re.compile(
-    rb'^(pert-ui(?:-extras)? = \{ git = "' + re.escape(URL) + rb'", rev = ")([0-9a-f]{40})"',
+    rb'^(pert-ui(?:-extras|-material-icons)? = \{ git = "' + re.escape(URL) + rb'", rev = ")([0-9a-f]{40})"',
     re.MULTILINE,
 )
 
@@ -16,11 +16,11 @@ PIN = re.compile(
 def revision_only(old, new):
     """Allow only the same pert-ui revision substitution in both files."""
     pins = PIN.findall(new[MANIFEST])
-    if len(pins) != 2 or pins[0][1] != pins[1][1]:
+    if len(pins) != 3 or len({rev for _, rev in pins}) != 1:
         return False
     revision = pins[0][1]
     expected, count = PIN.subn(lambda m: m[1] + revision + b'"', old[MANIFEST])
-    if count != 2 or expected != new[MANIFEST]:
+    if count != len(pins) or expected != new[MANIFEST]:
         return False
     source = b"git+" + URL + b"?rev="
     expected = old["Cargo.lock"]

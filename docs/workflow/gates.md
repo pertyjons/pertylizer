@@ -195,8 +195,8 @@ cargo test -p <pkg1> [-p <pkg2> ...]
 ```
 
 For a Studio-only pert-ui revision bump, verify that the manifest changes
-only the two Git revisions and the lockfile changes only their corresponding
-source revisions. A package version change does not qualify.
+only the matching Git revisions of pert-ui, pert-ui-extras and
+pert-ui-material-icons, and the lockfile changes only their source revisions. A package version change does not qualify.
 Check upstream dependency and feature changes as well.
 Run the targeted gate on Studio and the affected [UI checks](../../crates/pertylizer-studio/README.md#ui-review).
 Changes to other dependencies, features or build behavior use the complete gate.

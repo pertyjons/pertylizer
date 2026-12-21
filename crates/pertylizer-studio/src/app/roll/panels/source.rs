@@ -19,7 +19,7 @@ pub(super) struct BrowserRow {
     pub name: String,
     pub help: String,
     pub usage: Option<String>,
-    pub emphasis: Option<pert_ui::Shadow>,
+    pub selected: bool,
 }
 
 impl BrowserRow {
@@ -29,12 +29,12 @@ impl BrowserRow {
         key: String,
         activate: impl Fn() -> Result<(), RuntimeError> + 'static,
     ) -> Element {
-        let selected = self.emphasis.is_some();
+        let selected = self.selected;
         let mut title = Label::new(self.name.clone()).overflow(pert_ui::TextOverflow::Ellipsis);
-        if let Some(outline) = self.emphasis {
+        if selected {
             title = title
                 .color_role(ColorRole::OnSelection)
-                .shadow_role(outline, ColorRole::OnSelection);
+                .weight(pert_ui::FontWeight::BOLD);
         }
         let mut labels = vec![title.key("name")];
         if let Some(usage) = self.usage {

@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `1e645441`.
+pert-ui revision `8e03fd1c`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -123,7 +123,7 @@ For an intended change, inspect both themes at original size, explain
 the change in review, copy only the affected PNGs into `visual/` and
 rerun the check. The checker never updates references. Matching images
 can preserve known defects. The current window references include
-joined tabs, a single-row footer, a flexible patch
+joined tabs, a single-row footer with the Console toggle, a flexible patch
 heading and keyboard actions beside the keys. The card references are unchanged.
 
 At 640 × 480 and 125% zoom, use the transport overflow for navigation,
@@ -622,9 +622,9 @@ From the repository root, run the workspace package with the shared lockfile.
 cargo run --locked
 ```
 
-The remaining commands assume this crate's directory. Cargo fetches pert-ui
-and pert-ui-extras 0.3.183 at Git revision `1e645441`. A clean build needs
-access to that commit, either on the remote or in Cargo's Git cache.
+The remaining commands assume this crate's directory. Cargo fetches pert-ui,
+pert-ui-extras and pert-ui-material-icons 0.3.183 at Git revision `8e03fd1c`.
+A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
 The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
 support.
@@ -816,7 +816,8 @@ for the path override. Keep that local resolution out of commits.
 
 ```bash
 cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path="../pert-ui/crates/pert-ui"' \
-  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-extras.path="../pert-ui/crates/pert-ui-extras"' run -p pertylizer-studio
+  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-extras.path="../pert-ui/crates/pert-ui-extras"' \
+  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-material-icons.path="../pert-ui/crates/pert-ui-material-icons"' run -p pertylizer-studio
 ```
 
 `pert-ui-checkpoint.json` records the original prototype checkout for historical reference.

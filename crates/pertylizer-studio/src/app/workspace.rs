@@ -92,6 +92,7 @@ pub(super) enum Visit {
 
 #[derive(Clone)]
 pub(super) struct Navigation {
+    pub(super) icons: pert_ui_material_icons::MaterialIcons,
     pub(super) defaults: super::layout::Defaults,
     pub(super) requests: super::layout::Requests,
     pub(super) objects: Browser,
@@ -104,11 +105,21 @@ pub(super) struct Navigation {
 }
 
 impl Navigation {
-    pub(super) fn new(ui: &Runtime, owner: &SongOwner) -> Result<Self, RuntimeError> {
+    pub(super) fn new(
+        ui: &Runtime,
+        owner: &SongOwner,
+        icons: pert_ui_material_icons::MaterialIcons,
+    ) -> Result<Self, RuntimeError> {
         let objects = Browser::new(ui, owner);
         let root = Rc::new(RefCell::new(None));
         let nav = Self {
-            grids: super::grids::Editors::new(owner.clone(), objects.clone(), root.clone()),
+            grids: super::grids::Editors::new(
+                owner.clone(),
+                objects.clone(),
+                root.clone(),
+                icons.clone(),
+            ),
+            icons,
             defaults: super::layout::Defaults::new(),
             requests: ui.signal(Vec::new()),
             objects,

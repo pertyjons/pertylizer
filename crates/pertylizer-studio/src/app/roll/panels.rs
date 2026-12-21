@@ -16,7 +16,6 @@ pub(in crate::app) fn layout(
     center: Element,
     editor: &Editor,
 ) -> Result<ToolWindowLayout, RuntimeError> {
-    let emphasis = pert_ui::Shadow::new(Length::ZERO).with_spread(0.45)?;
     let controller = &inspector.controller;
     let window = inspector.window(ui, session, message)?;
     let selection = inspector.clone();
@@ -75,7 +74,7 @@ pub(in crate::app) fn layout(
                 help: format!("{name} · {duration} · {usage}"),
                 name,
                 usage: Some(format!("{duration}  ×{count}")),
-                emphasis: (*current == Some(id)).then_some(emphasis),
+                selected: *current == Some(id),
             }
             .build(
                 draggable,
@@ -124,7 +123,6 @@ fn instruments(
     controller: &pert_ui::ToolWindowController,
     editor: &Editor,
 ) -> Result<ToolWindow, RuntimeError> {
-    let emphasis = pert_ui::Shadow::new(Length::ZERO).with_spread(0.45)?;
     let prefix = editor.prefix();
     let draggable = matches!(editor, Editor::Arrangement { .. });
     let context = session.instruments.clone();
@@ -158,7 +156,7 @@ fn instruments(
                 help: format!("Instrument {} · {name}", id.as_u64()),
                 name: format!("{} · {name}", id.as_u64()),
                 usage: None,
-                emphasis: (*current == Some(id)).then_some(emphasis),
+                selected: *current == Some(id),
             }
             .build(
                 draggable,

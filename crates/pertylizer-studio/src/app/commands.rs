@@ -64,6 +64,7 @@ impl Session {
 
 #[derive(Clone)]
 pub(super) struct Commands {
+    pub(super) icons: pert_ui_material_icons::MaterialIcons,
     pub(super) console: crate::console::Console,
     current: Rc<RefCell<Weak<Session>>>,
     items: Vec<(&'static str, CommandId)>,
@@ -183,6 +184,7 @@ impl Commands {
             previews.push((key, id));
         }
         Ok(Self {
+            icons: pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?,
             console,
             current,
             items,

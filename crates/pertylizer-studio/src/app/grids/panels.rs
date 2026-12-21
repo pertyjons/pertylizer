@@ -171,7 +171,7 @@ impl Editors {
         let list = navigation.browser(ui.signal(ListSource::new(modules.clone())).read_only())?;
         let owner = self.owner.clone();
         let shown = state.follow.shown()?;
-        let actions = inspector::mode_menu(ui, &state.mode, shown.clone())?;
+        let actions = inspector::mode_menu(&self.icons, &state.mode, shown.clone())?;
         let source = inspector::visible(ui, &navigation.panels, &shown, &self.objects.revision())?;
         let nav = navigation.clone();
         let source = ReadSignal::combine(

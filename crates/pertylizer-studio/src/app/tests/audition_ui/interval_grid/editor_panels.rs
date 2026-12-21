@@ -842,6 +842,108 @@ fn drag_during_playback(cancel: bool) -> TestResult {
 }
 
 #[test]
+fn browser_emphasis_keeps_long_names_and_usage_in_place() -> TestResult {
+    let mut project = arrangement::lab()
+        .map_err(app_error)?
+        .core
+        .snapshot()
+        .document()
+        .candidate();
+    for pattern in &mut project.patterns {
+        pattern.name = "Long pattern name for an orchestral arrangement".into();
+    }
+    for instrument in &mut project.instruments {
+        instrument.name = "Long instrument name for an orchestral arrangement".into();
+    }
+    let mut lab = Lab::mount(Song::of(project).map_err(app_error)?)?;
+    lab.ui.set_viewport(Viewport::new(1600., 1024., 1.)?)?;
+    let snapshot = lab.snapshot();
+    let data = snapshot.document().data();
+    for (view, prefix) in [
+        (Workspace::Arrangement, "arrangement"),
+        (Workspace::Patterns, "patterns"),
+    ] {
+        let layout = format!("{prefix}-panels");
+        open(&mut lab, view, &layout)?;
+        instruments(&mut lab, &layout)?;
+        for zoom in [1., 1.25] {
+            lab.ui.ui_settings().set_zoom(pert_ui::UiZoom::new(zoom)?)?;
+            Driver::new(&mut lab.ui).settle()?;
+            for index in [1, 0] {
+                for (kind, id) in [
+                    ("pattern", data.patterns[index].id.as_u64()),
+                    ("instrument", data.instruments[index].id.as_u64()),
+                ] {
+                    let key = format!("{prefix}-{kind}-{id}");
+                    let geometry = |lab: &Lab| -> Result<_, Box<dyn std::error::Error>> {
+                        let name = panel_bounds(lab, &key, "name")?;
+                        let row = panel_bounds(lab, &key, "select")?;
+                        assert!(name.width() > 0. && name.width() <= row.width());
+                        let usage = (kind == "pattern")
+                            .then(|| panel_bounds(lab, &key, "usage"))
+                            .transpose()?;
+                        Ok((name, row, usage))
+                    };
+                    let before = geometry(&lab)?;
+                    Driver::new(&mut lab.ui).click_at(before.0.center())?;
+                    Driver::new(&mut lab.ui).settle()?;
+                    assert!(selected_row(&mut lab, &key)?, "{key} at {zoom}");
+                    assert_eq!(geometry(&lab)?, before);
+                }
+            }
+        }
+    }
+    assert_eq!(lab.revision(), snapshot.revision());
+    Ok(())
+}
+
+#[test]
+fn scrolled_instruments_button_stays_under_pointer_until_release() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Arrangement, "timeline")?;
+    compact(&mut lab)?;
+    let panels = lab
+        .ui
+        .find_descendant(&lab.root, "arrangement-panels")?
+        .ok_or("panels")?;
+    let stripe = lab
+        .ui
+        .find_descendant(&panels, "stripe-left")?
+        .ok_or("stripe")?;
+    let button =
+        |lab: &mut Lab| -> Result<pert_ui::testing::SemanticItem, Box<dyn std::error::Error>> {
+            Driver::new(&mut lab.ui)
+                .semantics(&stripe)?
+                .items
+                .into_iter()
+                .find(|item| item.name.as_deref() == Some("Instruments"))
+                .ok_or("missing Instruments button".into())
+        };
+    for expanded in [false, true] {
+        reveal(&mut lab, "placement-status")?;
+        let before = button(&mut lab)?;
+        assert_eq!(before.expanded, Some(expanded));
+        let [x, y, w, h] = before.bounds.ok_or("instruments bounds")?;
+        let point = pert_ui::Rect::new(x, y, w, h)?.center();
+        pointer(
+            &mut lab.ui,
+            point,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert_eq!(button(&mut lab)?.bounds, before.bounds);
+        pointer(
+            &mut lab.ui,
+            point,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert_eq!(button(&mut lab)?.expanded, Some(!expanded));
+    }
+    Ok(())
+}
+
+#[test]
 fn narrow_browser_keeps_names_and_keyboard_activation() -> TestResult {
     let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
     open(&mut lab, Workspace::Arrangement, "timeline")?;

@@ -162,6 +162,7 @@ pub(super) fn build(
     )?;
     let inventory = Rc::new(std::cell::RefCell::new(inventory));
     let projection = Rc::new(palette::Palette {
+        icons: nav.icons.clone(),
         navigation: navigation.clone(),
         editing,
         feedback: ui.signal(None),
@@ -276,36 +277,32 @@ pub(super) fn build(
         }
     });
     let panel_label = "Hide or restore Instruments and Modules";
-    let toggle = Button::icon(
-        ui.fonts().material_icon("view_sidebar")?,
-        panel_label,
-        move |_| {
-            let pair = [
-                ("instruments", pert_ui::StripeGroup::Start),
-                ("modules", pert_ui::StripeGroup::End),
-            ];
-            // Preserve the recovery path for moved, floating and detached panels.
-            let mut hide = true;
-            for (key, group) in pair {
-                let (edge, current, _) = panels.placement(key)?;
-                hide &= (edge, current) == (ToolEdge::Left, group)
-                    && panels.mode(key)? == pert_ui::ToolWindowMode::Docked
-                    && !panels.is_overlay(key)?
-                    && panels.is_expanded(key)?;
+    let toggle = Button::icon(nav.icons.icon("view_sidebar")?, panel_label, move |_| {
+        let pair = [
+            ("instruments", pert_ui::StripeGroup::Start),
+            ("modules", pert_ui::StripeGroup::End),
+        ];
+        // Preserve the recovery path for moved, floating and detached panels.
+        let mut hide = true;
+        for (key, group) in pair {
+            let (edge, current, _) = panels.placement(key)?;
+            hide &= (edge, current) == (ToolEdge::Left, group)
+                && panels.mode(key)? == pert_ui::ToolWindowMode::Docked
+                && !panels.is_overlay(key)?
+                && panels.is_expanded(key)?;
+        }
+        for (key, group) in pair {
+            if hide {
+                panels.collapse(key)?;
+                continue;
             }
-            for (key, group) in pair {
-                if hide {
-                    panels.collapse(key)?;
-                    continue;
-                }
-                panels.move_to(key, ToolEdge::Left, group)?;
-                panels.set_mode(key, pert_ui::ToolWindowMode::Docked)?;
-                panels.set_overlay(key, false)?;
-                panels.expand(key)?;
-            }
-            Ok(())
-        },
-    )
+            panels.move_to(key, ToolEdge::Left, group)?;
+            panels.set_mode(key, pert_ui::ToolWindowMode::Docked)?;
+            panels.set_overlay(key, false)?;
+            panels.expand(key)?;
+        }
+        Ok(())
+    })
     .frameless()
     .key("toggle-patch-panels");
     let header = pert_ui::Grid::new(

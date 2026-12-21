@@ -85,13 +85,12 @@ impl Scene {
         &mut self,
         ui: &mut pert_ui::Runtime,
         id: NodeId,
-        navigation: &ModuleNavigation,
         chrome: Chrome,
         panel: module::ModulePanel,
         sockets: &[Socket],
     ) -> Result<ModuleFrame, Error> {
         let key = selection_key(id);
-        self.modules.add(&key, panel.title, navigation);
+        self.modules.add(&key, panel.title);
         let connections = format!("{key}/connections");
         let params = format!("{key}/parameters");
         let mut shown = Vec::new();

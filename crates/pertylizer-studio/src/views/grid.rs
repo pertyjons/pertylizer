@@ -237,7 +237,7 @@ pub(crate) fn canvas(
             categories.get(&node).copied()
         });
         let panel = module::panel(ui, owner, spec, &title, links, None, &mut scene.live)?;
-        let frame = scene.frame(ui, id, navigation, chrome, panel, &ports)?;
+        let frame = scene.frame(ui, id, chrome, panel, &ports)?;
         scene.push(id, frame);
         addresses.extend(
             ports

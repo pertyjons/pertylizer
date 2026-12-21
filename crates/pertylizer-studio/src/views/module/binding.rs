@@ -150,6 +150,7 @@ pub(super) struct Bound<T: ParameterValue> {
     /// The specification the control was built with. Widening starts from it,
     /// so values the field has left do not accumulate.
     base: Rc<ParameterSpec<T>>,
+    inline_revision: Rc<std::cell::Cell<Option<Revision>>>,
 }
 impl<T: ParameterValue> Clone for Bound<T> {
     fn clone(&self) -> Self {
@@ -157,10 +158,40 @@ impl<T: ParameterValue> Clone for Bound<T> {
             parameter: self.parameter.clone(),
             host: self.host.clone(),
             base: self.base.clone(),
+            inline_revision: self.inline_revision.clone(),
         }
     }
 }
 impl<T: Scalar> Bound<T> {
+    /// Inline fields require the replacement to include the entire current
+    /// range. Check native validity before touching the shared specification.
+    pub fn request_range(&self, target: &Target, value: T) -> Result<(), RuntimeError> {
+        if target.accepts(&value.token().map_err(app_error)?) {
+            let spec = T::widen(&self.parameter.spec()?, &value)?;
+            self.host.local_host().replace_spec(spec)?;
+            self.inline_revision
+                .set(Some(self.parameter.snapshot().get()?.revision));
+        }
+        Ok(())
+    }
+
+    // Only the inline editor needs the union of old and proposed bounds.
+    // Once its request settles, retain the original range and the actual value.
+    fn finish_range(&self, revision: Revision) -> Result<(), RuntimeError> {
+        if self.inline_revision.take() == Some(revision) {
+            let value = self.parameter.snapshot().get()?.base;
+            let spec = if self.base.validate(&value).is_ok() {
+                (*self.base).clone()
+            } else {
+                T::widen(&self.base, &value)?
+            };
+            if spec != self.parameter.spec()? {
+                self.host.local_host().replace_spec(spec)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Lets the control hold `value` when its present specification refuses it.
     /// The result holds the original specification, the shown value and
     /// `value`, so at most one value the field has left lingers. Narrowing
@@ -255,7 +286,13 @@ fn bind_with_preview<T: Scalar>(
     let (parameter, host) = ui.remote_parameter(id, spec)?;
     host.resynchronize(initial)?;
     let host = Rc::new(host);
-    let responder = host.clone();
+    let bound = Bound {
+        parameter,
+        host: host.clone(),
+        base,
+        inline_revision: Rc::default(),
+    };
+    let responder = bound.clone();
     let at = target.clone();
     let mailbox: Mailbox<Proposal<T>> = ui.mailbox(
         Capacity::new(1)?,
@@ -270,7 +307,7 @@ fn bind_with_preview<T: Scalar>(
                 at.status.set("Field changed during the gesture".into())?;
                 false
             };
-            let disposition = responder.respond(
+            let disposition = responder.host.respond(
                 &request,
                 if accepted {
                     AuthorityResponse::Accepted(request.value().clone())
@@ -281,6 +318,7 @@ fn bind_with_preview<T: Scalar>(
             if disposition != ResponseDisposition::Applied {
                 return Err(app_error("Project response lost its UI target".into()));
             }
+            responder.finish_range(request.expected_revision())?;
             if accepted {
                 song::follow_field(&at.owner, at.node, &at.path).map_err(app_error)?;
             }
@@ -338,11 +376,6 @@ fn bind_with_preview<T: Scalar>(
             .send((request.clone(), expected))
             .map_err(|e| SinkError::new(SinkErrorKind::Other, format!("{e:?}")))
     })?;
-    let bound = Bound {
-        parameter,
-        host,
-        base,
-    };
     let follower = bound.clone();
     let sync: FieldSync = Rc::new(move |value| {
         let value = T::decode(value).map_err(app_error)?;

@@ -29,6 +29,7 @@ mod panels;
 mod tools;
 
 pub(super) struct Editors {
+    icons: pert_ui_material_icons::MaterialIcons,
     owner: SongOwner,
     objects: Browser,
     root: Rc<RefCell<Option<WidgetId>>>,
@@ -40,8 +41,10 @@ impl Editors {
         owner: SongOwner,
         objects: Browser,
         root: Rc<RefCell<Option<WidgetId>>>,
+        icons: pert_ui_material_icons::MaterialIcons,
     ) -> Rc<Self> {
         Rc::new(Self {
+            icons,
             owner,
             objects,
             root,

@@ -93,13 +93,13 @@ pub(crate) fn visible<T: Clone + Eq + 'static, R: Copy + Eq + 'static>(
 }
 
 pub(crate) fn mode_menu<T: Clone + Eq + 'static>(
-    ui: &Runtime,
+    icons: &pert_ui_material_icons::MaterialIcons,
     mode: &Signal<Mode<T>>,
     shown: ReadSignal<Option<T>>,
 ) -> Result<Element, RuntimeError> {
-    let follow = ui.fonts().material_icon("my_location")?;
-    let automatic = ui.fonts().material_icon("open_in_full")?;
-    let pin = ui.fonts().material_icon("push_pin")?;
+    let follow = icons.icon("my_location")?;
+    let automatic = icons.icon("open_in_full")?;
+    let pin = icons.icon("push_pin")?;
     let enabled = shown.map(Option::is_some)?;
     let pinned = mode.map(|value| matches!(value, Mode::Pinned(_)))?;
     let state = mode.clone();

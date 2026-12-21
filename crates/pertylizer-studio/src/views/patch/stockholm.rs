@@ -224,7 +224,7 @@ pub(crate) fn instrument(
         };
         let chrome = chrome(name, &spec.kind);
         let panel = module::panel(ui, &owner, spec, name, links, Some(&scope), &mut scene.live)?;
-        let frame = scene.frame(ui, id, navigation, chrome, panel, &node_sockets)?;
+        let frame = scene.frame(ui, id, chrome, panel, &node_sockets)?;
         for socket in &node_sockets {
             addresses.push((
                 Endpoint::new(id, socket.port),

@@ -3,7 +3,7 @@
 //! Covers per-note `legato`, explicit per-note `glide` (`Continuous` / `Stepped`,
 //! relative semitones or tuned source key), and per-note `vibrato` (`Sine`,
 //! `Triangle`, `Square`, `Saw` with linear fade-in). Cold validation and
-//! preparation live here; real-time per-sample evaluation lives in [`hot`].
+//! preparation live here; real-time per-sample evaluation lives in `hot`.
 
 pub(crate) mod hot;
 

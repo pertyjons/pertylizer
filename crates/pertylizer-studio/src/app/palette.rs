@@ -45,6 +45,7 @@ pub(super) struct Roster {
 }
 
 pub(crate) struct Palette {
+    pub(super) icons: pert_ui_material_icons::MaterialIcons,
     pub navigation: crate::views::outline::ModuleNavigation,
     pub(super) roster: Roster,
     pub(super) action_status: Signal<String>,
@@ -875,7 +876,7 @@ impl Palette {
         .key("connections");
         let state = palette.clone();
         let open_reset = picker.clone();
-        let icon = ui.fonts().material_icon("restart_alt")?;
+        let icon = palette.icons.icon("restart_alt")?;
         let selected_module = state.selection.active().map(|key| {
             key.as_deref()
                 .is_some_and(|path| crate::views::graph::selection_node(path).is_some())

@@ -274,6 +274,75 @@ fn drag_number(lab: &mut Lab, row: &str) -> TestResult {
 }
 
 #[test]
+fn inspector_cutoff_accepts_native_values_outside_dial_travel() -> TestResult {
+    let mut lab = Lab::open(false)?;
+    lab.session
+        .projection
+        .selection
+        .set_active(Some("module-node-43".into()))?;
+    lab.inspect_instrument("values")?;
+    let row = "inspect-module-node-43/parameters/cutoff";
+    let filter = synth_project_v2::identity::NodeId::try_from(43)?;
+    let card = lab
+        .ui
+        .find_descendant(&lab.root, "node-43")?
+        .ok_or("filter")?;
+    let dial = |lab: &mut Lab| -> Result<_, Box<dyn std::error::Error>> {
+        let knob = within(&lab.ui, &card, "cutoff", "knob")?.ok_or("knob")?;
+        Ok(Driver::new(&mut lab.ui).semantics(&knob)?.value)
+    };
+    let initial = dial(&mut lab)?;
+    let field = lab.setting(row)?.ok_or("cutoff")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.click(&field)?;
+    driver.type_text("5")?;
+    driver.key(KeyCode::Escape)?;
+    driver.settle()?;
+    assert_eq!(dial(&mut lab)?, initial);
+    for (input, expected, low, high) in [
+        ("10", 10., 10., 20000.),
+        ("-1", 10., 10., 20000.),
+        ("50000", 50000., 20., 50000.),
+    ] {
+        let before = lab.revision();
+        lab.type_setting(row, input)?;
+        if input == "-1" {
+            Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+            Driver::new(&mut lab.ui).settle()?;
+            assert_eq!(lab.revision(), before);
+        }
+        assert_eq!(
+            dial(&mut lab)?,
+            Some(pert_ui::SemanticValue::Number {
+                value: expected,
+                minimum: Some(low),
+                maximum: Some(high),
+            })
+        );
+        assert_eq!(
+            lab.session
+                .owner
+                .borrow()
+                .read_field(filter, "/cutoff")
+                .map_err(app_error)?["native_value"],
+            expected
+        );
+    }
+    for expected in [10., 1200.] {
+        lab.history(KeyChord::primary('z'))?;
+        assert_eq!(
+            lab.session
+                .owner
+                .borrow()
+                .read_field(filter, "/cutoff")
+                .map_err(app_error)?["native_value"],
+            expected
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn module_inspector_drags_decimal_and_integer_values() -> TestResult {
     let mut lab = Lab::open(false)?;
     for (node, field, initial, changed) in

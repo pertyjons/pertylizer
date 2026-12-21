@@ -393,7 +393,7 @@ pub(super) struct ProducerSlotState {
 
 /// Audio-thread half of a cross-thread telemetry transport.
 ///
-/// Wait-free, lock-free, and zero-allocation in [`Self::push_quantum`], [`Self::handoff`],
+/// Wait-free, lock-free, and zero-allocation in `Self::push_quantum`, [`Self::handoff`],
 /// and [`Self::end`]. Never drops a [`TelemetryHandoff`] on the audio thread: installed
 /// handoffs move into a retired slot for off-thread reclamation via
 /// [`Self::take_retired_handoff`].

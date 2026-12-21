@@ -35,7 +35,7 @@ class MatrixSelection(unittest.TestCase):
         url = matrix.URL.decode()
         self.write(matrix.MANIFEST, "".join(
             f'{key} = {{ git = "{url}", rev = "{rev}" }}\n'
-            for key in ["pert-ui", "pert-ui-extras"]
+            for key in ["pert-ui", "pert-ui-extras", "pert-ui-material-icons"]
         ) + extra)
         self.write("Cargo.lock", f'[[package]]\nname = "pert-ui"\nversion = "{version}"\n'
                    f'source = "git+{url}?rev={rev}#{rev}"\n')
@@ -74,6 +74,22 @@ class MatrixSelection(unittest.TestCase):
                 self.write(matrix.MANIFEST, path.read_text().replace("b" * 40, other * 40, 1))
                 self.commit()
                 self.check("true", "HEAD~2" if other == "c" else "HEAD^1")
+
+    def test_icon_pin_must_move_with_the_facade(self):
+        self.pin("b" * 40)
+        lines = (self.root / matrix.MANIFEST).read_text().splitlines(keepends=True)
+        lines[-1] = lines[-1].replace("b" * 40, "a" * 40)
+        self.write(matrix.MANIFEST, "".join(lines))
+        self.commit()
+        self.check("true")
+
+    def test_adding_the_icon_pack_keeps_the_matrix(self):
+        lines = (self.root / matrix.MANIFEST).read_text().splitlines(keepends=True)
+        self.write(matrix.MANIFEST, "".join(lines[:-1]))
+        self.commit()
+        self.pin("b" * 40)
+        self.commit()
+        self.check("true")
 
     def test_version_change(self):
         self.pin("b" * 40, version="0.3.184")

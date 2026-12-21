@@ -453,7 +453,7 @@ impl Inspector {
         .actions(pert_ui::Toggle::new(filter, "Filter").key("toggle-filter"))
         .edge(ToolEdge::Right)
         .group(pert_ui::StripeGroup::End)
-        .icon(ui.fonts().material_icon("list")?)
+        .icon(session.nav.icons.icon("list")?)
         .extent(Length::new(348.)?))
     }
 }

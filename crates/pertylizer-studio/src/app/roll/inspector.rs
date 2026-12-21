@@ -147,7 +147,7 @@ impl Inspector {
                 }
             },
         )?;
-        let actions = mode_menu(ui, &self.mode, shown.clone())?;
+        let actions = mode_menu(&session.nav.icons, &self.mode, shown.clone())?;
         let source = crate::components::panels::inspector::visible(
             ui,
             &self.controller,
