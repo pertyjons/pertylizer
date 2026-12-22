@@ -1,6 +1,6 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras and Material Icons at Git commit `8e03fd1c`
+Studio targets the facade, extras and test-only Noto Sans at Git commit `1aa24762`
 (0.3.183). The commit matters because two source trees can report the same
 version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
@@ -8,11 +8,54 @@ Use the locked revision when checking available features and examples.
 The Linux [read-only MCP host](README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
 
+## Upgrade from 8e03fd1c to 1aa24762 · 2026-12-22
+
+The native App uses pert-ui's system font discovery. Headless `--capture`
+uses the same source explicitly. Tests use a fixed Noto source so that
+machine-specific text metrics do not change the visual references.
+Both the test runtime and the font picker fixture use the same local
+[Noto Sans Mono 2.015](tests/fonts/README.md). The pinned pert-ui-noto
+still provides Mono 2.014.
+
+[Studio icons](src/icons.rs) registers [Pertylizer Font](assets/pertylizer-font/README.md)
+once with the runtime's commands. The runtime receives all 56 semantic
+roles together. A shared mapping supplies module cards, browser rows,
+grid and patch menus, editor tabs and transport actions. QuickPick rows
+only accept text, so the searchable Add module list keeps plain labels.
+InlineReadout uses plain captions. Studio pairs the readout with an icon
+label and a tooltip.
+`every_role_uses_a_pertylizer_glyph` checks font registration and role coverage.
+
+The global ToolWindowLayout owns the bottom stripe and its selection.
+Console and Note history use icon actions with tooltips. The status bar
+below the stripe shares zoom settings with Settings → Appearance. Theme and
+density commands follow the live runtime bindings. Check
+`appearance_menu_and_status_controls_share_runtime_settings`.
+
+The pinned pert-ui resolves system defaults but cannot enumerate installed
+families for a picker (see the pert-ui wishlist).
+[Font selection](src/app/preferences/fonts.rs) uses fontdb on first search
+or when restoring a saved family. A QuickPick for each role sits inside a
+Dialog. TextSpan previews a registered family without changing defaults.
+Registration is cached by face. The runtime keeps registered faces until
+shutdown and reports a budget error in the picker if registration fails.
+The picker accepts a fixed-pitch flag or the word Mono, since the variable
+Noto Sans Mono fixture lacks that flag. Check
+`appearance_fonts_preview_cancel_apply_and_restore` and the
+`appearance_file_` tests with fixed fonts and temporary configuration.
+
+The Play inspector now uses `RangeSlider::on_change`. Exact entry and undo
+update its signal without submitting edits. A changed key step or band
+release produces one revision. A refused proposal restores the held pair.
+The compact layout still uses EditorSpace to maintain scrollable content.
+With a plain RegionLayout, the color row fits when the clear action is an
+icon. The full label still overflows. Keep the existing layout and label.
+
 ## Upgrade from 1e645441 to 8e03fd1c · 2026-12-21
 
 The 34 commits include gallery examples, typography, icon packaging, renderer
-changes and widget fixes. The runtime still supplies Noto Sans and Noto Sans
-Mono through pert-ui-noto. Studio registers Material Icons Outlined once with
+changes and widget fixes. At that revision the runtime supplied Noto Sans and Noto Sans
+Mono through pert-ui-noto. Studio registered Material Icons Outlined once with
 the runtime's [commands](src/app/commands.rs). Replacement documents and grid
 editors reuse that handle. Keep all three direct dependencies at one revision.
 
@@ -77,12 +120,12 @@ stayed at 0.3.183 across this update.
 |---|---|
 | Live drag values | `DragTooltip` follows a note, velocity or clip proposal. The window places it independently of the grid clip. Check movement, dismissal and unchanged revision in `live_readout_moves_with_drag_and_disappears_on_escape`. Envelope and MSEG use a fixed top-left anchor for the same tooltip during capture. Check changing values and cancellation in `curve_drag_updates_a_fixed_tooltip_until_escape`. |
 | Reference marks and working range | Standard continuous dials recompute the preferred arc and reset tick when exact input widens the scale. An interval whose normalized endpoints coincide has only a tick. Check the strokes with `extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc`. Test 10 Hz, negative input and 50 kHz with `dragging_a_dial_commits_and_escape_abandons_a_draft`. The arc does not change validation or drag limits. |
-| Atomic intervals and shared formatting | The Play page uses `RangeSlider` and `NumberFormat::display_text` for MIDI key limits. [Key range binding](src/app/inspector/key_range.rs) observes the local pair and publishes one validated KeyRange during notification. Exact edits and undo refresh the pair. Check `key_range_follows_exact_edits_and_moves_as_one_history_step`. |
+| Atomic intervals and shared formatting | The Play page uses `RangeSlider` and `NumberFormat::display_text` for MIDI key limits. [Key range binding](src/app/inspector/key_range.rs) submits one validated KeyRange through `on_change`. Exact edits and undo refresh the pair. Check `key_range_follows_exact_edits_and_moves_as_one_history_step`. |
 | Effective values, badges and gauges | Standard continuous knobs can show a distinct effective position. Studio has no live modulation or meter feed for it, faders or Gauge. A rendered peak cannot supply a latest reading. Badged reserves a passive margin. Keep the clickable cable link and the simultaneous LFO, envelope and matrix marks in NumberCell. |
 | Data sources and sorting | The existing trees and virtual lists use stable keys and project order. Evaluate shared DataSource views and TableSort when the pattern browser or Note List has multiple sort orders. See the later module navigation update for repeated presses. |
 | Wheel and editing probes | The wheel experiment needs physical wheel and touchpad trials. Keep default input policy. The gallery's diagonal resize handles, snap guides and edge scrolling do not define Studio gestures. Interval resizing uses horizontal edges. |
 
-The global layout reserves 144 logical pixels for the editor. With a plain
+The global layout reserves 140 logical pixels for the editor. With a plain
 RegionLayout around Tabs in place of ScrollArea and EditorSpace, the tree
 clicks in `resized_workspace` passed but validation reported `EscapesParent`
 on `clear-color`. Keep the scrollable minimum. Check both browsers and
@@ -92,7 +135,7 @@ including restoration to 1280 × 820 at 125% zoom.
 ## Integration review for 0.3.183 · 2026-12-18
 
 The update from `201266c` to `8687861` covers eight upstream commits.
-The Keyboard and Note history buttons use `InlineToggle::controlled` inside
+The Keyboard and Note history buttons used `InlineToggle::controlled` inside
 `Dynamic` over `ToolWindowController::expanded_binding`. The workspace owns
 visibility through restore, reset, header actions and toolbar clicks.
 `replacement_switches_commands_only_after_the_original_closes` checks the
@@ -178,7 +221,7 @@ current use from work still to try.
 
 | Need | Public surface | Studio decision |
 |---|---|---|
-| Shell and chrome | RegionLayout, Toolbar, ToolGroup, MenuBar, MenuItem, InlineReadout, InlineToggle, Tooltip | Compose the transport, menus and bottom restore buttons from these controls. |
+| Shell and chrome | RegionLayout, Toolbar, ToolGroup, MenuBar, MenuItem, InlineReadout, ToolWindowLayout, Tooltip | Compose the transport, menus, tool stripe and separate status bar from these controls. |
 | Editors and tools | Tabs, Tab, ToolWindowLayout, ToolWindowController, ToolWindow, StripeGroup | Retain global bottom tools, local panels and whole-editor detachment. Close detached Patch panels through the host even when the owner is hidden. Explicit redock still needs a visible owner. |
 | View links | Link, Runtime::reveal, reveal_and_focus, reveal_child, EventContext::defer | Object visits focus the project selector and monitor the activation receipt. The window feedback component follows the diagram editor notification pattern. |
 | Visits | NavigationHistory, HistoryNavigator, HistoryButtons, Breadcrumb | Use Back, Forward and the searchable list for editor visits. Evaluate side buttons and breadcrumbs when nested editing lands. |
@@ -193,6 +236,17 @@ current use from work still to try.
 | Live data | LevelMeter, Telemetry, SeriesSource, Mailbox, UiSender, BackgroundTask | Studio uses UI mailboxes. Verify source, rate, capacity and thread ownership before live metering or analysis. No implied audio-thread permission. |
 | Layout recovery | Runtime::capture_workspace, restore_workspace, WorkspaceReport, WorkspacePath | Transfer only tool layouts and splits across mounted roots in memory. Report incomplete restoration. Reset from the new root’s defaults. Toolbar indicators observe controller expansion directly. Check the indicator and first click in replacement_switches_commands_only_after_the_original_closes. |
 | Verification | testing::Driver, Runtime::inspect, Capture, DebugOverlay | Test visible state, geometry and authoritative values after settling. Test native focus and redock separately. |
+
+## Patch navigation · 2026-12-22
+
+InstrumentViews stacks a fixed Row of Button and Tooltip controls above the
+selected canvas. The patch draws its overview in `paint_foreground` and
+routes input with `hit_test_foreground` so covered controls stay inactive.
+Studio owns the mapping between graph coordinates and the overview.
+The patch, arrangement and piano roll share the lower-right bounds.
+The graph gesture holds the projection fixed from press to release and
+ignores pointer refreshes after layout. Check `patch_overlay_moves_only_the_view_until_arrange_and_undo_restores_the_layout`
+and `background_menu_adds_an_effect_at_the_pointer`.
 
 ## Patch Editor layout review · 2026-12-17
 

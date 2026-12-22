@@ -4,7 +4,7 @@ use super::*;
 impl<A: Adapter> GraphCanvas<A> {
     pub(super) fn transform(&self) -> ViewTransform {
         match self.gesture {
-            Gesture::Pan { preview, .. } => preview,
+            Gesture::Pan { preview, .. } | Gesture::Overview { preview, .. } => preview,
             _ => self.view,
         }
     }

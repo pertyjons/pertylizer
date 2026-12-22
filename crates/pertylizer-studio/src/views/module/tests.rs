@@ -88,7 +88,7 @@ fn mount_spec(
     song: &Rc<RefCell<Song>>,
     spec: crate::views::module::ModuleSpec<'_>,
 ) -> Result<Mounted, Error> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1000., 4000., 1.)?)?;
     let mut live = Live::default();
     let ModulePanel {
@@ -604,7 +604,7 @@ fn controls_follow_edits_made_elsewhere_without_being_rebuilt() -> Result<(), Er
 #[test]
 fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
     let (song, node) = document("filter", &configuration("filter")?)?;
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(200., 60., 1.)?)?;
     let status = ui.signal(String::new());
     let target = Target {
@@ -682,7 +682,7 @@ fn cards_line_up_and_contain_their_controls() -> Result<(), Error> {
         narrowest.extend(widths);
     }
     // Every card's cells are the theme's cell width, or wider.
-    let ui = Runtime::new();
+    let ui = crate::test_runtime();
     let theme = ui.theme();
     let diameter = theme
         .metrics(theme.density()?)?
@@ -1136,7 +1136,7 @@ fn mount_frame(
     let kind = super::ModuleType::lookup(variant.into());
     let frame = crate::views::module_frame::ModuleFrame::new(
         ui,
-        crate::views::patch::chrome(title, &kind),
+        crate::views::patch::chrome(crate::icons::Icons::register(ui)?.as_ref(), title, &kind),
         content,
         &sockets(variant)?,
     )?;
@@ -1156,7 +1156,7 @@ fn contact_sheet() -> Result<(), Error> {
             continue;
         }
         let (song, node) = document(variant, &configuration)?;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(700., 1400., 1.)?)?;
         if std::env::var_os("STUDIO_LIGHT").is_some() {
             ui.theme().set_mode(pert_ui::ThemeMode::Light)?;
@@ -1225,7 +1225,7 @@ fn a_connected_register_input_links_from_its_stepper() -> Result<(), Error> {
         .push(json!({"id": "90", "from": {"node": envelope, "port": "out"}, "to": {"node": node, "port": "fm"}}));
     project["allocation"]["high_water"] = json!("100");
     let candidate: ProjectCandidate = serde_json::from_str(&project.to_string())?;
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1800., 1100., 1.)?)?;
     let root = crate::app::mount_workspace(&mut ui, Song::of(candidate)?)?;
     Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
@@ -1954,7 +1954,7 @@ fn tooltip_sheet() -> Result<(), Error> {
         let (_, configuration) = cases.iter().find(|(v, _)| *v == variant).ok_or("case")?;
         for anchor in anchors {
             let (song, node) = document(variant, configuration)?;
-            let mut ui = Runtime::new();
+            let mut ui = crate::test_runtime();
             ui.set_viewport(Viewport::new(900., 900., 1.)?)?;
             let mut live = Live::default();
             let module = synth_project_v2::authoring::presentation::module(variant);
@@ -1970,6 +1970,7 @@ fn tooltip_sheet() -> Result<(), Error> {
             let frame = crate::views::module_frame::ModuleFrame::new(
                 &ui,
                 crate::views::patch::chrome(
+                    crate::icons::Icons::register(&ui)?.as_ref(),
                     module.map_or(variant, |module| module.short_name),
                     &super::ModuleType::lookup(variant.into()),
                 ),
@@ -2237,7 +2238,7 @@ fn matrix_document_with(
 
 /// Mounts a matrix's card within its graph, as the instrument canvas does.
 fn mount_in_graph(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted, Error> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1000., 4000., 1.)?)?;
     let mut live = Live::default();
     let graph = song.borrow().core.snapshot().document().data().instruments[0]
@@ -2717,7 +2718,7 @@ fn contact_sheet_matrix() -> Result<(), Error> {
         show: None,
         edit: None,
     };
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(700., 1400., 1.)?)?;
     if std::env::var_os("STUDIO_LIGHT").is_some() {
         ui.theme().set_mode(pert_ui::ThemeMode::Light)?;

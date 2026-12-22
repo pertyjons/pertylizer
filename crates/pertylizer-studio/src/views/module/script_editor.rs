@@ -503,7 +503,7 @@ mod editor_tests {
         let graph = snapshot.document().data().master.effects.clone();
         let names = PatchNames::new(&graph.nodes).map_err(|e| e.to_string())?;
         let node = project.script;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(420., 760., 1.)?)?;
         let generation = ui.signal(0);
         let saved = Rc::new(RefCell::new(Vec::new()));

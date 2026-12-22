@@ -222,7 +222,7 @@ pub(crate) fn instrument(
             show,
             edit: edit.clone(),
         };
-        let chrome = chrome(name, &spec.kind);
+        let chrome = chrome(&navigation.icons, name, &spec.kind);
         let panel = module::panel(ui, &owner, spec, name, links, Some(&scope), &mut scene.live)?;
         let frame = scene.frame(ui, id, chrome, panel, &node_sockets)?;
         for socket in &node_sockets {

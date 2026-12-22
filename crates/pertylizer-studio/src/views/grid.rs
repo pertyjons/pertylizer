@@ -232,7 +232,9 @@ pub(crate) fn canvas(
     for (id, spec, title) in specs {
         let ports = sockets.remove(&id).ok_or("Missing grid sockets")?;
         let output = matches!(grid,Grid::Notes(g) if g.output==NoteGridOutput::Node(id));
-        let chrome = spec.kind.chrome(&title, output.then_some("Output"));
+        let chrome = spec
+            .kind
+            .chrome(&navigation.icons, &title, output.then_some("Output"));
         let links = scene.links(id, &ports, navigation, |node| {
             categories.get(&node).copied()
         });

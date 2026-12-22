@@ -14,12 +14,16 @@ use synth_project_v2::{
 
 use synth_project_v2::authoring::parameter_domains;
 
-pub(super) fn chrome(title: &str, kind: &super::module::ModuleType) -> Chrome {
+pub(super) fn chrome(
+    icons: &crate::icons::Icons,
+    title: &str,
+    kind: &super::module::ModuleType,
+) -> Chrome {
     // A type without any route cannot be heard whatever its settings.
     let mut fields = parameter_domains::fields(kind.variant()).peekable();
     let silent = fields.peek().is_some()
         && fields.all(|field| field.playback_route.starts_with("Unavailable"));
-    kind.chrome(title, silent.then_some("No playback route yet"))
+    kind.chrome(icons, title, silent.then_some("No playback route yet"))
 }
 
 /// The saved layout entries of one instrument's modules.

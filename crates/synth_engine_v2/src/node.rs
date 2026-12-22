@@ -471,9 +471,9 @@ pub(crate) struct NodeDescriptor<'a> {
 
 /// An amplifier's control port, which is its second input.
 pub const AMPLIFIER_CONTROL: crate::ir::PortId = crate::ir::PortId::new(1);
-/// The stereo left audio input port on a [`VOICE_AMPLIFIER`].
+/// The stereo left audio input port on a voice amplifier.
 pub const AMPLIFIER_IN_L: crate::ir::PortId = crate::ir::PortId::new(2);
-/// The stereo right audio input port on a [`VOICE_AMPLIFIER`].
+/// The stereo right audio input port on a voice amplifier.
 pub const AMPLIFIER_IN_R: crate::ir::PortId = crate::ir::PortId::new(3);
 /// Pre-evaluated input-slice indices bound to the named amplifier ports above so hot
 /// kernels address ports symbolically without calling cold accessors.

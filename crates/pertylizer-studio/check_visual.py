@@ -57,6 +57,8 @@ def revisions():
     """Identify local build inputs without copying source text or project files."""
     yield git("rev-parse", "HEAD")
     paths = ("*.rs", "Cargo.toml", "*/Cargo.toml", "Cargo.lock", ".cargo/*",
+             "crates/pertylizer-studio/assets/pertylizer-font/*.ttf",
+             "crates/pertylizer-studio/tests/fonts/*.ttf",
              "crates/pertylizer-studio/visual/*.png", "crates/pertylizer-studio/check_*.py",
              "crates/pertylizer-studio/ui_report.css", "crates/pertylizer-studio/src/*")
     changed = git("diff", "--no-renames", "--name-only", "-z", "HEAD", "--", *paths)

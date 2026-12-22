@@ -18,17 +18,20 @@ serde = { version = "1.0.230", features = ["derive"] }
 tokio-util = "0.7"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }
 serde_json.workspace = true
-pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "8e03fd1cec1075201357b21f22e141fc3cba36bc", features = ["cpu"] }
-pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "8e03fd1cec1075201357b21f22e141fc3cba36bc", features = ["document"] }
-pert-ui-material-icons = { git = "https://github.com/pertyjons/pert-ui.git", rev = "8e03fd1cec1075201357b21f22e141fc3cba36bc" }
+pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "1aa24762230e3e913296ec48660f5d5f7ddc5f28", features = ["cpu"] }
+pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "1aa24762230e3e913296ec48660f5d5f7ddc5f28", features = ["document"] }
 synth_core_v2 = { path = "../synth_core_v2" }
 synth_project_v2 = { path = "../synth_project_v2" }
 synth_v1_import = { path = "../synth_v1_import" }
 synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }
 synth_script_v2 = { path = "../synth_script_v2" }
+fontdb = { version = "0.23", default-features = false, features = ["fs", "fontconfig"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { workspace = true, features = ["event", "fs", "pipe"] }
+
+[dev-dependencies]
+pert-ui-noto = { git = "https://github.com/pertyjons/pert-ui.git", rev = "1aa24762230e3e913296ec48660f5d5f7ddc5f28" }
 
 [lints]
 workspace = true

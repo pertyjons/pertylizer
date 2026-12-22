@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn pin_uses_ids_and_unpin_resumes_the_last_eligible_choice()
     -> Result<(), Box<dyn std::error::Error>> {
-        let ui = Runtime::new();
+        let ui = crate::test_runtime();
         let a = InstrumentId::try_from(23)?;
         let b = InstrumentId::try_from(25)?;
         let context = Instruments::new(

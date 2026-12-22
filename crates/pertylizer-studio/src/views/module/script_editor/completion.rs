@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn calls_preserve_existing_arguments_and_complete_inside_words() -> Result<(), Error> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(420., 240., 1.)?)?;
         let doc = ui.signal(TextDocument::new("")?);
         let editor = document_editor(doc.clone(), Dialect::Audio, Vec::new());
@@ -253,7 +253,7 @@ mod tests {
     fn backspace_refreshes_members_only_while_open() -> Result<(), Box<dyn std::error::Error>> {
         use pert_ui::testing::Driver;
         for (dismiss, expected) in [(false, "out.left"), (true, "out.\n")] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::test_runtime();
             ui.set_viewport(Viewport::new(420., 160., 1.)?)?;
             let doc = ui.signal(TextDocument::new("")?);
             let editor = document_editor(doc.clone(), Dialect::Audio, Vec::new());
@@ -276,7 +276,7 @@ mod tests {
     fn short_popup_reaches_the_last_functions() -> Result<(), Box<dyn std::error::Error>> {
         use pert_ui::testing::Driver;
         for (steps, expected) in [(8, "out = slew()"), (9, "out = sah()")] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::test_runtime();
             ui.set_viewport(Viewport::new(420., 100., 1.)?)?;
             let doc = ui.signal(TextDocument::new("")?);
             let editor = document_editor(doc.clone(), Dialect::Audio, Vec::new())

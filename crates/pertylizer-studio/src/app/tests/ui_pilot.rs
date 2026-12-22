@@ -63,7 +63,7 @@ impl Lab {
         )
     }
     fn at(viewport: Viewport, zoom: pert_ui::UiZoom, mode: pert_ui::ThemeMode) -> Checked<Self> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(viewport)?;
         ui.ui_settings().set_zoom(zoom)?;
         ui.theme().set_mode(mode)?;

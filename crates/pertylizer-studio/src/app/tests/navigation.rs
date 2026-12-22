@@ -7,7 +7,7 @@ use super::*;
 use synth_project_v2::authoring::operations::{DeleteEntity, ProjectOperation};
 
 fn example() -> Result<(Runtime, WidgetId, Rc<Session>), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
     let commands = commands::Commands::new(&mut ui)?;
     let owner = Rc::new(std::cell::RefCell::new(
@@ -167,7 +167,7 @@ fn placement_round_trip() -> TestResult {
 
 #[test]
 fn resized_workspace() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     let root = lab(&mut ui)?;
     let find = |ui: &Runtime, key: &str| {
         ui.find_descendant(&root, key)?
@@ -177,12 +177,7 @@ fn resized_workspace() -> TestResult {
         for zoom in [1., 1.25] {
             ui.set_viewport(Viewport::new(w, h, 1.)?)?;
             ui.ui_settings().set_zoom(pert_ui::UiZoom::new(zoom)?)?;
-            for toggle in [
-                "toggle-keyboard",
-                "toggle-note-history",
-                "toggle-keyboard",
-                "toggle-note-history",
-            ] {
+            for toggle in ["Keyboard", "Note history", "Keyboard", "Note history"] {
                 Driver::new(&mut ui).settle()?;
                 let screen =
                     pert_ui::Rect::new(0., 0., ui.viewport().width(), ui.viewport().height())?;
@@ -221,12 +216,12 @@ fn resized_workspace() -> TestResult {
                 click_row(&mut ui, &sidebar)?;
                 click_row(&mut ui, &sidebar)?;
                 assert_eq!(canvas_trace(&ui)?.1, "node-42");
-                for key in [
-                    "toggle-keyboard",
-                    "toggle-note-history",
-                    "status-bar",
-                    "status-help",
-                ] {
+                let stripe = global_tools::stripe(&ui, &root)?;
+                let buttons = ui.bounds(&stripe)?.ok_or("stripe")?;
+                let status = ui.bounds(&find(&ui, "status-bar")?)?.ok_or("status")?;
+                assert!(buttons.y() + buttons.height() <= status.y() + 0.01);
+                assert_eq!(buttons.intersection(screen), buttons);
+                for key in ["status-bar", "status-help"] {
                     let area = ui.bounds(&find(&ui, key)?)?.ok_or("footer control")?;
                     assert!(area.width() > 0. && area.height() > 0.);
                     assert_eq!(area.intersection(screen), area, "{key} {w} {zoom}");
@@ -235,7 +230,7 @@ fn resized_workspace() -> TestResult {
                     ui.inspect().components.iter().any(|c| {
                         c.visible
                             && c.key
-                                == if toggle == "toggle-keyboard" {
+                                == if toggle == "Keyboard" {
                                     "piano-keys"
                                 } else {
                                     "note-plot"
@@ -243,10 +238,12 @@ fn resized_workspace() -> TestResult {
                     })
                 };
                 let before = visible(&ui);
-                let id = find(&ui, toggle)?;
-                ui.focus(&id)?;
+                ui.focus(&stripe)?;
                 let mut driver = Driver::new(&mut ui);
-                assert!(driver.semantics(&id)?.name.is_some());
+                driver.key(KeyCode::Home)?;
+                if toggle == "Note history" {
+                    driver.key(KeyCode::ArrowRight)?;
+                }
                 driver.key(KeyCode::Space)?;
                 driver.settle()?;
                 assert_ne!(before, visible(&ui), "{toggle} at {w} {zoom}");
@@ -262,7 +259,7 @@ fn graph_links_return_to_the_binding_owner() -> TestResult {
         .join("../../assets/examples/native-projects/Chrome & Graph Teaching Demo.ptz.zip");
     let song = crate::song::Song::open_native(&path).map_err(crate::document::app_error)?;
     let owner = Rc::new(std::cell::RefCell::new(song));
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
     let commands = commands::Commands::new(&mut ui)?;
     let root = mount_with_commands(
@@ -450,5 +447,163 @@ fn stale_window_does_not_block_recovery() -> TestResult {
     request.complete(pert_ui::PresentationStatus::Presented(ui.primary_window()))?;
     Driver::new(&mut ui).settle()?;
     assert_eq!(ui.native_windows().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn appearance_menu_and_status_controls_share_runtime_settings() -> TestResult {
+    use pert_ui::{Density, ThemeMode, UiZoom};
+    let mut ui = crate::test_runtime();
+    let root = lab(&mut ui)?;
+    let footer = ui
+        .find_descendant(&root, "status-bar")?
+        .ok_or("status bar")?;
+    let click = |ui: &mut Runtime, key: &str| -> TestResult {
+        let button = ui.find_descendant(&footer, key)?.ok_or("zoom button")?;
+        let mut driver = Driver::new(ui);
+        driver.click(&button)?;
+        driver.settle()?;
+        Ok(())
+    };
+    let zoom = ui.ui_settings();
+    click(&mut ui, "zoom-in")?;
+    assert_eq!(zoom.zoom()?, UiZoom::new(1.1)?);
+    choose(&mut ui, "Zoom in")?;
+    let value = ui
+        .find_descendant(&footer, "zoom-value")?
+        .ok_or("zoom percentage")?;
+    assert_eq!(
+        Driver::new(&mut ui).semantics(&value)?.name.as_deref(),
+        Some("125%")
+    );
+    click(&mut ui, "zoom-out")?;
+    assert_eq!(zoom.zoom()?, UiZoom::new(1.1)?);
+    choose(&mut ui, "Reset zoom (1:1)")?;
+    assert_eq!(zoom.zoom()?, UiZoom::default());
+    choose(&mut ui, "Zoom out")?;
+    assert_eq!(zoom.zoom()?, UiZoom::new(0.9)?);
+    click(&mut ui, "zoom-reset")?;
+    assert_eq!(zoom.zoom()?, UiZoom::default());
+    for (name, mode) in [("Light", ThemeMode::Light), ("Dark", ThemeMode::Dark)] {
+        choose(&mut ui, name)?;
+        assert_eq!(ui.theme().mode()?, mode);
+    }
+    for (name, density) in [
+        ("Compact", Density::Compact),
+        ("Comfortable", Density::Comfortable),
+        ("Standard", Density::Standard),
+    ] {
+        choose(&mut ui, name)?;
+        assert_eq!(ui.theme().density()?, density);
+    }
+    ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
+    zoom.set_zoom(UiZoom::MAX)?;
+    Driver::new(&mut ui).settle()?;
+    click(&mut ui, "zoom-reset")?;
+    assert_eq!(zoom.zoom()?, UiZoom::default());
+    Ok(())
+}
+
+fn choose(ui: &mut Runtime, name: &str) -> TestResult {
+    let mut driver = Driver::new(ui);
+    for key in [
+        KeyCode::F10,
+        KeyCode::Home,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowDown,
+        KeyCode::Home,
+        KeyCode::ArrowRight,
+        KeyCode::Home,
+    ] {
+        driver.key(key)?;
+    }
+    let menu = ui.focused().ok_or("appearance")?;
+    let mut driver = Driver::new(ui);
+    let steps = driver
+        .semantics(&menu)?
+        .items
+        .iter()
+        .filter(|item| !item.disabled)
+        .position(|item| item.name.as_deref() == Some(name))
+        .ok_or_else(|| format!("Missing {name}"))?;
+    for _ in 0..steps {
+        driver.key(KeyCode::ArrowDown)?;
+    }
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    Ok(())
+}
+
+#[test]
+fn appearance_fonts_preview_cancel_apply_and_restore() -> TestResult {
+    use pert_ui::FontRole;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
+    let commands = commands::Commands::new(&mut ui)?;
+    commands.preferences.fixture_fonts();
+    let owner = Rc::new(std::cell::RefCell::new(
+        crate::song::Song::connection_lab().map_err(crate::document::app_error)?,
+    ));
+    let root = mount_with_commands(
+        &mut ui,
+        owner,
+        None,
+        None,
+        "fonts-test".into(),
+        commands,
+        None,
+    )?;
+    Driver::new(&mut ui).settle()?;
+    let body = ui.fonts().default_font(FontRole::Body)?;
+    let mono = ui.fonts().default_font(FontRole::Monospace)?;
+    let click = |ui: &mut Runtime, key: &str| -> TestResult {
+        let button = ui
+            .find_descendant(&root, key)?
+            .ok_or_else(|| format!("missing {key}"))?;
+        let mut driver = Driver::new(ui);
+        driver.click(&button)?;
+        driver.settle()?;
+        Ok(())
+    };
+    let pick = |ui: &mut Runtime, key: &str, name: &str| -> TestResult {
+        click(ui, key)?;
+        let mut driver = Driver::new(ui);
+        driver.type_text(name)?;
+        driver.key(KeyCode::Enter)?;
+        driver.settle()?;
+        Ok(())
+    };
+    choose(&mut ui, "Fonts…")?;
+    pick(&mut ui, "choose-interface", "Noto Sans")?;
+    assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
+    if let Some(dir) = std::env::var_os("STUDIO_FONT_PREVIEW") {
+        ui.set_capture_support(true);
+        let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::window(
+            &ui.primary_window(),
+        )));
+        ui.flush(ui.now())?;
+        CpuRenderer::new().serve_captures(&mut ui);
+        std::fs::write(
+            std::path::PathBuf::from(dir).join("fonts.png"),
+            pending.try_reply()?.value?.image.encode_png(),
+        )?;
+    }
+    click(&mut ui, "cancel-fonts")?;
+    choose(&mut ui, "Fonts…")?;
+    pick(&mut ui, "choose-monospace", "Noto Sans Mono")?;
+    click(&mut ui, "apply-fonts")?;
+    assert_ne!(mono, ui.fonts().default_font(FontRole::Monospace)?);
+    assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
+    choose(&mut ui, "Fonts…")?;
+    pick(&mut ui, "choose-interface", "Noto Sans")?;
+    click(&mut ui, "apply-fonts")?;
+    assert_ne!(body, ui.fonts().default_font(FontRole::Body)?);
+    choose(&mut ui, "Fonts…")?;
+    click(&mut ui, "restore-fonts")?;
+    click(&mut ui, "apply-fonts")?;
+    assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
+    assert_eq!(mono, ui.fonts().default_font(FontRole::Monospace)?);
     Ok(())
 }

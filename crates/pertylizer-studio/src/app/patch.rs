@@ -3,12 +3,12 @@ use super::{SongOwner, context::Instruments, palette, workspace::Navigation};
 use crate::components::panels::{Browser, editor};
 use crate::views::{outline, patch};
 use pert_ui::{
-    Icon, ListSelection, RegionLayout, SelectionMode, ToolEdge, ToolWindow, Tree, TreeController,
+    ListSelection, RegionLayout, SelectionMode, ToolEdge, ToolWindow, Tree, TreeController,
     TreeSource, prelude::*,
 };
 use std::rc::Rc;
 pub(super) const PATCH_HELP: [&str; 4] = [
-    "Right-click the background to add a module",
+    "Right-click the background and choose New to add a module",
     "Drag module titles to move modules",
     "Middle-drag or scroll the wheel to pan",
     "Ctrl/Cmd+wheel to zoom · Home to reset · Esc to cancel",
@@ -33,6 +33,7 @@ pub(super) fn build(
     let instrument_selection = ListSelection::new(ui, SelectionMode::Single);
     let panels = pert_ui::ToolWindowController::new();
     let navigation = outline::ModuleNavigation {
+        icons: nav.icons.clone(),
         selection: selection.clone(),
         locate: ui.signal(None),
         trace: ui.signal(None),
@@ -86,7 +87,7 @@ pub(super) fn build(
                 panels.expand("script").map(|_| ())
             })
         };
-        let canvas = patch::instrument(
+        let mut canvas = patch::instrument(
             ui,
             owner.clone(),
             instrument,
@@ -98,6 +99,8 @@ pub(super) fn build(
             },
         )
         .map_err(pert_ui::ApplicationError::from)?;
+        let actions = ui.signal(None);
+        canvas.patch_tools(actions.clone());
         let modules = Rc::new(std::cell::RefCell::new(canvas.modules()));
         editors.insert(
             key.clone(),
@@ -113,6 +116,7 @@ pub(super) fn build(
                 .map_err(pert_ui::ApplicationError::from)?,
                 modules: modules.clone(),
                 memory: canvas.session(),
+                actions,
                 edit,
             },
         );
@@ -131,7 +135,7 @@ pub(super) fn build(
         .find(|i| Some(&i.key) == default.as_ref())
         .map(|item| pert_ui::ListSource::new(item.modules.borrow().clone()))
         .unwrap_or_else(|| pert_ui::ListSource::new(outline::Modules::default()));
-    let instrument_tree = outline::instruments(&inventory);
+    let instrument_tree = outline::instruments(&nav.icons, &inventory);
     let groups = pert_ui::TreeItems::roots(&instrument_tree);
     let instruments = TreeController::new(
         ui,
@@ -190,6 +194,9 @@ pub(super) fn build(
     let revision = ui.signal(snapshot.revision().ordinal());
     let (inspector, follow) =
         super::inspector::panel(ui, &projection, &context, revision.read_only())?;
+    if !projection.instruments.is_empty() {
+        canvases.push(patch_toolbar(&projection));
+    }
     let canvas = InstrumentViews {
         follow,
         children: canvases,
@@ -228,7 +235,7 @@ pub(super) fn build(
                     "instruments",
                     "Instruments",
                     instrument_tree.key("instrument-tree"),
-                    Icon::Tune,
+                    nav.icons.piano.clone(),
                 )
                 .expanded(true),
         )
@@ -238,7 +245,7 @@ pub(super) fn build(
                     "modules",
                     "Modules",
                     module_list.key("module-tree"),
-                    Icon::Folder,
+                    nav.icons.synth_module.clone(),
                 )
                 .group(pert_ui::StripeGroup::End)
                 .expanded(true),
@@ -247,7 +254,7 @@ pub(super) fn build(
         .window(
             ToolWindow::new("script", "Script", script_editor)
                 .edge(ToolEdge::Right)
-                .icon(Icon::Edit)
+                .icon(nav.icons.module("script"))
                 .extent(Length::new(420.0)?),
         );
     let help = heading
@@ -277,7 +284,7 @@ pub(super) fn build(
         }
     });
     let panel_label = "Hide or restore Instruments and Modules";
-    let toggle = Button::icon(nav.icons.icon("view_sidebar")?, panel_label, move |_| {
+    let toggle = Button::icon(nav.icons.sidebar_left.clone(), panel_label, move |_| {
         let pair = [
             ("instruments", pert_ui::StripeGroup::Start),
             ("modules", pert_ui::StripeGroup::End),
@@ -352,7 +359,19 @@ impl pert_ui::component::Component for InstrumentViews {
     ) -> Result<(), RuntimeError> {
         self.follow.open()
     }
+    fn stacks_children(&self) -> bool {
+        true
+    }
+    fn child_stacking_priority(&self, key: &str) -> i32 {
+        i32::from(key == "patch-tools")
+    }
     fn child_visible(&self, key: &str) -> bool {
+        if key == "patch-tools" {
+            return self
+                .selected
+                .as_ref()
+                .is_some_and(|key| key.starts_with("instrument-"));
+        }
         self.selected.as_deref() == Some(key.strip_prefix("slot-").unwrap_or(key))
     }
     fn measure(
@@ -371,8 +390,92 @@ impl pert_ui::component::Component for InstrumentViews {
         size: Size,
     ) -> Result<(), RuntimeError> {
         for i in 0..cx.len() {
-            cx.place(i, pert_ui::Rect::from_size(size))?;
+            let rect = if cx.measurement().key(i)? == "patch-tools" {
+                let tools = cx.measure(i, pert_ui::component::Constraints::default())?;
+                pert_ui::Rect::new(
+                    (size.width() - tools.width() - 8.).max(0.),
+                    8.,
+                    tools.width(),
+                    tools.height(),
+                )?
+            } else {
+                pert_ui::Rect::from_size(size)
+            };
+            cx.place(i, rect)?;
         }
         Ok(())
     }
+}
+
+fn patch_toolbar(palette: &Rc<palette::Palette>) -> Element {
+    use crate::views::graph::PatchAction;
+    use pert_ui::{ColorRole, Tooltip};
+    let zoom = |action: PatchAction| {
+        let palette = palette.clone();
+        move |_: &mut pert_ui::EventContext| {
+            if let Some(key) = palette.active.get()?
+                && let Some(editor) = palette.instruments.get(&key)
+            {
+                editor.actions.set(Some(action.clone()))?;
+            }
+            Ok(())
+        }
+    };
+    let icons = &palette.icons;
+    let arrange = palette.clone();
+    let controls = Row::new([
+        Tooltip::new(
+            Button::icon(
+                icons.zoom_out.clone(),
+                "Zoom out",
+                zoom(PatchAction::ZoomOut),
+            )
+            .frameless()
+            .key("patch-zoom-out"),
+            "Zoom out",
+        )
+        .key("out-help"),
+        Tooltip::new(
+            Button::icon(icons.zoom_in.clone(), "Zoom in", zoom(PatchAction::ZoomIn))
+                .frameless()
+                .key("patch-zoom-in"),
+            "Zoom in",
+        )
+        .key("in-help"),
+        Tooltip::new(
+            Button::icon(
+                icons.zoom_actual_size.clone(),
+                "Reset patch zoom (1:1)",
+                zoom(PatchAction::ActualSize),
+            )
+            .frameless()
+            .key("patch-zoom-reset"),
+            "Reset patch zoom to 100%",
+        )
+        .key("reset-help"),
+        Tooltip::new(
+            Button::icon(icons.auto_arrange.clone(), "Auto arrange", move |_| {
+                if let Some(key) = arrange.active.get()?
+                    && let Some(editor) = arrange.instruments.get(&key)
+                {
+                    let result = arrange.arrange(editor);
+                    arrange.action_status.set(match result {
+                        Ok(()) => String::new(),
+                        Err(error) => format!("Could not arrange modules. {error}"),
+                    })?;
+                }
+                Ok(())
+            })
+            .frameless()
+            .key("patch-auto-arrange"),
+            "Auto arrange modules",
+        )
+        .key("arrange-help"),
+    ])
+    .gap(0)
+    .key("controls");
+    pert_ui::Container::new(controls)
+        .background_role(ColorRole::SurfaceContainer)
+        .border_role(ColorRole::Outline)
+        .key("patch-tools")
 }

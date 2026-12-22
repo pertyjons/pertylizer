@@ -580,11 +580,11 @@ mod tests {
     fn read_only_parameter_stays_focusable_and_refuses_edits()
     -> Result<(), Box<dyn std::error::Error>> {
         use pert_ui::{
-            Element, KeyCode, Runtime, Viewport,
+            Element, KeyCode, Viewport,
             parameter::{ParameterId, ParameterSpec},
             testing::Driver,
         };
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
         let spec = ParameterSpec::new("Rate", 0.0, f32::MAX, 1.0)?.read_only();
         let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "rate")?, spec)?;

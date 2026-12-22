@@ -20,7 +20,13 @@ pub(crate) enum Browser {
 }
 
 impl Browser {
-    pub(crate) fn window(self, key: &str, title: &str, body: Element, icon: Icon) -> ToolWindow {
+    pub(crate) fn window(
+        self,
+        key: &str,
+        title: &str,
+        body: Element,
+        icon: impl Into<pert_ui::IconSource>,
+    ) -> ToolWindow {
         let width = match self {
             Self::Graph => 224,
             Self::Timeline => 200,
@@ -29,4 +35,15 @@ impl Browser {
             .icon(icon)
             .extent(width.into())
     }
+}
+
+/// Match the adjacent panel menu and hide actions.
+pub(crate) fn header_action(
+    key: &'static str,
+    icon: Icon,
+    name: &'static str,
+    action: impl FnMut(&mut pert_ui::EventContext) -> Result<(), RuntimeError> + 'static,
+) -> Element {
+    let button = Button::icon(icon, name, action).frameless().key(key);
+    pert_ui::Tooltip::new(button, name).key(format!("{key}-help"))
 }

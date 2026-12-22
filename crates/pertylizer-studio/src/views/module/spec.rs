@@ -49,7 +49,12 @@ impl ModuleType {
         &self.variant
     }
 
-    pub(in crate::views) fn chrome(&self, title: &str, notice: Option<&str>) -> Chrome {
+    pub(in crate::views) fn chrome(
+        &self,
+        icons: &crate::icons::Icons,
+        title: &str,
+        notice: Option<&str>,
+    ) -> Chrome {
         let category = self.info.map(|m| m.category);
         let mut status = category.map_or("Module", |c| c.name()).to_owned();
         if let Some(text) = notice {
@@ -58,6 +63,7 @@ impl ModuleType {
         }
         Chrome {
             title: title.to_owned(),
+            icon: icons.module(self.variant()),
             category,
             about: self.info.map_or_else(
                 || self.variant.clone(),

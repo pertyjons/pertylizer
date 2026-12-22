@@ -27,6 +27,7 @@ use synth_project_v2::{
 };
 
 pub(super) struct InstrumentEditor {
+    pub actions: Signal<Option<crate::views::graph::PatchAction>>,
     pub song: Rc<RefCell<Song>>,
     pub id: InstrumentId,
     pub settings: super::inspector::instrument::Settings,
@@ -45,7 +46,7 @@ pub(super) struct Roster {
 }
 
 pub(crate) struct Palette {
-    pub(super) icons: pert_ui_material_icons::MaterialIcons,
+    pub(super) icons: Rc<crate::icons::Icons>,
     pub navigation: crate::views::outline::ModuleNavigation,
     pub(super) roster: Roster,
     pub(super) action_status: Signal<String>,
@@ -116,13 +117,13 @@ pub(super) fn catalogue(maps: &[synth_project_v2::sampling::SampleMap]) -> Vec<P
 /// The edits that save an instrument's module positions as the canvas shows
 /// them. `added` is a module that an earlier operation of the same edit adds.
 fn placement(
-    editor: &InstrumentEditor,
+    memory: &CanvasMemory<synth_project_v2::authoring::operations::GraphConnection>,
     data: &ProjectCandidate,
     instance: &InstrumentInstance,
     added: Option<(GraphTarget, Point)>,
 ) -> Result<Vec<ProjectOperation>, Error> {
     let saved = crate::views::patch::saved_positions(data, instance);
-    let mut edits = editor.memory.position_edits(&saved, |node, position| {
+    let mut edits = memory.position_edits(&saved, |node, position| {
         let graph = [&instance.patch.graph, &instance.channel.inserts]
             .into_iter()
             .find(|graph| graph.nodes.iter().any(|n| n.id == node))?;
@@ -136,7 +137,7 @@ fn placement(
         edits.push(ProjectOperation::Editor(EditorEdit::SetNodePosition {
             graph,
             node: NodeTarget::AddedBy(OperationPosition::new(0)),
-            position: editor.memory.saved_at(point)?,
+            position: memory.saved_at(point)?,
         }));
     }
     Ok(edits)
@@ -168,7 +169,8 @@ impl Palette {
             }
         }
         if regrouped {
-            let outline = crate::views::outline::instruments(&self.roster.items.borrow());
+            let outline =
+                crate::views::outline::instruments(&self.icons, &self.roster.items.borrow());
             let groups = pert_ui::TreeItems::roots(&outline);
             let present = pert_ui::TreeItems::roots(&*self.roster.shown.borrow());
             self.roster.shown.replace(outline.clone());
@@ -179,6 +181,42 @@ impl Palette {
             }
         }
         outcome
+    }
+
+    pub(super) fn arrange(&self, editor: &InstrumentEditor) -> Result<(), Error> {
+        let snapshot = editor.song.borrow().core.snapshot();
+        let data = snapshot.document().data();
+        let instance = data
+            .instruments
+            .iter()
+            .find(|item| item.id == editor.id)
+            .ok_or("Instrument removed")?;
+        let edges = instance
+            .patch
+            .graph
+            .edges
+            .iter()
+            .chain(&instance.channel.inserts.edges)
+            .map(|edge| (edge.from.node, edge.to.node));
+        let inserts = instance
+            .channel
+            .insert_order
+            .windows(2)
+            .map(|pair| (pair[0], pair[1]));
+        let positions = editor.memory.arranged(edges.chain(inserts))?;
+        // Commit the entire proposal before moving any live card.
+        let proposed = editor.memory.fork();
+        for &(id, point) in &positions {
+            proposed.place_at(id, point);
+        }
+        let edits = placement(&proposed, data, instance, None)?;
+        if !edits.is_empty() {
+            crate::document::apply_all(&mut editor.song.borrow_mut(), AtomicEdit::new(edits))?;
+        }
+        editor
+            .actions
+            .set(Some(crate::views::graph::PatchAction::Arrange(positions)))?;
+        Ok(())
     }
 
     /// Saves where the canvas shows an instrument's modules.
@@ -194,7 +232,7 @@ impl Palette {
             .iter()
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
-        let edits = placement(editor, data, instance, None)?;
+        let edits = placement(&editor.memory, data, instance, None)?;
         if edits.is_empty() {
             return Ok(());
         }
@@ -279,7 +317,7 @@ impl Palette {
                 (Err(_), Ok(plan)) => {
                     spot = position.or(editor.memory.free_spot()?);
                     let added = spot.map(|spot| (GraphTarget::Existing(voice.id), spot));
-                    let edits = placement(editor, data, instance, added)?;
+                    let edits = placement(&editor.memory, data, instance, added)?;
                     routed = Some(crate::matrix::apply(&mut song, plan, edits)?);
                 }
                 (Err(reason), Err(crate::matrix::NoRoute::Ineligible)) => {
@@ -320,7 +358,7 @@ impl Palette {
                 },
             }];
             let added = spot.map(|spot| (GraphTarget::Existing(graph), spot));
-            edits.extend(placement(editor, data, instance, added)?);
+            edits.extend(placement(&editor.memory, data, instance, added)?);
             crate::document::apply_all(&mut song, AtomicEdit::new(edits))?;
         }
         let updated = song.core.snapshot();
@@ -696,6 +734,7 @@ impl Palette {
             },
         )?;
         canvas.restore_session(editor.memory.clone())?;
+        canvas.patch_tools(editor.actions.clone());
         let modules = canvas.modules();
         let visible = self.active.get()?.as_deref() == Some(key);
         if visible {
@@ -752,17 +791,25 @@ impl Palette {
                     })?;
                     Ok(())
                 });
+                let item = item.leading_icon(self.icons.module(&entry.key));
                 items.push(if entry.disabled {
                     item.disabled()
                 } else {
                     item
                 });
             }
-            groups.push(MenuItem::submenu(category.name(), category.name(), items));
+            groups.push(
+                MenuItem::submenu(category.name(), category.name(), items)
+                    .leading_icon(self.icons.category(category)),
+            );
         }
         Ok(Element::new(
             "module-context",
-            pert_ui::ContextMenu::new(ui, canvas, groups)?,
+            pert_ui::ContextMenu::new(
+                ui,
+                canvas,
+                vec![MenuItem::submenu("new", "New", groups).leading_icon(pert_ui::Icon::Add)],
+            )?,
         ))
     }
 
@@ -811,6 +858,7 @@ impl Palette {
             }
             Ok(())
         })
+        .leading_icon(pert_ui::Icon::Add)
         .key("add-module");
         let open_edges = picker.clone();
         let state = palette.clone();
@@ -873,10 +921,11 @@ impl Palette {
             }
             open_edges.open(items)
         })
+        .leading_icon(palette.icons.patch_cable.clone())
         .key("connections");
         let state = palette.clone();
         let open_reset = picker.clone();
-        let icon = palette.icons.icon("restart_alt")?;
+        let icon = palette.icons.reset_default.clone();
         let selected_module = state.selection.active().map(|key| {
             key.as_deref()
                 .is_some_and(|path| crate::views::graph::selection_node(path).is_some())

@@ -1812,7 +1812,7 @@ mod tests {
         gate.fill(&mut [0.; 4], || None);
         assert!(next.diagnostic(String::new()).contains("2 missing"));
 
-        let ui = Runtime::new();
+        let ui = crate::test_runtime();
         let controller = Controller::new(
             &ui,
             song.core.snapshot(),
@@ -1838,7 +1838,7 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
         let snapshot = song.core.snapshot();
-        let ui = Runtime::new();
+        let ui = crate::test_runtime();
         let console = crate::console::Console::new(&ui);
         let controller = Controller::new(&ui, snapshot.clone(), &console)?;
         let gate = Arc::new(output::Gate::default());
@@ -1937,7 +1937,7 @@ mod tests {
 
     #[test]
     fn repeated_cutoff_values_require_a_fresh_receipt() -> Result<(), Box<dyn std::error::Error>> {
-        let ui = Runtime::new();
+        let ui = crate::test_runtime();
         let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
         let controller = Controller::new(
             &ui,
@@ -1993,7 +1993,7 @@ mod tests {
 
     #[test]
     fn stale_failure_cannot_clear_a_new_latch() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
         let controller = Controller::new(
             &ui,

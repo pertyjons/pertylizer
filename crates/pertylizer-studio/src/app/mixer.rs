@@ -293,6 +293,7 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
         meters.push((side, reading, bar));
     }
     let title_size = Size::new(136., 20.)?;
+    let icons = session.nav.icons.clone();
     let channels = Dynamic::new(bank.headers.read_only(), move |_, headers| {
         let strips = bank.strips.borrow();
         let mut row = Vec::new();
@@ -301,13 +302,15 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
             let Some(strip) = strips.get(&id) else {
                 continue;
             };
-            row.push(track_strip(&owner, &bank, h, strip, title_size));
+            row.push(track_strip(&icons, &owner, &bank, h, strip, title_size));
         }
         if row.is_empty() {
             row.push(Label::new("Add an instrument track in Arrangement.").key("empty"));
         }
         let mut master = vec![
-            Label::new("Master").key("name"),
+            Label::new("Master")
+                .leading_icon(icons.master_track.clone())
+                .key("name"),
             Label::new("Peak · dBFS")
                 .style(TextStyle::Caption)
                 .key("scale"),
@@ -337,6 +340,7 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
 }
 
 fn track_strip(
+    icons: &crate::icons::Icons,
     owner: &SongOwner,
     bank: &Rc<Mixer>,
     h: &Header,
@@ -359,6 +363,11 @@ fn track_strip(
                 };
                 bank.status
                     .set(result.err().map_or_else(String::new, |e| e.to_string()))
+            })
+            .leading_icon(if key == "mute" {
+                icons.mute.clone()
+            } else {
+                icons.solo.clone()
             })
             .key(format!("{key}-{}", id.as_u64())),
         );

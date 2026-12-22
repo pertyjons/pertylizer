@@ -6,7 +6,7 @@ use crate::views::{
     ports::{Signal, SocketIndex},
 };
 use pert_ui::{
-    Button, IntoElement, ListSelection, Runtime, SelectionMode, ToolWindowController, Viewport,
+    Button, IntoElement, ListSelection, SelectionMode, ToolWindowController, Viewport,
     testing::Driver,
 };
 
@@ -26,9 +26,10 @@ impl Adapter for Links {
 #[test]
 fn added_cards_keep_distinct_sockets_and_reverse_drag_uses_editor_connection()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
     let navigation = ModuleNavigation {
+        icons: crate::icons::Icons::register(&ui)?,
         selection: ListSelection::new(&ui, SelectionMode::Single),
         locate: ui.signal(None),
         trace: ui.signal(None),
@@ -47,6 +48,7 @@ fn added_cards_keep_distinct_sockets_and_reverse_drag_uses_editor_connection()
         let frame = ModuleFrame::new(
             &ui,
             Chrome {
+                icon: navigation.icons.synth_module.clone(),
                 title,
                 category: None,
                 about: String::new(),

@@ -176,20 +176,12 @@ fn settings_with(
             SourceFrameCount::try_from(1).map_err(preparation)?,
         ),
     )?;
-    let clock = NoteClockSegmentCount::new(4096);
+    let (source, clock) = pattern_source_limits()?;
     let limits = NativeLimits {
         passes: SourcePassCount::new(4096),
         graph_nodes: NodeCount::measured(4096),
         graph_edges: EdgeCount::measured(8192),
-        source: NoteTransformLimits {
-            graph: NoteGridAnalysisLimits {
-                nodes: 4096.try_into().map_err(preparation)?,
-                edges: 8192.try_into().map_err(preparation)?,
-            },
-            sources: NoteSourceCount::new(65_536),
-            material: NoteMaterialCount::new(65_536),
-            work: NoteTransformWork::new(16_000_000),
-        },
+        source,
         clock,
         projection: ProjectionLimits {
             inputs: ProjectionInputCount::new(65_536),

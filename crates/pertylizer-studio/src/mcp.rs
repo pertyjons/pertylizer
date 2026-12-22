@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn wishlist_replace_root() -> Result<(), Error> {
         use pert_ui::prelude::*;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
         let (endpoint, _server) = Endpoint::channel(&mut ui)?;
         let stale = ui.mount_tree(Label::new("Stale").key("old"))?;
@@ -439,7 +439,7 @@ mod tests {
 
     #[test]
     fn studio_card_and_mcp_share_the_document_and_revision() -> Result<(), Error> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let (endpoint, server) = Endpoint::channel(&mut ui)?;
         let tools = server.tools.list_all();
@@ -511,13 +511,8 @@ mod tests {
             Some(SemanticValue::Text("0.125".into()))
         );
         // Give the lower envelope card the full canvas height at 1280 × 820.
-        for key in ["toggle-keyboard", "toggle-note-history"] {
-            let toggle = ui
-                .find_descendant(&root, key)?
-                .ok_or("Global tool toggle")?;
-            Driver::new(&mut ui)
-                .click(&toggle)
-                .map_err(|e| e.to_string())?;
+        for title in ["Keyboard", "Note history"] {
+            crate::app::global_tools::click(&mut ui, &root, title).map_err(|e| e.to_string())?;
         }
         let mut driver = Driver::new(&mut ui);
         driver.settle().map_err(|e| e.to_string())?;

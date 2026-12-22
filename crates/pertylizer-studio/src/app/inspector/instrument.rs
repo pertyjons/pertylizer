@@ -74,7 +74,7 @@ pub(in crate::app) struct Settings {
     own_glide: Setting<bool>,
     glide: Number<f32>,
     transpose: Number<f32>,
-    keys: Setting<KeyRange>,
+    edit: Rc<Edit>,
     pair: Signal<pert_ui_extras::SliderRange>,
     low: Number<i64>,
     high: Number<i64>,
@@ -409,13 +409,7 @@ impl Settings {
                     Ok(set(i, P::Transpose(transpose)))
                 },
             )?,
-            keys: Setting::new(
-                ui,
-                e,
-                i,
-                |i| i.performance.key_range,
-                |_, i, range| Ok(set(i, P::KeyRange(range))),
-            ),
+            edit: Rc::clone(e),
             pair: ui.signal(super::key_range::interval(i.performance.key_range)?),
             low: Number::new(
                 ui,
@@ -606,8 +600,7 @@ impl Settings {
 
     /// Brings every control to the project's values.
     pub(in crate::app) fn follow(&self, instance: &InstrumentInstance) -> Result<(), RuntimeError> {
-        let all: [&dyn Follow; 35] = [
-            &self.keys,
+        let all: [&dyn Follow; 34] = [
             &self.name,
             &self.description,
             &self.category,
@@ -828,16 +821,21 @@ impl Settings {
                         .unit("st")
                         .key("value"),
                 ),
-                Property::new(
-                    "range",
-                    "Key range",
+                Property::new("range", "Key range", {
+                    let edit = Rc::clone(&self.edit);
                     super::key_range::slider(
                         ui,
-                        self.keys.clone(),
                         self.pair.clone(),
                         self.formats.key.clone(),
-                    )?,
-                ),
+                        move |keys| {
+                            edit.save(
+                                |i| i.performance.key_range,
+                                |_, i, range| Ok(set(i, P::KeyRange(range))),
+                                keys,
+                            )
+                        },
+                    )?
+                }),
                 key("lowest-key", "Lowest key", &self.low),
                 key("highest-key", "Highest key", &self.high),
                 tuning,
@@ -1023,6 +1021,37 @@ fn choice<T: Clone + Eq + 'static, L: Into<String>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_key_range_restores_the_slider_without_another_edit() -> Result<(), Error> {
+        use pert_ui::{Viewport, testing::Driver};
+        let mut ui = crate::test_runtime();
+        ui.set_viewport(Viewport::new(360., 80., 1.)?)?;
+        let held = KeyRange::new(key(48)?, key(72)?)?;
+        let range = super::super::key_range::interval(held)?;
+        let pair = ui.signal(range);
+        let attempts = Rc::new(std::cell::Cell::new(0));
+        let count = attempts.clone();
+        let slider = super::super::key_range::slider(
+            &ui,
+            pair.clone(),
+            Formats::new().key,
+            move |proposed| {
+                assert_ne!(proposed, held);
+                count.set(count.get() + 1);
+                Ok(Some(held))
+            },
+        )?;
+        let id = ui.mount_tree(slider)?;
+        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        ui.focus(&id)?;
+        Driver::new(&mut ui)
+            .key(KeyCode::ArrowRight)
+            .map_err(|e| e.to_string())?;
+        assert_eq!(pair.get()?, range);
+        assert_eq!(attempts.get(), 1);
+        Ok(())
+    }
 
     #[test]
     fn shown_numbers_are_short_and_tags_are_clean() {

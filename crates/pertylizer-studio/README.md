@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `8e03fd1c`.
+pert-ui revision `1aa24762`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -123,8 +123,9 @@ For an intended change, inspect both themes at original size, explain
 the change in review, copy only the affected PNGs into `visual/` and
 rerun the check. The checker never updates references. Matching images
 can preserve known defects. The current window references include
-joined tabs, a single-row footer with the Console toggle, a flexible patch
-heading and keyboard actions beside the keys. The card references are unchanged.
+joined tabs, a flexible patch heading and a bottom tool stripe above the
+status and zoom controls. Card and window references use Pertylizer Font
+1.418 and the current pert-ui control spacing.
 
 At 640 × 480 and 125% zoom, use the transport overflow for navigation,
 meter, position and audio. Action feedback shares the heading with the instrument.
@@ -141,6 +142,25 @@ signal order. Click a row to bring the card to the front, center the view
 on it and open Inspector. Arrow keys move the selection. Press Enter or click
 the same row again to return to the card after panning. Navigation preserves
 zoom, saved module positions and any pinned Inspector selection.
+
+## Patch navigation
+
+Right-click empty canvas space and choose **New → category → module**.
+The card appears at the pointer. **Add module** still searches all categories.
+
+The upper-right controls zoom the active patch around the center of the
+view. **1:1** returns to 100% patch zoom. **Home** also resets the pan.
+The status bar controls the scale of the whole application independently.
+
+The lower-right map shows the modules, cables and visible region. Click
+outside the highlighted rectangle to center the view there, or drag to
+pan. Escape cancels a drag. The map hides when the canvas is too short
+to fit both overlays. Pan and zoom leave project history unchanged.
+
+**Auto arrange** places the active instrument's modules in columns from
+source to destination and reframes the patch. It uses measured card sizes
+and preserves the insert order. Use Undo once to restore the previous
+positions. Save the project to keep the arrangement.
 
 ## Patch Inspector
 
@@ -204,7 +224,7 @@ acceptance cases and outstanding host checks.
 Use **View → Workspace previews** or the tab strip. In Arrangement, drag the
 divider above **Piano Roll**. Click the piano icon along the bottom of the
 editor to give the timeline the full height. Click again to restore the roll.
-The global keyboard has its own button in the footer.
+The global keyboard has its own button on the bottom tool stripe.
 
 Arrangement and Patterns start with **Patterns** open at the upper left.
 The folder icon hides or restores it. Choose a pattern to change the source
@@ -273,8 +293,36 @@ Patterns opens a Note FX binding when available. Mixer checks for track
 modulation in the same way. Follow the links back to the pattern or track.
 Analyze and Samples retain example panels.
 
-The piano and note-list icons at the bottom restore Keyboard and Note history.
-Drag their divider, pin an instrument and switch tabs. Drag an editor tab out
+## Appearance and panels
+
+Use the magnifiers at the right end of the status bar to zoom the entire
+interface in or out. The percentage is relative to the system scale.
+**1:1** returns to 100%. **Settings → Appearance** offers the same zoom
+commands, Light and Dark themes and three control densities (Compact,
+Standard and Comfortable).
+
+Open **Settings → Appearance → Fonts…** and click either font name to
+search installed families. The interface and monospace samples update
+independently. **Apply** updates Studio. **Cancel** or Escape discards the
+draft. **Restore defaults** followed by **Apply** returns both roles to
+the operating system defaults. Icon glyphs always use Pertylizer Font.
+
+Studio saves these choices, theme, density and zoom in
+`pertylizer-studio/appearance.json` under the user configuration directory
+(on Linux, `$XDG_CONFIG_HOME` or `~/.config`). No project edit is created.
+A missing font falls back to the system default and reports the problem
+in Console. Studio keeps the saved family name for the next launch.
+An unreadable or invalid preferences file is left untouched. In that case,
+changes to appearance last only for the current session.
+The picker supports regular faces in standalone TTF and OTF files.
+Collections are excluded. Font changes outside Studio require a restart.
+
+The bottom tool stripe toggles Keyboard, Note history and Console.
+Hold and Pin sit beside the keys. The keyboard header has an icon for
+opening a separate window. Hover over header icons for their actions.
+Use the trash icon in Note history to clear the plot.
+Drag the divider between Keyboard and Note history, pin an instrument
+and switch tabs. Drag an editor tab out
 to move the whole editor to another window. Local panels can float inside
 their editor. Patch panels can also open in separate windows. Press F10
 to reach View before any control has focus. View → Layout returns windows
@@ -296,7 +344,8 @@ keeps up to 100 lines or 8 KiB across projects.
 Individual entries are shortened at 4 KiB. Repeated background warnings are
 shown once until they change or clear.
 
-Drag to select text and press Ctrl/Cmd+C. Use Ctrl/Cmd+A to select everything
+Hover over the Console header icons for tooltips. Drag to select text and
+press Ctrl/Cmd+C. Use Ctrl/Cmd+A to select everything
 or **Copy all** to copy the displayed output. **Pause** freezes the display
 while messages keep arriving. **Resume** shows the latest messages. **Clear**
 empties the history and resumes updates.
@@ -681,9 +730,14 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui,
-pert-ui-extras and pert-ui-material-icons 0.3.183 at Git revision `8e03fd1c`.
+pert-ui-extras and pert-ui-noto 0.3.183 at Git revision `1aa24762`.
 A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
-The default renderer is GPU-backed. Linux native
+Studio starts with system fonts unless the user has chosen others.
+Headless `--capture` uses system defaults and ignores user preferences.
+The test gallery uses Noto Sans from pert-ui-noto and
+[Noto Sans Mono 2.015](tests/fonts/README.md) for stable comparisons.
+The [embedded icon font](assets/pertylizer-font/README.md) is the same in
+all three environments. The default renderer is GPU-backed. Linux native
 windows require Wayland; other platforms retain pert-ui's experimental native
 support.
 
@@ -875,7 +929,7 @@ for the path override. Keep that local resolution out of commits.
 ```bash
 cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path="../pert-ui/crates/pert-ui"' \
   --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-extras.path="../pert-ui/crates/pert-ui-extras"' \
-  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-material-icons.path="../pert-ui/crates/pert-ui-material-icons"' run -p pertylizer-studio
+  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-noto.path="../pert-ui/crates/pert-ui-noto"' run -p pertylizer-studio
 ```
 
 `pert-ui-checkpoint.json` records the original prototype checkout for historical reference.

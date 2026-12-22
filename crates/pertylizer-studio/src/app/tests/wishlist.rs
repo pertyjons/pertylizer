@@ -4,7 +4,7 @@ use pert_ui::{PresentationAction, PresentationStatus};
 #[test]
 fn fresh_menu() -> TestResult {
     for command in [true, false] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         lab(&mut ui)?;
         assert!(ui.focused().is_none());
         for (code, key) in [(KeyCode::F10, "title/file"), (KeyCode::ArrowDown, "items")] {
@@ -25,7 +25,7 @@ fn fresh_menu() -> TestResult {
 #[test]
 fn hidden_owner_close() -> TestResult {
     for global in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let find = |ui: &Runtime, key: &str| {
             ui.find_descendant(&root, key)?
@@ -78,7 +78,7 @@ fn hidden_owner_close() -> TestResult {
             ui.set_window_visible(false)?;
         } else {
             ui.reveal_child(&tabs, "mixer")?;
-            ui.focus(&find(&ui, "toggle-keyboard")?)?;
+            ui.focus(&global_tools::stripe(&ui, &root)?)?;
         }
         Driver::new(&mut ui).settle()?;
         let before = ui.focused();
@@ -98,15 +98,12 @@ fn hidden_owner_close() -> TestResult {
             ui.reveal_child(&tabs, "patch")?;
         }
         Driver::new(&mut ui).settle()?;
-        let restore = find(
-            &ui,
-            if global {
-                "toggle-keyboard"
-            } else {
-                "toggle-patch-panels"
-            },
-        )?;
-        Driver::new(&mut ui).click(&restore)?;
+        if global {
+            global_tools::click(&mut ui, &root, "Keyboard")?;
+        } else {
+            let restore = find(&ui, "toggle-patch-panels")?;
+            Driver::new(&mut ui).click(&restore)?;
+        }
         Driver::new(&mut ui).settle()?;
         assert_eq!(ui.window_of(&body)?, primary);
         assert!(

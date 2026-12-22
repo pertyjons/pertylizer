@@ -105,7 +105,7 @@ fn capture(ui: &mut Runtime, target: CaptureTarget) -> Result<Capture, Error> {
 }
 
 fn card(f: &Fixture, variant: &str, mode: ThemeMode) -> Result<Capture, Error> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280., 3200., 1.)?)?;
     ui.theme().set_mode(mode)?;
     let snapshot = f.song.borrow().core.snapshot();
@@ -150,7 +150,7 @@ fn card(f: &Fixture, variant: &str, mode: ThemeMode) -> Result<Capture, Error> {
 }
 
 fn lab(width: f32, height: f32, zoom: f64, mode: ThemeMode) -> Result<(Runtime, WidgetId), Error> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.)?)?;
     ui.ui_settings().set_zoom(pert_ui::UiZoom::new(zoom)?)?;
     ui.theme().set_mode(mode)?;
@@ -316,12 +316,13 @@ fn fresh_card_and_workspace_captures_repeat() -> Result<(), Error> {
 #[test]
 fn card_and_inspector_share_parameter_addresses_and_ports() -> Result<(), Error> {
     use crate::views::module::ModuleSpec;
+    let icons = crate::icons::Icons::register(&crate::test_runtime())?;
     for (variant, config) in fixtures() {
         let fixture = fixture(variant, &config)?;
         let spec = ModuleSpec::read(&fixture.node)?;
         assert_eq!(spec.kind.variant(), variant);
         let info = spec.kind.info.ok_or("Missing module type")?;
-        let chrome = spec.kind.chrome(info.short_name, None);
+        let chrome = spec.kind.chrome(&icons, info.short_name, None);
         assert_eq!(chrome.category, Some(info.category));
         assert!(chrome.about.contains(info.description));
 
@@ -337,7 +338,7 @@ fn card_and_inspector_share_parameter_addresses_and_ports() -> Result<(), Error>
             assert!(shown.help.contains(port.description));
         }
 
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let mut live = Live::default();
         let card = panel(
             &mut ui,

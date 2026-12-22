@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc() -> Result<(), Error> {
         fn commands(min: f32, guided: bool) -> Result<usize, Error> {
-            let mut ui = Runtime::new();
+            let mut ui = crate::test_runtime();
             ui.set_viewport(Viewport::new(60., 60., 1.)?)?;
             let spec = ParameterSpec::new("Cutoff", min, 20000., 1000.)?;
             let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "cutoff")?, spec)?;

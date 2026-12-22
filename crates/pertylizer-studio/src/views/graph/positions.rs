@@ -12,7 +12,7 @@ use synth_project_v2::{
 
 /// Saved columns open slightly wider than authored, for the cards' sockets.
 const COLUMN_STRETCH: f32 = 1.08;
-use super::{CARD_GAP, MARGIN};
+use super::{CARD_GAP, GRID_SPACING, MARGIN};
 /// Saved and shown positions closer than this are the same position.
 const SETTLED: f32 = 0.01;
 
@@ -253,5 +253,61 @@ impl<C> CanvasMemory<C> {
     /// Runs after a drag leaves a card somewhere new.
     pub fn on_move(&self, moved: impl Fn(&mut Runtime) -> Result<(), RuntimeError> + 'static) {
         self.moved.replace(Some(Rc::new(moved)));
+    }
+}
+
+impl<C> CanvasMemory<C> {
+    /// Build columns from signal flow. Stable IDs break ties and feedback cycles,
+    /// so raising a selected card never changes its place in the result.
+    pub(crate) fn arranged(
+        &self,
+        edges: impl Iterator<Item = (NodeId, NodeId)>,
+    ) -> Result<Vec<(NodeId, Point)>, GeometryError> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let layout = self.layout.borrow();
+        let Some(layout) = layout.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let mut remaining: BTreeMap<_, _> = layout
+            .cards
+            .iter()
+            .map(|card| (card.id, card.size))
+            .collect();
+        let mut inputs: BTreeMap<NodeId, BTreeSet<NodeId>> = BTreeMap::new();
+        for (from, to) in edges {
+            if from != to {
+                inputs.entry(to).or_default().insert(from);
+            }
+        }
+        // Text metrics can shift by a pixel when the view scale changes.
+        // Align spacing to the canvas grid, leaving at least half a grid cell.
+        let snap = |span: f32| (span / GRID_SPACING).round() * GRID_SPACING;
+        let mut x = MARGIN;
+        let mut positions = Vec::new();
+        while let Some(&first) = remaining.keys().next() {
+            let mut column: Vec<_> = remaining
+                .keys()
+                .copied()
+                .filter(|id| {
+                    inputs.get(id).is_none_or(|sources| {
+                        sources.iter().all(|source| !remaining.contains_key(source))
+                    })
+                })
+                .collect();
+            if column.is_empty() {
+                column.push(first);
+            }
+            let mut width = 0.0_f32;
+            let mut y = MARGIN;
+            for id in column {
+                if let Some(size) = remaining.remove(&id) {
+                    positions.push((id, Point::new(x, y)?));
+                    width = width.max(size.width());
+                    y += snap(size.height()) + 2. * CARD_GAP;
+                }
+            }
+            x += snap(width) + 4. * CARD_GAP;
+        }
+        Ok(positions)
     }
 }

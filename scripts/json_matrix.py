@@ -8,7 +8,7 @@ STUDIO = "crates/pertylizer-studio/"
 MANIFEST = STUDIO + "Cargo.toml"
 URL = b"https://github.com/pertyjons/pert-ui.git"
 PIN = re.compile(
-    rb'^(pert-ui(?:-extras|-material-icons)? = \{ git = "' + re.escape(URL) + rb'", rev = ")([0-9a-f]{40})"',
+    rb'^(pert-ui(?:-extras|-noto)? = \{ git = "' + re.escape(URL) + rb'", rev = ")([0-9a-f]{40})"',
     re.MULTILINE,
 )
 

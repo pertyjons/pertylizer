@@ -73,7 +73,7 @@ fn check_round_trip(seed: u32, rate: &str) -> Result<(), Error> {
         "LFO",
         NativeNodeFactory::Lfo(lfo::creation_preset()?),
     )?;
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
     let (endpoint, server) = Endpoint::channel(&mut ui)?;
     let directory = tempfile::tempdir()?;

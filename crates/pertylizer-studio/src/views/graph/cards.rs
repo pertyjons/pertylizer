@@ -90,7 +90,7 @@ impl Scene {
         sockets: &[Socket],
     ) -> Result<ModuleFrame, Error> {
         let key = selection_key(id);
-        self.modules.add(&key, panel.title);
+        self.modules.add(&key, panel.title, chrome.icon.clone());
         let connections = format!("{key}/connections");
         let params = format!("{key}/parameters");
         let mut shown = Vec::new();

@@ -236,7 +236,7 @@ fn tracker_lane_hints_and_velocity_share_the_selected_identity() -> TestResult {
 
 #[test]
 fn tracker_lab_opens_the_pattern_editor() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
     let song = crate::app::tracker_lab().map_err(app_error)?;
     let source = song.core.snapshot();

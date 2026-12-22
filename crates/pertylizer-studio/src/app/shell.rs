@@ -1,4 +1,5 @@
 //! Shared chrome and global tools. Editor content stays mounted inside the tabs.
+mod appearance;
 use super::{Session, commands::Commands, keyboard, patch::PATCH_HELP, workspace::Editor};
 use pert_ui::{
     EdgeMode, Icon, InlineReadout, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup,
@@ -37,6 +38,19 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     })?;
     let audio = session.audition.clone();
     let panic = session.audition.clone();
+    let readout = |key: &str,
+                   name: &'static str,
+                   icon: &pert_ui::IconGlyph,
+                   value: ReadSignal<String>,
+                   hint: &str| {
+        let row = Row::new([
+            Label::new(pert_ui::RichText::new().icon(icon.clone())).key("symbol"),
+            InlineReadout::new(value).width_hint(hint).key(key),
+        ])
+        .gap(4)
+        .key("readout");
+        pert_ui::Tooltip::new(row, name).key(format!("{key}-help"))
+    };
     let transport = Toolbar::new(
         ui,
         [
@@ -49,44 +63,69 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
                     Button::icon(Icon::Stop, "Stop", move |_| stop.output_changed())
                         .frameless()
                         .key("stop"),
-                    pert_ui::Toggle::new(repeat.repeat(), "Loop song")
-                        .on_change(move |_, on| {
-                            repeat.repeat_changed(on);
-                            Ok(())
-                        })
-                        .key("loop-song"),
+                    pert_ui::Tooltip::new(
+                        pert_ui::InlineToggle::new(repeat.repeat(), "Loop song")
+                            .icon(Icon::Repeat)
+                            .on_change(move |_, on| {
+                                repeat.repeat_changed(on);
+                                Ok(())
+                            })
+                            .key("loop-song"),
+                        "Loop song",
+                    )
+                    .key("loop-song-help"),
                     unavailable("record", "Record", Icon::Record),
-                    Button::new("Panic", move |_| panic.stop()).key("audition-panic"),
+                    pert_ui::Tooltip::new(
+                        Button::icon(nav.icons.panic.clone(), "Panic", move |_| panic.stop())
+                            .frameless()
+                            .key("audition-panic"),
+                        "Panic · Stop all notes",
+                    )
+                    .key("panic-help"),
                 ],
             )
             .essential(),
             ToolGroup::new("navigation", [nav.navigator(ui)?]),
             ToolGroup::new(
                 "tempo",
-                [InlineReadout::new(tempo.read_only())
-                    .label("BPM")
-                    .width_hint("120")
-                    .key("bpm")],
+                [readout(
+                    "bpm",
+                    "Tempo (BPM)",
+                    &nav.icons.metronome,
+                    tempo.read_only(),
+                    "120",
+                )],
             )
             .essential(),
             ToolGroup::new(
                 "song-position",
                 [
-                    InlineReadout::new(meter.read_only())
-                        .label("Meter")
-                        .width_hint("4/4")
-                        .key("time-signature"),
-                    InlineReadout::new(position)
-                        .label("Position")
-                        .width_hint("001:01")
-                        .key("position"),
+                    readout(
+                        "time-signature",
+                        "Meter",
+                        &nav.icons.time_signature,
+                        meter.read_only(),
+                        "4/4",
+                    ),
+                    readout(
+                        "position",
+                        "Position",
+                        &nav.icons.timeline_marker,
+                        position,
+                        "001:01",
+                    ),
                 ],
             ),
             ToolGroup::new(
                 "audio",
-                [pert_ui::Toggle::new(audio.audio(), "Audio")
-                    .on_change(move |_, _| audio.output_changed())
-                    .key("audio-status")],
+                [pert_ui::Tooltip::new(
+                    pert_ui::InlineToggle::new(audio.audio(), "Audio")
+                        .icon(nav.icons.headphones.clone())
+                        .on_change(move |_, _| audio.output_changed())
+                        .key("audio-status"),
+                    "Audio",
+                )
+                .key("audio-status-help")],
             ),
         ],
     )?;
@@ -117,31 +156,12 @@ pub(super) fn build(
     let global = session.nav.defaults.global.clone();
     let (keys, history) = keyboard::panels(
         ui,
+        &commands.icons,
         session.instruments.clone(),
         global.clone(),
         session.audition.clone(),
     )?;
     let nav = &session.nav;
-    let tool_button =
-        |key: &'static str, name: &'static str, glyph: &str| -> Result<Element, RuntimeError> {
-            let icon = commands.icons.icon(glyph)?;
-            let open = global.expanded_binding(ui, key)?;
-            let controller = global.clone();
-            Ok(pert_ui::Dynamic::new(open, move |_, &expanded| {
-                let tools = controller.clone();
-                pert_ui::InlineToggle::controlled(expanded, name, move |_, visible| {
-                    if visible {
-                        tools.expand(key)?;
-                    } else {
-                        tools.collapse(key)?;
-                    }
-                    Ok(())
-                })
-                .icon(icon.clone())
-                .key(format!("toggle-{key}"))
-            })
-            .key(format!("visibility-{key}")))
-        };
     let status = ReadSignal::combine(
         (
             &file_status,
@@ -166,29 +186,20 @@ pub(super) fn build(
             format!("{preview} · {other}")
         }
     })?;
-    let footer = Toolbar::new(
-        ui,
-        [ToolGroup::new(
-            "global-tools",
-            [
-                tool_button("keyboard", "Keyboard", "piano")?,
-                tool_button("note-history", "Note history", "queue_music")?,
-                tool_button("console", "Console", "terminal")?,
-            ],
-        )
-        .essential()],
-    )?;
     let message = pert_ui::SelectableText::new(status.clone())
         .wrap(false)
         .key("status");
+    let message = Column::new([pert_ui::Tooltip::new(message, status).key("status-help")])
+        .justify(pert_ui::Justify::Center)
+        .align(pert_ui::Align::Stretch)
+        .key("status-row");
     let footer = pert_ui::Grid::new(
-        [pert_ui::Track::CONTENT, pert_ui::Track::weighted(1.)?],
+        [pert_ui::Track::weighted(1.)?, pert_ui::Track::CONTENT],
         [
-            footer.key("tools"),
-            Column::new([pert_ui::Tooltip::new(message, status).key("status-help")])
-                .justify(pert_ui::Justify::Center)
-                .align(pert_ui::Align::Stretch)
-                .key("status-row"),
+            pert_ui::Container::new(message)
+                .padding_x(pert_ui::MetricRole::ControlPaddingX)
+                .key("message"),
+            appearance::controls(ui, commands)?,
         ],
     )?;
     let viewport = ScrollArea::new(Element::new(
@@ -197,7 +208,7 @@ pub(super) fn build(
     ));
     let audition = session.audition.clone();
     let tools = ToolWindowLayout::new(viewport.key("editor-viewport"))
-        .center_min_height(Length::new(144.)?)
+        .center_min_height(Length::new(140.)?)
         .controller(&global)
         .on_change(move |_, change| {
             if change.key == "keyboard"
@@ -211,10 +222,15 @@ pub(super) fn build(
             }
             Ok(())
         })
-        .edge(ToolEdge::Bottom, EdgeMode::Panels)
-        .window(keys)
-        .window(history)
-        .window(commands.console.panel(ui)?);
+        .edge(ToolEdge::Bottom, EdgeMode::Stripe)
+        .window(keys.icon(commands.icons.piano.clone()))
+        .window(history.icon(commands.icons.note_history.clone()))
+        .window(
+            commands
+                .console
+                .panel(ui)?
+                .icon(commands.icons.terminal_box.clone()),
+        );
     let workspace = RegionLayout::new()
         .fixed()
         .top(transport.key("transport"))
@@ -233,6 +249,7 @@ pub(super) fn build(
             tools.expand(panel).map(|_| ())
         })
     };
+    let (fonts, controller, content) = commands.preferences.dialog(ui)?;
     let menus = MenuBar::new(
         ui,
         vec![
@@ -261,7 +278,11 @@ pub(super) fn build(
             MenuItem::submenu(
                 "settings",
                 "Settings",
-                vec![MenuItem::new("audio", "Audio…", |_| Ok(())).disabled()],
+                vec![
+                    appearance::menu(ui, commands, fonts)?
+                        .leading_icon(commands.icons.palette.clone()),
+                    MenuItem::new("audio", "Audio…", |_| Ok(())).disabled(),
+                ],
             ),
             MenuItem::submenu(
                 "help",
@@ -296,8 +317,13 @@ pub(super) fn build(
             requests: nav.requests.clone(),
             status: nav.window_status.clone(),
             children: vec![
-                pert_ui::CommandPalette::new(session.palette.clone(), menus.key("menu"))
-                    .key("command-palette"),
+                pert_ui::CommandPalette::new(
+                    session.palette.clone(),
+                    pert_ui::Dialog::new(controller, menus.key("menu"), content)
+                        .application_modal()
+                        .key("fonts"),
+                )
+                .key("command-palette"),
             ],
         },
     ))

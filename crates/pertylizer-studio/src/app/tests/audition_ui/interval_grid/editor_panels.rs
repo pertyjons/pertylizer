@@ -513,10 +513,21 @@ fn grip(lab: &Lab, key: &str) -> Result<Point, Box<dyn std::error::Error>> {
 }
 
 fn instruments(lab: &mut Lab, layout: &str) -> TestResult {
-    let edge = panel_bounds(lab, layout, "stripe-left")?;
-    Driver::new(&mut lab.ui)
-        .click_at(Point::new(edge.x() + 12., edge.y() + edge.height() - 12.)?)?;
-    Driver::new(&mut lab.ui).settle()?;
+    let panels = lab.ui.find_descendant(&lab.root, layout)?.ok_or("panels")?;
+    let stripe = lab
+        .ui
+        .find_descendant(&panels, "stripe-left")?
+        .ok_or("stripe")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let index = driver
+        .semantics(&stripe)?
+        .items
+        .iter()
+        .position(|item| item.name.as_deref() == Some("Instruments"))
+        .ok_or("Instruments button")?;
+    driver.click_item(&stripe, index)?;
+    driver.settle()?;
+    assert_eq!(driver.semantics(&stripe)?.items[index].expanded, Some(true));
     Ok(())
 }
 

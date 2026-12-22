@@ -197,7 +197,7 @@ fn script_draft_survives_rebuild_and_rejects_repeated_conflicts() -> Result<(), 
         .find(|n| matches!(n.config, NoteGridConfig::NoteLfo { .. }))
         .ok_or("lfo")?
         .id;
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1000., 1500., 1.)?)?;
     let mut live = Live::default();
     let mut mount = |ui: &mut Runtime| -> Result<Element, Error> {

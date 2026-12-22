@@ -239,7 +239,7 @@ impl Binding {
 #[test]
 fn mixer_batch_keeps_latest_commit_across_unrelated_publication() -> Result<(), Error> {
     use pert_ui::testing::Driver;
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(pert_ui::Viewport::new(200., 200., 1.)?)?;
     let owner = Rc::new(RefCell::new(crate::app::arrangement_lab()?));
     let s = owner.borrow().core.snapshot();

@@ -43,7 +43,12 @@ impl Edit {
 
     /// Commits one setting as one history step. A refusal is shown and
     /// answered with the value the project still holds.
-    fn save<T>(&self, read: Read<T>, write: Write<T>, value: T) -> Result<Option<T>, Error> {
+    pub(super) fn save<T>(
+        &self,
+        read: Read<T>,
+        write: Write<T>,
+        value: T,
+    ) -> Result<Option<T>, Error> {
         let outcome = self
             .read(|data, instance| write(data, instance, value))
             .and_then(|operation| self.owner.borrow_mut().apply(operation?));

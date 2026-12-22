@@ -445,7 +445,7 @@ fn render(
 mod tests {
     use super::*;
     use crate::app::audition::{DEVICE_TEST, output::Gate};
-    use pert_ui::{Capacity, Runtime, testing::Driver};
+    use pert_ui::{Capacity, testing::Driver};
     use std::{
         cell::Cell,
         rc::Rc,
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn released_tail_with_a_temporary_cutoff_is_not_reused()
     -> Result<(), Box<dyn std::error::Error>> {
-        let ui = Runtime::new();
+        let ui = crate::test_runtime();
         let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
         let cable = song.case.take().ok_or("cable")?.cable;
         song.connect(cable).map_err(crate::document::app_error)?;
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::error::Error>> {
         let _guard = DEVICE_TEST.lock().unwrap();
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let signal = Rc::new(Cell::new(None));
         let received = signal.clone();
         let reports = ui.mailbox(Capacity::new(8)?, move |_, report: Report| {

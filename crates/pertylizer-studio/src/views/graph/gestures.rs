@@ -3,6 +3,12 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum Gesture {
     Idle,
+    Overview {
+        start: Point,
+        projection: super::overview::Projection,
+        origin: ViewTransform,
+        preview: ViewTransform,
+    },
     Cable {
         start: Endpoint,
         cursor: Point,
@@ -38,10 +44,13 @@ impl<A: Adapter> GraphCanvas<A> {
         self.adapter.connect(from, to)
     }
 
-    fn zoom(&mut self, factor: f32, anchor: Point) -> Result<(), RuntimeError> {
-        let content = self.view.invert(anchor)?;
+    pub(super) fn zoom(&mut self, factor: f32, anchor: Point) -> Result<(), RuntimeError> {
         // Saturation is intentional for viewport magnification, never musical data.
         let scale = ViewScale::new((self.view.scale().get() * factor).clamp(0.4, 2.0))?;
+        self.zoom_to(scale, anchor)
+    }
+    pub(super) fn zoom_to(&mut self, scale: ViewScale, anchor: Point) -> Result<(), RuntimeError> {
+        let content = self.view.invert(anchor)?;
         self.view = ViewTransform::new(
             scale,
             Point::new(
@@ -59,6 +68,9 @@ impl<A: Adapter> GraphCanvas<A> {
         let Some(local) = cx.to_local(event.position()) else {
             return Ok(InputOutcome::Ignored);
         };
+        if self.overview_input(cx, event, local)? {
+            return Ok(InputOutcome::Handled);
+        }
         match event.kind() {
             PointerKind::Press(PointerButton::Secondary) => {
                 let point = self.view.invert(local)?;
@@ -151,7 +163,7 @@ impl<A: Adapter> GraphCanvas<A> {
                                 .offset(local.x() - start.x(), local.y() - start.y())?,
                         ),
                     },
-                    Gesture::Idle => return Ok(InputOutcome::Ignored),
+                    Gesture::Idle | Gesture::Overview { .. } => return Ok(InputOutcome::Ignored),
                 };
             }
             PointerKind::Release(button) => {

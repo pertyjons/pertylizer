@@ -6,6 +6,7 @@ use synth_project_v2::identity::{EdgeId, NodeId};
 /// Navigation requests are independent of project edits and card coordinates.
 #[derive(Clone)]
 pub(crate) struct ModuleNavigation {
+    pub icons: std::rc::Rc<crate::icons::Icons>,
     pub selection: pert_ui::ListSelection,
     pub locate: Signal<Option<NodeId>>,
     pub trace: Signal<Option<(NodeId, Vec<EdgeId>)>>,
@@ -121,7 +122,7 @@ pub(crate) struct Outline {
 
 #[derive(Clone, Default)]
 pub(crate) struct Modules {
-    rows: std::rc::Rc<Vec<(String, TextSource)>>,
+    rows: std::rc::Rc<Vec<(String, TextSource, pert_ui::IconGlyph)>>,
     details: std::rc::Rc<Vec<Entry>>,
 }
 
@@ -133,8 +134,9 @@ impl pert_ui::ListItems for Modules {
         self.rows.get(index).map(|row| row.0.clone())
     }
     fn build(&self, index: usize) -> Option<RowItem> {
-        let (_, title) = self.rows.get(index)?;
+        let (_, title, icon) = self.rows.get(index)?;
         let label = Label::new(title.clone())
+            .leading_icon(icon.clone())
             .overflow(pert_ui::TextOverflow::Ellipsis)
             .key("label");
         Some(ModuleRow { label: Some(label) }.into())
@@ -169,8 +171,8 @@ impl Component for ModuleRow {
 }
 
 impl Modules {
-    pub(super) fn add(&mut self, key: &str, title: TextSource) {
-        std::rc::Rc::make_mut(&mut self.rows).push((key.to_owned(), title));
+    pub(super) fn add(&mut self, key: &str, title: TextSource, icon: pert_ui::IconGlyph) {
+        std::rc::Rc::make_mut(&mut self.rows).push((key.to_owned(), title, icon));
     }
     pub fn contains(&self, key: &str) -> bool {
         self.rows.iter().any(|row| row.0 == key)
@@ -275,7 +277,7 @@ pub(crate) struct BrowserInstrument {
     pub modules: std::rc::Rc<std::cell::RefCell<Modules>>,
 }
 
-pub(crate) fn instruments(items: &[BrowserInstrument]) -> Outline {
+pub(crate) fn instruments(icons: &crate::icons::Icons, items: &[BrowserInstrument]) -> Outline {
     use synth_project_v2::document::InstrumentCategory::*;
     let mut tree = Outline::default();
     for (category, name) in [
@@ -293,7 +295,21 @@ pub(crate) fn instruments(items: &[BrowserInstrument]) -> Outline {
         if members.peek().is_some() {
             tree.add("", &group, name);
             for instrument in members {
-                tree.add(&group, &instrument.key, instrument.name.clone());
+                let icon = match category {
+                    Bass => &icons.instrument_bass,
+                    Lead => &icons.instrument_lead,
+                    Pad => &icons.pad_synth,
+                    Drums => &icons.instrument_drums,
+                    Keys => &icons.piano,
+                    Arp => &icons.arpeggiator,
+                    Fx => &icons.effects,
+                    _ => &icons.synth_module,
+                };
+                tree.add(
+                    &group,
+                    &instrument.key,
+                    pert_ui::RichText::from(instrument.name.clone()).leading_icon(icon.clone()),
+                );
             }
         }
     }

@@ -12,6 +12,7 @@ use synth_project_v2::authoring::presentation::{Category, PortDirection};
 /// What a card says about its module's type.
 pub(crate) struct Chrome {
     pub(super) title: String,
+    pub(super) icon: pert_ui::IconGlyph,
     pub(super) category: Option<Category>,
     pub(super) about: String,
     pub(super) status: String,
@@ -32,7 +33,7 @@ pub(crate) struct Socket {
 }
 
 pub(crate) struct ModuleFrame {
-    category: Option<Category>,
+    pub(super) category: Option<Category>,
     selection: Option<(ListSelection, String)>,
     ports: Vec<Port>,
     keys: Vec<(String, Port)>,
@@ -114,7 +115,7 @@ impl ModuleFrame {
             Element::new("description", Label::new(chrome.about)),
         );
         let mut children = vec![
-            Element::new("title", Label::new(title.clone())),
+            Element::new("title", Label::new(title.clone()).leading_icon(chrome.icon)),
             Element::new("info", info),
             Element::new("options", menu),
             content,

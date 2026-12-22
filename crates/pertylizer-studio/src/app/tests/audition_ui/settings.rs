@@ -533,7 +533,12 @@ fn key_range_follows_exact_edits_and_moves_as_one_history_step() -> TestResult {
     };
     assert!(shown.contains("48 ·") && shown.contains("72 ·"), "{shown}");
     lab.ui.focus(&slider)?;
+    let before = lab.revision();
     Driver::new(&mut lab.ui).key(KeyCode::ArrowRight)?;
+    assert_eq!(
+        lab.revision().ordinal().as_u64(),
+        before.ordinal().as_u64() + 1
+    );
     assert_eq!(lab.instrument()?.performance.key_range.low().as_u8(), 49);
     let slider = lab.setting("key-range")?.ok_or("range slider")?;
     let Some(pert_ui::SemanticValue::Text(edited)) =
@@ -568,10 +573,115 @@ fn key_range_follows_exact_edits_and_moves_as_one_history_step() -> TestResult {
         end,
         PointerKind::Release(PointerButton::Primary),
     )?;
+    assert_eq!(
+        lab.revision().ordinal().as_u64(),
+        before.ordinal().as_u64() + 1
+    );
     let pair = lab.instrument()?.performance.key_range;
     assert!(pair.low() > held.low());
     assert_eq!(pair.high().as_u8() - pair.low().as_u8(), 24);
     lab.history(KeyChord::primary('z'))?;
     assert_eq!(lab.instrument()?.performance.key_range, held);
+    Ok(())
+}
+
+#[test]
+fn patch_overlay_moves_only_the_view_until_arrange_and_undo_restores_the_layout() -> TestResult {
+    let mut lab = Lab::open(true)?;
+    let bounds = |lab: &Lab, key: &str| -> Result<pert_ui::Rect, Box<dyn std::error::Error>> {
+        let id = lab
+            .ui
+            .find_descendant(&lab.root, key)?
+            .ok_or_else(|| format!("Missing {key}"))?;
+        Ok(lab.ui.bounds(&id)?.ok_or("bounds")?)
+    };
+    let original = lab.snapshot();
+    let before = bounds(&lab, "node-42")?;
+    let tools = bounds(&lab, "patch-tools")?;
+    let canvas = bounds(&lab, "canvas")?;
+    assert!((tools.y() - canvas.y() - 8.).abs() < 0.1);
+    assert!((tools.x() + tools.width() + 8. - canvas.x() - canvas.width()).abs() < 0.1);
+    lab.click("patch-zoom-in")?;
+    assert!((bounds(&lab, "node-42")?.width() / before.width() - 1.1).abs() < 0.001);
+    lab.click("patch-zoom-out")?;
+    assert!(near(
+        lab.corner("node-42")?,
+        Point::new(before.x(), before.y())?
+    ));
+    lab.click("patch-zoom-reset")?;
+    let oscillator = lab
+        .ui
+        .find_descendant(&lab.root, "node-42")?
+        .ok_or("oscillator")?;
+    assert_eq!(ui_pilot::inspect(&lab.ui, &oscillator)?.view_scale, 1.);
+    assert_eq!(bounds(&lab, "patch-tools")?, tools);
+    assert_eq!(lab.ui.ui_settings().zoom()?, pert_ui::UiZoom::default());
+    let map = crate::components::corner_area(canvas)?;
+    let start = map.center();
+    let prior = lab.corner("node-42")?;
+    Driver::new(&mut lab.ui).drag(start, start.offset(15., 10.)?)?;
+    let moved = lab.corner("node-42")?;
+    assert!(
+        moved.x() < prior.x() && moved.y() < prior.y(),
+        "{prior:?} {moved:?}"
+    );
+    let near_origin = Point::new(map.x() + 6., map.y() + 6.)?;
+    pointer(
+        &mut lab.ui,
+        near_origin,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    pointer(
+        &mut lab.ui,
+        near_origin,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert!(near(lab.corner("node-42")?, moved));
+    pointer(
+        &mut lab.ui,
+        near_origin,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut lab.ui,
+        near_origin,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert!(!near(lab.corner("node-42")?, moved));
+    assert_eq!(lab.revision(), original.revision());
+
+    lab.click("patch-auto-arrange")?;
+    let arranged = lab.snapshot();
+    assert_ne!(original.revision(), arranged.revision());
+    let graph = lab.instrument()?.patch.graph;
+    let mut rects = Vec::new();
+    for node in graph.nodes {
+        let rect = bounds(&lab, &format!("node-{}", node.id.as_u64()))?;
+        for &other in &rects {
+            let overlap = rect.intersection(other);
+            assert!(overlap.width() == 0. || overlap.height() == 0.);
+        }
+        rects.push(rect);
+    }
+    assert!(lab.corner("node-42")?.x() < lab.corner("node-43")?.x());
+    lab.click("patch-auto-arrange")?;
+    assert_eq!(lab.revision(), arranged.revision());
+    lab.history(KeyChord::primary('z'))?;
+    assert_eq!(
+        lab.snapshot().document().data().editor,
+        original.document().data().editor
+    );
+    lab.history(KeyChord::primary('z').shifted())?;
+    assert_eq!(
+        lab.snapshot().document().data().editor,
+        arranged.document().data().editor
+    );
+    lab.click("patch-zoom-reset")?;
+    let oscillator = lab
+        .ui
+        .find_descendant(&lab.root, "node-42")?
+        .ok_or("oscillator")?;
+    assert_eq!(ui_pilot::inspect(&lab.ui, &oscillator)?.view_scale, 1.);
     Ok(())
 }

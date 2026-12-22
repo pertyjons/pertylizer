@@ -28,7 +28,7 @@ impl Lab {
     }
 
     fn mount_at(song: Song, path: Option<PathBuf>) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
         let commands = commands::Commands::new(&mut ui)?;
         let root = mount_with_commands(
@@ -194,9 +194,9 @@ fn closing_detached_keyboard_cancels_a_latch() -> TestResult {
 fn detached_latch(close: bool) -> TestResult {
     let mut lab = Lab::open(true)?;
     lab.latch()?;
-    lab.click("toggle-keyboard")?;
+    global_tools::click(&mut lab.ui, &lab.root, "Keyboard")?;
     lab.stopped()?;
-    lab.click("toggle-keyboard")?;
+    global_tools::click(&mut lab.ui, &lab.root, "Keyboard")?;
     lab.latch()?;
     lab.click("detach-keyboard")?;
     lab.stopped()?;
@@ -1049,7 +1049,7 @@ fn arrangement_transport_loops_finishes_and_retires_stale_playback() -> TestResu
     lab.ui.cancel_input()?;
     lab.click("keyboard-hold")?;
     assert!(lab.session.audition.hold().get()?);
-    lab.click("toggle-keyboard")?;
+    global_tools::click(&mut lab.ui, &lab.root, "Keyboard")?;
     assert!(!lab.session.audition.hold().get()?);
     assert!(lab.session.audition.playing_arrangement());
     let until = Instant::now() + Duration::from_secs(5);

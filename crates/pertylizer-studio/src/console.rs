@@ -1,5 +1,6 @@
 //! Runtime-wide Studio output. Only UI-side message producers write here.
-use pert_ui::{SelectableText, StripeGroup, TextStyle, ToolEdge, ToolWindow, prelude::*};
+use crate::components::panels::header_action;
+use pert_ui::{Icon, SelectableText, StripeGroup, TextStyle, ToolEdge, ToolWindow, prelude::*};
 
 const MAX_LINES: usize = 100;
 const MAX_OUTPUT_BYTES: usize = 8192;
@@ -7,6 +8,7 @@ const MAX_MESSAGE_BYTES: usize = 4096;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Source {
+    Settings,
     Project,
     Audio,
     History,
@@ -16,6 +18,7 @@ pub(crate) enum Source {
 impl Source {
     fn label(self) -> &'static str {
         match self {
+            Self::Settings => "Settings",
             Self::Project => "Project",
             Self::Audio => "Audio",
             Self::History => "History",
@@ -89,26 +92,35 @@ impl Console {
         let output = self.output.clone();
         let resume = frozen.clone();
         let clear = self.output.clone();
+        let paused = frozen.map(Option::is_some)?;
+        let pause = Dynamic::new(paused, move |_, &paused| {
+            let (icon, name) = if paused {
+                (Icon::PlayArrow, "Resume console output")
+            } else {
+                (Icon::Pause, "Pause console output")
+            };
+            let frozen = frozen.clone();
+            let output = output.clone();
+            header_action("pause-console", icon, name, move |_| {
+                frozen.set(if frozen.get()?.is_some() {
+                    None
+                } else {
+                    Some(output.get()?)
+                })
+            })
+        });
         let actions = Row::new([
-            Button::new(
-                frozen
-                    .map(|paused| if paused.is_some() { "Resume" } else { "Pause" }.to_owned())?,
-                move |_| {
-                    frozen.set(if frozen.get()?.is_some() {
-                        None
-                    } else {
-                        Some(output.get()?)
-                    })
-                },
-            )
-            .key("pause-console"),
-            Button::new("Copy all", move |cx| cx.set_clipboard_text(&shown.get()?))
-                .key("copy-console"),
-            Button::new("Clear", move |_| {
+            pause.key("console-playback"),
+            header_action(
+                "copy-console",
+                Icon::Copy,
+                "Copy all console text",
+                move |cx| cx.set_clipboard_text(&shown.get()?),
+            ),
+            header_action("clear-console", Icon::Delete, "Clear console", move |_| {
                 clear.set(String::new())?;
                 resume.set(None)
-            })
-            .key("clear-console"),
+            }),
         ])
         .gap(0);
         Ok(ToolWindow::new(
@@ -163,7 +175,7 @@ mod tests {
 
     #[test]
     fn persistent_warnings_do_not_displace_project_errors() -> Result<(), RuntimeError> {
-        let ui = Runtime::new();
+        let ui = crate::test_runtime();
         let console = Console::new(&ui);
         console.print(Source::Project, "Save failed");
         for source in [

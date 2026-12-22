@@ -6,6 +6,7 @@ mod audition_tests;
 mod components;
 mod console;
 mod document;
+mod icons;
 mod matrix;
 mod mcp;
 mod script;
@@ -102,23 +103,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(pert_ui::ApplicationError::from)?;
                 let endpoint = mcp.then(|| crate::mcp::Endpoint::start(ui)).transpose()?;
                 let workspace = song.core.workspace.clone();
-                if tracker {
-                    app::mount_tracker_lab(ui, song, endpoint)?;
-                } else {
-                    app::mount_document(ui, song, path.clone(), endpoint, "studio".into())?;
-                }
-                Ok(workspace)
+                let preferences = app::mount_native(ui, song, path.clone(), endpoint, tracker)?;
+                Ok((workspace, preferences))
             })
-            .on_close(|ui, workspace, window| {
-                Ok(
-                    if *window != ui.primary_window()
-                        || workspace.can_quit().map_err(document::app_error)?
-                    {
-                        pert_ui::NativeCloseAction::Close
-                    } else {
-                        pert_ui::NativeCloseAction::KeepOpen
-                    },
-                )
+            .on_close(|ui, (workspace, preferences), window| {
+                if *window == ui.primary_window() {
+                    if !workspace.can_quit().map_err(document::app_error)? {
+                        return Ok(pert_ui::NativeCloseAction::KeepOpen);
+                    }
+                    preferences.save(ui)?;
+                }
+                Ok(pert_ui::NativeCloseAction::Close)
             })
             .size(Size::from([1280, 820]))?
             .run()?;
@@ -201,4 +196,17 @@ fn render_file(
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+}
+
+#[cfg(test)]
+const TEST_MONO: &[u8] = include_bytes!("../tests/fonts/NotoSansMono.ttf");
+
+#[cfg(test)]
+fn test_runtime() -> Runtime {
+    let fonts = pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(TEST_MONO),
+    )
+    .expect("valid bundled test fonts");
+    Runtime::with_fonts(fonts)
 }

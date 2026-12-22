@@ -15,10 +15,14 @@ use synth_project_v2::{
     identity::{EdgeId, NodeId},
 };
 
+const INITIAL_SCALE: f32 = 0.68;
+
 mod cards;
 mod geometry;
 pub(super) use cards::land;
 mod gestures;
+mod overview;
+pub(crate) use overview::PatchAction;
 mod paint;
 mod positions;
 use gestures::Gesture;
@@ -56,6 +60,7 @@ impl Endpoint {
 }
 
 struct Node {
+    category: Option<synth_project_v2::authoring::presentation::Category>,
     id: NodeId,
     position: Cell<Point>,
     size: Cell<Size>,
@@ -125,6 +130,8 @@ pub(crate) struct GraphCanvas<A: Adapter> {
     related: Vec<NodeId>,
     view: ViewTransform,
     gesture: Gesture,
+    actions: Option<pert_ui::Signal<Option<PatchAction>>>,
+    map_area: Cell<Option<Rect>>,
     unplaced: RefCell<Vec<NodeId>>,
     /// Cards to place once their size is known.
     added: RefCell<Vec<NodeId>>,
@@ -152,6 +159,7 @@ impl<A: Adapter> GraphCanvas<A> {
                 }
             };
             nodes.push(Node {
+                category: frame.category,
                 id,
                 position: Cell::new(position),
                 ports: frame.ports().to_vec(),
@@ -173,8 +181,10 @@ impl<A: Adapter> GraphCanvas<A> {
             navigation: navigation.clone(),
             highlighted: Vec::new(),
             related: Vec::new(),
-            view: ViewTransform::new(ViewScale::new(0.68)?, Point::new(0., 0.)?),
+            view: ViewTransform::new(ViewScale::new(INITIAL_SCALE)?, Point::new(0., 0.)?),
             gesture: Gesture::Idle,
+            actions: None,
+            map_area: Cell::default(),
             unplaced: RefCell::new(unplaced),
             added: RefCell::default(),
             title_height: Cell::new(TITLE_HEIGHT),
@@ -233,6 +243,11 @@ impl<A: Adapter> Component for GraphCanvas<A> {
     }
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if let Some(actions) = &self.actions
+            && cx.read(&actions.read_only())?.is_some()
+        {
+            cx.notifier().request();
+        }
         let active = cx.read_paint(&self.navigation.selection.active())?;
         self.selected = active
             .as_deref()
@@ -267,6 +282,7 @@ impl<A: Adapter> Component for GraphCanvas<A> {
         if let Some(follow) = &mut self.follow {
             follow.open()?;
         }
+        self.apply_action(cx)?;
         let Some(id) = self.navigation.locate.get()? else {
             return Ok(());
         };
@@ -326,8 +342,19 @@ impl<A: Adapter> Component for GraphCanvas<A> {
         )?)
     }
 
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let control_height = cx.metric(MetricRole::ControlHeight);
+        // Keep the map clear of the fixed toolbar in short viewports.
+        self.map_area.set(
+            if self.actions.is_some()
+                && size.width() >= 104.
+                && size.height() >= control_height + 62.
+            {
+                Some(crate::components::corner_area(Rect::from_size(size))?)
+            } else {
+                None
+            },
+        );
         self.title_height.set(title_height(control_height));
         self.title_actions_width
             .set(title_actions_width(control_height));
@@ -400,7 +427,11 @@ impl<A: Adapter> Component for GraphCanvas<A> {
         self.background(painter)
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        self.foreground(painter)
+        self.foreground(painter)?;
+        self.paint_map(painter)
+    }
+    fn hit_test_foreground(&self, point: Point) -> bool {
+        self.map_area().is_some_and(|area| area.contains(point))
     }
 
     fn inspect(&self) -> ComponentDetails {

@@ -104,7 +104,7 @@ fn all_grid_types_bind_cards_tree_ports_and_inspector() -> Result<(), Error> {
     let owner = Rc::new(RefCell::new(song()?));
     let snapshot = owner.borrow().core.snapshot();
     let data = snapshot.document().data();
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     let mut live = Live::default();
     let mut count = 0;
     for (id, source) in data.note_graphs[0]

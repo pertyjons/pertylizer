@@ -39,9 +39,25 @@ impl Editor {
         }
     }
 
-    fn tab(self, content: Element) -> Tab {
+    fn tab(self, icons: &crate::icons::Icons, content: Element) -> Tab {
         let (key, title) = self.destination();
-        let tab = Tab::new(key, title, content);
+        let icon = match self {
+            Self::Start => &icons.home,
+            Self::Patch => &icons.patch_cable,
+            Self::Report => &icons.file,
+            Self::Parameters => &icons.project,
+            Self::Preview(view) => match view {
+                Workspace::Arrangement => &icons.arrangement,
+                Workspace::Patterns => &icons.piano_roll,
+                Workspace::Mixer => &icons.mixer,
+                Workspace::Notes => &icons.note_fx,
+                Workspace::Modulation => &icons.mod_graph,
+                Workspace::Samples => &icons.sampler,
+                Workspace::Analyze => &icons.audio_analyze,
+            },
+            Self::Object(object) => return Self::Preview(object.workspace()).tab(icons, content),
+        };
+        let tab = Tab::new(key, title, content).leading_icon(icon.clone());
         match self {
             Self::Start => tab.detachable(false),
             Self::Patch | Self::Preview(_) | Self::Object(_) => tab.fixed(),
@@ -59,13 +75,16 @@ pub(super) fn tabs(
 ) -> Result<Tabs, RuntimeError> {
     let nav = &session.nav;
     let welcome=Label::new("Pertylizer Studio\n\nV2 development workspace.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window and close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome");
-    let mut tabs = vec![Editor::Start.tab(welcome), Editor::Patch.tab(patch)];
+    let mut tabs = vec![
+        Editor::Start.tab(&nav.icons, welcome),
+        Editor::Patch.tab(&nav.icons, patch),
+    ];
     for view in Workspace::ALL {
-        tabs.push(Editor::Preview(view).tab(view.content(ui, session)?));
+        tabs.push(Editor::Preview(view).tab(&nav.icons, view.content(ui, session)?));
     }
-    tabs.push(Editor::Parameters.tab(parameters));
+    tabs.push(Editor::Parameters.tab(&nav.icons, parameters));
     if let Some(view) = report {
-        tabs.push(Editor::Report.tab(view));
+        tabs.push(Editor::Report.tab(&nav.icons, view));
     }
     let nav = nav.clone();
     Ok(Tabs::new(tabs)
@@ -92,7 +111,7 @@ pub(super) enum Visit {
 
 #[derive(Clone)]
 pub(super) struct Navigation {
-    pub(super) icons: pert_ui_material_icons::MaterialIcons,
+    pub(super) icons: Rc<crate::icons::Icons>,
     pub(super) defaults: super::layout::Defaults,
     pub(super) requests: super::layout::Requests,
     pub(super) objects: Browser,
@@ -108,7 +127,7 @@ impl Navigation {
     pub(super) fn new(
         ui: &Runtime,
         owner: &SongOwner,
-        icons: pert_ui_material_icons::MaterialIcons,
+        icons: Rc<crate::icons::Icons>,
     ) -> Result<Self, RuntimeError> {
         let objects = Browser::new(ui, owner);
         let root = Rc::new(RefCell::new(None));

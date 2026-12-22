@@ -16,6 +16,7 @@ pub(super) fn show(tools: &ToolWindowController, mode: ToolWindowMode) -> Result
 
 pub(super) fn panels(
     ui: &Runtime,
+    icons: &crate::icons::Icons,
     context: Instruments,
     tools: ToolWindowController,
     audition: Rc<Controller>,
@@ -32,26 +33,30 @@ pub(super) fn panels(
         format!("Keyboard    /    {name}    ·    {mode}")
     })?;
     let latch = audition.clone();
-    let controls = Column::new([
-        pert_ui::Toggle::new(latch.hold(), "Hold")
-            .on_change(move |_, on| latch.hold_changed(on))
-            .key("keyboard-hold"),
-        Row::new([
-            Button::new(caption, move |_| context.toggle_pin())
-                .enabled(target.map(Option::is_some)?)
-                .key("pin-instrument"),
-            Button::icon(
-                Icon::OpenInNew,
-                "Open keyboard in a separate window",
-                move |_| show(&tools, ToolWindowMode::Window),
-            )
-            .frameless()
-            .key("detach-keyboard"),
-        ])
-        .gap(0)
-        .key("keyboard-actions"),
+    let pin = Button::icon(icons.pin.clone(), caption.clone(), move |_| {
+        context.toggle_pin()
+    })
+    .enabled(target.map(Option::is_some)?)
+    .frameless()
+    .key("pin-instrument");
+    let controls = Row::new([
+        pert_ui::Tooltip::new(
+            pert_ui::InlineToggle::new(latch.hold(), "Hold")
+                .icon(icons.sustain_pedal.clone())
+                .on_change(move |_, on| latch.hold_changed(on))
+                .key("keyboard-hold"),
+            "Hold",
+        )
+        .key("keyboard-hold-help"),
+        pert_ui::Tooltip::new(pin, caption).key("pin-instrument-help"),
     ])
     .gap(0);
+    let detach = crate::components::panels::header_action(
+        "detach-keyboard",
+        Icon::OpenInNew,
+        "Open keyboard in a separate window",
+        move |_| show(&tools, ToolWindowMode::Window),
+    );
     let notes = ui.signal(Vec::<MidiNote>::new());
     let history = ToolWindow::new(
         "note-history",
@@ -64,13 +69,15 @@ pub(super) fn panels(
             },
         ),
     )
-    .actions(
-        Button::new("Clear", {
+    .actions(crate::components::panels::header_action(
+        "clear-history",
+        Icon::Delete,
+        "Clear note history",
+        {
             let notes = notes.clone();
             move |_| notes.set(Vec::new())
-        })
-        .key("clear-history"),
-    )
+        },
+    ))
     .edge(ToolEdge::Bottom)
     .group(pert_ui::StripeGroup::End)
     .movable(false)
@@ -79,10 +86,9 @@ pub(super) fn panels(
     let keyboard = ToolWindow::new(
         "keyboard",
         instrument,
-        pert_ui::RegionLayout::new()
-            .fixed()
-            .left(controls.key("keyboard-controls"))
-            .center(Element::new(
+        Row::new([
+            controls.key("keyboard-controls"),
+            Element::new(
                 "piano-keys",
                 Keys {
                     keys: RefCell::default(),
@@ -91,9 +97,14 @@ pub(super) fn panels(
                     captured: false,
                     notes,
                 },
-            ))
-            .key("keyboard-body"),
+            )
+            .with_grow(1),
+        ])
+        .align(pert_ui::Align::Stretch)
+        .gap(4)
+        .key("keyboard-body"),
     )
+    .actions(detach)
     .edge(ToolEdge::Bottom)
     .movable(false)
     .expanded(true)

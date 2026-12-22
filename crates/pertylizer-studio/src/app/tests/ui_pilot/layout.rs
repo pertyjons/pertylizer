@@ -128,7 +128,7 @@ fn measure(lab: &Lab) -> Checked<Value> {
     }
     for (parent, label, peer) in [
         ("patch-heading", "instrument", "add-module"),
-        ("status-bar", "status", "toggle-keyboard"),
+        ("status-bar", "status", "zoom-reset"),
     ] {
         let bar = child(ui, &lab.root, parent)?;
         let midpoint = |key| -> Checked<_> {

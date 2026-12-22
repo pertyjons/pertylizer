@@ -4,6 +4,8 @@ mod audition;
 mod commands;
 mod context;
 mod files;
+#[cfg(test)]
+pub(crate) mod global_tools;
 mod grids;
 mod inspector;
 mod keyboard;
@@ -13,6 +15,7 @@ mod objects;
 pub(crate) mod palette;
 mod patch;
 mod phrase;
+mod preferences;
 mod preview;
 mod recovery;
 mod roll;
@@ -34,28 +37,56 @@ pub(crate) fn mount_workspace(
     mount_document(ui, song, None, None, "studio".into())
 }
 
+#[cfg(test)]
 pub(crate) fn mount_tracker_lab(
     ui: &mut Runtime,
     song: crate::song::Song,
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
 ) -> Result<WidgetId, RuntimeError> {
     let commands = commands::Commands::new(ui)?;
+    mount_startup(ui, song, None, endpoint, true, commands)
+}
+
+pub(crate) fn mount_native(
+    ui: &mut Runtime,
+    song: crate::song::Song,
+    path: Option<PathBuf>,
+    endpoint: Option<Rc<crate::mcp::Endpoint>>,
+    tracker: bool,
+) -> Result<Rc<preferences::Preferences>, RuntimeError> {
+    let commands = commands::Commands::new(ui)?;
+    let preferences = commands.preferences.clone();
+    preferences.load(ui);
+    mount_startup(ui, song, path, endpoint, tracker, commands)?;
+    Ok(preferences)
+}
+
+fn mount_startup(
+    ui: &mut Runtime,
+    song: crate::song::Song,
+    path: Option<PathBuf>,
+    endpoint: Option<Rc<crate::mcp::Endpoint>>,
+    tracker: bool,
+    commands: commands::Commands,
+) -> Result<WidgetId, RuntimeError> {
     let root = mount_with_commands(
         ui,
         Rc::new(std::cell::RefCell::new(song)),
-        None,
+        path,
         endpoint,
         "studio".into(),
         commands.clone(),
         None,
     )?;
-    let session = commands.session()?;
-    session.pattern_tracker.set(true)?;
-    session.nav.show(
-        ui,
-        workspace::Editor::Preview(preview::Workspace::Patterns),
-        workspace::Visit::Open,
-    )?;
+    if tracker {
+        let session = commands.session()?;
+        session.pattern_tracker.set(true)?;
+        session.nav.show(
+            ui,
+            workspace::Editor::Preview(preview::Workspace::Patterns),
+            workspace::Visit::Open,
+        )?;
+    }
     Ok(root)
 }
 
@@ -312,7 +343,7 @@ impl pert_ui::component::Component for Retained {
 }
 
 pub(crate) fn capture(file: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(pert_ui::system_fonts());
     ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
     mount(&mut ui)?;
     Driver::new(&mut ui).settle()?;
@@ -380,7 +411,7 @@ mod tests {
 
     #[test]
     fn background_menu_adds_an_effect_at_the_pointer() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let menu = ui
             .find_descendant(&root, "module-context")?
@@ -395,7 +426,13 @@ mod tests {
             PointerKind::Release(PointerButton::Secondary),
         )?;
         let mut driver = Driver::new(&mut ui);
-        let groups = driver.exposed_part(&menu, "items")?;
+        let top = driver.exposed_part(&menu, "items")?;
+        let first = driver.semantics(&top)?.items;
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].name.as_deref(), Some("New"));
+        driver.click_item(&top, 0)?;
+        let new = driver.exposed_part(&menu, "submenu/new")?;
+        let groups = driver.exposed_part(&new, "items")?;
         let items = driver.semantics(&groups)?.items;
         assert_eq!(
             items.len(),
@@ -406,7 +443,7 @@ mod tests {
             .position(|i| i.name.as_deref() == Some("Effect"))
             .ok_or("Effects group")?;
         driver.click_item(&groups, index)?;
-        let effects = driver.exposed_part(&menu, "submenu/Effect")?;
+        let effects = driver.exposed_part(&new, "submenu/Effect")?;
         let list = driver.exposed_part(&effects, "items")?;
         let index = driver
             .semantics(&list)?
@@ -457,7 +494,7 @@ mod tests {
             })
             .ok_or("amp")?
             .id;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -555,7 +592,7 @@ mod tests {
         let case = &song.case.as_ref().ok_or("fixture")?.cable;
         let source = format!("node-{}", case.from.node.as_u64());
         let target = format!("node-{}", case.to.node.as_u64());
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -601,7 +638,7 @@ mod tests {
     fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
         let song =
             crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -778,9 +815,7 @@ mod tests {
 
         // An unrelated edit and its undo preserve the compile warning.
         add(&mut ui, "Filter")?;
-        let focus = ui
-            .find_descendant(&root, "toggle-keyboard")?
-            .ok_or("keyboard")?;
+        let focus = global_tools::stripe(&ui, &root)?;
         ui.focus(&focus)?;
         let mut driver = Driver::new(&mut ui);
         driver.chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
@@ -836,7 +871,7 @@ mod tests {
         let case = &song.case.as_ref().ok_or("fixture")?.cable;
         let filter = format!("node-{}", case.to.node.as_u64());
         let amplifier = "node-45";
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -1023,7 +1058,7 @@ mod tests {
             crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
         let session = u128::from_be_bytes(song.core.snapshot().revision().instance().as_bytes());
         let node = song.case.as_ref().ok_or("missing fixture")?.cable.to.node;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -1056,7 +1091,7 @@ mod tests {
     fn choose_create_edit_and_connect_on_the_rendered_fixture() -> TestResult {
         let song =
             crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -1219,7 +1254,7 @@ mod tests {
                 )
             })
             .ok_or("filter")?;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -1339,7 +1374,7 @@ mod tests {
 
     #[test]
     fn reopen_both_left_panels_from_the_stripe() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let root = mount(&mut ui)?;
         Driver::new(&mut ui).settle()?;
@@ -1389,7 +1424,7 @@ mod tests {
     }
     #[test]
     fn stockholm_cards_contain_their_rows_and_ports() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let song = crate::song::Song::open().map_err(|e| e as Box<dyn std::error::Error>)?;
         let snapshot = song.core.snapshot();
@@ -1446,7 +1481,7 @@ mod tests {
 
     #[test]
     fn stockholm_switches_both_views_and_keeps_filter_edits() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let song = crate::song::Song::open().map_err(|e| e as Box<dyn std::error::Error>)?;
         let snapshot = song.core.snapshot();
@@ -1592,7 +1627,7 @@ mod tests {
     #[test]
     fn amplifier_cables_meet_the_painted_ports_through_drag_and_zoom() -> TestResult {
         use pert_ui::{PathElement, component::DrawCommand};
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let amplifier = ui.find_descendant(&root, "node-45")?.ok_or("amplifier")?;
         let input = ui
@@ -1744,17 +1779,13 @@ mod tests {
 
     #[test]
     fn missing_preview_reports_the_window_title() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
         use workspace::{Editor, Navigation};
         let owner = Rc::new(std::cell::RefCell::new(
             crate::song::Song::connection_lab().map_err(crate::document::app_error)?,
         ));
-        let nav = Navigation::new(
-            &ui,
-            &owner,
-            pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?,
-        )?;
+        let nav = Navigation::new(&ui, &owner, crate::icons::Icons::register(&ui)?)?;
         let missing = Editor::Preview(preview::Workspace::Analyze);
         let root = ui.mount_tree(Button::new("Try", nav.open(missing)).key("try"))?;
         nav.root.replace(Some(root.clone()));
@@ -1777,14 +1808,12 @@ mod tests {
 
     #[test]
     fn preview_links_keep_global_tools_and_return_to_the_pattern() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let tabs = ui.find_descendant(&root, "views")?.ok_or("tabs")?;
         let keys = ui.find_descendant(&root, "piano-keys")?.ok_or("keys")?;
         let initial = ui.bounds(&keys)?;
-        let focus = ui
-            .find_descendant(&root, "toggle-keyboard")?
-            .ok_or("keyboard")?;
+        let focus = global_tools::stripe(&ui, &root)?;
         ui.focus(&focus)?;
         let mut driver = Driver::new(&mut ui);
         driver.settle()?;
@@ -1856,7 +1885,7 @@ mod tests {
     fn replacement_switches_commands_only_after_the_original_closes() -> TestResult {
         use crate::song::Song;
         use std::cell::RefCell;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
         let commands = commands::Commands::new(&mut ui)?;
         let owner = Rc::new(RefCell::new(
@@ -1906,9 +1935,7 @@ mod tests {
         };
         assert!(replace(&mut ui, stale).is_err());
         let show_analyze = |ui: &mut Runtime, root: &WidgetId| -> TestResult {
-            let focus = ui
-                .find_descendant(root, "toggle-keyboard")?
-                .ok_or("keyboard")?;
+            let focus = global_tools::stripe(ui, root)?;
             ui.focus(&focus)?;
             let mut driver = Driver::new(ui);
             driver.chord(pert_ui::KeyChord::primary('p').shifted(), KeyCode::KeyP)?;
@@ -1929,11 +1956,7 @@ mod tests {
             .core
             .close_intent()
             .map_err(|e| e as Box<dyn std::error::Error>)?;
-        let toggle = ui
-            .find_descendant(&root, "toggle-keyboard")?
-            .ok_or("toggle")?;
-        Driver::new(&mut ui).click(&toggle)?;
-        Driver::new(&mut ui).settle()?;
+        global_tools::click(&mut ui, &root, "Keyboard")?;
         let panels = layout::capture(&ui, &root).map_err(crate::document::app_error)?;
         let next = replace(&mut ui, close)?;
         Driver::new(&mut ui).settle()?;
@@ -1951,16 +1974,13 @@ mod tests {
                 .any(|c| c.key == "piano-keys" && c.visible)
         };
         assert!(!visible(&ui));
-        let indicator = ui
-            .find_descendant(&next, "toggle-keyboard")?
-            .ok_or("toggle")?;
+        let indicator = global_tools::stripe(&ui, &next)?;
         assert_eq!(
-            Driver::new(&mut ui).semantics(&indicator)?.value,
-            Some(pert_ui::SemanticValue::Bool(false))
+            Driver::new(&mut ui).semantics(&indicator)?.items[0].expanded,
+            Some(false)
         );
         for expected in [true, false] {
-            Driver::new(&mut ui).click(&indicator)?;
-            Driver::new(&mut ui).settle()?;
+            global_tools::click(&mut ui, &next, "Keyboard")?;
             assert_eq!(visible(&ui), expected);
         }
         commands
@@ -1972,8 +1992,8 @@ mod tests {
         Driver::new(&mut ui).settle()?;
         assert!(visible(&ui));
         assert_eq!(
-            Driver::new(&mut ui).semantics(&indicator)?.value,
-            Some(pert_ui::SemanticValue::Bool(true))
+            Driver::new(&mut ui).semantics(&indicator)?.items[0].expanded,
+            Some(true)
         );
         show_analyze(&mut ui, &next)?;
         Ok(())
@@ -1989,7 +2009,7 @@ mod tests {
             assert!(!title.is_empty());
         }
         for imported in [false, true] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::test_runtime();
             ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
             let song = if imported {
                 crate::song::Song::import_v1(
@@ -2019,9 +2039,7 @@ mod tests {
                 );
             }
             if imported {
-                let focus = ui
-                    .find_descendant(&root, "toggle-keyboard")?
-                    .ok_or("keyboard")?;
+                let focus = global_tools::stripe(&ui, &root)?;
                 ui.focus(&focus)?;
                 let mut driver = Driver::new(&mut ui);
                 driver.chord(pert_ui::KeyChord::primary('p').shifted(), KeyCode::KeyP)?;
@@ -2041,7 +2059,7 @@ mod tests {
 
     #[test]
     fn command_palette_and_navigation_history_restore_editors() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
         let commands = commands::Commands::new(&mut ui)?;
         let owner = Rc::new(std::cell::RefCell::new(
@@ -2067,9 +2085,7 @@ mod tests {
             ))
         };
         let before = state()?;
-        let focus = ui
-            .find_descendant(&root, "toggle-keyboard")?
-            .ok_or("keyboard")?;
+        let focus = global_tools::stripe(&ui, &root)?;
         ui.focus(&focus)?;
         let mut driver = Driver::new(&mut ui);
         driver.chord(pert_ui::KeyChord::primary('p').shifted(), KeyCode::KeyP)?;
@@ -2099,17 +2115,11 @@ mod tests {
 
     #[test]
     fn compact_patch_keeps_both_trees_interactive() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
         let root = mount(&mut ui)?;
         Driver::new(&mut ui).settle()?;
-        for key in [
-            "instrument-tree",
-            "module-tree",
-            "toggle-keyboard",
-            "toggle-note-history",
-            "toggle-console",
-        ] {
+        for key in ["instrument-tree", "module-tree", "status-bar"] {
             let id = ui.find_descendant(&root, key)?.ok_or("control")?;
             let r = ui.bounds(&id)?.ok_or("bounds")?;
             assert!(r.height() >= 12. && r.width() >= 12., "{key} {r:?}");
@@ -2124,7 +2134,7 @@ mod tests {
 
     #[test]
     fn global_tools_share_the_bottom_and_record_key_presses() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let find = |ui: &Runtime, key: &str| -> Result<WidgetId, Box<dyn std::error::Error>> {
             ui.find_descendant(&root, key)?
@@ -2153,41 +2163,36 @@ mod tests {
         Driver::new(&mut ui).drag(start, end)?;
         assert!(ui.bounds(&keys)?.ok_or("resized keys")?.width() > left.width());
         assert!(ui.bounds(&plot)?.ok_or("resized history")?.width() < right.width());
-        let toggle = find(&ui, "toggle-note-history")?;
-        Driver::new(&mut ui).click(&toggle)?;
-        Driver::new(&mut ui).settle()?;
+        global_tools::click(&mut ui, &root, "Note history")?;
         assert!(ui.bounds(&keys)?.ok_or("full keyboard")?.width() >= left.width() + right.width());
         Ok(())
     }
 
     #[test]
-    fn footer_restores_both_tools_after_their_headers_hide_them() -> TestResult {
-        let mut ui = Runtime::new();
+    fn bottom_stripe_restores_both_tools_after_their_headers_hide_them() -> TestResult {
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
-        let footer = ui.find_descendant(&root, "status-bar")?.ok_or("footer")?;
-        let mut buttons = Vec::new();
+        let stripe = global_tools::stripe(&ui, &root)?;
         for key in ["keyboard", "note-history"] {
             let panel = ui.find_descendant(&root, key)?.ok_or("panel")?;
             let hide = ui.find_descendant(&panel, "hide")?.ok_or("hide")?;
             Driver::new(&mut ui).click(&hide)?;
             Driver::new(&mut ui).settle()?;
-            let button = ui
-                .find_descendant(&footer, &format!("toggle-{key}"))?
-                .ok_or("toggle")?;
-            assert_eq!(
-                Driver::new(&mut ui).semantics(&button)?.value,
-                Some(pert_ui::SemanticValue::Bool(false))
-            );
-            buttons.push(button);
         }
-        for button in buttons {
-            Driver::new(&mut ui).click(&button)?;
-            Driver::new(&mut ui).settle()?;
-            assert_eq!(
-                Driver::new(&mut ui).semantics(&button)?.value,
-                Some(pert_ui::SemanticValue::Bool(true))
-            );
+        let items = Driver::new(&mut ui).semantics(&stripe)?.items;
+        assert_eq!(items.len(), 3);
+        assert!(items.iter().all(|item| item.expanded == Some(false)));
+        for title in ["Keyboard", "Note history"] {
+            global_tools::click(&mut ui, &root, title)?;
         }
+        let items = Driver::new(&mut ui).semantics(&stripe)?.items;
+        assert_eq!(
+            items
+                .iter()
+                .filter(|item| item.expanded == Some(true))
+                .count(),
+            2
+        );
         for key in ["piano-keys", "note-plot"] {
             assert!(
                 ui.inspect()
@@ -2202,7 +2207,7 @@ mod tests {
     #[test]
     fn held_key_keeps_its_instrument_when_following_changes() -> TestResult {
         use synth_project_v2::identity::InstrumentId;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1200., 500., 1.)?)?;
         let a = InstrumentId::try_from(23)?;
         let b = InstrumentId::try_from(24)?;
@@ -2220,8 +2225,13 @@ mod tests {
                 .snapshot(),
             &crate::console::Console::new(&ui),
         )?;
-        let (keyboard, history) =
-            keyboard::panels(&ui, context.clone(), tools.clone(), audition.clone())?;
+        let (keyboard, history) = keyboard::panels(
+            &ui,
+            crate::icons::Icons::register(&ui)?.as_ref(),
+            context.clone(),
+            tools.clone(),
+            audition.clone(),
+        )?;
         let root = ui.mount_tree(
             pert_ui::ToolWindowLayout::new(Label::new("Editor").key("center"))
                 .controller(&tools)
@@ -2281,7 +2291,7 @@ mod tests {
     #[test]
     fn global_keyboard_follows_tabs_and_can_leave_the_main_window() -> TestResult {
         use pert_ui::{PresentationAction, PresentationStatus};
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let keys = ui.find_descendant(&root, "piano-keys")?.ok_or("keys")?;
         let tabs = ui.find_descendant(&root, "views")?.ok_or("views")?;
@@ -2335,7 +2345,7 @@ mod tests {
 
     #[test]
     fn module_drag_survives_detach_and_redock() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let canvas = ui
             .find_descendant(
@@ -2378,7 +2388,7 @@ mod tests {
 
     #[test]
     fn interrupted_drag_restores_position_and_only_record_is_disabled() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let oscillator = ui.find_descendant(&root, "node-42")?.ok_or("node-42")?;
         let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
@@ -2409,7 +2419,7 @@ mod tests {
 
     #[test]
     fn pan_and_zoom_preserve_content_coordinates() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         // Start from the view Home returns to.
         let views = ui.find_descendant(&root, "canvas")?.ok_or("canvas views")?;
@@ -2472,7 +2482,7 @@ mod tests {
     #[test]
     fn overlapping_modules_drag_the_module_painted_on_top() -> TestResult {
         use pert_ui::component::DrawCommand;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let oscillator = ui.find_descendant(&root, "node-42")?.ok_or("node-42")?;
         let filter = ui.find_descendant(&root, "node-43")?.ok_or("filter")?;
@@ -2523,7 +2533,7 @@ mod tests {
 
     #[test]
     fn module_content_and_menu_do_not_drag_the_title() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let module = ui.find_descendant(&root, "node-42")?.ok_or("module")?;
         let before = ui.bounds(&module)?.ok_or("bounds")?;
@@ -2560,7 +2570,7 @@ mod tests {
 
     #[test]
     fn a_category_clears_the_module_browser_and_an_instrument_fills_it() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let tree = ui
             .find_descendant(&root, "instrument-tree")?
@@ -2611,7 +2621,7 @@ mod tests {
     #[test]
     fn every_declared_socket_is_drawn_with_its_name() -> TestResult {
         use synth_project_v2::authoring::{parameter_fields::ParameterOwner, presentation};
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let song =
             crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
@@ -2656,7 +2666,7 @@ mod tests {
     /// cable's row leads to the card at its other end.
     #[test]
     fn a_modulated_field_links_to_its_cables_and_a_cable_row_leads_on() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         let root = lab(&mut ui)?;
         let song =
             crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
@@ -2715,7 +2725,7 @@ mod tests {
         project["allocation"]["high_water"] = "100".into();
         let song = crate::song::Song::of(serde_json::from_value(project)?)
             .map_err(|e| e as Box<dyn std::error::Error>)?;
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1800.0, 1100.0, 1.0)?)?;
         let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
@@ -2740,7 +2750,7 @@ mod tests {
     #[test]
     fn stockholm_mounts_without_validation_issues_and_scales_module_rows_with_density() -> TestResult
     {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let root = mount(&mut ui)?;
         Driver::new(&mut ui).settle()?;

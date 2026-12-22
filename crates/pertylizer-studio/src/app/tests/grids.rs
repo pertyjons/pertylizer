@@ -27,7 +27,7 @@ impl GridLab {
         song: crate::song::Song,
         viewport: Viewport,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(viewport)?;
         let commands = commands::Commands::new(&mut ui)?;
         let owner = Rc::new(std::cell::RefCell::new(song));

@@ -286,7 +286,7 @@ fn script_controls_follow_their_parameters_through_declaration_order() -> Result
             project.reorder()?;
         }
         let song = Song::of(project.song.core.snapshot().document().data().clone())?;
-        let mut ui = pert_ui::Runtime::new();
+        let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280., 1000., 1.)?)?;
         let root = crate::app::mount_workspace(&mut ui, song)?;
         let tabs = ui.find_descendant(&root, "views")?.ok_or("tabs")?;

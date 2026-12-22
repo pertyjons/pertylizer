@@ -26,7 +26,7 @@ fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
         .iter()
         .find(|(_, _, kind)| kind == "envelope")
         .ok_or("envelope")?;
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
     let (endpoint, server) = Endpoint::channel(&mut ui)?;
     let root =
@@ -157,7 +157,7 @@ fn refused_view_restores_the_edit_and_a_fresh_request_can_retry() -> Result<(), 
         .1
         .as_u64()
         .to_string();
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
     let (endpoint, server) = Endpoint::channel(&mut ui)?;
     let _root =

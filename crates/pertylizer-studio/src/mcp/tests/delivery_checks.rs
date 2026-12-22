@@ -39,7 +39,7 @@ fn enqueue(server: &Server, op: Operation) -> Result<Reply, SendError<()>> {
 
 #[test]
 fn full_queue_refuses_extra_work_and_drains_in_order() -> Result<(), Error> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     let (endpoint, server) = Endpoint::channel(&mut ui)?;
     let doc = document()?;
     endpoint.attach(&doc);
@@ -77,7 +77,7 @@ fn full_queue_refuses_extra_work_and_drains_in_order() -> Result<(), Error> {
 
 #[test]
 fn dropped_reply_and_replacement_respect_dispatch_and_commit() -> Result<(), Error> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::test_runtime();
     let (endpoint, server) = Endpoint::channel(&mut ui)?;
     let original = document()?;
     endpoint.attach(&original);

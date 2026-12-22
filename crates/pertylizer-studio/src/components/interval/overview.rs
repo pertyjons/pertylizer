@@ -256,11 +256,8 @@ impl Corner {
 
     fn new(g: Geometry) -> Result<Self, GeometryError> {
         let body = g.body;
-        let width = (body.width() * 0.22).clamp(96., 200.);
-        let height = (body.height() * 0.36).clamp(40., 124.);
-        let x = body.x() + body.width() - width - 8.;
-        let y = body.y() + body.height() - height - 8.;
-        let area = Rect::new(x, y, width, height)?;
+        let area = crate::components::corner_area(body)?;
+        let (x, y, width, height) = (area.x(), area.y(), area.width(), area.height());
         let (first, span) = g.window();
         let columns = f64::from(g.columns);
         let full = g.rows as f32 * g.height;

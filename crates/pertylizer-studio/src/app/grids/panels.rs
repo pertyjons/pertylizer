@@ -2,7 +2,7 @@
 use super::*;
 use crate::components::panels::{self, inspector};
 use inspector::{Follow, Mode};
-use pert_ui::{Dynamic, Icon, ListSelection, ListSource, SelectionMode, ToolWindowController};
+use pert_ui::{Dynamic, ListSelection, ListSource, SelectionMode, ToolWindowController};
 use synth_project_v2::identity::NodeId;
 
 #[derive(Clone)]
@@ -88,6 +88,7 @@ impl Editors {
         state: &State,
     ) -> Result<Element, Error> {
         let navigation = ModuleNavigation {
+            icons: self.icons.clone(),
             selection: state.selection.clone(),
             locate: ui.signal(None),
             trace: ui.signal(None),
@@ -108,7 +109,7 @@ impl Editors {
                         "modules",
                         "Modules",
                         Label::new("No modules").key("empty"),
-                        Icon::Folder,
+                        self.icons.synth_module.clone(),
                     )
                     .expanded(true),
             )
@@ -224,7 +225,7 @@ impl Editors {
                             snapshot.revision().ordinal().as_u64()
                         ),
                     ),
-                    Icon::Folder,
+                    self.icons.synth_module.clone(),
                 )
                 .expanded(true),
         )

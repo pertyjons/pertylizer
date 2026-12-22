@@ -57,15 +57,18 @@ impl Editors {
             Grid::Notes(_) => {
                 for config in presentation::note_grid::creation_presets()? {
                     let info = presentation::note_grid::module(&config).ok_or("Missing preset")?;
-                    add.push(MenuItem::new(
-                        info.variant,
-                        info.name,
-                        action(GridEdit::AddNote {
-                            graph,
-                            config,
-                            position: None,
-                        }),
-                    ));
+                    add.push(
+                        MenuItem::new(
+                            info.variant,
+                            info.name,
+                            action(GridEdit::AddNote {
+                                graph,
+                                config,
+                                position: None,
+                            }),
+                        )
+                        .leading_icon(self.icons.module(info.variant)),
+                    );
                 }
             }
             Grid::Mod(_) => {
@@ -84,21 +87,31 @@ impl Editors {
                         Mod::AudioTap { .. } => "Audio Tap · Master post-effects",
                         _ => info.name,
                     };
-                    add.push(MenuItem::new(
-                        match &config {
-                            Mod::Module { definition, .. } => format!(
-                                "module-{}",
-                                crate::views::module::ModuleType::of(definition)?.variant()
-                            ),
-                            _ => info.variant.to_owned(),
-                        },
-                        title,
-                        action(GridEdit::AddMod {
-                            position: None,
-                            graph,
-                            config: Box::new(config),
-                        }),
-                    ));
+                    let variant = match &config {
+                        Mod::Module { definition, .. } => {
+                            crate::views::module::ModuleType::of(definition)?
+                                .variant()
+                                .to_owned()
+                        }
+                        _ => info.variant.to_owned(),
+                    };
+                    let key = if matches!(config, Mod::Module { .. }) {
+                        format!("module-{variant}")
+                    } else {
+                        variant.clone()
+                    };
+                    add.push(
+                        MenuItem::new(
+                            key,
+                            title,
+                            action(GridEdit::AddMod {
+                                position: None,
+                                graph,
+                                config: Box::new(config),
+                            }),
+                        )
+                        .leading_icon(self.icons.module(&variant)),
+                    );
                 }
             }
         }
