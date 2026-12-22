@@ -16,14 +16,19 @@ pub use host::{
     HostDeliveryLimits, LocalServiceHost, ReconciliationSnapshot, ServiceCounters, SubmitOutcome,
 };
 pub use operations::{
-    EditReceipt, EntityCount, IdPage, MAX_BATCH_OPERATIONS, MAX_SYMBOLIC_NOTES, PageCursor,
-    PatternAnalysisReport, PatternAudioMeasurement, PatternSvgArtifact, PatternVizView,
+    EditReceipt, EntityCount, IdPage, JobCancellationReceipt, JobDiagnosticSummary, JobKindSummary,
+    JobListReport, JobPublicationSummary, JobResultPayload, JobResultReport, JobStatusSummary,
+    JobSubmissionReceipt, JobTemporarySummary, MAX_BATCH_OPERATIONS, MAX_SYMBOLIC_NOTES,
+    PageCursor, PatternAnalysisReport, PatternAudioMeasurement, PatternSvgArtifact, PatternVizView,
     ProjectOverview, ServiceRequest, ServiceResponse,
 };
 
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicU64, Ordering};
-use synth_project_v2::authoring::revision::{ExpectedRevision, OpenInstanceId, ProjectRevision};
+use synth_project_v2::authoring::{
+    jobs::{JobBytes, JobCount, JobLimits, WorkCount},
+    revision::{ExpectedRevision, OpenInstanceId, ProjectRevision},
+};
 use thiserror::Error;
 
 /// Maximum bounded FIFO slots per local host (`MCP-INV-003`).
@@ -39,6 +44,24 @@ pub const MAX_STALL_EXPIRY_MS: u64 = 5_000;
 /// Maximum offline frames rendered in a single headless audio analysis or SVG request
 /// (10 seconds at 48 kHz) so one request cannot exhaust process memory.
 pub const MAX_HEADLESS_RENDER_FRAMES: usize = 480_000;
+/// Maximum retained async job records in a local service host so [`ServiceRequest::ListJobs`]
+/// always fits within the 16 KiB reply custody ceiling (`MCP-INV-003`, `JOB-INV-019`).
+pub const MAX_SERVICE_JOB_RECORDS: usize = 16;
+/// Maximum concurrent background worker threads in a local service host (`JOB-INV-019`).
+pub const MAX_SERVICE_JOB_WORKERS: usize = 4;
+/// Maximum retained capture byte ceiling configurable on [`ServiceJobLimits`] (512 MiB).
+pub const MAX_SERVICE_JOB_CAPTURED_BYTES: usize = 512 << 20;
+/// Maximum retained result byte ceiling configurable on [`ServiceJobLimits`] (256 MiB).
+pub const MAX_SERVICE_JOB_RESULT_BYTES: usize = 256 << 20;
+/// Maximum diagnostics returned per [`JobResultReport`] so terminal replies stay bounded.
+pub const MAX_SERVICE_JOB_DIAGNOSTICS: usize = 8;
+/// Maximum deduplicated compiler qualifications included inline in an arrangement job result
+/// so large multi-pass arrangements always fit inside the 16 KiB reply budget (`JOB-INV-012`,
+/// `MCP-INV-003`). Exact totals remain reported via `total_qualifications` and
+/// `qualifications_truncated`.
+pub const MAX_SERVICE_JOB_QUALIFICATIONS: usize = 64;
+/// Explicit truncation marker appended whenever bounded diagnostic text is shortened (`JOB-INV-019`).
+pub const TRUNCATED_TEXT_SUFFIX: &str = " [truncated]";
 /// Hard byte cap on bounded diagnostic error summaries carried in replies.
 pub const MAX_ERROR_MESSAGE_BYTES: usize = 256;
 /// Minimum reply byte ceiling guaranteed large enough to represent any bounded error outcome.
@@ -264,17 +287,128 @@ impl RenderFrameLimit {
     }
 }
 
-/// Bound an error description string cleanly to at most [`MAX_ERROR_MESSAGE_BYTES`] UTF-8 bytes.
-pub(crate) fn bounded_error_text(text: impl AsRef<str>) -> String {
+/// Validated bounded resource limits for a qualified host's single
+/// [`crate::owned_patch::jobs::NativeJobs`] registry (`JOB-INV-001`, `JOB-INV-019`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct ServiceJobLimits {
+    records: JobCount,
+    queued: JobCount,
+    workers: JobCount,
+    captured_bytes: JobBytes,
+    result_bytes: JobBytes,
+    frames_per_job: WorkCount,
+}
+
+impl ServiceJobLimits {
+    pub const DEFAULT: Self = Self {
+        records: JobCount::new(8),
+        queued: JobCount::new(8),
+        workers: JobCount::new(2),
+        captured_bytes: JobBytes::new(128 << 20),
+        result_bytes: JobBytes::new(128 << 20),
+        frames_per_job: WorkCount::new(24_000_000),
+    };
+
+    /// Construct validated service job limits within the normative host ceilings.
+    pub fn new(
+        records: JobCount,
+        queued: JobCount,
+        workers: JobCount,
+    ) -> Result<Self, ServiceError> {
+        if records.get() == 0 || records.get() > MAX_SERVICE_JOB_RECORDS {
+            return Err(ServiceError::InvalidRequest(
+                "service job record limit must be 1..=16",
+            ));
+        }
+        if queued.get() == 0 || queued.get() > records.get() {
+            return Err(ServiceError::InvalidRequest(
+                "service job queue limit must be 1..=records",
+            ));
+        }
+        if workers.get() == 0 || workers.get() > MAX_SERVICE_JOB_WORKERS {
+            return Err(ServiceError::InvalidRequest(
+                "service job worker limit must be 1..=4",
+            ));
+        }
+        Ok(Self {
+            records,
+            queued,
+            workers,
+            ..Self::DEFAULT
+        })
+    }
+
+    pub const fn with_byte_budgets(
+        mut self,
+        captured_bytes: JobBytes,
+        result_bytes: JobBytes,
+    ) -> Result<Self, ServiceError> {
+        if captured_bytes.get() == 0 || captured_bytes.get() > MAX_SERVICE_JOB_CAPTURED_BYTES {
+            return Err(ServiceError::InvalidRequest(
+                "job capture byte budget must be 1..=512 MiB",
+            ));
+        }
+        if result_bytes.get() == 0 || result_bytes.get() > MAX_SERVICE_JOB_RESULT_BYTES {
+            return Err(ServiceError::InvalidRequest(
+                "job result byte budget must be 1..=256 MiB",
+            ));
+        }
+        self.captured_bytes = captured_bytes;
+        self.result_bytes = result_bytes;
+        Ok(self)
+    }
+
+    pub const fn records(self) -> JobCount {
+        self.records
+    }
+
+    pub const fn queued(self) -> JobCount {
+        self.queued
+    }
+
+    pub const fn workers(self) -> JobCount {
+        self.workers
+    }
+
+    pub const fn into_job_limits(self) -> JobLimits {
+        JobLimits {
+            records: self.records,
+            queued: self.queued,
+            workers: self.workers,
+            captured_bytes: self.captured_bytes,
+            result_bytes: self.result_bytes,
+            items_per_job: WorkCount::new(4),
+            frames_per_job: self.frames_per_job,
+            artifacts_per_job: JobCount::new(1),
+            path_bytes: JobBytes::new(4096),
+        }
+    }
+}
+
+impl Default for ServiceJobLimits {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// Bound an error or diagnostic description string cleanly to at most [`MAX_ERROR_MESSAGE_BYTES`]
+/// UTF-8 bytes with explicit truncation indication whenever shortened (`JOB-INV-019`).
+#[must_use]
+pub fn bound_diagnostic_text(text: impl AsRef<str>) -> String {
     let raw = text.as_ref();
     if raw.len() <= MAX_ERROR_MESSAGE_BYTES {
         return raw.to_owned();
     }
-    let mut end = MAX_ERROR_MESSAGE_BYTES;
+    let mut end = MAX_ERROR_MESSAGE_BYTES.saturating_sub(TRUNCATED_TEXT_SUFFIX.len());
     while end > 0 && !raw.is_char_boundary(end) {
         end -= 1;
     }
-    raw[..end].to_owned()
+    format!("{}{TRUNCATED_TEXT_SUFFIX}", &raw[..end])
+}
+
+pub(crate) fn bounded_error_text(text: impl AsRef<str>) -> String {
+    bound_diagnostic_text(text)
 }
 
 /// Typed refusal and error inventory for the windowless V2 service facade (`MCP-INV-001..004`).

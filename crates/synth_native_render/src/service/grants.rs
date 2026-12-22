@@ -27,6 +27,7 @@ pub struct RouteGrants {
     pub batch_edit: bool,
     pub render_offline: bool,
     pub visualize: bool,
+    pub jobs: bool,
 }
 
 impl RouteGrants {
@@ -38,6 +39,7 @@ impl RouteGrants {
         batch_edit: false,
         render_offline: false,
         visualize: false,
+        jobs: false,
     };
 
     pub const READ_ONLY: Self = Self {
@@ -48,6 +50,7 @@ impl RouteGrants {
         batch_edit: false,
         render_offline: false,
         visualize: false,
+        jobs: false,
     };
 }
 
@@ -65,6 +68,9 @@ pub struct EffectGrants {
     pub undo_redo: bool,
     pub measure_audio: bool,
     pub render_svg: bool,
+    pub read_job_results: bool,
+    pub manage_jobs: bool,
+    pub export_wav: bool,
 }
 
 impl EffectGrants {
@@ -79,6 +85,9 @@ impl EffectGrants {
         undo_redo: false,
         measure_audio: false,
         render_svg: false,
+        read_job_results: false,
+        manage_jobs: false,
+        export_wav: false,
     };
 }
 
@@ -114,6 +123,7 @@ impl ServiceGrants {
                 batch_edit: self.routes.batch_edit && mask.routes.batch_edit,
                 render_offline: self.routes.render_offline && mask.routes.render_offline,
                 visualize: self.routes.visualize && mask.routes.visualize,
+                jobs: self.routes.jobs && mask.routes.jobs,
             },
             effects: EffectGrants {
                 edit_notes: self.effects.edit_notes && mask.effects.edit_notes,
@@ -126,6 +136,9 @@ impl ServiceGrants {
                 undo_redo: self.effects.undo_redo && mask.effects.undo_redo,
                 measure_audio: self.effects.measure_audio && mask.effects.measure_audio,
                 render_svg: self.effects.render_svg && mask.effects.render_svg,
+                read_job_results: self.effects.read_job_results && mask.effects.read_job_results,
+                manage_jobs: self.effects.manage_jobs && mask.effects.manage_jobs,
+                export_wav: self.effects.export_wav && mask.effects.export_wav,
             },
         }
     }

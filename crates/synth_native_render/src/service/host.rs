@@ -10,14 +10,24 @@
 //! history across disconnects.
 
 use super::{
-    DocumentHandle, HostId, MAX_ERROR_MESSAGE_BYTES, MAX_STALL_EXPIRY_MS, MonotonicInstant,
-    ReplyByteBudget, RequestByteBudget, RequestId, ServiceError, SessionHandle, SlotCapacity,
-    StallTimeout,
+    DocumentHandle, HostId, MAX_STALL_EXPIRY_MS, MonotonicInstant, ReplyByteBudget,
+    RequestByteBudget, RequestId, ServiceError, ServiceJobLimits, SessionHandle, SlotCapacity,
+    StallTimeout, bounded_error_text,
     grants::ServiceGrants,
     operations::{ServiceRequest, ServiceResponse, execute_on_owner},
 };
+use crate::owned_patch::jobs::NativeJobs;
 use std::collections::VecDeque;
-use synth_project_v2::authoring::{application::ApplicationService, revision::ProjectRevision};
+use std::sync::Mutex;
+use synth_project_v2::authoring::{
+    application::ApplicationService,
+    jobs::{CloseResult, JobError, JobRegistryInstanceId},
+    revision::ProjectRevision,
+};
+
+/// Process-wide registry identity ledger ensuring distinct 128-bit [`JobRegistryInstanceId`]
+/// tokens across every [`NativeJobs`] instance minted in this process (`JOB-INV-001`).
+static MINTED_JOB_REGISTRIES: Mutex<Vec<JobRegistryInstanceId>> = Mutex::new(Vec::new());
 
 /// Default fixed stalled-writer expiry (`MCP-INV-003`: 5 seconds from the first incomplete
 /// write, never reset by partial trickle progress).
@@ -45,6 +55,9 @@ pub struct HostDeliveryLimits {
     pub max_reply_bytes: ReplyByteBudget,
     pub stall_timeout: StallTimeout,
     pub custody: HeadlessCustodyMode,
+    /// Optional qualified background job registry limits (`MCP-INV-003`: disabled by default —
+    /// zero slots, zero bytes, and no worker until explicitly opted in).
+    pub job_limits: Option<ServiceJobLimits>,
 }
 
 impl Default for HostDeliveryLimits {
@@ -55,6 +68,7 @@ impl Default for HostDeliveryLimits {
             max_reply_bytes: ReplyByteBudget::DEFAULT,
             stall_timeout: StallTimeout::DEFAULT,
             custody: HeadlessCustodyMode::ReadOnly,
+            job_limits: None,
         }
     }
 }
@@ -81,6 +95,7 @@ pub struct ReconciliationSnapshot {
     pub revision: ProjectRevision,
     pub counters: ServiceCounters,
     pub uncertain_commits: u64,
+    pub retained_jobs: usize,
 }
 
 /// One admitted reply waiting in bounded outbound custody (`MCP-INV-003`).
@@ -130,6 +145,7 @@ enum SessionState {
 pub struct LocalServiceHost<P> {
     host_id: HostId,
     owner: ApplicationService<P>,
+    jobs: Option<NativeJobs>,
     limits: HostDeliveryLimits,
     state: SessionState,
     counters: ServiceCounters,
@@ -137,15 +153,32 @@ pub struct LocalServiceHost<P> {
 }
 
 impl<P> LocalServiceHost<P> {
-    /// Create a new headless local delivery host owning `owner`. Fails closed if the
-    /// process-wide host identity counter is exhausted (`MCP-INV-001`).
+    /// Create a new headless local delivery host owning `owner` and, when explicitly enabled
+    /// via `limits.job_limits`, its bounded [`NativeJobs`] registry (`JOB-INV-001`,
+    /// `MCP-INV-003`). Fails closed if the process-wide host identity counter is exhausted
+    /// (`MCP-INV-001`) or job registry initialization fails.
     pub fn try_new(
         owner: ApplicationService<P>,
         limits: HostDeliveryLimits,
     ) -> Result<Self, ServiceError> {
+        let jobs = match limits.job_limits {
+            None => None,
+            Some(job_limits) => {
+                let mut minted = MINTED_JOB_REGISTRIES.lock().map_err(|_| {
+                    ServiceError::Execution(bounded_error_text(
+                        "process job registry ledger lock poisoned",
+                    ))
+                })?;
+                let registry = NativeJobs::new(job_limits.into_job_limits(), &minted)
+                    .map_err(|err| ServiceError::Execution(bounded_error_text(err.to_string())))?;
+                minted.push(registry.instance_id());
+                Some(registry)
+            }
+        };
         Ok(Self {
             host_id: HostId::try_mint()?,
             owner,
+            jobs,
             limits,
             state: SessionState::NeverAttached,
             counters: ServiceCounters::default(),
@@ -162,6 +195,47 @@ impl<P> LocalServiceHost<P> {
     /// while a client is attached or its outbound writer is stalled — `MCP-INV-001`).
     pub fn owner_mut(&mut self) -> &mut ApplicationService<P> {
         &mut self.owner
+    }
+
+    /// Borrow the host-owned [`NativeJobs`] registry, if background jobs are enabled on this host.
+    pub fn jobs(&self) -> Option<&NativeJobs> {
+        self.jobs.as_ref()
+    }
+
+    /// Mutably borrow the host-owned [`NativeJobs`] registry so the local operator can poll,
+    /// resolve, or forget retained job custody independently of any client session
+    /// (`JOB-INV-015`, `JOB-INV-016`, `JOB-INV-018`).
+    pub fn jobs_mut(&mut self) -> Option<&mut NativeJobs> {
+        self.jobs.as_mut()
+    }
+
+    /// Borrow the document owner read-only alongside a mutable handle to the host-owned
+    /// [`NativeJobs`] registry (when enabled) so operator callers can admit jobs directly.
+    pub fn owner_and_jobs_mut(&mut self) -> (&ApplicationService<P>, Option<&mut NativeJobs>) {
+        (&self.owner, self.jobs.as_mut())
+    }
+
+    /// Nonblockingly poll finished background workers and (unless closing) dispatch queued
+    /// work up to the admitted worker limit (`JOB-INV-018`). No-op when jobs are disabled.
+    pub fn poll_jobs(&mut self) -> Result<(), JobError> {
+        let Some(jobs) = self.jobs.as_mut() else {
+            return Ok(());
+        };
+        if jobs.is_closing() {
+            jobs.poll()
+        } else {
+            jobs.dispatch()
+        }
+    }
+
+    /// Nonblocking host job shutdown: stops new job admission/dispatch, requests cooperative
+    /// cancellation before publication, joins only observed-finished workers, and returns
+    /// [`CloseResult::NotReady`] while any worker, record, or custody remains (`JOB-INV-018`).
+    pub fn close_jobs(&mut self) -> Result<CloseResult, JobError> {
+        let Some(jobs) = self.jobs.as_mut() else {
+            return Ok(CloseResult::Ready);
+        };
+        jobs.close()
     }
 
     pub const fn limits(&self) -> HostDeliveryLimits {
@@ -181,6 +255,7 @@ impl<P> LocalServiceHost<P> {
             revision,
             counters: self.counters,
             uncertain_commits: self.uncertain_commits,
+            retained_jobs: self.jobs.as_ref().map_or(0, NativeJobs::retained_count),
         }
     }
 
@@ -338,6 +413,7 @@ impl<P> LocalServiceHost<P> {
         }
         let max_slots = self.limits.slots.get();
         let custody = self.limits.custody;
+        let jobs_enabled = self.jobs.is_some();
         let max_reply = self.limits.max_reply_bytes.get();
         let SessionState::Attached(session) = &mut self.state else {
             return Err(ServiceError::SessionInvalid);
@@ -362,7 +438,7 @@ impl<P> LocalServiceHost<P> {
 
         // Reserve request + reply slot atomically in strict FIFO order (`MCP-INV-003`).
         session.next_request_serial = next_serial;
-        let state = match authorize_request(&request, session.grants, custody) {
+        let state = match authorize_request(&request, session.grants, custody, jobs_enabled) {
             Ok(()) => QueuedState::Pending(Box::new(request)),
             Err(denial) => {
                 let bounded = bound_error_outcome(denial, max_reply, &mut self.counters);
@@ -429,19 +505,22 @@ impl<P> LocalServiceHost<P> {
             }
             QueuedState::Pending(request) => {
                 // Re-authorize immediately before touching the owner (`MCP-INV-002`).
-                match authorize_request(&request, grants, self.limits.custody) {
+                match authorize_request(&request, grants, self.limits.custody, self.jobs.is_some())
+                {
                     Err(denial) => {
                         let err = bound_error_outcome(denial, max_reply, &mut self.counters);
                         (Err(err), false)
                     }
                     Ok(()) => {
-                        let mutating = request.is_mutating();
-                        // `MCP-INV-003`: reserve worst-case receipt size (inline response +
-                        // max bounded scheduling warning) BEFORE mutating effects so a
-                        // committed outcome and its diagnostic can never be evicted.
-                        let worst_case_receipt =
-                            size_of::<ServiceResponse>().saturating_add(MAX_ERROR_MESSAGE_BYTES);
-                        if mutating && worst_case_receipt > max_reply {
+                        // `MCP-INV-003` & `JOB-INV-012`: reserve worst-case receipt AND
+                        // terminal result reply sizes BEFORE any side-effectful operation
+                        // (document edit, job submission, cancel, or forget) so a committed
+                        // effect or completed job can never become unretrievable with
+                        // `ReplyTooLarge`.
+                        let worst_case_receipt = request
+                            .worst_case_reply_bytes()
+                            .max(request.worst_case_result_reply_bytes());
+                        if request.has_side_effects() && worst_case_receipt > max_reply {
                             let err = ServiceError::ReplyTooLarge {
                                 bytes: worst_case_receipt,
                                 limit: max_reply,
@@ -449,7 +528,13 @@ impl<P> LocalServiceHost<P> {
                             record_error_counter(&mut self.counters, &err);
                             (Err(err), false)
                         } else {
-                            let exec = execute_on_owner(&mut self.owner, *request, grants);
+                            let exec = execute_on_owner(
+                                &mut self.owner,
+                                self.jobs.as_mut(),
+                                *request,
+                                grants,
+                                max_reply,
+                            );
                             if exec.committed {
                                 self.counters.committed = self.counters.committed.saturating_add(1);
                             }
@@ -546,6 +631,7 @@ impl<P> LocalServiceHost<P> {
     fn try_promote_staged(&mut self) {
         let max_slots = self.limits.slots.get();
         let custody = self.limits.custody;
+        let jobs_enabled = self.jobs.is_some();
         let max_reply = self.limits.max_reply_bytes.get();
         let SessionState::Attached(session) = &mut self.state else {
             return;
@@ -560,7 +646,7 @@ impl<P> LocalServiceHost<P> {
         let Some((request_id, request)) = session.staging.take() else {
             return;
         };
-        let state = match authorize_request(&request, session.grants, custody) {
+        let state = match authorize_request(&request, session.grants, custody, jobs_enabled) {
             Ok(()) => QueuedState::Pending(request),
             Err(denial) => {
                 let bounded = bound_error_outcome(denial, max_reply, &mut self.counters);
@@ -613,7 +699,8 @@ impl<P> LocalServiceHost<P> {
             .unwrap_or(u64::MAX);
             self.uncertain_commits = self.uncertain_commits.saturating_add(uncertain);
         }
-        // `MCP-INV-004`: NEVER save, discard, or undo `self.owner` on disconnect!
+        // `MCP-INV-004` & `JOB-INV-015`: NEVER save, discard, or undo `self.owner`, and
+        // NEVER cancel, forget, or evict admitted background jobs in `self.jobs` on disconnect!
     }
 }
 
@@ -678,8 +765,14 @@ fn authorize_request(
     request: &ServiceRequest,
     grants: ServiceGrants,
     custody: HeadlessCustodyMode,
+    jobs_enabled: bool,
 ) -> Result<(), ServiceError> {
-    if request.is_mutating() && custody == HeadlessCustodyMode::ReadOnly {
+    if request.is_job_request() && !jobs_enabled {
+        return Err(ServiceError::UnsupportedOperation(
+            "background jobs are disabled on this host until qualified",
+        ));
+    }
+    if request.requires_qualified_custody() && custody == HeadlessCustodyMode::ReadOnly {
         return Err(ServiceError::HeadlessMutationsDisabled);
     }
     request.authorize(grants)

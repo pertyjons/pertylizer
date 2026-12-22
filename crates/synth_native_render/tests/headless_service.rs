@@ -90,6 +90,7 @@ fn full_test_grants() -> ServiceGrants {
             batch_edit: true,
             render_offline: true,
             visualize: true,
+            jobs: true,
         },
         effects: EffectGrants {
             edit_notes: true,
@@ -102,6 +103,9 @@ fn full_test_grants() -> ServiceGrants {
             undo_redo: true,
             measure_audio: true,
             render_svg: true,
+            read_job_results: true,
+            manage_jobs: true,
+            export_wav: true,
         },
     }
 }

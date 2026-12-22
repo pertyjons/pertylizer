@@ -31,6 +31,27 @@ pub fn admit_wav<P>(
     admit(jobs, service, expected, request)
 }
 
+/// Render and measure peak/RMS/PCM digest from project tick zero through the
+/// requested exclusive end without writing any output file.
+#[cfg(not(test))]
+pub fn admit_arrangement_analysis<P>(
+    jobs: &mut NativeJobs,
+    service: &ApplicationService<P>,
+    expected: ExpectedRevision,
+    rate: DeviceSampleRate,
+    end: SongTick,
+) -> std::result::Result<JobId, JobError> {
+    let read = service.read();
+    let snapshot = read.snapshot();
+    if snapshot.revision().expected() != expected {
+        return Err(JobError::Revision);
+    }
+    let (_, mut request) = request(snapshot, rate, end)?;
+    request.kind = AudioJobKind::Analyze;
+    request.destination = None;
+    admit(jobs, service, expected, request)
+}
+
 /// Compile the accepted native capture without opening an audio device.
 pub fn inspect_arrangement(
     snapshot: &ProjectSnapshot,

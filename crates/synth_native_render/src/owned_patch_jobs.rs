@@ -170,9 +170,22 @@ pub struct NativeAudioOptions {
     request: NativeJobRequest,
     host: HostProfile,
 }
+impl NativeAudioOptions {
+    pub const fn kind(&self) -> AudioJobKind {
+        self.request.kind
+    }
+
+    pub const fn source_stop(&self) -> SongTick {
+        self.request.source_stop
+    }
+}
 pub enum NativeJobOptions {
     Audio(Box<NativeAudioOptions>),
     WaveConversion(conversion::WaveConversionRequest),
+    #[cfg(not(test))]
+    PatternAnalysis(pattern_jobs::PatternAudioJobRequest),
+    #[cfg(not(test))]
+    PatternSvg(pattern_jobs::PatternSvgJobRequest),
 }
 impl JobMaterial for NativeJobOptions {
     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
@@ -186,6 +199,10 @@ impl JobMaterial for NativeJobOptions {
                     .map_or(0, |path| path.as_os_str().len()),
             ),
             Self::WaveConversion(_) => (0, 0),
+            #[cfg(not(test))]
+            Self::PatternAnalysis(req) => (req.retained_bytes()?.get(), 0),
+            #[cfg(not(test))]
+            Self::PatternSvg(req) => (req.retained_bytes()?.get(), 0),
         };
         size_of::<Self>()
             .checked_add(body)
@@ -208,6 +225,10 @@ impl SignalMagnitude {
                 message: "non-finite audio magnitude".into(),
             })
         }
+    }
+
+    pub const fn as_f64(self) -> f64 {
+        self.0
     }
 }
 pub enum NativeJobOutput {
@@ -254,12 +275,20 @@ impl JobMaterial for NativeAudioResult {
 pub enum NativeJobResult {
     Audio(NativeAudioResult),
     WaveConversion(conversion::ConvertedWave),
+    #[cfg(not(test))]
+    PatternAnalysis(pattern_jobs::PatternAudioJobResult),
+    #[cfg(not(test))]
+    PatternSvg(pattern_jobs::PatternSvgJobResult),
 }
 impl JobMaterial for NativeJobResult {
     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
         let payload = match self {
             Self::Audio(result) => result.retained_bytes()?,
             Self::WaveConversion(result) => result.retained_bytes()?,
+            #[cfg(not(test))]
+            Self::PatternAnalysis(result) => result.retained_bytes()?,
+            #[cfg(not(test))]
+            Self::PatternSvg(result) => result.retained_bytes()?,
         };
         size_of::<Self>()
             .checked_add(payload.get())
@@ -430,6 +459,15 @@ fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
         }
         NativeJobOptions::WaveConversion(request) => {
             conversion::run(&context, *request).map(NativeJobResult::WaveConversion)
+        }
+        #[cfg(not(test))]
+        NativeJobOptions::PatternAnalysis(request) => {
+            pattern_jobs::run_pattern_analysis(&context, *request)
+                .map(NativeJobResult::PatternAnalysis)
+        }
+        #[cfg(not(test))]
+        NativeJobOptions::PatternSvg(request) => {
+            pattern_jobs::run_pattern_svg(&context, *request).map(NativeJobResult::PatternSvg)
         }
     }
 }
@@ -634,7 +672,18 @@ fn run_audio(
 pub mod loop_take;
 #[path = "offline_export.rs"]
 pub(crate) mod offline_export;
+#[cfg(not(test))]
+pub use offline_export::admit_arrangement_analysis;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
+#[cfg(not(test))]
+#[path = "owned_patch_pattern_jobs.rs"]
+pub mod pattern_jobs;
+#[cfg(not(test))]
+pub use pattern_jobs::{
+    MAX_PATTERN_JOB_DIAGNOSTICS, MAX_PATTERN_JOB_FRAMES, MAX_SVG_JOB_BYTES, PatternAudioJobRequest,
+    PatternAudioJobResult, PatternJobFrameLimit, PatternSvgJobRequest, PatternSvgJobResult,
+    PatternVizView, admit_pattern_analysis, admit_pattern_svg,
+};
 #[path = "live_parameters.rs"]
 pub mod live_parameters;
 #[cfg(not(test))]

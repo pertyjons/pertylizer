@@ -411,6 +411,15 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
     pub const fn instance_id(&self) -> JobRegistryInstanceId {
         self.identity
     }
+    /// Whether normal shutdown (`close`) has been initiated on this registry.
+    pub const fn is_closing(&self) -> bool {
+        self.closing
+    }
+    /// Number of retained job records currently owned by this registry (non-blocking,
+    /// independent of per-record locks).
+    pub fn retained_count(&self) -> usize {
+        self.entries.len()
+    }
     pub fn admit_canonical<P>(
         &mut self,
         service: &ApplicationService<P>,
