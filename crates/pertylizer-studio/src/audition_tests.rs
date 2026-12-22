@@ -145,7 +145,7 @@ fn native_preview_matches_an_equivalent_neutral_track() -> Result<(), Error> {
     let file = dir.path().join("song.ptz.zip");
     let wav = dir.path().join("track.wav");
     save_fixture(&s, &file)?;
-    crate::render_file(
+    crate::cli::render_file(
         &file,
         &wav,
         DeviceSampleRate::DVD_QUALITY,
@@ -257,18 +257,19 @@ fn headless_clip_uses_the_named_instrument_and_preserves_existing_files() -> Res
     save_fixture(&snapshot(saw_project()?)?, &file)?;
     let key = MidiNote::new(69)?;
     let id = InstrumentId::try_from(23)?;
-    let unknown = crate::audition_file(&file, InstrumentId::try_from(24)?, key, &wav).unwrap_err();
+    let unknown =
+        crate::cli::audition_file(&file, InstrumentId::try_from(24)?, key, &wav).unwrap_err();
     assert!(
         unknown.to_string().contains("Unknown instrument 24"),
         "{unknown}"
     );
     assert!(!wav.exists());
-    crate::audition_file(&file, id, key, &wav)?;
+    crate::cli::audition_file(&file, id, key, &wav)?;
     let data = std::fs::read(&wav)?;
     assert_eq!(&data[..4], b"RIFF");
     assert_eq!(&data[8..12], b"WAVE");
     assert!(data.len() > 96_000 * 2 * 4);
-    let collision = crate::audition_file(&file, id, MidiNote::new(64)?, &wav).unwrap_err();
+    let collision = crate::cli::audition_file(&file, id, MidiNote::new(64)?, &wav).unwrap_err();
     assert_eq!(
         collision
             .downcast_ref::<tempfile::PersistError>()

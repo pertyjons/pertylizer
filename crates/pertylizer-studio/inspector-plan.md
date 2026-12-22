@@ -13,7 +13,7 @@ All engine, V2, file format and dependency work stays outside this worktree.
   directly and validate the final selection before publishing one batch.
 - [Bar::grid](src/app/phrase.rs) retains advanced note data by ID.
   Replacements and independent copies merge the edited fields back into
-  that data. [Pattern preview](src/app/audition/sequence.rs) keeps its
+  that data. [Pattern preview](src/app/playback/sequence.rs) keeps its
   plain-note restriction. The Inspector shows actual read-only values
   for per-note performance data and unrepresentable grid notes.
 - Missing durations, zero durations, hidden notes, overlapping equal
@@ -39,7 +39,7 @@ playback. Remaining open items:
 
 - Unlock editing for `accent`, `gate`, `ghost`, `probability`, and `ornament`
   in Note Inspector (currently displayed read-only while preserved across edits).
-- Decide whether [pattern preview](src/app/audition/sequence.rs) (`Bar::read`)
+- Decide whether [pattern preview](src/app/playback/sequence.rs) (`Bar::read`)
   should support articulated notes or stay plain-only while arrangement playback
   remains the native audition path.
 - Add an operation-boundary `Make unique` action for existing placements

@@ -66,6 +66,10 @@ jobs:
           sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
       - name: Format check
         run: cargo fmt --all --check
+      - name: Install ast-grep
+        run: npm install --global @ast-grep/cli@0.51.1
+      - name: Unit test placement
+        run: python3 -B scripts/check_test_placement.py
       - name: Studio and V2
         if: needs.scope.outputs.full == 'false'
         run: scripts/gate.sh ci-studio

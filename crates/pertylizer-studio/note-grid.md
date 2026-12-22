@@ -96,7 +96,7 @@ grid fields without a canvas. Live dial preview covers instrument patches, chann
 - The [grid adapter](src/views/grid.rs) translates note and modulation
   endpoints into [GraphCanvas](src/views/graph.rs) sockets. Both editors
   share [card construction](src/views/graph/cards.rs), [ModuleFrame](src/views/module_frame.rs)
-  and [tool windows](src/components/panels/mod.rs) with Patch Editor.
+  and [tool windows](src/components/panels.rs) with Patch Editor.
   Note streams and values have their own visual signal types.
 - [Grid edits](../synth_project_v2/src/authoring/operations/grids.rs) allocate
   project identities in the operation batch. Grid positions use the same

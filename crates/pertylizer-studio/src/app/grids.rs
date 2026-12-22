@@ -217,7 +217,7 @@ impl Editors {
                 self.objects.select(Object::Modulation(g.data().id, None))?;
             }
             self.refresh(ui, view)?;
-            super::palette::refresh_parameters(ui, &self.owner, &self.root()?)
+            super::canvas::refresh_parameters(ui, &self.owner, &self.root()?)
         };
         if let Err(error) = show() {
             let recovery = (|| -> Result<(), Error> {
@@ -230,7 +230,7 @@ impl Editors {
                 self.objects.restore_selection(view, previous)?;
                 cleared?;
                 self.refresh(ui, view)?;
-                super::palette::refresh_parameters(ui, &self.owner, &self.root()?)
+                super::canvas::refresh_parameters(ui, &self.owner, &self.root()?)
             })();
             if let Err(repair) = recovery {
                 return Err(format!("{error}. Grid recovery failed: {repair}").into());

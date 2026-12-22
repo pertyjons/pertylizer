@@ -1,5 +1,7 @@
 //! Shared module layout, navigation, gestures and cable rendering.
 //! Each editor resolves visual sockets to its own typed connection proposal.
+mod follow;
+mod inspect;
 use super::module_frame::ModuleFrame;
 use super::ports::{self, Port};
 use super::style::{
@@ -243,70 +245,11 @@ impl<A: Adapter> Component for GraphCanvas<A> {
     }
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if let Some(actions) = &self.actions
-            && cx.read(&actions.read_only())?.is_some()
-        {
-            cx.notifier().request();
-        }
-        let active = cx.read_paint(&self.navigation.selection.active())?;
-        self.selected = active
-            .as_deref()
-            .and_then(selection_node)
-            .filter(|id| self.nodes.iter().any(|n| n.id == *id));
-        if let Some(follow) = &mut self.follow {
-            follow.update(cx)?;
-        }
-        let trace = cx.read_paint(&self.navigation.trace.read_only())?;
-        self.highlighted = trace
-            .filter(|(node, _)| Some(*node) == self.selected)
-            .map(|(_, edges)| edges)
-            .unwrap_or_default();
-        if let Some(node) = cx.read(&self.navigation.locate.read_only())?
-            && self.selected == Some(node)
-        {
-            cx.notifier().request();
-        }
-        // Keep the session's paint and hit-test order together, including after deselection.
-        if let Some(selected) = self.selected
-            && self.nodes.last().is_some_and(|node| node.id != selected)
-            && let Some(index) = self.nodes.iter().position(|node| node.id == selected)
-        {
-            self.nodes[index..].rotate_left(1);
-            cx.request_layout();
-        }
-        self.related = self.adapter.related(cx, self.selected)?;
-        Ok(())
+        self.follow_scene(cx)
     }
 
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if let Some(follow) = &mut self.follow {
-            follow.open()?;
-        }
-        self.apply_action(cx)?;
-        let Some(id) = self.navigation.locate.get()? else {
-            return Ok(());
-        };
-        let Some(node) = self.nodes.iter().find(|node| node.id == id) else {
-            return Ok(());
-        };
-        self.navigation.locate.set(None)?;
-        if let Some(size) = cx.size() {
-            let card = self.rect(node)?;
-            let scale = self.view.scale();
-            // Keep the heading accessible even for a card taller than the viewport.
-            let offset = |span: f32, start: f32, extent: f32| {
-                ((span - extent * scale.get()) / 2.).max(0.) - start * scale.get()
-            };
-            self.view = ViewTransform::new(
-                scale,
-                Point::new(
-                    offset(size.width(), card.x(), card.width()),
-                    offset(size.height(), card.y(), card.height()),
-                )?,
-            );
-            cx.invalidate(Invalidation::Layout);
-        }
-        Ok(())
+        self.deliver_moves(cx)
     }
 
     fn focusable(&self) -> bool {
@@ -435,56 +378,7 @@ impl<A: Adapter> Component for GraphCanvas<A> {
     }
 
     fn inspect(&self) -> ComponentDetails {
-        ComponentDetails {
-            properties: [
-                (
-                    "cable_count".to_owned(),
-                    InspectValue::Text(self.cables.len().to_string()),
-                ),
-                (
-                    "highlighted_cables".to_owned(),
-                    InspectValue::Text(
-                        self.cables
-                            .iter()
-                            .filter(|c| self.highlighted.contains(&c.id))
-                            .count()
-                            .to_string(),
-                    ),
-                ),
-                (
-                    "cable_hint".to_owned(),
-                    InspectValue::Text(match self.gesture {
-                        Gesture::Cable {
-                            hint: Some(Ok(text) | Err(text)),
-                            ..
-                        } => text.to_owned(),
-                        _ => String::new(),
-                    }),
-                ),
-                (
-                    "selected_module".to_owned(),
-                    InspectValue::Text(self.selected.map(card_key).unwrap_or_default()),
-                ),
-                (
-                    "route_modules".to_owned(),
-                    InspectValue::Text(
-                        self.related
-                            .iter()
-                            .map(|id| card_key(*id))
-                            .collect::<Vec<_>>()
-                            .join(" "),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-            semantics: Some(
-                Semantics::new(SemanticRole::Group)
-                    .name(A::NAME)
-                    .description("Drag modules; middle-drag to pan; Ctrl/Cmd+wheel to zoom."),
-            ),
-            ..ComponentDetails::default()
-        }
+        self.inspect_canvas()
     }
 }
 

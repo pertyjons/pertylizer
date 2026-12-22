@@ -14,7 +14,12 @@ docs() {
     python3 -B -m unittest scripts.test_check_v2_docs scripts.test_workflow
 }
 
+test_placement() {
+    python3 -B scripts/check_test_placement.py
+}
+
 v2() {
+    test_placement
     cargo check-v2
     cargo clippy-v2
     cargo test-v2
@@ -33,6 +38,7 @@ case "$1" in
   docs) docs ;;
   evidence) docs --evidence ;;
   studio)
+    test_placement
     cargo fmt --all --check
     cargo clippy -p pertylizer-studio --all-targets -- -D warnings
     cargo test -p pertylizer-studio

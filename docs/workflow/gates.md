@@ -187,8 +187,11 @@ dependency closure because CI runs it before installing Linux system libraries.
 
 Use for ordinary Studio and other non-boundary changes outside `synth_engine_v2`.
 Run these commands for every affected package.
+The [placement check](../../scripts/check_test_placement.py) needs `ast-grep` and
+covers the packages it lists.
 
 ```bash
+python3 -B scripts/check_test_placement.py
 cargo fmt --all --check
 cargo clippy -p <pkg1> [-p <pkg2> ...] --all-targets -- -D warnings
 cargo test -p <pkg1> [-p <pkg2> ...]
@@ -224,6 +227,7 @@ python3 -B -m scripts.check_workflow
 python3 -B scripts/check_v2_docs.py
 python3 -B -m unittest scripts.test_check_v2_docs scripts.test_workflow
 cargo fmt --all --check
+python3 -B scripts/check_test_placement.py
 cargo check-v2
 cargo clippy-v2
 cargo test-v2
@@ -350,6 +354,7 @@ python3 -B scripts/check_v2_docs.py --evidence
 python3 -B -m unittest scripts.test_check_v2_docs scripts.test_workflow
 cargo fmt --all --check
 cargo build
+python3 -B scripts/check_test_placement.py
 cargo check-v2
 cargo clippy-v2
 cargo test-v2

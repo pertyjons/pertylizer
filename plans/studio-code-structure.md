@@ -1,0 +1,58 @@
+# Studio and V2 code structure
+
+**Status:** Active. Slices 1–5 of stage 1 are implemented and verified by the maintainer.
+
+Make the source easier to navigate and review without changing behavior.
+The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
+the module renames in slice 2 and the order of stage 2. File names may be
+adjusted when the code is split.
+
+## Rules for every slice
+
+- Move code only. Widen visibility only as far as a move needs and record other
+  findings in the [Studio notes](../crates/pertylizer-studio/NEXT.md).
+- Compare the test names before and after each move. None may be lost.
+- Use `foo.rs` with `foo/`, never `mod.rs`. A new directory has one
+  responsibility and normally at least three files.
+- Aim for 100–300 lines in a file and question one above 400. This is guidance
+  and not a gate.
+- Update test filters, Markdown links and source-reading tests in the same change.
+- Raise the package's patch version for each slice.
+- Follow the [gates](../docs/workflow/gates.md) and keep slices on their own
+  branch. Nothing goes to `main` until the maintainer has confirmed that the
+  branch is verified and ready.
+- Bring changes from `main` into the branch between slices.
+
+## Stage 1: Studio
+
+1. **Tests.** Move inline tests to their own files, split the largest test
+   files by workflow and enable the [placement check](../scripts/check_test_placement.py).
+2. **Group `app/`.** Add `shell/`, `files/`, `patch/` and `playback/`. Move
+   mounting and the session out of `app.rs`. Rename `audition` to `playback`,
+   `cutoff` to `live_edit` and `palette` to `patch/canvas`.
+3. **Editors.** Split `roll`, `arrangement` and `patch/canvas` into view, input,
+   paint and edit files. Split large inspectors by topic.
+4. **Playback.** Split the controller, state, live edits, device and transport.
+5. **Remaining modules.** Split `song`, `document`, `mcp` and `views/module`.
+   Group `script` and `matrix` in `scripting/` and move command-line handling to `cli.rs`.
+6. **Decisions.** Long functions such as `play` and the cycle between `song` and
+   `views` need more than moves and get their own plan.
+
+Four source files remain above 400 lines after slice 5. `inspector/instrument.rs`
+and `playback/worker/transport.rs` each hold one long function that belongs to
+slice 6. The `envelope` and `mseg` editors are coherent.
+
+## Stage 2: V2 crates
+
+Take one crate at a time, each with its own short plan.
+
+1. `synth_native_render`: group the `owned_patch*` files and split `pattern_loop.rs`.
+2. `synth_core_v2` and `synth_native_files`: mainly test moves.
+3. `synth_project_v2`: test moves, then the largest authoring files. Serialized
+   formats stay unchanged.
+4. `synth_script_v2`: test moves, then `compile.rs`.
+5. `synth_engine_v2`: test moves only. Splitting `node.rs` and `kernels.rs` needs
+   a separate decision with performance measurements before and after.
+
+V1 crates, `synth_v1_import`, the engine's frozen `*_original.rs` comparisons and
+historical reviews stay as they are.

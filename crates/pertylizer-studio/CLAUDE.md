@@ -3,6 +3,16 @@
 These instructions add to the repository's root `CLAUDE.md` for work under this
 directory. `AGENTS.md` and `GEMINI.md` here are the same file.
 
+## Source layout
+
+Follow the [code structure plan](../../plans/studio-code-structure.md).
+
+- Unit tests live in their own files: `foo.rs` declares `#[cfg(test)] mod tests;`
+  and the tests are in `foo/tests.rs`. The
+  [placement check](../../scripts/check_test_placement.py) rejects a `#[test]` in production source.
+- Use `foo.rs` with `foo/` for new modules, never `mod.rs`.
+- Aim for 100–300 lines in a file and question one above 400. A coherent file may be longer.
+
 ## Check pert-ui first
 
 Before building a general UI component, inspect the pinned pert-ui facade,

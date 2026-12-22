@@ -155,9 +155,9 @@ pub(crate) fn instrument(
     // cards change with each edit rather than at the next rebuild.
     let order: Rc<[NodeId]> = all_nodes.clone().map(|n| n.id).collect();
     let routes = ui.signal(
-        crate::matrix::routes(voice)
+        crate::scripting::matrix::routes(voice)
             .into_iter()
-            .chain(crate::matrix::routes(inserts))
+            .chain(crate::scripting::matrix::routes(inserts))
             .collect::<Vec<_>>(),
     );
     for node in all_nodes.clone() {
@@ -165,12 +165,14 @@ pub(crate) fn instrument(
             continue;
         };
         for slot in matrix.slots().iter().map(|entry| entry.position) {
-            for end in crate::matrix::End::BOTH {
+            for end in crate::scripting::matrix::End::BOTH {
                 let (list, order, matrix) = (routes.clone(), order.clone(), node.id);
                 let sync: module::FieldSync = Rc::new(move |value| {
                     let mut followed = Ok(());
                     list.update(|list| {
-                        followed = crate::matrix::follow(list, &order, matrix, slot, end, value);
+                        followed = crate::scripting::matrix::follow(
+                            list, &order, matrix, slot, end, value,
+                        );
                     })?;
                     followed.map_err(crate::document::app_error)
                 });
@@ -199,7 +201,7 @@ pub(crate) fn instrument(
         let graph = if order.is_some() { inserts } else { voice };
         links.routed = Some(routes.read_only().map(move |list| {
             list.iter()
-                .filter_map(crate::matrix::RouteEnds::field)
+                .filter_map(crate::scripting::matrix::RouteEnds::field)
                 .filter(|(node, _)| *node == id)
                 .map(|(_, field)| field)
                 .collect::<Vec<_>>()
@@ -237,7 +239,7 @@ pub(crate) fn instrument(
         }
         let outputs = routes.read_only().map(move |list| {
             list.iter()
-                .filter_map(crate::matrix::RouteEnds::socket)
+                .filter_map(crate::scripting::matrix::RouteEnds::socket)
                 .filter(|(node, _)| *node == id)
                 .map(|(_, port)| socket_key(PortDirection::Output, port))
                 .collect::<Vec<_>>()
@@ -254,45 +256,4 @@ pub(crate) fn instrument(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn edge(id: u64, from: (u64, &str), to: (u64, &str)) -> Result<GraphEdge, Error> {
-        Ok(serde_json::from_value(serde_json::json!({
-            "id": id.to_string(),
-            "from": {"node": from.0.to_string(), "port": from.1},
-            "to": {"node": to.0.to_string(), "port": to.1},
-        }))?)
-    }
-
-    /// An undeclared output feeding an undeclared input and a control input
-    /// carries control on both cables, in either edge order.
-    #[test]
-    fn retained_socket_signals_do_not_depend_on_edge_order() -> Result<(), Error> {
-        let node = |id: u64| -> Result<NodeId, Error> {
-            Ok(serde_json::from_value(serde_json::json!(id.to_string()))?)
-        };
-        let mut sockets = BTreeMap::new();
-        sockets.insert(
-            node(1)?,
-            module::ModuleType::lookup("filter".into()).sockets()?,
-        );
-        sockets.insert(
-            node(2)?,
-            module::ModuleType::lookup("amplifier".into()).sockets()?,
-        );
-        let unknown = edge(10, (1, "mystery"), (2, "unknown"))?;
-        let control = edge(11, (1, "mystery"), (2, "cv"))?;
-        let forward = signals(&sockets, &[&unknown, &control]);
-        let backward = signals(&sockets, &[&control, &unknown]);
-        assert_eq!(forward, [Signal::Control, Signal::Control]);
-        assert_eq!(backward, forward);
-        // Conflicting neighbours fall back to audio.
-        let audio = edge(12, (1, "mystery"), (2, "in"))?;
-        assert_eq!(
-            signals(&sockets, &[&unknown, &control, &audio])[0],
-            Signal::Audio
-        );
-        Ok(())
-    }
-}
+mod tests;

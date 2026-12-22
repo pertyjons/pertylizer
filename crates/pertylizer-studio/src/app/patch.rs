@@ -1,5 +1,10 @@
 //! Patch-specific tree, canvas and local tool layout.
-use super::{SongOwner, context::Instruments, palette, workspace::Navigation};
+mod toolbar;
+mod views;
+use toolbar::patch_toolbar;
+use views::InstrumentViews;
+pub(super) mod canvas;
+use super::{SongOwner, context::Instruments, workspace::Navigation};
 use crate::components::panels::{Browser, editor};
 use crate::views::{outline, patch};
 use pert_ui::{
@@ -17,7 +22,7 @@ pub(super) const PATCH_HELP: [&str; 4] = [
 pub(super) struct Patch {
     pub(super) revision: Signal<synth_project_v2::authoring::revision::RevisionOrdinal>,
     pub(super) view: Element,
-    pub(super) projection: Rc<palette::Palette>,
+    pub(super) projection: Rc<canvas::Palette>,
     pub(super) instruments: Instruments,
 }
 
@@ -40,7 +45,7 @@ pub(super) fn build(
         panels: panels.clone(),
     };
     // The Script the Script editor shows, by instrument and node.
-    let editing = ui.signal(None::<palette::Editing>);
+    let editing = ui.signal(None::<canvas::Editing>);
     let action_status = ui.signal(String::new());
     let mut inventory = Vec::new();
     let mut canvases = Vec::new();
@@ -78,7 +83,7 @@ pub(super) fn build(
                     .as_ref()
                     .is_none_or(|shown| shown.instrument != key || shown.node != node)
                 {
-                    editing.set(Some(palette::Editing {
+                    editing.set(Some(canvas::Editing {
                         instrument: key.clone(),
                         node,
                         generation: current.map_or(0, |shown| shown.generation + 1),
@@ -104,7 +109,7 @@ pub(super) fn build(
         let modules = Rc::new(std::cell::RefCell::new(canvas.modules()));
         editors.insert(
             key.clone(),
-            palette::InstrumentEditor {
+            canvas::InstrumentEditor {
                 song: owner.clone(),
                 id: instrument.id,
                 settings: super::inspector::instrument::Settings::new(
@@ -165,19 +170,19 @@ pub(super) fn build(
         },
     )?;
     let inventory = Rc::new(std::cell::RefCell::new(inventory));
-    let projection = Rc::new(palette::Palette {
+    let projection = Rc::new(canvas::Palette {
         icons: nav.icons.clone(),
         navigation: navigation.clone(),
         editing,
         feedback: ui.signal(None),
         action_status,
-        roster: palette::Roster {
+        roster: canvas::Roster {
             context: context.clone(),
             tree: instruments.clone(),
             items: inventory.clone(),
             shown: std::cell::RefCell::new(instrument_tree),
         },
-        catalogue: palette::catalogue(data.sampling.maps()),
+        catalogue: canvas::catalogue(data.sampling.maps()),
         instruments: editors,
         root: nav.root.clone(),
         active: instrument_selection.active(),
@@ -338,144 +343,4 @@ pub(super) fn build(
         projection,
         instruments: context,
     })
-}
-struct InstrumentViews {
-    follow: super::inspector::Follow,
-    children: Vec<Element>,
-    active: ReadSignal<Option<String>>,
-    selected: Option<String>,
-}
-impl pert_ui::component::Component for InstrumentViews {
-    fn take_children(&mut self) -> Vec<Element> {
-        std::mem::take(&mut self.children)
-    }
-    fn update(&mut self, cx: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
-        self.selected = cx.read(&self.active)?;
-        self.follow.update(cx)
-    }
-    fn deliver_notifications(
-        &mut self,
-        _: &mut pert_ui::component::EventContext,
-    ) -> Result<(), RuntimeError> {
-        self.follow.open()
-    }
-    fn stacks_children(&self) -> bool {
-        true
-    }
-    fn child_stacking_priority(&self, key: &str) -> i32 {
-        i32::from(key == "patch-tools")
-    }
-    fn child_visible(&self, key: &str) -> bool {
-        if key == "patch-tools" {
-            return self
-                .selected
-                .as_ref()
-                .is_some_and(|key| key.starts_with("instrument-"));
-        }
-        self.selected.as_deref() == Some(key.strip_prefix("slot-").unwrap_or(key))
-    }
-    fn measure(
-        &self,
-        _: &pert_ui::component::MeasureContext<'_>,
-        space: pert_ui::component::Constraints,
-    ) -> Result<Size, RuntimeError> {
-        Ok(Size::new(
-            space.width().unwrap_or(1000.0),
-            space.height().unwrap_or(600.0),
-        )?)
-    }
-    fn arrange(
-        &self,
-        cx: &mut pert_ui::component::ArrangeContext<'_>,
-        size: Size,
-    ) -> Result<(), RuntimeError> {
-        for i in 0..cx.len() {
-            let rect = if cx.measurement().key(i)? == "patch-tools" {
-                let tools = cx.measure(i, pert_ui::component::Constraints::default())?;
-                pert_ui::Rect::new(
-                    (size.width() - tools.width() - 8.).max(0.),
-                    8.,
-                    tools.width(),
-                    tools.height(),
-                )?
-            } else {
-                pert_ui::Rect::from_size(size)
-            };
-            cx.place(i, rect)?;
-        }
-        Ok(())
-    }
-}
-
-fn patch_toolbar(palette: &Rc<palette::Palette>) -> Element {
-    use crate::views::graph::PatchAction;
-    use pert_ui::{ColorRole, Tooltip};
-    let zoom = |action: PatchAction| {
-        let palette = palette.clone();
-        move |_: &mut pert_ui::EventContext| {
-            if let Some(key) = palette.active.get()?
-                && let Some(editor) = palette.instruments.get(&key)
-            {
-                editor.actions.set(Some(action.clone()))?;
-            }
-            Ok(())
-        }
-    };
-    let icons = &palette.icons;
-    let arrange = palette.clone();
-    let controls = Row::new([
-        Tooltip::new(
-            Button::icon(
-                icons.zoom_out.clone(),
-                "Zoom out",
-                zoom(PatchAction::ZoomOut),
-            )
-            .frameless()
-            .key("patch-zoom-out"),
-            "Zoom out",
-        )
-        .key("out-help"),
-        Tooltip::new(
-            Button::icon(icons.zoom_in.clone(), "Zoom in", zoom(PatchAction::ZoomIn))
-                .frameless()
-                .key("patch-zoom-in"),
-            "Zoom in",
-        )
-        .key("in-help"),
-        Tooltip::new(
-            Button::icon(
-                icons.zoom_actual_size.clone(),
-                "Reset patch zoom (1:1)",
-                zoom(PatchAction::ActualSize),
-            )
-            .frameless()
-            .key("patch-zoom-reset"),
-            "Reset patch zoom to 100%",
-        )
-        .key("reset-help"),
-        Tooltip::new(
-            Button::icon(icons.auto_arrange.clone(), "Auto arrange", move |_| {
-                if let Some(key) = arrange.active.get()?
-                    && let Some(editor) = arrange.instruments.get(&key)
-                {
-                    let result = arrange.arrange(editor);
-                    arrange.action_status.set(match result {
-                        Ok(()) => String::new(),
-                        Err(error) => format!("Could not arrange modules. {error}"),
-                    })?;
-                }
-                Ok(())
-            })
-            .frameless()
-            .key("patch-auto-arrange"),
-            "Auto arrange modules",
-        )
-        .key("arrange-help"),
-    ])
-    .gap(0)
-    .key("controls");
-    pert_ui::Container::new(controls)
-        .background_role(ColorRole::SurfaceContainer)
-        .border_role(ColorRole::Outline)
-        .key("patch-tools")
 }

@@ -10,13 +10,13 @@ before writing a reusable widget.
 
 | Lifetime | Owner | Responsibility |
 |---|---|---|
-| Runtime | [Commands](src/app/commands.rs) | Register application commands once. Resolve the current session on invocation. |
+| Runtime | [Commands](src/app/shell/commands.rs) | Register application commands once. Resolve the current session on invocation. |
 | Native workspace | [Document service](src/document.rs) | Own open projects, saves, recovery and render jobs. Check revisions and close intents. |
 | Mounted document | [Session](src/app.rs) | Retain the song owner, patch projection, navigation, instrument context and palette controller. The document root retains this session. Commands hold a weak reference. |
 | Shell | [Shell composition](src/app/shell.rs) | Compose the menu, transport, status, global tools and their restore buttons around the editor area. |
-| Editor | [Editor registry](src/app/workspace.rs) | Give each editor a stable key, title and tab policy. Use the same destination for visits, links and commands. |
+| Editor | [Editor registry](src/app/shell/workspace.rs) | Give each editor a stable key, title and tab policy. Use the same destination for visits, links and commands. |
 | Patch | [Patch composition](src/app/patch.rs) | Own instrument and module trees, canvas selection, Script editing and local panels. |
-| Gesture | [Audition controller](src/app/audition.rs) | Capture the resolved instrument and pitch at press. Release or cancellation clears both. |
+| Gesture | [Audition controller](src/app/playback.rs) | Capture the resolved instrument and pitch at press. Release or cancellation clears both. |
 
 ### Open, import and recover
 
@@ -62,7 +62,7 @@ Exercise the Studio tests for replacement, registered editors, audition pins,
 keyboard detachment, command history and failed canvas projection.
 Use a small viewport as well as a desktop layout.
 
-- **B** uses [project targets](src/app/objects.rs) in visit history.
+- **B** uses [project targets](src/app/shell/objects.rs) in visit history.
   Placement, pattern, pattern or note processing owner, track and grid
   bindings resolve against the session snapshot. Repeated assignments of
   the same grid to a track share one read-only row with a count. Following
@@ -70,7 +70,7 @@ Use a small viewport as well as a desktop layout.
   while stepping. A failed reveal keeps the forward branch. Window feedback
   and object diagnostics share the footer. Missing targets clear selection
   and leave Previous and Next available. The project rows are read-only.
-- **C** uses [session layout](src/app/layout.rs) to carry panel preferences
+- **C** uses [session layout](src/app/shell/layout.rs) to carry panel preferences
   and split sizing across root keys. The framework restores window-mode
   tools collapsed. View → Layout offers window recovery and a panel reset.
   No layout file is written. Native activation is a request to the host.

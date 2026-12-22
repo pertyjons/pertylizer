@@ -1,5 +1,10 @@
 //! Shared chrome and global tools. Editor content stays mounted inside the tabs.
 mod appearance;
+pub(super) mod commands;
+pub(super) mod layout;
+pub(super) mod objects;
+pub(super) mod preferences;
+pub(super) mod workspace;
 use super::{Session, commands::Commands, keyboard, patch::PATCH_HELP, workspace::Editor};
 use pert_ui::{
     EdgeMode, Icon, InlineReadout, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup,

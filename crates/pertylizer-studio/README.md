@@ -891,7 +891,7 @@ Studio and the legacy application share native file handling through
 `synth_native_files`. Studio and compiler tests use `synth_native_render`
 for offline rendering.
 
-Put reusable Studio controls in [src/components](src/components/mod.rs).
+Put reusable Studio controls in [src/components](src/components.rs).
 The progressive knob takes a parameter and a logarithmic scale. The module
 view chooses the scale and binds the parameter to the document. Keep generic
 framework primitives in pert-ui and view-specific composition in `src/views`.

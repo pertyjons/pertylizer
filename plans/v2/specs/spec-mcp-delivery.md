@@ -155,7 +155,7 @@ After an uncertain reply, stop automation. The operator must
 inspect the live document if available and resolve any uncertain external
 effects. Use normal close and save policy. If the original process has
 exited, the operator may explicitly select a saved document or use
-[Studio recovery](../../../crates/pertylizer-studio/src/app/recovery.rs)
+[Studio recovery](../../../crates/pertylizer-studio/src/app/files/recovery.rs)
 on a [qualified platform](../NOW.md#phase-10c-residual-obligations).
 A checkpoint might include the edit or predate it. Compare content
 and any external results, never infer success or failure from a missing

@@ -54,7 +54,7 @@ supported patch family. They do not measure backend latency or hardware.
 ## D1.2 — Own the press until it settles
 
 Run `cargo test --locked -p pertylizer-studio -- audition_ui` for the
-device-free keyboard checks. The [worker](src/app/audition/worker.rs)
+device-free keyboard checks. The [worker](src/app/playback/worker.rs)
 discards rendered PCM when Audio is off. It retires a released plan after one second of
 continuous digital silence or reports a tail cut at 30 seconds. A new
 gesture on the same instrument and revision can reuse a ringing plan.
@@ -93,7 +93,7 @@ D1.2 has no ordered transport end or device callbacks.
 
 ## D1.3 — Change cutoff without restarting a voice
 
-The [cutoff lane](src/app/audition/cutoff.rs) runs between the UI and the
+The [cutoff lane](src/app/playback/live_edit.rs) runs between the UI and the
 render worker. It keeps one pending value per authored filter and
 one notification for the latest confirmed revision per gesture. The worker
 checks all submitted versions after each 240-frame render. A stopped press
@@ -124,7 +124,7 @@ ReleaseCause::Stop or Panic. After rendering stops and callbacks have
 joined, interrupt unresolved operations and account for cancellations.
 
 The user approved the workspace cpal and ringbuf dependencies for Studio.
-The [device owner](src/app/audition/device.rs) supports Linux ALSA, including
+The [device owner](src/app/playback/device.rs) supports Linux ALSA, including
 PipeWire through ALSA. CPAL 0.18.2 joins its worker in the ALSA stream
 destructor. Callback tokens must also be gone before the next open. Recheck
 the join on backend or dependency changes. A shared reservation serializes

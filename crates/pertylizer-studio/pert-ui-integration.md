@@ -34,7 +34,7 @@ density commands follow the live runtime bindings. Check
 
 The pinned pert-ui resolves system defaults but cannot enumerate installed
 families for a picker (see the pert-ui wishlist).
-[Font selection](src/app/preferences/fonts.rs) uses fontdb on first search
+[Font selection](src/app/shell/preferences/fonts.rs) uses fontdb on first search
 or when restoring a saved family. A QuickPick for each role sits inside a
 Dialog. TextSpan previews a registered family without changing defaults.
 Registration is cached by face. The runtime keeps registered faces until
@@ -56,7 +56,7 @@ icon. The full label still overflows. Keep the existing layout and label.
 The 34 commits include gallery examples, typography, icon packaging, renderer
 changes and widget fixes. At that revision the runtime supplied Noto Sans and Noto Sans
 Mono through pert-ui-noto. Studio registered Material Icons Outlined once with
-the runtime's [commands](src/app/commands.rs). Replacement documents and grid
+the runtime's [commands](src/app/shell/commands.rs). Replacement documents and grid
 editors reuse that handle. Keep all three direct dependencies at one revision.
 
 | Studio workflow | Check and outcome |
@@ -326,7 +326,7 @@ Check `dragged_modules_are_saved_undone_and_reopened_in_place`.
   close intent can still fail after widget validation. See
   `wishlist_replace_root` and `replacement_switches_commands_only_after_the_original_closes`.
 
-- The [command router](src/app/commands.rs) follows the open document. Reopening
+- The [command router](src/app/shell/commands.rs) follows the open document. Reopening
   installs a new session and visit history under the existing shortcuts.
   Successful explicit navigation and user tab selections record visits.
   Restoring a visit never appends one. Detached window activation is a host step.

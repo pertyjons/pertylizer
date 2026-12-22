@@ -1,5 +1,5 @@
 //! Keyboard gestures and visual feedback for device-free V2 audition.
-use super::{audition::Controller, context::Instruments};
+use super::{context::Instruments, playback::Controller};
 use pert_ui::component::*;
 use pert_ui::{Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowMode, prelude::*};
 use std::cell::RefCell;

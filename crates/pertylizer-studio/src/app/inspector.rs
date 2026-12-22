@@ -1,5 +1,5 @@
 //! Document-local inspection. A pin keeps an identity, never a copy of its values.
-use super::{context::Instruments, palette::Palette};
+use super::{canvas::Palette, context::Instruments};
 use crate::components::panels::inspector::{Mode, mode_menu, page, titled, window};
 use crate::{document::Error, views::patch::PatchNames};
 use pert_ui::{Property, PropertyGrid, ToolWindow, prelude::*};

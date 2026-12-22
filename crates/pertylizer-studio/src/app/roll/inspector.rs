@@ -189,7 +189,7 @@ struct Form {
     revision: ProjectRevision,
     message: Signal<String>,
     inspector: Inspector,
-    objects: crate::app::objects::Browser,
+    objects: crate::app::shell::objects::Browser,
 }
 
 type Edits = Result<Vec<Op>, Error>;

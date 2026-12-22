@@ -67,7 +67,7 @@ The [test-only exact loop producer](../synth_native_render/tests/support/exact_l
 one neutral software source with zero lateness on a cold thread. It uses a
 separate compiled loop with an empty event schedule to observe boundaries.
 The producer fences input and retires before the application
-[projects the retained log](../synth_native_render/src/loop_take.rs). The [Studio tests](src/document/loop_take.rs) cover ten passes
+[projects the retained log](../synth_native_render/src/loop_take.rs). The [Studio tests](src/document/tests/loop_take.rs) cover ten passes
 at 44.1 and 48 kHz, chords, repeated pitch, wrap release, continuation, pedal
 refusal, exhausted storage and missing fences. They also exercise overdub
 preview and handoff to the committed revision.
@@ -163,7 +163,7 @@ handoff, edits in both directions and one undo from the other view.
 
 ### T4. Establish the shared clock and loop
 
-Check the [sequence worker](src/app/audition/sequence.rs) with SetNoteLane,
+Check the [sequence worker](src/app/playback/sequence.rs) with SetNoteLane,
 live parameters and note edits in one running session. Keep unsupported rich
 notes explicit in [Bar::read](src/app/phrase.rs).
 

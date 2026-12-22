@@ -46,7 +46,7 @@ pub(crate) fn saved_positions(
 pub(crate) struct Patch {
     song: Rc<RefCell<Song>>,
     sockets: Vec<(Endpoint, GraphId, GraphEndpoint)>,
-    routes: ReadSignal<Vec<crate::matrix::RouteEnds>>,
+    routes: ReadSignal<Vec<crate::scripting::matrix::RouteEnds>>,
     shown_route: Signal<Option<(NodeId, synth_project_v2::mod_matrix::ModMatrixPosition)>>,
 }
 

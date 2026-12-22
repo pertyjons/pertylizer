@@ -1,6 +1,6 @@
 //! Consumer-side inventory of V2 descriptors. No second catalogue in Studio.
 use super::*;
-use crate::script_tests::{DEPTH, OFFSET, Project, key};
+use crate::scripting::script_tests::{DEPTH, OFFSET, Project, key};
 use synth_project_v2::authoring::parameter_domains::ParameterDomain;
 
 // Only these references have neither numeric travel nor a closed list of

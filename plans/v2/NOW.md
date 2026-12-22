@@ -26,7 +26,7 @@ The shared pattern editor and project-tempo loop are in place.
 Check physical input and monitoring in both workspaces. Keep live
 Record disabled pending concurrent input, source fences and session controls
 on the shared playback worker. The mounted service retains one take for the
-[exact-source rehearsal](../../crates/pertylizer-studio/src/document/loop_take.rs). The
+[exact-source rehearsal](../../crates/pertylizer-studio/src/document/tests/loop_take.rs). The
 [Studio walkthrough](../../crates/pertylizer-studio/NEXT.md#tracker) links
 the remaining checks.
 

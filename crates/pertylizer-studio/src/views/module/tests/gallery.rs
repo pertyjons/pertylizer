@@ -26,7 +26,7 @@ fn fixture(variant: &str, configuration: &Value) -> Result<Fixture, Error> {
         }
         "mod_matrix" => routed_matrix()?,
         "script" => {
-            use crate::script_tests::{DEPTH, OFFSET, Project};
+            use crate::scripting::script_tests::{DEPTH, OFFSET, Project};
             let project = Project::with(format!(
                 "{DEPTH}\n{OFFSET}\nsrc cut = flt-1.cutoff\nout1 = cut * depth + offset"
             ))?;
