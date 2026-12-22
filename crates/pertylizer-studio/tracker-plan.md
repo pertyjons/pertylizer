@@ -58,10 +58,25 @@ continues to refuse advanced note fields and reports unsupported edits.
 Core `preview_overdub` layers selected complete passes through the same
 `preview_loop_commit` projection used for commit. Replace cannot use an additive
 layer. The exact capture rehearsal and recording owner tests exercise serial
-capture, conflict, retry, replay and undo. Studio still needs a production
-capture backend and recording ownership in the native document service.
-Keep live Record disabled until the input, source fence, retention, clock and
-session controls below are qualified. No captured take is stored by Studio yet.
+capture, conflict, retry, replay and undo. The [mounted file service](../synth_native_files/src/native_project/recording.rs)
+now retains a single recording owner through edits, saves, conflicts and
+retries. Closing or staging replacement requires explicit take disposal.
+Saving writes only the committed project.
+
+The [test-only exact loop producer](../synth_native_render/tests/support/exact_loop.rs) exercises
+one neutral software source with zero lateness on a cold thread. It uses a
+separate compiled loop with an empty event schedule to observe boundaries.
+The producer fences input and retires before the application
+[projects the retained log](../synth_native_render/src/loop_take.rs). The [Studio tests](src/document/loop_take.rs) cover ten passes
+at 44.1 and 48 kHz, chords, repeated pitch, wrap release, continuation, pedal
+refusal, exhausted storage and missing fences. They also exercise overdub
+preview and handoff to the committed revision.
+
+Keep live Record disabled. The exact producer uses supplied sample times
+and does not monitor input. The live worker still needs concurrent input
+and source fences on its own consumed-frame clock, monitoring outcomes,
+count-in, transport controls, shared take display and explicit pass decisions.
+Verify physical input and timing before enabling live recording.
 
 The [loop tests](../synth_native_render/tests/pattern_loop.rs) cover an
 audible release 200 frames before the next attack. At queue depths of 128 and

@@ -1323,3 +1323,82 @@ fn live_script_value_can_change_but_removing_it_requires_recompile() {
     ));
     assert_eq!(player.snapshot_revision(), after.revision());
 }
+
+#[path = "support/exact_loop.rs"]
+mod exact;
+
+#[test]
+fn loop_take_projection_rejects_each_exhausted_budget_and_keeps_the_take() {
+    use synth_engine_v2::recording::notes::{CaptureDisposition, Midi1Input};
+    use synth_project_v2::authoring::{operations::NoteCommitMode, recording::*};
+    let (service, pattern, instrument) = open_subtractive_service(120., 960);
+    let arm = LoopNoteArmContext {
+        base: service.read().snapshot().clone(),
+        pattern,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Off,
+        max_passes: RecordedPassCount::try_new(1).unwrap(),
+    };
+    let (mut source, mut producer) =
+        exact::exact_loop_source(instrument, DeviceSampleRate::DVD_QUALITY);
+    source.prepare(&arm).unwrap();
+    let (stream, _, _) = synth_native_render::owned_patch::jobs::loop_take::prepare_capture_stream(
+        &arm,
+        instrument,
+        DeviceSampleRate::DVD_QUALITY,
+        synth_engine_v2::quantities::PreparedBytes::limit(32 << 20).unwrap(),
+    )
+    .unwrap();
+    let minimum = (17 << 20) + stream.retained_backing_bound().unwrap().get();
+    assert!(source.reserved_bytes() >= RecordingBytes::new(minimum));
+    source.activate().unwrap();
+    for (at, status) in [(0, 0x90), (200, 0x80)] {
+        let input = Midi1Input::from_bytes([status, 64, 100]).unwrap();
+        assert_eq!(
+            producer
+                .publish(SampleTime::new(at), input)
+                .unwrap()
+                .capture,
+            CaptureDisposition::Recorded
+        );
+    }
+    producer.render(&mut [0.; 512]).unwrap();
+    producer.fence(SampleTime::new(256)).unwrap();
+    assert_eq!(producer.finish().unwrap(), CaptureState::Complete);
+    assert_eq!(source.poll().unwrap().state(), CaptureState::Complete);
+    let bytes =
+        u64::try_from(size_of::<RecordedPassId>() + size_of::<ProjectedLoopSegment>()).unwrap();
+    let exact = RecordingLimits {
+        rows: CaptureRowCount::new(1),
+        total_bytes: RecordingBytes::new(128 << 20),
+        projection_notes: RecordedNoteCount::new(1),
+        projection_bytes: RecordingBytes::new(bytes),
+        receipt_bytes: RecordingBytes::new(1 << 20),
+        pinned_bytes: RecordingBytes::new(8 << 20),
+        preparation_bytes: RecordingBytes::new(32 << 20),
+    };
+    for insufficient in [
+        RecordingLimits {
+            projection_notes: RecordedNoteCount::new(0),
+            ..exact
+        },
+        RecordingLimits {
+            projection_bytes: RecordingBytes::new(bytes - 1),
+            ..exact
+        },
+    ] {
+        assert!(matches!(
+            source.project(insufficient),
+            Err(BackendError::State("Loop projection exceeds budget"))
+        ));
+    }
+    let take = source.project(exact).unwrap();
+    assert_eq!(take.passes.len(), 1);
+    assert_eq!(take.segments.len(), 1);
+    assert_eq!(take.segments[0].end, SongTick::new(8));
+}

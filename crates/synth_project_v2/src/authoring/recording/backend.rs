@@ -307,3 +307,36 @@ pub enum RuntimeEndProgress {
     Ended,
     Refused(RecordingError),
 }
+
+/// Only a retired source can report a terminal failure. A transient poll
+/// error keeps the source active until its actual retirement is confirmed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum LoopSourceProgress {
+    State(CaptureState),
+    Failed(&'static str),
+}
+impl LoopSourceProgress {
+    pub const fn state(self) -> CaptureState {
+        match self {
+            Self::State(state) => state,
+            Self::Failed(_) => CaptureState::Interrupted,
+        }
+    }
+}
+
+/// Trusted host adapter. Validate the actual playback binding before arm.
+/// Poll transfers custody of the finite, fenced raw log to the cold side.
+/// A terminal observation promises irreversible source quiescence. The raw
+/// material must remain available until the adapter is explicitly disposed.
+pub trait NativeLoopSource: Send + Sync {
+    fn prepare(&mut self, arm: &super::LoopNoteArmContext) -> Result<(), BackendError>;
+    /// Release the prepared producer only after registry admission.
+    fn activate(&mut self) -> Result<(), BackendError>;
+    fn reserved_bytes(&self) -> RecordingBytes;
+    fn poll(&mut self) -> Result<LoopSourceProgress, BackendError>;
+    fn project(
+        &mut self,
+        limits: RecordingLimits,
+    ) -> Result<super::OwnedLoopNoteProjection, BackendError>;
+}

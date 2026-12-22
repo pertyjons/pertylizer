@@ -781,6 +781,44 @@ fn draft_pins<B: CaptureBackend>(
     }
     Ok(())
 }
+/// Cold editors still need atomic admission and undo while a take is retained.
+/// Only lend reservations, never the replaceable application owner itself.
+impl<B: CaptureBackend> RecordingOwner<std::convert::Infallible, B> {
+    pub fn reserve_edit(
+        &mut self,
+        expected: ExpectedRevision,
+        edit: AtomicEdit,
+    ) -> Result<
+        super::super::application::ApplicationReservation<'_, std::convert::Infallible>,
+        super::super::operations::OperationAdmissionError,
+    > {
+        let prepared = self.application.prepare(expected, edit)?;
+        Ok(self.application.reserve(prepared))
+    }
+
+    pub fn reserve_history(
+        &mut self,
+        expected: ExpectedRevision,
+        direction: super::super::operations::HistoryDirection,
+    ) -> Result<
+        super::super::application::ApplicationReservation<'_, std::convert::Infallible>,
+        super::super::operations::OperationAdmissionError,
+    > {
+        let prepared = self.application.prepare_history(expected, direction)?;
+        Ok(self.application.reserve(prepared))
+    }
+
+    pub fn trim_history(
+        &mut self,
+        count: super::super::operations::HistoryUnitCount,
+    ) -> Result<
+        super::super::operations::HistoryTrimReport,
+        super::super::operations::HistoryControlError,
+    > {
+        self.application.trim_history(count)
+    }
+}
+
 #[path = "commit.rs"]
 mod commit;
 

@@ -1718,3 +1718,6 @@ fn same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes() {
     let saved = files.save(&adopted, expected, SaveIntent::Save).unwrap();
     assert!(saved.publication.is_some());
 }
+
+#[cfg(any(unix, windows))]
+mod loop_recording;

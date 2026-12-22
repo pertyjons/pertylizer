@@ -24,8 +24,9 @@ archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 through T5 after the [pert-ui upgrade](../../crates/pertylizer-studio/pert-ui-integration.md).
 The shared pattern editor and project-tempo loop are in place.
 Check physical input and monitoring in both workspaces. Keep live
-Record disabled pending concurrent capture, source fences, session controls
-and integration of recording ownership with the mounted document. The
+Record disabled pending concurrent input, source fences and session controls
+on the shared playback worker. The mounted service retains one take for the
+[exact-source rehearsal](../../crates/pertylizer-studio/src/document/loop_take.rs). The
 [Studio walkthrough](../../crates/pertylizer-studio/NEXT.md#tracker) links
 the remaining checks.
 

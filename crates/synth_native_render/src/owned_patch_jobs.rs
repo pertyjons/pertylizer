@@ -630,6 +630,8 @@ fn run_audio(
     })
 }
 
+#[path = "loop_take.rs"]
+pub mod loop_take;
 #[path = "offline_export.rs"]
 mod offline_export;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};

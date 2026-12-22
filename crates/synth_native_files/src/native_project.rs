@@ -6,6 +6,7 @@
 pub use synth_v1_import::conversion::limits::project_import_limits;
 mod import_source;
 mod packages;
+mod recording;
 use crate::io::native_project::NativeFileBackend;
 pub use crate::io::native_project::{NativeFileError, open_regular};
 #[cfg(all(
@@ -16,6 +17,8 @@ pub use crate::io::native_recovery::{Detachment, RecoveryError};
 pub use crate::io::native_recovery_root::{NativeRecoveryRoot, RecoveryRootError};
 pub use import_source::{ImportFileError, ImportFileLimits, capture_v1_project};
 pub use packages::{PackageFileError, PackageSelection};
+use recording::Mounted;
+pub use recording::{LoopPublication, RetainedLoop};
 use std::{collections::TryReserveError, convert::Infallible, sync::Arc};
 use synth_project_v2::{
     archive::ArchiveLimits,
@@ -61,6 +64,14 @@ pub struct NativeDocumentId(SaveSessionId);
 
 #[derive(Debug, thiserror::Error)]
 pub enum NativeServiceError {
+    #[error(transparent)]
+    Recording(#[from] synth_project_v2::authoring::recording::RecordingError),
+    #[error("loop arming failed ({arm}) and the recording owner could not close ({close})")]
+    LoopArmRollback {
+        #[source]
+        arm: Box<synth_project_v2::authoring::recording::RecordingError>,
+        close: Box<synth_project_v2::authoring::recording::RecordingError>,
+    },
     #[error("project edit requires complete admission: {0:?}")]
     IncompleteEdit(Vec<synth_project_v2::authoring::operations::OperationDiagnostic>),
     #[error(transparent)]
@@ -104,7 +115,7 @@ pub enum NativeServiceError {
 struct ColdDocument {
     imported: Option<(Arc<ConversionReport>, import_source::ImportSourceFile)>,
     id: NativeDocumentId,
-    application: ApplicationService<Infallible>,
+    application: Mounted,
 }
 
 /// Keep one instance for the application lifetime. All file authority and
@@ -200,6 +211,7 @@ impl NativeProjectFiles {
         let owner = self.documents[previous]
             .as_ref()
             .ok_or(NativeServiceError::ClosedDocument)?;
+        owner.application.check_close()?;
         let opened = self.root.stage_cold_open(
             &incumbent.0,
             &owner.application,
@@ -209,7 +221,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(opened.session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application: opened.application,
+            application: opened.application.into(),
             imported: None,
         });
         Ok((id, opened.cleanup))
@@ -233,7 +245,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(opened.session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application: opened.application,
+            application: opened.application.into(),
             imported: None,
         });
         Ok((id, opened.cleanup))
@@ -342,7 +354,7 @@ impl NativeProjectFiles {
         self.documents[index] = Some(ColdDocument {
             imported: None,
             id: id.clone(),
-            application,
+            application: application.into(),
         });
         Ok(id)
     }
@@ -356,7 +368,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application,
+            application: application.into(),
             imported: None,
         });
         Ok(id)
@@ -371,7 +383,7 @@ impl NativeProjectFiles {
         self.documents[index] = Some(ColdDocument {
             imported: None,
             id: id.clone(),
-            application,
+            application: application.into(),
         });
         Ok(id)
     }
@@ -402,7 +414,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application,
+            application: application.into(),
             imported: Some((Arc::new(report), protected_source)),
         });
         Ok(id)
@@ -512,8 +524,7 @@ impl NativeProjectFiles {
         edit: AtomicEdit,
     ) -> Result<OperationResult, NativeServiceError> {
         let application = self.application_mut(id)?;
-        let prepared = application.prepare(expected, edit)?;
-        Self::publish_edit(application, prepared, false)
+        Self::publish_edit(application.reserve_edit(expected, edit)?, false)
     }
 
     /// Refuse a partial proposal before publication when the frontend promises an atomic gesture.
@@ -524,8 +535,7 @@ impl NativeProjectFiles {
         edit: AtomicEdit,
     ) -> Result<OperationResult, NativeServiceError> {
         let application = self.application_mut(id)?;
-        let prepared = application.prepare(expected, edit)?;
-        Self::publish_edit(application, prepared, true)
+        Self::publish_edit(application.reserve_edit(expected, edit)?, true)
     }
 
     pub fn trim_history(
@@ -547,14 +557,13 @@ impl NativeProjectFiles {
         direction: synth_project_v2::authoring::operations::HistoryDirection,
     ) -> Result<OperationResult, NativeServiceError> {
         let application = self.application_mut(id)?;
-        let prepared = application.prepare_history(expected, direction)?;
-        Self::publish_edit(application, prepared, false)
+        Self::publish_edit(application.reserve_history(expected, direction)?, false)
     }
 
     fn application_mut(
         &mut self,
         id: &NativeDocumentId,
-    ) -> Result<&mut ApplicationService<Infallible>, NativeServiceError> {
+    ) -> Result<&mut Mounted, NativeServiceError> {
         let index = self.index(id)?;
         Ok(&mut self.documents[index]
             .as_mut()
@@ -563,11 +572,10 @@ impl NativeProjectFiles {
     }
 
     fn publish_edit(
-        application: &mut ApplicationService<Infallible>,
-        prepared: synth_project_v2::authoring::operations::PreparedOperation,
+        reservation: ApplicationReservation<'_, Infallible>,
         require_complete: bool,
     ) -> Result<OperationResult, NativeServiceError> {
-        Ok(match application.reserve(prepared) {
+        Ok(match reservation {
             ApplicationReservation::Ready(reserved) => {
                 let proposal = reserved.proposed_result();
                 if require_complete
@@ -666,6 +674,7 @@ impl NativeProjectFiles {
         let document = self.documents[index]
             .as_ref()
             .ok_or(NativeServiceError::ClosedDocument)?;
+        document.application.check_close()?;
         let closed = self.root.close(&id.0, &document.application, disposition)?;
         let _closed_document = self.documents[index].take();
         Ok(closed)

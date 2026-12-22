@@ -631,3 +631,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod loop_take;

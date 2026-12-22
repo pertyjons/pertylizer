@@ -648,6 +648,32 @@ pub struct StreamControl {
 }
 
 impl StreamControl {
+    /// Retained backing for an exclusive loop control, including its plan view.
+    pub(crate) fn loop_backing_bytes(
+        &self,
+    ) -> Result<crate::quantities::PreparedBytes, crate::looping::LoopPrepareError> {
+        use crate::looping::LoopPrepareError;
+        let outstanding = self
+            .outstanding
+            .capacity()
+            .checked_mul(size_of::<NoteIdentity>())
+            .and_then(|n| u64::try_from(n).ok())
+            .ok_or(LoopPrepareError::Layout)?;
+        let plan = self
+            .plan
+            .retained_view_backing_bytes()
+            .map_err(|error| LoopPrepareError::Preparation(error.to_string()))?;
+        let minter = self
+            .minter
+            .retained_backing_bytes()
+            .map_err(|error| LoopPrepareError::Preparation(error.to_string()))?;
+        plan.get()
+            .checked_add(minter.get())
+            .and_then(|n| n.checked_add(outstanding))
+            .map(crate::quantities::PreparedBytes::measured)
+            .ok_or(LoopPrepareError::Layout)
+    }
+
     /// Open a stream, returning both halves.
     ///
     /// The epoch is issued here rather than inside the renderer because it identifies the
