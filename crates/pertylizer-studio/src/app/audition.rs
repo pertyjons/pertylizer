@@ -345,7 +345,7 @@ enum Event {
     ),
     ArrangementLiveRejected(ProjectRevision),
     ArrangementWarning(String),
-    Bar(ProjectRevision),
+    Bar(ProjectRevision, Option<String>),
     Applied,
     Prepared(
         synth_core_v2::DeviceSampleRate,
@@ -724,7 +724,7 @@ impl State {
             | Event::Applied
             | Event::Position(..)
             | Event::PatternPosition(..) => return Ok(()),
-            Event::Bar(revision) => {
+            Event::Bar(revision, warning) => {
                 let Source::Pattern(_, _, sequence) = &press.source else {
                     return Ok(());
                 };
@@ -732,8 +732,12 @@ impl State {
                     .pending(revision)
                     .map_err(pert_ui::ApplicationError::new)?
                 {
+                    if let Some(message) = warning {
+                        self.warning.set(message)?;
+                    }
                     return Ok(());
                 }
+                self.warning.set(warning.unwrap_or_default())?;
                 return self.live.set(format!(
                     "Loop · {note} · revision {}",
                     revision.ordinal().as_u64()
@@ -1431,6 +1435,24 @@ impl Controller {
     pub(super) fn stop_token(&self) -> Rc<()> {
         self.stop_token.borrow().clone()
     }
+    pub(super) fn monitor(
+        &self,
+        pitch: MidiNote,
+        velocity: Option<synth_project_v2::notes::NoteVelocity>,
+    ) {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Pattern(_, _, sequence) = &press.source
+        {
+            sequence.monitor(pitch, velocity);
+        }
+    }
+    pub(super) fn release_monitor(&self) {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Pattern(_, _, sequence) = &press.source
+        {
+            sequence.release_keys();
+        }
+    }
     pub(super) fn looping(&self) -> bool {
         self.state
             .current
@@ -1466,6 +1488,13 @@ impl Controller {
         };
         // Moving a module or renaming an instrument leaves the sound playing.
         if sounds_the_same(&before, snapshot) {
+            if let Source::Pattern(_, _, sequence) = &press.source
+                && before.document().data().editor.note_lanes
+                    != snapshot.document().data().editor.note_lanes
+                && let Err(reason) = sequence.update(&before, snapshot)
+            {
+                return self.state.live.set(reason.into());
+            }
             if let Source::Arrangement { updates, .. } = &press.source
                 && self.state.arrangement_synced_ordinal.get()
                     == before.revision().ordinal().as_u64()
@@ -1564,7 +1593,7 @@ impl Controller {
             match sequence.update(&before, snapshot) {
                 Ok(()) => {
                     return self.state.live.set(format!(
-                        "Loop · Pattern {} · edit queued for next bar",
+                        "Loop · Pattern {} · updating playback",
                         sequence.id().as_u64()
                     ));
                 }

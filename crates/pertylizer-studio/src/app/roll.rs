@@ -102,7 +102,16 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         Label::new(format!(
             "{}/4   ·   {} BPM",
             phrase::BEATS,
-            phrase::TEMPO.as_f64()
+            session
+                .owner
+                .borrow()
+                .core
+                .snapshot()
+                .document()
+                .data()
+                .transport
+                .default_tempo
+                .as_f64()
         ))
         .key("meter"),
         Label::new(name).key("roll-instrument"),
@@ -126,7 +135,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         (&message.read_only(), &inspector.tracker.read_only()),
         |(text, tracker)| {
             if *tracker && text.is_empty() {
-                "Z S X D C V G B … to play · Tab for voices · Type a value and press Enter · Esc cancels · − / + to adjust".to_owned()
+                "Z S X D C … play · Tab changes voice · Backslash cycles starts · Shift selects a range · Enter applies · Esc cancels".to_owned()
             } else if text.is_empty() {
                 "Shift+click or drag to select · Arrows to move · Drag edges to resize · Right-click to remove · Ctrl+wheel to zoom · Home to reset".to_owned()
             } else {
@@ -731,6 +740,9 @@ impl Component for Roll {
     }
     fn input_reset(&mut self) {
         self.tip.reset();
+        if self.tracker.pending.is_some() {
+            self.audition.release_monitor();
+        }
         self.tracker.cancel();
         if self.key.take().is_some() && self.audition.held().is_some() {
             self.audition.cancel_keyboard();

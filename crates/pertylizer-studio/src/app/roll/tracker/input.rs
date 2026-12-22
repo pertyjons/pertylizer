@@ -3,7 +3,7 @@ use properties::NoteValue;
 use std::rc::Rc;
 use synth_project_v2::authoring::operations::EditorEdit;
 
-pub(super) struct Chord {
+pub(in crate::app::roll) struct Chord {
     held: BTreeSet<MidiNote>,
     tones: Vec<Tone>,
     record: bool,
@@ -48,12 +48,13 @@ impl Roll {
                 revision: bar.source.revision(),
                 token: self.audition.stop_token(),
             });
-            if pending.held.insert(pitch) && !pending.tones.iter().any(|n| n.pitch == pitch) {
-                pending.tones.push(tone);
-                if self.key.is_none()
-                    && !self.audition.looping()
-                    && !self.audition.playing_arrangement()
-                {
+            if pending.held.insert(pitch) {
+                if !pending.tones.iter().any(|n| n.pitch == pitch) {
+                    pending.tones.push(tone);
+                }
+                if self.audition.looping() {
+                    self.audition.monitor(pitch, Some(tone.velocity));
+                } else if self.key.is_none() && !self.audition.playing_arrangement() {
                     if let Some(instrument) = self.target.get()? {
                         if self.audition.press(instrument, pitch)? {
                             self.key = Some(pitch);
@@ -69,6 +70,9 @@ impl Roll {
         let Some(pending) = self.tracker.pending.as_mut() else {
             return Ok(());
         };
+        if pending.held.contains(&pitch) {
+            self.audition.monitor(pitch, None);
+        }
         if self.key == Some(pitch) {
             self.key = None;
             if self.audition.held().is_some_and(|(_, note)| note == pitch) {
@@ -98,64 +102,64 @@ impl Roll {
     fn cursor_changed(&mut self) -> Result<(), RuntimeError> {
         self.tracker.digits.clear();
         self.options.follow.set(false)?;
-        self.marked = self.tracker.current().into_iter().collect();
+        if self.tracker.compact_voice(self.tracker.voice) {
+            self.tracker.field = 0;
+        }
+        self.marked = self.tracker.range_ids();
         self.publish_selection()
     }
     fn change_field(&self, delta: i64, reset: bool) -> Result<(), RuntimeError> {
-        let (Ok(bar), Some(id)) = (&self.bar, self.tracker.current()) else {
-            return Ok(());
-        };
-        let Ok(n) = bar.note(id) else {
-            return self.message.set("Note removed".into());
-        };
-        let value = match self.tracker.field {
-            0 => properties::Field::Pitch
-                .parse_integer(i64::from(n.pitch.as_u8()) + delta)
-                .ok(),
-            1 if reset => Some(NoteValue::Velocity(NoteVelocity::new(UnitValue::MAX))),
-            1 => {
-                let level = (n.velocity.as_unit().as_normalized().as_f32() * 127.).round() as i64;
-                properties::Field::Velocity
-                    .parse_integer(level + delta)
-                    .ok()
-            }
-            2 if reset => Some(NoteValue::Length(self.options.tracker.length.get()?)),
-            2 => n
-                .duration
-                .unwrap_or(self.snap)
-                .as_u64()
-                .checked_add_signed(delta)
-                .filter(|n| *n > 0)
-                .map(|v| NoteValue::Length(TickSpan::new(v))),
-            _ if reset => Some(NoteValue::Start(anchor(
-                self.tracker.cursor,
-                self.tracker.spacing,
-            ))),
-            _ => n
-                .start
-                .as_u64()
-                .checked_add_signed(delta)
-                .map(|v| NoteValue::Start(ClipTick::new(v))),
-        };
-        let Some(value) = value else {
-            return self.message.set("Outside the note range".into());
-        };
-        self.write_field(bar, id, value)
+        let length = self.options.tracker.length.get()?;
+        self.write_field(|n| {
+            let value = match self.tracker.field {
+                0 => properties::Field::Pitch
+                    .parse_integer(i64::from(n.pitch.as_u8()) + delta)
+                    .ok(),
+                1 if reset => Some(NoteValue::Velocity(NoteVelocity::new(UnitValue::MAX))),
+                1 => {
+                    let level =
+                        (n.velocity.as_unit().as_normalized().as_f32() * 127.).round() as i64;
+                    properties::Field::Velocity
+                        .parse_integer(level + delta)
+                        .ok()
+                }
+                2 if reset => Some(NoteValue::Length(length)),
+                2 => n
+                    .duration
+                    .unwrap_or(self.snap)
+                    .as_u64()
+                    .checked_add_signed(delta)
+                    .filter(|n| *n > 0)
+                    .map(|v| NoteValue::Length(TickSpan::new(v))),
+                _ if reset => Some(NoteValue::Start(anchor(n.start, self.tracker.spacing))),
+                _ => n
+                    .start
+                    .as_u64()
+                    .checked_add_signed(delta)
+                    .map(|v| NoteValue::Start(ClipTick::new(v))),
+            };
+            value.ok_or_else(|| "Outside the note range".into())
+        })
     }
 
-    fn write_field(&self, bar: &Bar, id: NoteId, value: NoteValue) -> Result<(), RuntimeError> {
-        match properties::changes(&bar.source, bar.id, &BTreeSet::from([id]), value, bar.poly) {
+    fn write_field(
+        &self,
+        field: impl Fn(&synth_project_v2::notes::Note) -> Result<NoteValue, crate::document::Error>,
+    ) -> Result<(), RuntimeError> {
+        let Ok(bar) = &self.bar else {
+            return Ok(());
+        };
+        let ids = self.tracker.range_ids();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        match properties::changes_by(&bar.source, bar.id, &ids, field, bar.poly) {
             Ok(ops) => self.batch(ops),
             Err(e) => self.message.set(e.to_string()),
         }
     }
 
     fn move_voice(&self, forward: bool) -> Result<(), RuntimeError> {
-        if self.audition.looping() {
-            return self
-                .message
-                .set("Stop the loop before changing voice assignments".into());
-        }
         let Some(note) = self.tracker.current() else {
             return Ok(());
         };
@@ -184,7 +188,7 @@ impl Roll {
         }
         let mut occupied = t
             .lanes
-            .0
+            .columns
             .iter()
             .enumerate()
             .filter_map(|(voice, notes)| (!notes.is_empty()).then_some(voice));
@@ -195,6 +199,7 @@ impl Roll {
         let Some(next) = next else {
             return Ok(InputOutcome::Ignored);
         };
+        t.origin = None;
         t.voice = next;
         t.reveal();
         self.cursor_changed()?;
@@ -259,7 +264,8 @@ impl Roll {
         let row = (t.cursor.as_u64() / t.spacing.as_u64()) as usize;
 
         let max = t.max_voice();
-        let fields = if t.compact { 1 } else { 4 };
+        let previous = (anchor(t.cursor, t.spacing), t.voice);
+        let fields = if t.compact_voice(t.voice) { 1 } else { 4 };
         match key {
             ArrowUp => t.cursor = t.tick(row.saturating_sub(1)),
             ArrowDown => t.cursor = t.tick((row + 1).min(last)),
@@ -271,11 +277,28 @@ impl Roll {
             ArrowRight if t.field + 1 < fields => t.field += 1,
             ArrowLeft if t.voice > 0 => {
                 t.voice -= 1;
-                t.field = fields - 1;
+                t.field = if t.compact_voice(t.voice) { 0 } else { 3 };
             }
             ArrowRight if t.voice < max => {
                 t.voice += 1;
                 t.field = 0;
+            }
+            // Cycle every attack on this row, including voices outside the viewport.
+            Backslash => {
+                let mut hits = t
+                    .lanes
+                    .attacks
+                    .get(&previous.0)
+                    .into_iter()
+                    .flatten()
+                    .copied();
+                if let Some(first) = hits.next() {
+                    t.voice = if first > t.voice {
+                        first
+                    } else {
+                        hits.find(|v| *v > t.voice).unwrap_or(first)
+                    };
+                }
             }
             Enter => {
                 self.cursor_changed()?;
@@ -294,12 +317,14 @@ impl Roll {
                 self.change_field(if key == Minus { -1 } else { 1 }, key == Delete)?;
                 return Ok(done);
             }
-            Delete if t.current().is_some() => {
+            Delete if !t.range_ids().is_empty() => {
                 self.cursor_changed()?;
                 return Ok(None);
             }
             _ => return Ok(Some(InputOutcome::Ignored)),
         }
+        t.origin =
+            (k.modifiers().shift && key != Backslash).then_some(t.origin.unwrap_or(previous));
         t.reveal();
         self.cursor_changed()?;
         cx.invalidate(Invalidation::Paint);
@@ -333,7 +358,7 @@ impl Roll {
                     t.left = t
                         .leftmost()
                         .saturating_add_signed(if dx < 0. { 1 } else { -1 })
-                        .min(t.extent() - t.columns.get());
+                        .min(t.max_left());
                 } else {
                     t.first = t
                         .top(bar)
@@ -341,28 +366,42 @@ impl Roll {
                         .min(t.count(bar).saturating_sub(t.rows.get()));
                 }
             }
-            PointerKind::Press(PointerButton::Primary) if at.y() >= ROW => {
+            PointerKind::Press(PointerButton::Primary) => {
+                let column = t.visible().find(|(_, x, w)| at.x() >= *x && at.x() < x + w);
+                if at.x() >= GUTTER && column.is_none() {
+                    return Ok(InputOutcome::Handled);
+                }
+                if at.y() < ROW {
+                    if let Some((v, _, _)) = column
+                        && !t.compact
+                    {
+                        if !t.folded.remove(&v) {
+                            t.folded.insert(v);
+                        }
+                        if t.voice == v {
+                            t.field = 0;
+                            t.digits.clear();
+                        }
+                        t.reveal();
+                        cx.invalidate(Invalidation::Paint);
+                    }
+                    return Ok(InputOutcome::Handled);
+                }
                 let offset = (at.y() / ROW) as usize - 1;
-                if offset >= t.rows.get()
-                    || at.x() >= GUTTER + t.columns.get() as f32 * t.width.get()
-                {
-                    return Ok(InputOutcome::Handled);
-                }
                 let row = t.top(bar) + offset;
-                if row >= t.count(bar) {
+                if offset >= t.rows.get() || row >= t.count(bar) {
                     return Ok(InputOutcome::Handled);
                 }
+                t.origin = cx
+                    .modifiers()
+                    .shift
+                    .then_some(t.origin.unwrap_or((anchor(t.cursor, t.spacing), t.voice)));
                 t.cursor = t.tick(row);
-                if at.x() >= GUTTER {
-                    let pos = at.x() - GUTTER;
-                    t.voice = (t.leftmost() + (pos / t.width.get()) as usize).min(t.max_voice());
-                    t.field = if t.compact {
-                        0
-                    } else {
-                        (1..paint::OFFSETS.len())
-                            .take_while(|&i| t.field_x(i) <= pos % t.width.get())
-                            .count()
-                    };
+                if let Some((v, x, _)) = column {
+                    t.voice = v;
+                    t.field = (1..paint::OFFSETS.len())
+                        .take_while(|&i| t.field_x(v, i) <= at.x() - x)
+                        .count();
                 }
                 self.cursor_changed()?;
             }
@@ -419,7 +458,7 @@ impl Roll {
         }
         if !t.hex && digit.is_ascii_alphabetic() {
             self.message.set("Decimal entry uses digits 0–9".into())?;
-        } else if t.current().is_none() {
+        } else if t.range_ids().is_empty() {
             self.message
                 .set("Select a note before entering a value".into())?;
         } else if t.digits.len()
@@ -443,12 +482,13 @@ impl Roll {
 
     fn commit_digits(&mut self) -> Result<(), RuntimeError> {
         let t = &self.tracker;
-        let (Ok(bar), Some(id)) = (&self.bar, t.current()) else {
+        if t.range_ids().is_empty() {
             return Ok(());
         };
         let Ok(value) = i64::from_str_radix(&t.digits, if t.hex { 16 } else { 10 }) else {
             return self.message.set("Invalid number".into());
         };
+        self.message.set(String::new())?;
         let field = match t.field {
             1 => properties::Field::Velocity.parse_integer(value),
             2 if value > 0 => properties::Field::Length.parse_integer(value),
@@ -457,9 +497,15 @@ impl Roll {
                 if offset >= t.spacing.as_u64() {
                     return self.message.set("Offset must fit within this row".into());
                 }
-                Ok(NoteValue::Start(ClipTick::new(
-                    anchor(t.cursor, t.spacing).as_u64() + offset,
-                )))
+                self.write_field(|n| {
+                    Ok(NoteValue::Start(ClipTick::new(
+                        anchor(n.start, t.spacing).as_u64() + offset,
+                    )))
+                })?;
+                if self.message.get()?.is_empty() {
+                    self.tracker.digits.clear();
+                }
+                return Ok(());
             }
             _ => return self.message.set("Length must be positive".into()),
         };
@@ -468,8 +514,7 @@ impl Roll {
                 .message
                 .set("Velocity must be between 00 and 7F (0–127)".into());
         };
-        self.message.set(String::new())?;
-        self.write_field(bar, id, field)?;
+        self.write_field(|_| Ok(field))?;
         if self.message.get()?.is_empty() {
             self.tracker.digits.clear();
         }

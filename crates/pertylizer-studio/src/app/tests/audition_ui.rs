@@ -1248,6 +1248,26 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
     }
     crate::song::follow_field(&lab.session.owner, filter_node, "/resonance").map_err(app_error)?;
     lab.wait("resonance 0.6 applied")?;
+    // A subsequent note edit must use the live patch and the same loop clock.
+    lab.session.nav.show(
+        &mut lab.ui,
+        Editor::Object(crate::app::objects::Object::Pattern(pattern_id)),
+        Visit::Open,
+    )?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.click("note-editor-tracker")?;
+    let node = lab
+        .ui
+        .find_descendant(&lab.root, "note-editor")?
+        .ok_or("tracker")?;
+    lab.ui.focus(&node)?;
+    let before = lab.revision();
+    for code in [KeyCode::Home, KeyCode::ArrowRight, KeyCode::Minus] {
+        Driver::new(&mut lab.ui).key(code)?;
+    }
+    assert_ne!(before, lab.revision());
+    lab.wait(&format!("revision {}", lab.revision().ordinal().as_u64()))?;
+    assert!(lab.session.audition.looping());
     lab.click("stop")?;
     lab.wait("Preview stopped")?;
 

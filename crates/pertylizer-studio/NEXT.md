@@ -5,8 +5,9 @@ for implementation order and [NOW](../../plans/v2/NOW.md) for active work.
 
 ## Tracker
 
-Exercise [Tracker Lab](README.md#tracker) in both workspaces. Complete
-the remaining [T1–T3 checks](tracker-plan.md#implementation-notes-2026-12-21).
+Exercise [Tracker Lab](README.md#tracker) in both workspaces. Verify physical input
+and the [shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
+Check voice folding, Backslash, Shift ranges, keyboard monitoring and seek.
 Keep live Record behind the T4–T5 clock, monitoring and commit checks.
 
 ## Note Grid

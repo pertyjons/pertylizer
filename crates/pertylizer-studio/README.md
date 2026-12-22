@@ -378,8 +378,8 @@ renderer. Start at low volume and check **Audio** for Linux ALSA playback.
 1. Open **Patterns → New bar**. Click A4 under beat 1 and C4 under beat 3.
 2. Click **Loop**. Drag the first note up or down and move it one cell right.
    Drag either edge to resize it. Listen on the next pass. The footer
-   shows the playing pattern ID and rendered revision. Changes made after
-   the worker starts a pass take effect on the next pass.
+   shows the playing pattern ID and rendered revision. Edits can reach the current
+   pass until the worker renders the attack. The footer reports missed attacks.
 3. Press Escape during a drag to cancel. Right-click a note to remove it.
    Use Undo and Redo, then **Stop** or **Panic**. Save and reopen the project
    and select the pattern in the Project row to play it again.
@@ -408,14 +408,13 @@ the selected placement. These read-only notes are absent for an unplaced
 pattern. Use **+ bar** and **− bar** to change the source length. A shorter
 length must still contain every note.
 
-The local preview uses the keyboard instrument at Loop start and 120 BPM.
+Loop uses the keyboard instrument at startup and project tempo from song tick zero.
 The grid accepts patterns up to 4096 bars with explicit positive note lengths
 inside the pattern, without pattern-level graphs, automation or node slots.
 Editing and independent copies preserve per-note performance values.
 Loop preview requires plain notes. Velocity zero is silent.
-The worker reserves one engine quantum before a same-key retrigger and
-the loop boundary. Extremely short gates can be refused. Stored lengths
-remain exact. Stop the loop before starting another preview. Replacing
+The worker preserves gate timing across repeated keys and reports short
+retrigger gaps. Changing pattern length requires restarting playback. Stop the loop before starting another preview. Replacing
 the project or applying unrelated edits stops the loop.
 Patterns are reusable project objects. Edits affect all placements of that
 pattern. New bar creates an unplaced pattern.
@@ -469,8 +468,8 @@ that editor. Edits to a linked source affect all its placements.
 
 1. Click a pitch cell. Play Z S X D C V G B H N J M for the chromatic octave
    starting at **Base**. The comma starts the next octave. With **Step
-   Record** off these keys only audition. The current preview monitors
-   one pitch at a time and cannot audition over a running loop.
+   Record** off these keys only audition. During Loop you can monitor
+   chords on the playing instrument. Outside Loop preview plays one pitch at a time.
 2. Enable **Poly** and **Step Record**. Hold Z, C and B together, then
    release all three. The chord commits in one undo step. **Length** and
    **Advance** are independent. Choose **Stay** to enter more notes at
@@ -479,8 +478,14 @@ that editor. Edits to a linked source affect all its placements.
    occupied voices, and the wheel to scroll. Tab leaves the grid after the last
    occupied voice. Shift+wheel scrolls horizontally.
    **Rows** changes display spacing. **Compact** shows pitch only.
+   Click a voice header to collapse or expand just that voice when Compact is off.
    Each row groups starts by the preceding grid tick. Offset shows the
    remaining ticks. Simultaneous or colliding starts get distinct voices.
+   The gutter shows the number of attacks on a shared row. A plus means some
+   voices are outside the viewport. Press `\` to cycle through them.
+   Shift-click or hold Shift while navigating to select a rectangle. Edits
+   apply to the active field of each note in the rectangle in one undo step.
+   Offsets are relative to each note's own row.
 4. **Hex** starts on. Row numbers, velocities, lengths and offsets use
    hexadecimal. Beat labels and the shared Inspector remain decimal.
    Type digits or A–F in a numeric cell, then press Enter to commit one edit.
@@ -491,7 +496,7 @@ that editor. Edits to a linked source affect all its placements.
    or offset. Delete removes a pitch, resets velocity to 127, restores the
    chosen step length or aligns a start to the row. Enter opens **Note**
    for exact values. Use Inspector and Note List for additional fields.
-   The bracket keys move an existing note's voice hint while stopped.
+   The bracket keys move an existing note's voice hint, including during Loop.
    Voices do not route audio. Conflicting hints are resolved for display.
 6. Drag the right scrollbar or click and drag the highlighted viewport in
    the lower-right **Map** to navigate the pattern without moving the edit

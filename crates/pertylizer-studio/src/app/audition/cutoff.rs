@@ -8,7 +8,7 @@ use std::{
 };
 use synth_engine_v2::host::live::UpdateVersion;
 use synth_native_render::owned_patch::jobs::{
-    ArrangementPlayback, LiveParameterTarget, ParameterValue, SendParameter, audition::Audition,
+    ArrangementPlayback, LiveParameterTarget, ParameterValue, SendParameter,
 };
 use synth_project_v2::{
     authoring::{
@@ -947,7 +947,7 @@ impl Lane {
 
     pub fn submit(
         &self,
-        plan: &mut Audition,
+        mut set: impl FnMut(&LiveParameterTarget, ParameterValue) -> Result<UpdateVersion, JobError>,
         batch: &mut Vec<(Publication, UpdateVersion)>,
     ) -> Result<(), JobError> {
         let changes = {
@@ -957,7 +957,7 @@ impl Lane {
         };
         batch.clear();
         for publication in changes {
-            let version = plan.set_parameter(&publication.edit.target, publication.edit.value)?;
+            let version = set(&publication.edit.target, publication.edit.value)?;
             batch.push((publication, version));
         }
         Ok(())
@@ -1066,12 +1066,13 @@ impl Lane {
 /// Each 256-frame render crosses four 64-frame control boundaries. Confirm every
 /// submitted slot before acknowledging the latest UI publication.
 pub(super) fn applied(
-    plan: &Audition,
+    applied: impl Fn(&LiveParameterTarget) -> Option<UpdateVersion>,
     batch: &[(Publication, UpdateVersion)],
 ) -> Result<Confirmed, JobError> {
-    if batch.iter().any(|(publication, version)| {
-        plan.applied_parameter(&publication.edit.target) != Some(*version)
-    }) {
+    if batch
+        .iter()
+        .any(|(publication, version)| applied(&publication.edit.target) != Some(*version))
+    {
         return Err(JobError::Execution {
             stage: JobStage::Rendering,
             message: "Renderer did not confirm the submitted parameter version".into(),
@@ -1113,6 +1114,7 @@ pub(super) fn confirm_arrangement(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use synth_native_render::owned_patch::jobs::audition::Audition;
     use synth_project_v2::identity::NodeId;
 
     #[test]
@@ -1265,11 +1267,13 @@ mod tests {
             }
         }
         let mut batch = Vec::new();
-        lane.submit(&mut plan, &mut batch)?;
+        lane.submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
         assert_eq!(batch.len(), 2);
-        assert!(applied(&plan, &batch).is_err());
+        assert!(applied(|t| plan.applied_parameter(t), &batch).is_err());
         plan.render(&mut [0.; super::super::device::BLOCK * 2])?;
-        let newest = applied(&plan, &batch)?.latest.ok_or("missing receipt")?;
+        let newest = applied(|t| plan.applied_parameter(t), &batch)?
+            .latest
+            .ok_or("missing receipt")?;
         assert!(lane.acknowledge(newest)?);
         assert_eq!(
             lane.take_receipt()?.ok_or("no receipt")?.edit.revision,

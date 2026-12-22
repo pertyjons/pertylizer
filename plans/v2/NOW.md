@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -20,13 +20,14 @@ archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
 
 ## Selected Studio work
 
-1. Upgrade Studio's pert-ui pin and verify Studio wishlist items affected by
-   the revision change in their original workflows. Record the adopted revision,
-   results and outstanding issues in the [integration inventory](../../crates/pertylizer-studio/pert-ui-integration.md).
-2. Immediately afterward, give [Tracker](../../crates/pertylizer-studio/tracker-plan.md)
-   highest priority through T5. Start T1 by checking loop timing and recording
-   prerequisites, then extract the shared pattern editor. Tracker and Piano
-   Roll must use the same authored notes, edit operations and playback session.
+[Tracker](../../crates/pertylizer-studio/tracker-plan.md) has highest priority
+through T5 after the [pert-ui upgrade](../../crates/pertylizer-studio/pert-ui-integration.md).
+The shared pattern editor and project-tempo loop are in place.
+Check physical input and monitoring in both workspaces. Keep live
+Record disabled pending concurrent capture, source fences, session controls
+and integration of recording ownership with the mounted document. The
+[Studio walkthrough](../../crates/pertylizer-studio/NEXT.md#tracker) links
+the remaining checks.
 
 ### Note Grid playback checks
 

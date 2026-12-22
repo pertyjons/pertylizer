@@ -69,13 +69,13 @@ impl Tracker {
         let area = Rect::new(x, y, w, h)?;
         let rows = self.count(bar);
         let voices = self.extent();
-        let view_width = (w * self.columns.get() as f32 / voices as f32).clamp(3., w);
+        let view_width = (w * self.visible().count() as f32 / voices as f32).clamp(3., w);
         let view_height = (h * self.rows.get() as f32 / rows as f32).clamp(3., h);
         let place = |first: usize, limit: usize, travel: f32| {
             travel * first.min(limit) as f32 / limit.max(1) as f32
         };
         let window = Rect::new(
-            x + place(self.leftmost(), voices - self.columns.get(), w - view_width),
+            x + place(self.leftmost(), self.max_left(), w - view_width),
             y + place(
                 self.top(bar),
                 rows.saturating_sub(self.rows.get()),
@@ -154,7 +154,7 @@ impl Tracker {
                         self.left = position(
                             at.x() - map.area.x() - inset.x(),
                             map.area.width() - map.window.width(),
-                            map.voices - self.columns.get(),
+                            self.max_left(),
                         );
                     }
                 }
@@ -209,7 +209,7 @@ impl Roll {
             area.y() + area.height() * (tick.as_u64() as f64 / bar.length.as_u64() as f64) as f32
         };
         p.with_clip(area, |p| -> Result<(), DrawError> {
-            for (voice, notes) in t.lanes.0.iter().enumerate() {
+            for (voice, notes) in t.lanes.columns.iter().enumerate() {
                 for &(id, index) in notes.values() {
                     if let Some((_, tone)) = bar.notes.get(index) {
                         let color = if self.marked.contains(&id) {

@@ -50,8 +50,8 @@ fn right(
 }
 
 impl Tracker {
-    fn field_width(&self, field: usize) -> f32 {
-        self.field_x(field + 1) - self.field_x(field)
+    fn field_width(&self, v: usize, field: usize) -> f32 {
+        self.field_x(v, field + 1) - self.field_x(v, field)
     }
 }
 
@@ -80,13 +80,12 @@ impl Roll {
             },
             Primary,
         )?;
-        let fields = if t.compact { 1 } else { 4 };
-        for col in 0..t.columns.get() {
-            let v = t.leftmost() + col;
-            let x = GUTTER + col as f32 * t.width.get();
+
+        for (v, x, _) in t.visible() {
+            let fields = if t.compact_voice(v) { 1 } else { 4 };
             let role = if v == t.voice { Primary } else { Muted };
             for (field, label) in [
-                format!("V{}", v + 1),
+                format!("{}{}", if t.compact_voice(v) { "+" } else { "V" }, v + 1),
                 "Vel".into(),
                 "Len".into(),
                 "Off".into(),
@@ -97,9 +96,9 @@ impl Roll {
             {
                 right(
                     p,
-                    x + t.field_x(field),
+                    x + t.field_x(v, field),
                     0.,
-                    t.field_width(field),
+                    t.field_width(v, field),
                     label,
                     role,
                 )?;
@@ -130,7 +129,23 @@ impl Roll {
             }
             let row_label = number(row as u64, t.hex, 2);
             let row_width = (row_label.len() as f32 * 9. + 8.).min(GUTTER);
-            if strong && row_width < GUTTER {
+            if let Some(voices) = t.lanes.attacks.get(&at)
+                && voices.len() > 1
+                && row_width < GUTTER
+            {
+                let hidden = voices.first().is_some_and(|v| *v < t.leftmost())
+                    || voices
+                        .last()
+                        .is_some_and(|v| *v >= t.leftmost() + t.visible().count());
+                right(
+                    p,
+                    0.,
+                    y,
+                    GUTTER - row_width,
+                    &format!("{}{}", voices.len(), if hidden { "+" } else { "×" }),
+                    if hidden { Warning } else { Secondary },
+                )?;
+            } else if strong && row_width < GUTTER {
                 right(
                     p,
                     0.,
@@ -152,14 +167,13 @@ impl Roll {
                 &row_label,
                 if strong { Primary } else { Muted },
             )?;
-            for col in 0..t.columns.get() {
-                let v = t.leftmost() + col;
-                let x = GUTTER + col as f32 * t.width.get();
-                let slot = Rect::new(x, y, t.width.get(), ROW)?;
+            for (v, x, w) in t.visible() {
+                let fields = if t.compact_voice(v) { 1 } else { 4 };
+                let slot = Rect::new(x, y, w, ROW)?;
                 p.fill_rect(Rect::new(x, y, 1., ROW)?, p.color(Outline));
                 let hit = t
                     .lanes
-                    .0
+                    .columns
                     .get(v)
                     .and_then(|lane| lane.range(..=at).next_back());
                 let mut values = [
@@ -189,14 +203,14 @@ impl Roll {
                             format!("+{}", number(tone.start.as_u64() - tick, t.hex, 2)),
                         ];
                         roles = [OnSurface, Info, Secondary, Warning];
-                    } else if n.duration.is_some() && tone.end() > at && t.width.get() >= 32. {
+                    } else if n.duration.is_some() && tone.end() > at && w >= 32. {
                         values[0].clear();
                         p.fill_rect(Rect::new(x + 30., y, 2., ROW)?, p.color(Secondary));
                     }
                 }
                 for field in 0..fields {
-                    let left = x + t.field_x(field);
-                    let w = t.field_width(field);
+                    let left = x + t.field_x(v, field);
+                    let w = t.field_width(v, field);
                     if w <= 0. {
                         continue;
                     }

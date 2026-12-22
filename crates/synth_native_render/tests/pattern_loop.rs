@@ -996,3 +996,330 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
     assert_eq!(player.snapshot_revision(), snap1.revision());
     player.interrupt().unwrap();
 }
+
+#[test]
+fn overdub_pass_selection_replaces_the_layer_and_preserves_the_raw_take() {
+    use synth_project_v2::authoring::{operations::NoteCommitMode, recording::*};
+    let (service, pattern, instrument) = open_subtractive_service(120., 960);
+    let base = service.read().snapshot().clone();
+    let mut player = PatternLoopPlayback::prepare_pattern(
+        &base,
+        pattern,
+        instrument,
+        DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    let limits = RecordingLimits {
+        rows: CaptureRowCount::new(2),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(64),
+        projection_bytes: RecordingBytes::new(16384),
+        receipt_bytes: RecordingBytes::new(32768),
+        pinned_bytes: RecordingBytes::new(1_000_000),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    let arm = LoopNoteArmContext {
+        base,
+        pattern,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Grid(TickSpan::new(120)),
+        max_passes: RecordedPassCount::try_new(2).unwrap(),
+    };
+    let first = RecordedPassId::try_new(11).unwrap();
+    let last = RecordedPassId::try_new(25).unwrap();
+    let segment = |pass, ordinal, pitch| ProjectedLoopSegment {
+        pass,
+        occurrence: RecordedOccurrence::new(
+            RecordedSourceGeneration::try_new(4).unwrap(),
+            RecordedOccurrenceOrdinal::try_new(ordinal).unwrap(),
+        ),
+        start: SongTick::new(60),
+        end: SongTick::new(540),
+        pitch: MidiNote::new(pitch).unwrap(),
+        velocity: vel(0.9),
+        onset_error: NativeFrameError::new(-1),
+        release_error: NativeFrameError::new(2),
+        attack: true,
+        continues: false,
+        ending: LoopSegmentEnding::KeyRelease,
+    };
+    let take = OwnedLoopNoteProjection {
+        passes: vec![first, last],
+        segments: vec![segment(first, 1, 60), segment(last, 2, 64)],
+    };
+    let original = take.clone();
+    let overlay = OverlayTakeId::try_new(1).unwrap();
+    let draft = |passes| {
+        arm.draft(
+            LoopPassSelection::try_new(passes).unwrap(),
+            CarryOutPolicy::Refuse,
+        )
+    };
+    let (preview, report) = player
+        .preview_overdub(overlay, &draft(vec![first, last]), &take, limits)
+        .unwrap();
+    assert_eq!(report.deadlines.len(), 2);
+    assert_eq!(preview.inserted_notes[0].draft.start, ClipTick::new(0));
+    assert_eq!(preview.inserted_notes[0].draft.duration, TickSpan::new(480));
+    let mut audio = [0.; 512];
+    let _progress = player.render(&mut audio).unwrap();
+    assert_eq!(player.active_sequenced_notes(), 2);
+    let (preview, _report) = player
+        .preview_overdub(overlay, &draft(vec![first]), &take, limits)
+        .unwrap();
+    assert_eq!(preview.inserted_notes.len(), 1);
+    assert_eq!(player.active_sequenced_notes(), 1);
+    let mut replace = draft(vec![first]);
+    replace.mode = NoteCommitMode::Replace;
+    assert!(
+        player
+            .preview_overdub(overlay, &replace, &take, limits)
+            .is_err()
+    );
+    assert_eq!(player.active_sequenced_notes(), 1);
+    player.clear_take_overlay(overlay).unwrap();
+    assert_eq!(player.active_sequenced_notes(), 0);
+    assert_eq!(take, original);
+    assert_eq!(player.snapshot_revision(), arm.base.revision());
+}
+
+#[test]
+fn completed_take_reaches_the_next_attack_only_before_the_render_frontier() {
+    // At 48 kHz and 120 BPM the audible release is at tick 956 in pass zero.
+    // The next onset is tick 4 in pass one, exactly 200 frames later.
+    let (service, pattern, instrument) = open_subtractive_service(120., 960);
+    let snapshot = service.read().snapshot().clone();
+    for depth in [128usize, 200, 256] {
+        let mut player = PatternLoopPlayback::prepare_pattern(
+            &snapshot,
+            pattern,
+            instrument,
+            DeviceSampleRate::DVD_QUALITY,
+        )
+        .unwrap();
+        let mut before = vec![0.; (23900 + depth) * 2];
+        let progress = player.render(&mut before).unwrap();
+        assert!(progress.event_diagnostics.is_empty());
+        player
+            .clock_mut()
+            .record_consumed_frames(FrameCount::new(23900))
+            .unwrap();
+        let clock = player.clock();
+        let release = clock
+            .map_input_timestamp(SampleTime::new(clock.consumed_frames().as_u64()))
+            .unwrap();
+        assert_eq!(release.capture_pass(), LoopPassIndex::ZERO);
+        assert_eq!(release.tick(), ClipTick::new(956));
+        assert_eq!(
+            clock.producer_position().unwrap().pass(),
+            LoopPassIndex::new(1)
+        );
+        let take = OverlayTakeId::try_new(12).unwrap();
+        let note = OverlayNote {
+            start: ClipTick::new(4),
+            duration: TickSpan::new(952),
+            pitch: MidiNote::C4,
+            velocity: vel(0.9),
+        };
+        let report = player.set_take_overlay(take, vec![note]).unwrap();
+        let mut after = [0.; 2048];
+        let progress = player.render(&mut after).unwrap();
+        assert!(progress.event_diagnostics.is_empty());
+        if depth <= 200 {
+            assert!(
+                matches!(report.deadlines.as_slice(),[RenderDeadlineCheck::ReachableInCurrentPass{pass,..}] if *pass==LoopPassIndex::new(1))
+            );
+            assert!(peak_abs(&after) > 0.01);
+        } else {
+            assert!(
+                matches!(report.deadlines.as_slice(),[RenderDeadlineCheck::MissedCurrentPass{next_pass,..}] if *next_pass==LoopPassIndex::new(2))
+            );
+            assert_eq!(peak_abs(&after), 0.);
+            let mut retained = vec![0.; 48000];
+            let progress = player.render(&mut retained).unwrap();
+            assert!(progress.event_diagnostics.is_empty());
+            assert!(peak_abs(&retained) > 0.01);
+        }
+    }
+}
+
+#[test]
+fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
+    let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
+    let base = service.read().snapshot().clone();
+    let mut player = PatternLoopPlayback::prepare_pattern(
+        &base,
+        pattern,
+        instrument,
+        DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    let channel = &base.document().data().instruments[0].channel;
+    let mut mix = channel.mix.clone();
+    mix.mute = !mix.mute;
+    let _result = service
+        .execute(
+            base.revision().expected(),
+            AtomicEdit::single(ProjectOperation::Routing(RoutingEdit::SetChannelMix {
+                instrument,
+                channel: channel.id,
+                mix,
+            })),
+        )
+        .unwrap();
+    let report = player
+        .apply_sequencer_update(&base, service.read().snapshot())
+        .unwrap();
+    assert!(matches!(
+        report.outcome,
+        PatternUpdateOutcome::RequiresRecompile { .. }
+    ));
+    assert_eq!(player.snapshot_revision(), base.revision());
+    assert_eq!(
+        player.monitor_note_off(MidiNote::C4),
+        MonitorDispatchOutcome::Refused(MonitorRefusalReason::UnmatchedRelease)
+    );
+    assert!(
+        player
+            .render(&mut [0.; 512])
+            .unwrap()
+            .event_diagnostics
+            .is_empty()
+    );
+}
+
+#[test]
+fn seek_chase_reserves_quota_before_later_edges() {
+    let (service, pattern, instrument) = open_subtractive_service(120., 960);
+    let base = service.read().snapshot().clone();
+    let mut player = PatternLoopPlayback::prepare_pattern(
+        &base,
+        pattern,
+        instrument,
+        DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    let mut notes = vec![OverlayNote {
+        start: ClipTick::new(0),
+        duration: TickSpan::new(500),
+        pitch: MidiNote::C4,
+        velocity: vel(0.9),
+    }];
+    for start in [101, 105, 109, 113] {
+        for key in 61..=68 {
+            notes.push(OverlayNote {
+                start: ClipTick::new(start),
+                duration: TickSpan::new(1),
+                pitch: MidiNote::new(key).unwrap(),
+                velocity: vel(0.9),
+            });
+        }
+    }
+    let _report = player
+        .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), notes)
+        .unwrap();
+    player.seek(ClipTick::new(100)).unwrap();
+    let progress = player.render(&mut [0.; 1024]).unwrap();
+    assert!(progress.event_diagnostics.iter().all(|d| d.reason
+        != synth_native_render::owned_patch::jobs::LoopEventReason::SameFrameQuotaReached));
+    assert_eq!(player.active_sequenced_notes(), 1);
+}
+
+#[test]
+fn over_quota_seek_reports_excess_gates_and_keeps_playing() {
+    let (service, pattern, instrument) = open_subtractive_service(120., 960);
+    let base = service.read().snapshot().clone();
+    let mut player = PatternLoopPlayback::prepare_pattern(
+        &base,
+        pattern,
+        instrument,
+        DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    let notes = (24..=100)
+        .map(|key| OverlayNote {
+            start: ClipTick::new(0),
+            duration: TickSpan::new(480),
+            pitch: MidiNote::new(key).unwrap(),
+            velocity: vel(0.7),
+        })
+        .collect();
+    let _report = player
+        .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), notes)
+        .unwrap();
+    player.seek(ClipTick::new(240)).unwrap();
+    let progress = player.render(&mut [0.; 512]).unwrap();
+    assert!(progress.event_diagnostics.iter().any(|d| d.reason
+        == synth_native_render::owned_patch::jobs::LoopEventReason::SameFrameQuotaReached));
+    let _progress = player.render(&mut [0.; 512]).unwrap();
+    assert!(player.is_playing());
+}
+
+#[test]
+fn live_script_value_can_change_but_removing_it_requires_recompile() {
+    use synth_project_v2::{
+        authoring::{
+            application::ApplicationReservation,
+            operations::{GraphTarget, HistoryDirection, NativeNodeFactory, NodeDraft},
+            parameter_fields::{ParameterOwner, nodes},
+        },
+        scripts::ScriptDomain,
+        values::ParameterKey,
+    };
+    let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
+    let initial = service.read().snapshot().clone();
+    let graph = initial.document().data().instruments[0].patch.graph.id;
+    let add = ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(graph),
+        draft: NodeDraft {
+            description: "Loop test".into(),
+            factory: NativeNodeFactory::Script {
+                domain: ScriptDomain::Control,
+                source: "param a = 0.1 [0, 1]\nout = a".to_owned().into(),
+                reserve_names: vec![ParameterKey::try_from("a".to_owned()).unwrap()],
+            },
+        },
+    };
+    let _added = service
+        .execute(initial.revision().expected(), AtomicEdit::single(add))
+        .unwrap();
+    let base = service.read().snapshot().clone();
+    let (_, node, owner) = nodes(base.document())
+        .find(|(id, _, owner)| *id == graph && matches!(owner, ParameterOwner::Script { .. }))
+        .unwrap();
+    let edit = owner.operation(node, "/parameters/0", "0.5").unwrap();
+    let mut player = PatternLoopPlayback::prepare_pattern(
+        &base,
+        pattern,
+        instrument,
+        DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    let _applied = service
+        .execute(base.revision().expected(), AtomicEdit::single(edit))
+        .unwrap();
+    let after = service.read().snapshot().clone();
+    let report = player.apply_sequencer_update(&base, &after).unwrap();
+    assert_eq!(report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
+    let undo = service
+        .prepare_history(after.revision().expected(), HistoryDirection::Undo)
+        .unwrap();
+    let ApplicationReservation::Ready(reserved) = service.reserve(undo) else {
+        panic!("undo unavailable")
+    };
+    let (operation, _) = reserved.publish().into_parts();
+    assert_eq!(operation.effect(), OperationEffect::Complete);
+    let report = player
+        .apply_sequencer_update(&after, service.read().snapshot())
+        .unwrap();
+    assert!(matches!(
+        report.outcome,
+        PatternUpdateOutcome::RequiresRecompile { .. }
+    ));
+    assert_eq!(player.snapshot_revision(), after.revision());
+}

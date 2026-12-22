@@ -161,7 +161,7 @@ fn tracker_play_cancel_repeat_and_step_advance() -> TestResult {
 }
 
 #[test]
-fn tracker_loop_switch_and_navigation_do_not_write_lane_metadata() -> TestResult {
+fn tracker_loop_accepts_explicit_voice_moves_only() -> TestResult {
     let mut lab = Lab::mount(Song::phrase_lab().map_err(app_error)?)?;
     let r = open(&mut lab, Workspace::Patterns, "note-editor")?;
     lab.click("new-bar")?;
@@ -181,8 +181,11 @@ fn tracker_loop_switch_and_navigation_do_not_write_lane_metadata() -> TestResult
     lab.ui.focus(&node)?;
     Driver::new(&mut lab.ui).key(KeyCode::Home)?;
     Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
-    Driver::new(&mut lab.ui).key(KeyCode::BracketRight)?;
     assert_eq!(rev, lab.revision());
+    Driver::new(&mut lab.ui).key(KeyCode::BracketRight)?;
+    assert_ne!(rev, lab.revision());
+    let rev = lab.revision();
+    lab.wait(&format!("revision {}", rev.ordinal().as_u64()))?;
     assert!(lab.session.audition.looping());
     Driver::new(&mut lab.ui).key(KeyCode::ArrowRight)?;
     Driver::new(&mut lab.ui).key(KeyCode::Minus)?;
@@ -289,7 +292,9 @@ fn tracker_colliding_starts_and_overhangs_remain_individually_editable() -> Test
         .ok_or("tracker")?;
     lab.ui.focus(&node)?;
     Driver::new(&mut lab.ui).key(KeyCode::Home)?;
-    Driver::new(&mut lab.ui).key(KeyCode::Tab)?;
+    let bounds = lab.ui.bounds(&node)?.ok_or("bounds")?;
+    Driver::new(&mut lab.ui).click_at(Point::new(bounds.x() + 90., bounds.y() + 10.)?)?;
+    Driver::new(&mut lab.ui).key(KeyCode::Backslash)?;
     Driver::new(&mut lab.ui).key(KeyCode::ArrowRight)?;
     assert_eq!(before.revision(), lab.revision());
     Driver::new(&mut lab.ui).key(KeyCode::Minus)?;
@@ -486,5 +491,45 @@ fn tracker_multi_selection_keeps_the_edited_note_focused() -> TestResult {
     driver.key(KeyCode::Minus)?;
     let after = Bar::grid(&lab.snapshot(), pattern)?;
     assert_eq!(after.note(id)?.pitch.as_u8(), original.pitch.as_u8() - 2);
+    Ok(())
+}
+
+#[test]
+fn tracker_range_velocity_is_one_history_step_in_both_editors() -> TestResult {
+    use KeyCode::*;
+    for (view, key) in [
+        (Workspace::Patterns, "note-editor"),
+        (Workspace::Arrangement, "embedded-roll"),
+    ] {
+        let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+        open(&mut lab, view, key)?;
+        lab.click(&format!("{key}-tracker"))?;
+        let node = lab.ui.find_descendant(&lab.root, key)?.ok_or("tracker")?;
+        lab.ui.focus(&node)?;
+        let before = lab.snapshot();
+        for code in [Home, ArrowRight] {
+            Driver::new(&mut lab.ui).key(code)?;
+        }
+        lab.ui.key_input(ShiftLeft, KeyAction::Press)?;
+        lab.ui.key_input(End, KeyAction::Press)?;
+        lab.ui.key_input(End, KeyAction::Release)?;
+        lab.ui.key_input(ShiftLeft, KeyAction::Release)?;
+        for code in [Digit3, Digit1, Enter] {
+            Driver::new(&mut lab.ui).key(code)?;
+        }
+        let after = lab.snapshot();
+        let notes = &after.document().data().patterns[0].notes;
+        assert!(
+            notes.len() > 1
+                && notes
+                    .iter()
+                    .all(
+                        |n| (n.velocity.as_unit().as_normalized().as_f32() - 49. / 127.).abs()
+                            < f32::EPSILON
+                    )
+        );
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        assert_eq!(before.document(), lab.snapshot().document());
+    }
     Ok(())
 }

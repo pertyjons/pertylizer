@@ -11,7 +11,6 @@ use synth_project_v2::{
     patterns::{ClipLength, Pattern},
 };
 
-pub(super) const TEMPO: synth_core_v2::Bpm = synth_core_v2::Bpm::DEFAULT;
 pub(super) const BEATS: u8 = 4;
 pub(super) const STEPS: u8 = BEATS * 4;
 pub(super) const STEP: TickSpan = TickSpan::new(SongTick::TICKS_PER_QUARTER / 4);

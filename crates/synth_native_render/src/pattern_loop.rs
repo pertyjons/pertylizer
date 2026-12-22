@@ -41,6 +41,11 @@ use synth_engine_v2::{
 use synth_project_v2::{
     authoring::{
         jobs::{JobError, JobStage},
+        operations::NoteCommitMode,
+        recording::{
+            LoopCommitDraft, LoopCommitPreview, OwnedLoopNoteProjection, RecordingLimits,
+            preview_loop_commit,
+        },
         revision::{ProjectRevision, ProjectSnapshot},
     },
     automation::SongTick,
@@ -860,6 +865,137 @@ pub fn classify_pattern_update(
     pattern_id: PatternId,
     instrument_id: InstrumentId,
 ) -> PatternUpdateClassification {
+    classify_update(
+        before,
+        after,
+        pattern_id,
+        instrument_id,
+        InstrumentUpdates::Snapshot,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InstrumentUpdates {
+    Snapshot,
+    LiveLane,
+}
+
+// The host checks target availability and submits live values. Independently
+// require all graph structure, performance settings and non-live fields to match.
+fn live_instrument_change(
+    before: &synth_project_v2::document::InstrumentInstance,
+    after: &synth_project_v2::document::InstrumentInstance,
+    snapshot: &ProjectSnapshot,
+) -> bool {
+    use synth_project_v2::graph::NodeDefinition::*;
+    let mut candidate = before.clone();
+    candidate.name.clone_from(&after.name);
+    candidate.description.clone_from(&after.description);
+    candidate.category = after.category;
+    candidate.color = after.color;
+    candidate.trim = after.trim;
+    candidate.patch.metadata.clone_from(&after.patch.metadata);
+    candidate.patch.output_trim = after.patch.output_trim;
+    candidate.channel.mix.volume = after.channel.mix.volume;
+    candidate.channel.mix.pan = after.channel.mix.pan;
+    for (old, new) in [
+        (&mut candidate.patch.graph, &after.patch.graph),
+        (&mut candidate.channel.inserts, &after.channel.inserts),
+    ] {
+        for (old, new) in old.nodes.iter_mut().zip(&new.nodes) {
+            old.description.clone_from(&new.description);
+            match (&mut old.definition, &new.definition) {
+                (Filter(l), Filter(r)) => {
+                    l.cutoff = r.cutoff;
+                    l.resonance = r.resonance;
+                }
+                (Oscillator(l), Oscillator(r)) => {
+                    l.level = r.level;
+                }
+                (Amplifier(l), Amplifier(r)) => {
+                    l.level = r.level;
+                    l.pan = r.pan;
+                }
+                (Lfo(l), Lfo(r)) => {
+                    l.rate = r.rate;
+                    l.depth = r.depth;
+                }
+                (Envelope(l), Envelope(r)) => {
+                    l.attack = r.attack;
+                    l.decay = r.decay;
+                    l.sustain = r.sustain;
+                    l.release = r.release;
+                    l.velocity_sensitivity = r.velocity_sensitivity;
+                }
+                (Sampler(l), Sampler(r)) => {
+                    l.level = r.level;
+                    l.velocity_sensitivity = r.velocity_sensitivity;
+                }
+                (Distortion(l), Distortion(r)) => {
+                    l.drive = r.drive;
+                    l.tone = r.tone;
+                    l.mix = r.mix;
+                }
+                (Delay(l), Delay(r)) => {
+                    l.time_left = r.time_left;
+                    l.time_right = r.time_right;
+                    l.feedback = r.feedback;
+                    l.mix = r.mix;
+                    l.high_cut_position = r.high_cut_position;
+                }
+                (SpectralBlur(l), SpectralBlur(r)) => {
+                    l.freeze = r.freeze;
+                }
+                (GranularFx(l), GranularFx(r)) => {
+                    l.freeze = r.freeze;
+                }
+                (Script(l), Script(r)) if l != r => {
+                    if l.parameter_state()
+                        .values()
+                        .iter()
+                        .any(|entry| r.parameter_state().value(entry.id).is_none())
+                    {
+                        return false;
+                    }
+                    let Some((_, _, owner)) =
+                        synth_project_v2::authoring::parameter_fields::nodes(snapshot.document())
+                            .find(|(_, id, _)| *id == old.id)
+                    else {
+                        return false;
+                    };
+                    let Ok(fields) = owner.descriptors() else {
+                        return false;
+                    };
+                    for entry in r.parameter_state().values() {
+                        if l.parameter_state().value(entry.id) == Some(entry.value) {
+                            continue;
+                        }
+                        let path = format!("/parameters/{}", entry.id.as_u16());
+                        if !fields.iter().any(|d| {
+                            d["path"].as_str() == Some(path.as_str())
+                                && d["playback_diagnostic"].is_null()
+                        }) {
+                            return false;
+                        }
+                    }
+                    if let Ok(updated) = l.with_values(r.parameter_state().values().to_vec()) {
+                        *l = updated;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    &candidate == after
+}
+
+fn classify_update(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    pattern_id: PatternId,
+    instrument_id: InstrumentId,
+    instrument_updates: InstrumentUpdates,
+) -> PatternUpdateClassification {
     if before.revision().instance() != after.revision().instance() {
         return PatternUpdateClassification::RequiresRecompile {
             reason: "document instance changed",
@@ -892,7 +1028,10 @@ pub fn classify_pattern_update(
             reason: "playing instrument removed",
         };
     };
-    if old_inst != new_inst {
+    if old_inst != new_inst
+        && (instrument_updates == InstrumentUpdates::Snapshot
+            || !live_instrument_change(old_inst, new_inst, after))
+    {
         return PatternUpdateClassification::RequiresRecompile {
             reason: "playing instrument definition changed",
         };
@@ -1031,6 +1170,7 @@ pub enum MonitorRefusalReason {
     TransposedKeyOutOfRange(MidiNote),
     PitchReachesNyquist(MidiNote),
     SilentVelocity,
+    UnmatchedRelease,
     StreamCapacity,
     EngineError(String),
 }
@@ -1177,6 +1317,7 @@ pub struct PatternLoopPlayback {
     intervals: Vec<CompiledInterval>,
     edges: Vec<ScheduledEdge>,
     diagnostics: Vec<PatternPlaybackDiagnostic>,
+    chase_after_seek: bool,
     sounding_seq: Vec<SoundingSeqNote>,
     active_monitor: BTreeMap<MidiNote, usize>,
     playing: bool,
@@ -1456,6 +1597,7 @@ impl PatternLoopPlayback {
             intervals: Vec::new(),
             edges: Vec::new(),
             diagnostics: Vec::new(),
+            chase_after_seek: false,
             sounding_seq: Vec::new(),
             active_monitor: BTreeMap::new(),
             playing: true,
@@ -1501,6 +1643,10 @@ impl PatternLoopPlayback {
 
     pub fn diagnostics(&self) -> &[PatternPlaybackDiagnostic] {
         &self.diagnostics
+    }
+
+    pub fn live_targets(&self) -> impl Iterator<Item = &LiveParameterTarget> {
+        self.params.targets()
     }
 
     pub fn parameter_warning(&self) -> Option<&str> {
@@ -1583,12 +1729,38 @@ impl PatternLoopPlayback {
         before: &ProjectSnapshot,
         after: &ProjectSnapshot,
     ) -> Result<PatternUpdateReport, JobError> {
+        self.apply_update(before, after, InstrumentUpdates::Snapshot)
+    }
+
+    /// Update the sequencer when a separate live parameter lane owns the instrument.
+    /// The host must have classified every intervening instrument edit and submitted
+    /// eligible changes via set_parameter. Structural edits require a fresh player.
+    pub fn apply_sequencer_update(
+        &mut self,
+        before: &ProjectSnapshot,
+        after: &ProjectSnapshot,
+    ) -> Result<PatternUpdateReport, JobError> {
+        self.apply_update(before, after, InstrumentUpdates::LiveLane)
+    }
+
+    fn apply_update(
+        &mut self,
+        before: &ProjectSnapshot,
+        after: &ProjectSnapshot,
+        instrument_updates: InstrumentUpdates,
+    ) -> Result<PatternUpdateReport, JobError> {
         if before.revision() != self.snapshot_revision {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
             ));
         }
-        match classify_pattern_update(before, after, self.pattern, self.instrument) {
+        match classify_update(
+            before,
+            after,
+            self.pattern,
+            self.instrument,
+            instrument_updates,
+        ) {
             PatternUpdateClassification::EditorOnly => {
                 self.snapshot_revision = after.revision();
                 Ok(PatternUpdateReport {
@@ -1628,6 +1800,46 @@ impl PatternLoopPlayback {
                 })
             }
         }
+    }
+
+    /// Audition selected passes from a completed take using the same joins, trims
+    /// and onset quantization as commit. Keep the caller's raw projection intact.
+    /// Replace needs muting of authored notes and cannot use an additive overlay.
+    pub fn preview_overdub(
+        &mut self,
+        id: OverlayTakeId,
+        draft: &LoopCommitDraft,
+        projection: &OwnedLoopNoteProjection,
+        limits: RecordingLimits,
+    ) -> Result<(LoopCommitPreview, OverlayUpdateReport), JobError> {
+        if draft.base.revision() != self.snapshot_revision || draft.pattern != self.pattern {
+            return Err(preparation("Take target or base revision changed"));
+        }
+        if draft.mode != NoteCommitMode::Overdub || draft.recovery.is_some() {
+            return Err(preparation(
+                "Layered monitoring requires a complete overdub",
+            ));
+        }
+        let preview = preview_loop_commit(draft, projection, limits).map_err(preparation)?;
+        if preview.window.start() < self.clock.window().start()
+            || preview.window.end() > self.clock.window().end()
+        {
+            return Err(preparation(
+                "Take destination extends beyond playback window",
+            ));
+        }
+        let notes = preview
+            .inserted_notes
+            .iter()
+            .map(|note| OverlayNote {
+                start: note.draft.start,
+                duration: note.draft.duration,
+                pitch: note.draft.pitch,
+                velocity: note.draft.velocity,
+            })
+            .collect();
+        let report = self.set_take_overlay(id, notes)?;
+        Ok((preview, report))
     }
 
     /// Install or update a temporary take overlay layer (for live layered monitoring of
@@ -1745,6 +1957,7 @@ impl PatternLoopPlayback {
         }
         let target_frame = self.clock.tick_to_frame(tick)?;
         self.clock.record_seek(target_frame, self.playing)?;
+        self.chase_after_seek = true;
         self.queue_all_sequenced_releases(self.stream.clock())
     }
 
@@ -1823,6 +2036,9 @@ impl PatternLoopPlayback {
             Ok(mapped) => mapped,
             Err(diag) => return MonitorDispatchOutcome::Refused(monitor_refusal_from_diag(diag)),
         };
+        if !self.active_monitor.contains_key(&mapped) {
+            return MonitorDispatchOutcome::Refused(MonitorRefusalReason::UnmatchedRelease);
+        }
         let at = self.stream.clock();
         match self.try_queue_monitor(at, [0x80, mapped.as_u8(), 0], mapped) {
             Ok(QueueOutcome::Queued) => {
@@ -1924,7 +2140,16 @@ impl PatternLoopPlayback {
                         .checked_add(chunk_u64)
                         .ok_or(JobError::Limit("chunk end frame overflow"))?,
                 );
-                let mut scheduled_in_chunk = 0usize;
+                let mut scheduled_in_chunk = if self.chase_after_seek {
+                    self.edges[..start_idx]
+                        .iter()
+                        .filter(|e| e.is_note_on && e.end_frame > frame_in_pass)
+                        .count()
+                } else {
+                    0
+                };
+                // Chased gates at this frame use ordinary quota diagnostics.
+                // Keep later frames out of the chunk until they have their own budget.
                 let mut end_idx = start_idx;
                 while end_idx < self.edges.len() {
                     let edge = self.edges[end_idx];
@@ -1953,8 +2178,21 @@ impl PatternLoopPlayback {
                 );
                 let stream_base = self.stream.clock().as_u64();
                 let mut queued_this_chunk = 0usize;
-                for idx in start_idx..end_idx {
-                    let edge = self.edges[idx];
+                // Chase gates spanning a seek once, using the same quota and off-edge
+                // identity as ordinary onsets. Edges exactly at the target are scheduled below.
+                let first = if std::mem::take(&mut self.chase_after_seek) {
+                    0
+                } else {
+                    start_idx
+                };
+                for idx in first..end_idx {
+                    let mut edge = self.edges[idx];
+                    if idx < start_idx {
+                        if !edge.is_note_on || edge.end_frame <= frame_in_pass {
+                            continue;
+                        }
+                        edge.frame = frame_in_pass;
+                    }
                     let inside = edge.frame < final_end;
                     let hits_end_boundary =
                         final_end == loop_len && edge.frame == loop_len && !edge.is_note_on;

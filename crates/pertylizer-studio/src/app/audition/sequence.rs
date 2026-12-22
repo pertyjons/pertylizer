@@ -1,9 +1,15 @@
 //! Cold preview worker only. The device callback continues to consume stereo frames.
-use super::super::phrase::{BAR, BEATS, Bar, TEMPO};
-use std::sync::{Arc, Mutex};
-use synth_core_v2::DeviceSampleRate;
-use synth_engine_v2::time::{FrameCount, QUANTUM_FRAMES};
-use synth_native_render::owned_patch::jobs::audition::Audition;
+use super::super::phrase::Bar;
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, Mutex},
+};
+use synth_core_v2::MidiNote;
+use synth_engine_v2::time::FrameCount;
+use synth_native_render::owned_patch::jobs::{
+    MonitorDispatchOutcome, PatternLoopPlayback, PatternUpdateOutcome, RenderDeadlineCheck,
+};
+use synth_project_v2::notes::{ClipTick, NoteVelocity};
 use synth_project_v2::{
     authoring::{
         jobs::JobError,
@@ -14,6 +20,7 @@ use synth_project_v2::{
 
 pub(super) struct Sequence {
     id: PatternId,
+    monitor: Mutex<Monitor>,
     seek: Mutex<Option<synth_project_v2::notes::ClipTick>>,
     next: Mutex<(Arc<Bar>, ProjectRevision)>,
 }
@@ -21,6 +28,7 @@ impl Sequence {
     pub fn new(bar: Bar, revision: ProjectRevision) -> Self {
         Self {
             id: bar.id,
+            monitor: Default::default(),
             seek: Default::default(),
             next: Mutex::new((Arc::new(bar), revision)),
         }
@@ -37,7 +45,7 @@ impl Sequence {
         Ok(self.next.lock().map_err(|_| JobError::Poisoned)?.1 != revision)
     }
 
-    // Only the playing pattern and ID reservation for newly inserted notes may change.
+    // Accept note edits, lane hints and new note identities. Keep graph and transport changes out.
     pub fn update(
         &self,
         before: &ProjectSnapshot,
@@ -61,7 +69,10 @@ impl Sequence {
         let Some(new) = data.patterns.iter().find(|p| p.id == self.id) else {
             return Err("Playing pattern removed");
         };
-        old.length = new.length;
+        if old.length != new.length {
+            return Err("Playing pattern length changed");
+        }
+        prior.editor.clone_from(&data.editor);
         old.notes.clone_from(&new.notes);
         old.note_order.clone_from(&new.note_order);
         prior.allocation.clone_from(&data.allocation);
@@ -76,152 +87,174 @@ impl Sequence {
     }
 }
 
+const MONITOR_CAPACITY: usize = 128;
+
+#[derive(Default)]
+struct Monitor {
+    events: Vec<(MidiNote, Option<NoteVelocity>)>,
+    reset: bool,
+    overflow: bool,
+}
+
+impl Sequence {
+    pub fn monitor(&self, pitch: MidiNote, velocity: Option<NoteVelocity>) {
+        let mut input = self
+            .monitor
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if input.events.len() >= MONITOR_CAPACITY {
+            input.events.clear();
+            input.reset = true;
+            input.overflow = true;
+        } else if !input.overflow {
+            input.events.push((pitch, velocity));
+        }
+    }
+
+    pub fn release_keys(&self) {
+        let mut input = self
+            .monitor
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        input.events.clear();
+        input.reset = true;
+    }
+}
+
+// Finite labels bound memory even when the UI mailbox stays full. Coalesce
+// repeated warnings without letting a new snapshot erase an undelivered one.
+#[derive(Default)]
+pub(super) struct Warnings(BTreeSet<&'static str>);
+impl Warnings {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn schedule(
+        &mut self,
+        diagnostics: &[synth_native_render::owned_patch::jobs::PatternPlaybackDiagnostic],
+    ) {
+        use synth_native_render::owned_patch::jobs::PatternPlaybackDiagnostic::*;
+        for problem in diagnostics {
+            self.0.insert(match problem {
+                SilentVelocity { .. } => "Zero velocity is silent",
+                ZeroDuration { .. } | CollapsedToZeroFrames { .. } => "Note shorter than one frame",
+                ImplicitDurationUntilLoopEnd { .. } => "Automatic length ends at loop boundary",
+                OutsideLoopWindow { .. } => "Note outside loop",
+                KeyOutsideInstrumentRange { .. } | TransposedKeyOutOfRange { .. } => {
+                    "Note outside instrument range"
+                }
+                PitchReachesNyquist { .. } => "Pitch too high for playback rate",
+                OverhangClippedAtLoopEnd { .. } => "Playback ends at loop boundary",
+                RetriggerWithinQuantum { .. } => "Repeated key within one engine quantum",
+                UnsupportedRichField { .. } => "Unsupported note detail",
+            });
+        }
+    }
+    pub fn summary(&self) -> Option<String> {
+        (!self.0.is_empty()).then(|| self.0.iter().copied().collect::<Vec<_>>().join(" · "))
+    }
+}
+
 pub(super) struct Cursor {
-    current: Option<Arc<Bar>>,
-    position: FrameCount,
-    index: usize,
-    events: Vec<(
-        FrameCount,
-        synth_core_v2::MidiNote,
-        Option<synth_project_v2::notes::NoteVelocity>,
-    )>,
-    pub(super) triggered: bool,
+    installed: ProjectSnapshot,
+    pub warnings: Warnings,
 }
 
 impl Cursor {
-    pub fn new() -> Self {
+    pub fn new(snapshot: &ProjectSnapshot) -> Self {
         Self {
-            current: None,
-            position: FrameCount::ZERO,
-            index: 0,
-            events: Vec::new(),
-            triggered: false,
+            installed: snapshot.clone(),
+            warnings: Warnings::default(),
         }
     }
-    pub fn tick(
-        &self,
-        rate: DeviceSampleRate,
+
+    pub fn consumed(
+        plan: &mut PatternLoopPlayback,
         queued: FrameCount,
-    ) -> synth_project_v2::notes::ClipTick {
-        let frames = u64::from(rate.as_u32()) * 2;
-        let ticks = |frame: u64| frame * BAR.as_u64() / frames;
-        let now = ticks(self.position.as_u64());
-        let delay = ticks(queued.as_u64());
-        let length = self.current.as_ref().map_or(BAR, |b| b.length).as_u64();
-        synth_project_v2::notes::ClipTick::new((now + length - delay % length) % length)
+    ) -> Result<Option<ClipTick>, JobError> {
+        let consumed = plan
+            .clock()
+            .rendered_frames()
+            .as_u64()
+            .checked_sub(queued.as_u64())
+            .ok_or(JobError::State)?;
+        plan.clock_mut()
+            .record_consumed_frames(FrameCount::new(consumed))?;
+        Ok(plan.clock().audible_position()?.map(|p| p.tick()))
     }
-    // At 120 BPM a 4/4 bar lasts two seconds. Round absolute boundaries so
-    // fractional sixteenths at 44.1 kHz never accumulate drift.
+
     pub fn render(
         &mut self,
         source: &Sequence,
-        rate: DeviceSampleRate,
-        plan: &mut Audition,
-        mut samples: &mut [f32],
-    ) -> Result<Option<ProjectRevision>, JobError> {
-        let duration =
-            std::time::Duration::from_secs_f64(TEMPO.beat_period_seconds() * f64::from(BEATS));
-        let frames = FrameCount::new(
-            u64::try_from(duration.as_nanos() * u128::from(rate.as_u32()) / 1_000_000_000)
-                .map_err(|_| JobError::State)?,
-        );
-        let at = |tick: synth_project_v2::notes::ClipTick| {
-            (tick.as_u64() * frames.as_u64() + BAR.as_u64() / 2) / BAR.as_u64()
-        };
-        let mut request = source.seek.lock().map_err(|_| JobError::Poisoned)?.take();
-        let mut started = None;
-        while !samples.is_empty() {
-            if self.current.is_none() {
-                let (bar, revision) = source.next.lock().map_err(|_| JobError::Poisoned)?.clone();
-                self.events.clear();
-                let mut next = [None; 128];
-                for (_, tone) in bar.notes.iter().rev() {
-                    if tone.velocity.as_unit() == synth_project_v2::sampling::UnitValue::MIN {
-                        continue;
-                    }
-                    let pitch = usize::from(tone.pitch.as_u8());
-                    let on = at(tone.start);
-                    let mut off = at(tone.end());
-                    // Leave the engine one quantum to retire a key before a retrigger.
-                    let next_on = at(next[pitch]
-                        .unwrap_or(synth_project_v2::notes::ClipTick::new(bar.length.as_u64())));
-                    off = off.min(next_on.saturating_sub(u64::from(QUANTUM_FRAMES)));
-                    if off <= on {
-                        return Err(JobError::Limit("Note too short to retrigger"));
-                    }
-                    next[pitch] = Some(tone.start);
-                    self.events
-                        .push((FrameCount::new(on), tone.pitch, Some(tone.velocity)));
-                    self.events.push((FrameCount::new(off), tone.pitch, None));
-                }
-                self.events.sort_by_key(|e| (e.0, e.2.is_some()));
-                self.current = Some(bar);
-                self.index = 0;
-                started = Some(revision);
+        plan: &mut PatternLoopPlayback,
+        samples: &mut [f32],
+    ) -> Result<(), JobError> {
+        let (bar, revision) = source.next.lock().map_err(|_| JobError::Poisoned)?.clone();
+        if self.installed.revision() != revision {
+            // Controller::changed stops playback on structural edits. Live instrument
+            // edits travel independently through controls.submit on this same worker.
+            let update = plan.apply_sequencer_update(&self.installed, &bar.source)?;
+            if let PatternUpdateOutcome::RequiresRecompile { reason } = update.outcome {
+                return Err(JobError::Limit(reason));
             }
-            let bar = self.current.as_ref().ok_or(JobError::State)?;
-            let cycle = at(synth_project_v2::notes::ClipTick::new(bar.length.as_u64()));
-            if let Some(tick) = request
-                .take()
-                .filter(|tick| tick.as_u64() < bar.length.as_u64())
+            self.installed = bar.source.clone();
+            self.warnings.schedule(&update.diagnostics);
+            if update
+                .deadlines
+                .iter()
+                .any(|d| matches!(d, RenderDeadlineCheck::MissedCurrentPass { .. }))
             {
-                let destination = at(tick);
-                // Rebuild gates after the discontinuity, including edges exactly at the
-                // destination. Retire the old gates before any new onset. This discarded
-                // quantum belongs to the old position, never to the device queue.
-                let next = self
-                    .events
-                    .partition_point(|edge| edge.0.as_u64() <= destination);
-                let gates = |count: usize| {
-                    let mut keys = [None; 128];
-                    for &(_, key, value) in self.events.iter().take(count) {
-                        keys[usize::from(key.as_u8())] = value.map(|velocity| (key, velocity));
-                    }
-                    keys
-                };
-                for (key, _) in gates(self.index).into_iter().flatten() {
-                    plan.sequence_edge(key, None)?;
-                }
-                if !plan.released() {
-                    let mut discard = [0.; QUANTUM_FRAMES as usize * 2];
-                    plan.render(&mut discard)?;
-                }
-                for (key, velocity) in gates(next).into_iter().flatten() {
-                    plan.sequence_edge(key, Some(velocity))?;
-                    self.triggered = true;
-                }
-                self.position = FrameCount::new(destination);
-                self.index = next;
-            }
-            let pos = self.position.as_u64();
-            let mut end = cycle;
-            while let Some(&(time, key, velocity)) = self.events.get(self.index) {
-                if time.as_u64() != pos {
-                    end = time.as_u64();
-                    break;
-                }
-                plan.sequence_edge(key, velocity)?;
-                self.triggered |= velocity.is_some();
-                self.index += 1;
-            }
-            let available = usize::try_from(end.checked_sub(pos).ok_or(JobError::State)?)
-                .map_err(|_| JobError::State)?;
-            let count = available.min(samples.len() / 2);
-            if count == 0 {
-                return Err(JobError::State);
-            }
-            let (block, rest) = samples.split_at_mut(count * 2);
-            plan.render(block)?;
-            samples = rest;
-            let next = pos + u64::try_from(count).map_err(|_| JobError::State)?;
-            if next == cycle {
-                self.current = None;
-                self.position = FrameCount::ZERO;
-            } else {
-                self.position = FrameCount::new(next);
+                self.warnings
+                    .0
+                    .insert("Attack already rendered · scheduled for next pass");
             }
         }
-        Ok(started)
+        if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take() {
+            plan.seek(tick)?;
+        }
+        let input = std::mem::take(&mut *source.monitor.lock().map_err(|_| JobError::Poisoned)?);
+        if input.reset {
+            plan.monitor_panic()?;
+        }
+        if input.overflow {
+            self.warnings
+                .0
+                .insert("Monitor input full · released all keys");
+        }
+        for (pitch, velocity) in input.events {
+            let result = match velocity {
+                Some(v) => plan.monitor_note_on(pitch, v),
+                None => plan.monitor_note_off(pitch),
+            };
+            if let MonitorDispatchOutcome::Refused(reason) = result {
+                use synth_native_render::owned_patch::jobs::MonitorRefusalReason::*;
+                self.warnings.0.insert(match reason {
+                    KeyOutsideInstrumentRange(_) | TransposedKeyOutOfRange(_) => {
+                        "Monitor key outside instrument range"
+                    }
+                    PitchReachesNyquist(_) => "Monitor pitch too high for playback rate",
+                    SilentVelocity => "Monitor velocity is silent",
+                    StreamCapacity => "Monitor event queue full",
+                    // An overflow reset or refused onset already reported why the key is silent.
+                    UnmatchedRelease => continue,
+                    EngineError(_) => "Monitor event refused by engine",
+                });
+            }
+        }
+        let progress = plan.render(samples)?;
+        for problem in progress.event_diagnostics {
+            use synth_native_render::owned_patch::jobs::LoopEventReason::*;
+            self.warnings.0.insert(match problem.reason {
+                EngineRefused(_) => "Loop event refused by engine",
+                UnsupportedMidi => "Unsupported MIDI event",
+                UnmatchedRelease => "Unmatched loop key release",
+                VoiceLimitNotSounded => "Voice limit reached",
+                Cancelled => "Loop event cancelled",
+                SameFrameQuotaReached => "Too many events at the same frame",
+                StreamCapacity => "Loop event queue full",
+            });
+        }
+        Ok(())
     }
 }
 
@@ -233,15 +266,60 @@ mod tests {
         document::Error,
         song::Song,
     };
-    use synth_core_v2::MidiNote;
-    use synth_native_render::owned_patch::jobs::audition::CutoffControls;
+    use synth_core_v2::DeviceSampleRate;
     use synth_project_v2::{
         authoring::operations::{MusicalEdit, PatternTarget, ProjectOperation as Op},
         notes::{ClipTick, TickSpan},
     };
 
     #[test]
-    fn piano_roll_next_bar_changes_pitch_and_gate_without_rewriting_current_audio()
+    fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Error> {
+        let song = crate::app::tracker_lab()?;
+        let snapshot = song.core.snapshot();
+        let data = snapshot.document().data();
+        let id = data.patterns[0].id;
+        let source = Sequence::new(Bar::read(&snapshot, id)?, snapshot.revision());
+        let mut plan = PatternLoopPlayback::prepare_pattern(
+            &snapshot,
+            id,
+            data.instruments[0].id,
+            DeviceSampleRate::DVD_QUALITY,
+        )?;
+        let mut cursor = Cursor::new(&snapshot);
+        let velocity = NoteVelocity::new(synth_project_v2::sampling::UnitValue::MAX);
+        for key in [60, 64, 67] {
+            source.monitor(MidiNote::new(key)?, Some(velocity));
+        }
+        let mut pcm = [0.; 512];
+        cursor.render(&source, &mut plan, &mut pcm)?;
+        assert_eq!(plan.active_monitored_notes(), 3);
+        assert_eq!(
+            Cursor::consumed(&mut plan, FrameCount::new(256))?,
+            Some(ClipTick::new(0))
+        );
+        source.monitor(MidiNote::C4, None);
+        cursor.render(&source, &mut plan, &mut pcm)?;
+        assert_eq!(plan.active_monitored_notes(), 2);
+        Cursor::consumed(&mut plan, FrameCount::new(128))?;
+        assert_eq!(plan.clock().consumed_frames(), FrameCount::new(384));
+        source.release_keys();
+        cursor.render(&source, &mut plan, &mut pcm)?;
+        assert_eq!(plan.active_monitored_notes(), 0);
+        assert!(plan.is_playing());
+        for _ in 0..=MONITOR_CAPACITY {
+            source.monitor(MidiNote::C4, Some(velocity));
+        }
+        cursor.render(&source, &mut plan, &mut pcm)?;
+        assert_eq!(plan.active_monitored_notes(), 0);
+        source.monitor(MidiNote::C4, None);
+        cursor.render(&source, &mut plan, &mut pcm)?;
+        let warning = cursor.warnings.summary().ok_or("lost warning")?;
+        assert_eq!(warning, "Monitor input full · released all keys");
+        Ok(())
+    }
+
+    #[test]
+    fn piano_roll_late_edit_changes_the_next_pass_without_rewriting_rendered_audio()
     -> Result<(), Error> {
         let mut song = Song::phrase_lab()?;
         let mut draft = phrase::empty()?;
@@ -276,23 +354,24 @@ mod tests {
             DeviceSampleRate::STUDIO_QUALITY,
         ] {
             let lane = Sequence::new(bar.clone(), snapshot.revision());
-            let mut cursor = Cursor::new();
-            let mut voice = Audition::prepare(
+            let mut cursor = Cursor::new(&snapshot);
+            let mut voice = PatternLoopPlayback::prepare_pattern(
                 &snapshot,
+                data.patterns[0].id,
                 data.instruments[0].id,
-                first.pitch,
                 rate,
-                CutoffControls::Disabled,
             )?;
             let hz = usize::try_from(rate.as_u32())?;
             let mut pcm = vec![0.; 8 * hz];
             let mut starts = Vec::new();
             for (i, block) in pcm.chunks_mut(480).enumerate() {
-                if i == 1 {
+                if i == hz / 200 {
                     lane.update(&snapshot, &edited)?;
                 }
-                if let Some(rev) = cursor.render(&lane, rate, &mut voice, block)? {
-                    starts.push(rev);
+                cursor.render(&lane, &mut voice, block)?;
+                Cursor::consumed(&mut voice, FrameCount::ZERO)?;
+                if starts.last() != Some(&voice.snapshot_revision()) {
+                    starts.push(voice.snapshot_revision());
                 }
             }
             assert_eq!(starts, [snapshot.revision(), edited.revision()]);
@@ -335,26 +414,21 @@ mod tests {
         let data = snapshot.document().data();
         let bar = Bar::read(&snapshot, data.patterns[0].id)?;
         let source = Sequence::new(bar, snapshot.revision());
-        let mut cursor = Cursor::new();
+        let mut cursor = Cursor::new(&snapshot);
         let rate = DeviceSampleRate::CD_QUALITY;
-        let mut voice = Audition::prepare(
+        let mut voice = PatternLoopPlayback::prepare_pattern(
             &snapshot,
+            data.patterns[0].id,
             data.instruments[0].id,
-            key,
             rate,
-            CutoffControls::Disabled,
         )?;
-        let mut starts = 0;
+
         for _ in 0..740 {
             let mut pcm = [0.; 480];
-            if cursor
-                .render(&source, rate, &mut voice, &mut pcm)?
-                .is_some()
-            {
-                starts += 1;
-            }
+            cursor.render(&source, &mut voice, &mut pcm)?;
+            Cursor::consumed(&mut voice, FrameCount::ZERO)?;
         }
-        assert_eq!(starts, 3);
+        assert_eq!(voice.clock().producer_position()?.pass().as_u64(), 2);
         Ok(())
     }
     #[test]
@@ -382,32 +456,27 @@ mod tests {
             Bar::read(&snapshot, data.patterns[0].id)?,
             snapshot.revision(),
         );
-        let mut cursor = Cursor::new();
+        let mut cursor = Cursor::new(&snapshot);
         let rate = DeviceSampleRate::DVD_QUALITY;
-        let mut voice = Audition::prepare(
+        let mut voice = PatternLoopPlayback::prepare_pattern(
             &snapshot,
+            data.patterns[0].id,
             data.instruments[0].id,
-            MidiNote::C4,
             rate,
-            CutoffControls::Disabled,
         )?;
-        let mut starts = 0;
+
         for i in 0..210 {
             let mut pcm = [0.; 480];
-            if cursor
-                .render(&source, rate, &mut voice, &mut pcm)?
-                .is_some()
-            {
-                starts += 1;
-            }
+            cursor.render(&source, &mut voice, &mut pcm)?;
+            Cursor::consumed(&mut voice, FrameCount::ZERO)?;
             if i == 10 {
                 assert!(pcm.iter().any(|v| v.abs() > 0.001));
             }
             if i == 190 {
-                assert!(voice.released());
+                assert!(voice.active_sequenced_notes() == 0);
             }
         }
-        assert_eq!(starts, 2);
+        assert_eq!(voice.clock().producer_position()?.pass().as_u64(), 1);
         Ok(())
     }
 
@@ -436,20 +505,32 @@ mod tests {
             snapshot.revision(),
         );
         let rate = DeviceSampleRate::DVD_QUALITY;
-        let mut voice = Audition::prepare(
+        let mut voice = PatternLoopPlayback::prepare_pattern(
             &snapshot,
+            data.patterns[0].id,
             data.instruments[0].id,
-            MidiNote::C4,
             rate,
-            CutoffControls::Disabled,
         )?;
-        let mut cursor = Cursor::new();
+        let mut cursor = Cursor::new(&snapshot);
         for tick in [100, 1200, 0, 961, 1921] {
             source.seek(ClipTick::new(tick))?;
-            let mut pcm = [0.; 480];
-            cursor.render(&source, rate, &mut voice, &mut pcm)?;
-            assert_eq!(voice.released(), tick == 1921);
-            assert!(cursor.tick(rate, FrameCount::ZERO).as_u64() >= tick);
+            // The old gate releases for 250 ms. Check the new gate after 300 ms,
+            // still before the release of the note chased at tick 1200.
+            let mut pcm = vec![0.; 2 * 15_000];
+            cursor.render(&source, &mut voice, &mut pcm)?;
+            assert_eq!(voice.active_sequenced_notes() == 0, tick == 1921);
+            if tick != 1921 {
+                assert!(
+                    pcm[2 * 14_400..].iter().any(|v| v.abs() > 0.001),
+                    "silent after seek to {tick}"
+                );
+            }
+            assert!(
+                Cursor::consumed(&mut voice, FrameCount::ZERO)?
+                    .ok_or("playhead")?
+                    .as_u64()
+                    >= tick
+            );
         }
         Ok(())
     }

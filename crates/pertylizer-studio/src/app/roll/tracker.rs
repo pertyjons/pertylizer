@@ -11,7 +11,10 @@ const GUTTER: f32 = 76.;
 const VOICE: f32 = 222.;
 
 #[derive(Default)]
-struct Voices(Vec<BTreeMap<ClipTick, (NoteId, usize)>>);
+struct Voices {
+    columns: Vec<BTreeMap<ClipTick, (NoteId, usize)>>,
+    attacks: BTreeMap<ClipTick, Vec<usize>>,
+}
 
 impl Voices {
     fn build(bar: &Bar, spacing: TickSpan) -> Self {
@@ -66,19 +69,24 @@ impl Voices {
             ends[v].insert(at, tone.end());
             voices.insert(v, at, id, index);
         }
+        for (voice, lane) in voices.columns.iter().enumerate() {
+            for at in lane.keys() {
+                voices.attacks.entry(*at).or_default().push(voice);
+            }
+        }
         voices
     }
     fn insert(&mut self, voice: usize, at: ClipTick, id: NoteId, index: usize) {
-        if self.0.len() <= voice {
-            self.0.resize_with(voice + 1, BTreeMap::new);
+        if self.columns.len() <= voice {
+            self.columns.resize_with(voice + 1, BTreeMap::new);
         }
-        self.0[voice].insert(at, (id, index));
+        self.columns[voice].insert(at, (id, index));
     }
     fn locate(&self, bar: &Bar, id: NoteId, spacing: TickSpan) -> Option<(ClipTick, usize)> {
         let at = anchor(bar.note(id).ok()?.start, spacing);
         Some((
             at,
-            self.0
+            self.columns
                 .iter()
                 .position(|lane| lane.get(&at).is_some_and(|(key, _)| *key == id))?,
         ))
@@ -195,6 +203,9 @@ pub(super) struct Tracker {
     cursor: ClipTick,
     voice: usize,
     field: usize,
+    // Viewport columns, independent of the identities of notes currently displayed.
+    folded: BTreeSet<usize>,
+    origin: Option<(ClipTick, usize)>,
     first: usize,
     left: usize,
     rows: std::cell::Cell<usize>,
@@ -205,7 +216,7 @@ pub(super) struct Tracker {
     pub show_map: bool,
     nav: navigation::Navigation,
     digits: String,
-    pending: Option<input::Chord>,
+    pub(super) pending: Option<input::Chord>,
 }
 impl Default for Tracker {
     fn default() -> Self {
@@ -216,6 +227,8 @@ impl Default for Tracker {
             cursor: ClipTick::new(0),
             voice: 0,
             field: 0,
+            folded: BTreeSet::new(),
+            origin: None,
             first: 0,
             left: 0,
             rows: std::cell::Cell::new(1),
@@ -233,6 +246,7 @@ impl Default for Tracker {
 impl Tracker {
     pub fn cancel(&mut self) {
         self.pending = None;
+        self.origin = None;
         self.cancel_navigation();
         self.digits.clear();
     }
@@ -248,20 +262,61 @@ impl Tracker {
     }
     fn extent(&self) -> usize {
         self.lanes
-            .0
+            .columns
             .len()
             .max(self.voice + 1)
             .max(self.columns.get())
     }
-    fn leftmost(&self) -> usize {
-        self.left.min(self.extent() - self.columns.get())
+    fn available(&self) -> f32 {
+        self.nav.size.get().map_or_else(
+            || self.width.get() * self.columns.get() as f32,
+            |size| (size.width() - GUTTER - self.nav.metrics.get().lane()).max(1.),
+        )
     }
-    fn field_x(&self, field: usize) -> f32 {
+    // Count backwards so folding an earlier voice never pushes a visible
+    // target off screen or leaves a blank strip at the right scroll limit.
+    fn aligned_left(&self, end: usize) -> usize {
+        let mut room = self.available();
+        let count = (0..end)
+            .rev()
+            .take_while(|&v| {
+                room -= self.voice_width(v);
+                room >= -0.01
+            })
+            .count();
+        end.saturating_sub(count.max(1))
+    }
+    fn max_left(&self) -> usize {
+        self.aligned_left(self.extent())
+    }
+    fn leftmost(&self) -> usize {
+        self.left.min(self.max_left())
+    }
+    fn compact_voice(&self, voice: usize) -> bool {
+        self.compact || self.folded.contains(&voice)
+    }
+    fn voice_width(&self, voice: usize) -> f32 {
+        if self.compact_voice(voice) {
+            self.width.get().min(62.)
+        } else {
+            self.width.get()
+        }
+    }
+    fn visible(&self) -> impl Iterator<Item = (usize, f32, f32)> + '_ {
+        let end = GUTTER + self.available();
+        (self.leftmost()..=self.max_voice()).scan(GUTTER, move |x, v| {
+            let w = self.voice_width(v);
+            let start = *x;
+            *x += w;
+            (*x <= end + 0.01).then_some((v, start, w))
+        })
+    }
+    fn field_x(&self, voice: usize, field: usize) -> f32 {
         if field == 0 {
             return 0.;
         }
-        if self.compact || field >= paint::OFFSETS.len() {
-            self.width.get()
+        if self.compact_voice(voice) || field >= paint::OFFSETS.len() {
+            self.voice_width(voice)
         } else {
             paint::OFFSETS[field] * (self.width.get() / VOICE)
         }
@@ -285,12 +340,12 @@ impl Tracker {
         self.first = self
             .first
             .clamp((row + 1).saturating_sub(self.rows.get()), row);
-        self.left = self.left.clamp(
-            (self.voice + 1).saturating_sub(self.columns.get()),
-            self.voice,
-        );
+        self.left = self
+            .leftmost()
+            .clamp(self.aligned_left(self.voice + 1), self.voice);
     }
     pub fn select(&mut self, bar: &Bar, marked: &BTreeSet<NoteId>) {
+        self.origin = None;
         self.digits.clear();
         if let Some((tick, v)) = marked
             .iter()
@@ -307,15 +362,32 @@ impl Tracker {
     fn tick(&self, row: usize) -> ClipTick {
         ClipTick::new(row as u64 * self.spacing.as_u64())
     }
+    fn range_ids(&self) -> BTreeSet<NoteId> {
+        if self.origin.is_none() {
+            return self.current().into_iter().collect();
+        }
+        let end = anchor(self.cursor, self.spacing);
+        let (start, v) = self.origin.unwrap_or((end, self.voice));
+        self.lanes
+            .columns
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| (v.min(self.voice)..=v.max(self.voice)).contains(i))
+            .flat_map(|(_, lane)| {
+                lane.range(start.min(end)..=start.max(end))
+                    .map(|(_, (id, _))| *id)
+            })
+            .collect()
+    }
     fn current(&self) -> Option<NoteId> {
         self.lanes
-            .0
+            .columns
             .get(self.voice)?
             .get(&anchor(self.cursor, self.spacing))
             .map(|(id, _)| *id)
     }
     fn max_voice(&self) -> usize {
-        self.lanes.0.len().max(usize::from(u8::MAX) + 1) - 1
+        self.lanes.columns.len().max(usize::from(u8::MAX) + 1) - 1
     }
 }
 
@@ -336,6 +408,7 @@ impl Tracker {
         self.spacing = spacing;
         self.lanes = Voices::build(bar, spacing);
         if changed {
+            self.folded.clear();
             self.first = 0;
             self.left = 0;
             self.voice = 0;
@@ -355,9 +428,14 @@ impl Tracker {
             self.voice = voice;
             self.reveal();
         }
+        // Never reinterpret an old rectangle against different notes after a move,
+        // undo, or spacing change.
+        if self.origin.is_some() && (zoom || &self.range_ids() != marked) {
+            self.origin = None;
+        }
         self.first = self.top(bar);
         self.left = self.leftmost();
-        if self.compact {
+        if self.compact_voice(self.voice) {
             self.field = 0;
         }
     }
@@ -378,12 +456,19 @@ mod tests {
         t.follow(t.tick(t.count(&bar) - 1));
         assert_eq!(t.top(&bar), t.count(&bar) - 4);
         t.columns.set(4);
+        t.folded.extend([0, 1]);
+        assert_eq!(t.visible().count(), 5);
+        t.voice = 4;
+        t.reveal();
+        assert_eq!(t.leftmost(), 0);
+        assert_eq!(t.visible().nth(2), Some((2, GUTTER + 124., VOICE)));
+        t.folded.clear();
         t.voice = t.max_voice();
         t.reveal();
         assert_eq!(t.leftmost() + 4, 256);
         t.width.set(100.);
-        assert!(t.field_x(3) < 100.);
-        assert_eq!(t.field_x(4), 100.);
+        assert!(t.field_x(0, 3) < 100.);
+        assert_eq!(t.field_x(0, 4), 100.);
         Ok(())
     }
 }

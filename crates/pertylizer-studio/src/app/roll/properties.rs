@@ -198,6 +198,16 @@ pub(super) fn changes(
     value: NoteValue,
     poly: bool,
 ) -> Result<Vec<Op>, crate::document::Error> {
+    changes_by(snapshot, pattern, ids, |_| Ok(value), poly)
+}
+
+pub(super) fn changes_by(
+    snapshot: &synth_project_v2::authoring::revision::ProjectSnapshot,
+    pattern: PatternId,
+    ids: &BTreeSet<NoteId>,
+    field: impl Fn(&synth_project_v2::notes::Note) -> Result<NoteValue, crate::document::Error>,
+    poly: bool,
+) -> Result<Vec<Op>, crate::document::Error> {
     let mut bar = Bar::grid(snapshot, pattern)?;
     bar.poly |= poly;
     let selected: Vec<_> = bar
@@ -212,6 +222,7 @@ pub(super) fn changes(
     bar.notes.retain(|(id, _)| !ids.contains(id));
     let mut ops = Vec::new();
     for (id, old) in selected {
+        let value = field(bar.note(id)?)?;
         let next = value.apply(old);
         if next.start != old.start || next.pitch != old.pitch || next.length != old.length {
             bar.check_change(next, None, Some(old))?;

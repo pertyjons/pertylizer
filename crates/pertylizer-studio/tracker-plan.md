@@ -1,6 +1,6 @@
 # Tracker and the shared pattern editor
 
-**Status:** T1–T3 in progress on `studio/tracker-view` from 29a090d3.
+**Status:** T1–T5 in progress. Physical input checks and live recording remain open.
 Try [Tracker Lab](README.md#tracker). See the [Studio queue](../../plans/v2/NOW.md#selected-studio-work).
 Baseline 4a9ef2f2, 2026-12-21. Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
 and [workspace ownership rules](workspace-spec.md).
@@ -32,7 +32,7 @@ for navigation and instrument context. Edits to a linked source affect every
 placement. An unplaced pattern needs an explicit audition instrument. A pending
 gesture must verify its document, revision and target before applying.
 
-## Implementation notes, 2026-12-21
+## Implementation notes, 2026-12-22
 
 Both editor instances now have a Tracker toggle. The shared editor uses the
 native snapshot for complete notes and the same derived intervals for both
@@ -43,22 +43,32 @@ cover step chords, cross-view undo, native reload, voice movement, selection,
 cancellation and changes during loop playback. The
 [Table probe](pert-ui-integration.md#tracker-viewport) explains local drawing.
 
-The first version uses additional voice columns for colliding starts and
-a single compact switch. Remaining work includes per-voice collapsing,
-a collision chooser, direct range editing and physical input checks.
-Implicit lengths have a one-tick visual marker in Piano Roll and an Auto
-label in Tracker. Field edits preserve the native absence of a length.
+Individual voice headers collapse, the gutter counts colliding starts and
+Backslash cycles through them. Shift navigation selects a rectangle for
+field edits. Implicit lengths retain their native absence on unrelated edits.
+Check keyboard layout, pointer hit areas, narrow widths and focus loss on a
+physical device in both workspaces.
 
-The T4 trace at 29a090d3 found that Sequence::update accepts length, notes,
-order and allocation changes. It rejects editor metadata. The renderer reads
-the next snapshot only when its current pass is empty. The queue may already
-contain the next attack before a key is released. Consequently step entry
-uses the cursor, voice moves are blocked during Loop and this version does
-not promise that late edits will be audible on the next pass. The preview
-can monitor one keyboard pitch at a time outside playback. The T5 note
-commit path still prepares one linear interval. Recheck pass projection,
-clock mapping and monitoring against the separate Core work before enabling
-live Record.
+The Studio worker uses Core PatternLoopPlayback. It accounts for frames still
+queued at the device and applies eligible updates during a pass. Monitor input
+is bounded and independent of Step Record. The device-free worker uses a
+simulated drain. Physical input alignment remains unqualified. Pattern preview
+continues to refuse advanced note fields and reports unsupported edits.
+
+Core `preview_overdub` layers selected complete passes through the same
+`preview_loop_commit` projection used for commit. Replace cannot use an additive
+layer. The exact capture rehearsal and recording owner tests exercise serial
+capture, conflict, retry, replay and undo. Studio still needs a production
+capture backend and recording ownership in the native document service.
+Keep live Record disabled until the input, source fence, retention, clock and
+session controls below are qualified. No captured take is stored by Studio yet.
+
+The [loop tests](../synth_native_render/tests/pattern_loop.rs) cover an
+audible release 200 frames before the next attack. At queue depths of 128 and
+200 frames the attack still fits. At 256 frames the worker reports a miss
+and plays the retained note on the following pass. This uses synthetic audio
+consumption at 48 kHz. Run the [exact capture tests](../synth_project_v2/tests/recording_exact.rs)
+with the `mixed-source-rehearsal` feature, which enables the serial fixture.
 
 ## Implementation order and exit checks
 
@@ -138,12 +148,9 @@ handoff, edits in both directions and one undo from the other view.
 
 ### T4. Establish the shared clock and loop
 
-Today's [sequence worker](src/app/audition/sequence.rs) takes a snapshot at
-the start of rendering each pass, assumes 120 BPM and rejects updates outside
-the allowed note, length, order and allocation changes. Test SetNoteLane during
-playback and allow verified editor-only changes without resetting the clock.
-[Bar::read](src/app/phrase.rs) rejects advanced notes. Lane edits and richer
-notes must not accidentally stop playback or silently strip musical detail.
+Check the [sequence worker](src/app/audition/sequence.rs) with SetNoteLane,
+live parameters and note edits in one running session. Keep unsupported rich
+notes explicit in [Bar::read](src/app/phrase.rs).
 
 Use project tempo and the same supported rendering semantics in both views.
 Define one owner for input timestamp mapping to audible engine time, queue
@@ -153,8 +160,7 @@ monitoring responsive while looping. Keep scheduling bounded and allocation,
 blocking, document writes and logging outside the real-time path.
 
 Exercise repeated keys and wrap with gaps below, at and above one engine
-quantum. The preview currently shortens gates and can refuse short notes.
-Keep authored timing exact and surface playback limits before enabling a
+quantum. Keep authored timing exact and surface playback limits before enabling a
 workflow that needs those retriggers.
 
 Before enabling Record, demonstrate how a completed note reaches its next
@@ -172,10 +178,8 @@ and [existing note commit path](../synth_project_v2/src/authoring/recording/note
 Block live loop recording until concurrent input transfer, source fences,
 loop session controls and monitoring are qualified. Reuse the existing
 [project_loop_notes](../synth_engine_v2/src/recording/notes/projection/loops.rs)
-for pass-relative segments and continuation identity. The linear project_notes
-path refuses loop mapping and prepare_edit maps one linear interval. Require
-Core support for isolated pass selection, carry-out trimming and atomic
-pattern commit before offering multi-pass overdub. Never rewrite the armed source
+for pass-relative segments and continuation identity. Use the [loop commit path](../synth_project_v2/src/authoring/recording/loop_notes.rs)
+for pass selection, explicit carry-out trimming and atomic pattern commit. Never rewrite the armed source
 or quantization to simulate a retry. Verify TAKE-INV-005 revision, identity, retry and
 undo guarantees on the actual commit path before shipping. Keep the following
 workflow conditional on those prerequisites.
