@@ -328,7 +328,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 106] = [
+    const DECLARED: [(&str, &str); 107] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -377,6 +377,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("RingMod { .. }", "RING_MOD"),
         ("Noise { .. }", "NOISE"),
         ("Mixer { .. }", "MIXER"),
+        ("ControlMixer { .. }", "CONTROL_MIXER"),
         ("AudioInput { .. }", "AUDIO_INPUT"),
         ("Wavetable { .. }", "WAVETABLE"),
         ("Mseg { .. }", "MSEG"),
@@ -940,6 +941,14 @@ fn discovery_and_validation_describe_the_same_ports() {
                     limiter_enabled: false,
                 },
             },
+            NodeKindId::ControlMixer => IrNodeKind::ControlMixer {
+                settings: synth_engine_v2::voice::MixerSettings {
+                    input_levels: [synth_engine_v2::quantities::Gain::new(1.0).unwrap(); 8],
+                    master: synth_engine_v2::quantities::Gain::new(1.0).unwrap(),
+                    mute: false,
+                    limiter_enabled: false,
+                },
+            },
             NodeKindId::AudioInput => IrNodeKind::AudioInput {
                 settings: synth_engine_v2::quantities::Gain::new(1.0).unwrap(),
             },
@@ -1366,7 +1375,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        114,
+        115,
         "every kind but the output node is discoverable"
     );
     for entry in entries {
@@ -1477,6 +1486,225 @@ fn mixer_soft_limits_after_signed_channel_and_master_gains() {
             audio[64..]
                 .iter()
                 .all(|sample| (*sample - expected).abs() < f32::EPSILON)
+        );
+    }
+}
+
+#[test]
+fn voice_amplifier_stereo_inlets_preserve_channels_with_unpatched_mono_in() {
+    use synth_engine_v2::{
+        controller::BipolarValue,
+        node::{AMPLIFIER_CONTROL, AMPLIFIER_IN_L, AMPLIFIER_IN_R},
+        quantities::NormalizedValue,
+    };
+
+    let left_src = NodeId::new(10);
+    let right_src = NodeId::new(11);
+    let cv_src = NodeId::new(12);
+    let amp = NodeId::new(13);
+    let out_node = NodeId::new(14);
+    // `in` (port 0) is intentionally unpatched so the arena aliases `cv` (first patched input)
+    // in-place with `amp`'s mono output buffer, exercising `InputBuffer::InPlace` on `cv_in`!
+    let graph = GraphIr::builder()
+        .node(
+            left_src,
+            IrNodeKind::Constant {
+                level: Amplitude::new(0.8).unwrap(),
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            right_src,
+            IrNodeKind::Constant {
+                level: Amplitude::new(0.2).unwrap(),
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            cv_src,
+            IrNodeKind::ControlConstant {
+                value: NormalizedValue::new(0.5).unwrap(),
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            amp,
+            IrNodeKind::VoiceAmplifier {
+                level: Amplitude::UNITY,
+                pan: BipolarValue::ZERO,
+                cv_bipolar: false,
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            out_node,
+            IrNodeKind::VoiceOutput {
+                master: NormalizedValue::FULL,
+                pan: BipolarValue::ZERO,
+                muted: false,
+                limiting: synth_engine_v2::output::OutputLimiting::Unbounded,
+                dither: false,
+            },
+            ExecutionScope::Global,
+        )
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (left_src, PortId::FIRST),
+            (amp, AMPLIFIER_IN_L),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (right_src, PortId::FIRST),
+            (amp, AMPLIFIER_IN_R),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (cv_src, PortId::FIRST),
+            (amp, AMPLIFIER_CONTROL),
+            SignalDomain::Control,
+        )
+        .connect(
+            (amp, PortId::new(1)),
+            (out_node, PortId::new(1)),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (amp, PortId::new(2)),
+            (out_node, PortId::new(2)),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (out_node, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .build()
+        .unwrap();
+
+    let plan = admit(&graph, profile(128, ChannelLayout::Stereo));
+    let (_control, mut renderer) = StreamControl::open(
+        plan,
+        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+    )
+    .expect("an admitted stereo plan prepares");
+    let mut stereo = vec![0.0_f32; 128 * 2];
+    let block =
+        AudioBlockMut::new(&mut stereo, 128, ChannelLayout::Stereo).expect("a stereo block");
+    renderer
+        .render(block, TimedEvents::EMPTY)
+        .expect("a stereo block renders");
+    let last_l = stereo[stereo.len() - 2];
+    let last_r = stereo[stereo.len() - 1];
+    // At center pan (`pan = 0.0`), both channels scale by the same constant-power pan gain;
+    // with `left_src = 0.8`, `right_src = 0.2`, `cv = 0.5`, left must be 4x right and non-zero!
+    assert!(
+        last_l > 0.1 && last_r > 0.02,
+        "stereo VoiceAmplifier with in-place CV must stay audible: L={last_l} R={last_r}"
+    );
+    assert!(
+        ((last_l / last_r) - 4.0).abs() < 1e-4,
+        "stereo separation must be preserved 4:1: L={last_l} R={last_r}"
+    );
+}
+
+#[test]
+fn control_mixer_sums_control_channels_and_applies_optional_limiter() {
+    use synth_engine_v2::{
+        node::AMPLIFIER_CONTROL,
+        quantities::{Gain, NormalizedValue},
+    };
+
+    for limiter_enabled in [false, true] {
+        let cv_a = NodeId::new(20);
+        let cv_b = NodeId::new(21);
+        let cmix = NodeId::new(22);
+        let amp = NodeId::new(23);
+        let graph = GraphIr::builder()
+            .node(
+                SOURCE,
+                IrNodeKind::Constant {
+                    level: Amplitude::UNITY,
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                cv_a,
+                IrNodeKind::ControlConstant {
+                    value: NormalizedValue::new(0.6).unwrap(),
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                cv_b,
+                IrNodeKind::ControlConstant {
+                    value: NormalizedValue::new(0.4).unwrap(),
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                cmix,
+                IrNodeKind::ControlMixer {
+                    settings: synth_engine_v2::voice::MixerSettings {
+                        input_levels: [
+                            Gain::new(0.5).unwrap(),
+                            Gain::new(0.5).unwrap(),
+                            Gain::new(0.0).unwrap(),
+                            Gain::new(0.0).unwrap(),
+                            Gain::new(0.0).unwrap(),
+                            Gain::new(0.0).unwrap(),
+                            Gain::new(0.0).unwrap(),
+                            Gain::new(0.0).unwrap(),
+                        ],
+                        master: Gain::new(1.5).unwrap(),
+                        mute: false,
+                        limiter_enabled,
+                    },
+                },
+                ExecutionScope::Global,
+            )
+            .node(amp, IrNodeKind::Amplifier, ExecutionScope::Global)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (cv_a, PortId::FIRST),
+                (cmix, PortId::new(0)),
+                SignalDomain::Control,
+            )
+            .connect(
+                (cv_b, PortId::FIRST),
+                (cmix, PortId::new(1)),
+                SignalDomain::Control,
+            )
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (amp, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (cmix, PortId::FIRST),
+                (amp, AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (amp, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .unwrap();
+
+        let audio = render(&admit(&graph, profile(128, ChannelLayout::Mono)), 128);
+        // (0.6 * 0.5 + 0.4 * 0.5) * 1.5 = 0.75
+        let expected = if limiter_enabled {
+            (0.75_f64).tanh() as f32
+        } else {
+            0.75
+        };
+        assert!(
+            audio[64..]
+                .iter()
+                .all(|sample| (*sample - expected).abs() < 1e-5),
+            "ControlMixer limiter={limiter_enabled}: expected {expected}, got {}",
+            audio[64]
         );
     }
 }

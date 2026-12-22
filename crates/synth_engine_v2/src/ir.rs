@@ -699,8 +699,12 @@ pub enum IrNodeKind {
     Noise {
         settings: crate::voice::NoiseSettings,
     },
-    /// Native Mixer voice module.
+    /// Native Mixer voice module (audio domain).
     Mixer {
+        settings: crate::voice::MixerSettings,
+    },
+    /// Native Mixer voice module operating on control-domain modulation signals.
+    ControlMixer {
         settings: crate::voice::MixerSettings,
     },
     /// Native Wavetable voice module.
@@ -3348,7 +3352,8 @@ impl GraphIr {
             | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::Amplifier
             | IrNodeKind::VoiceOutput { .. }
-            | IrNodeKind::Mixer { .. } => 0.14,
+            | IrNodeKind::Mixer { .. }
+            | IrNodeKind::ControlMixer { .. } => 0.14,
             IrNodeKind::Balance { .. }
             | IrNodeKind::Trim { .. }
             | IrNodeKind::MasterGain { .. }

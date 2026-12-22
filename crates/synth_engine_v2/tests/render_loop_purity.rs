@@ -947,6 +947,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "flatten",
         "first",
         "checked_mul",
+        // `u8::abs_diff` is a `const fn` integer primitive subtraction with no allocation or panic.
+        "abs_diff",
         "split_at_mut_checked",
         "sort_unstable",
         "size_of",

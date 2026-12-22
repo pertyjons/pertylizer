@@ -471,6 +471,15 @@ pub(crate) struct NodeDescriptor<'a> {
 
 /// An amplifier's control port, which is its second input.
 pub const AMPLIFIER_CONTROL: crate::ir::PortId = crate::ir::PortId::new(1);
+/// The stereo left audio input port on a [`VOICE_AMPLIFIER`].
+pub const AMPLIFIER_IN_L: crate::ir::PortId = crate::ir::PortId::new(2);
+/// The stereo right audio input port on a [`VOICE_AMPLIFIER`].
+pub const AMPLIFIER_IN_R: crate::ir::PortId = crate::ir::PortId::new(3);
+/// Pre-evaluated input-slice indices bound to the named amplifier ports above so hot
+/// kernels address ports symbolically without calling cold accessors.
+pub(crate) const AMPLIFIER_CONTROL_INDEX: usize = AMPLIFIER_CONTROL.as_raw() as usize;
+pub(crate) const AMPLIFIER_IN_L_INDEX: usize = AMPLIFIER_IN_L.as_raw() as usize;
+pub(crate) const AMPLIFIER_IN_R_INDEX: usize = AMPLIFIER_IN_R.as_raw() as usize;
 /// A sampler's left-channel auxiliary audio output port (`out_l`).
 pub const SAMPLER_OUT_L: crate::ir::PortId = crate::ir::PortId::new(1);
 /// A sampler's right-channel auxiliary audio output port (`out_r`).
@@ -1737,8 +1746,10 @@ pub enum NodeKindId {
     RingMod,
     /// Native Noise module.
     Noise,
-    /// Native Mixer module.
+    /// Native Mixer module (audio domain).
     Mixer,
+    /// Native ControlMixer module (control domain).
+    ControlMixer,
     /// Native Wavetable module.
     Wavetable,
     /// Native Mseg module.
@@ -2976,7 +2987,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 114] = [
+static DECLARED: [&NodeDeclaration; 115] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -3042,6 +3053,7 @@ static DECLARED: [&NodeDeclaration; 114] = [
     &RING_MOD,
     &NOISE,
     &MIXER,
+    &CONTROL_MIXER,
     &WAVETABLE,
     &MSEG,
     &AUDIO_INPUT,
@@ -5239,12 +5251,30 @@ const fn mono_audio_input(index: u16) -> PortSpec {
         ChannelLayout::Mono,
     )
 }
+const fn mono_control_input(index: u16) -> PortSpec {
+    PortSpec::new(
+        crate::ir::PortId::new(index),
+        PortDirection::Input,
+        SignalDomain::Control,
+        ChannelLayout::Mono,
+    )
+}
 fn prepare_mixer(
     node: NodeId,
     kind: IrNodeKind,
     _ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Mixer { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Mixer { settings })
+}
+fn prepare_controlmixer(
+    node: NodeId,
+    kind: IrNodeKind,
+    _ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ControlMixer { settings } = kind else {
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::Mixer { settings })
@@ -5269,6 +5299,30 @@ static MIXER: NodeDeclaration = NodeDeclaration {
     note_control: None,
     taps: &[],
     prepare: prepare_mixer,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::voice::MixerSettings>() as u64,
+    state_bytes: 0,
+};
+static CONTROL_MIXER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ControlMixer,
+    name: "control_mixer",
+    kernel: kernels::MIXER,
+    ports: &[
+        mono_control_input(0),
+        mono_control_input(1),
+        mono_control_input(2),
+        mono_control_input(3),
+        mono_control_input(4),
+        mono_control_input(5),
+        mono_control_input(6),
+        mono_control_input(7),
+        CONTROL_OUT,
+    ],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_controlmixer,
     timing: stateless_timing,
     prepared_bytes: size_of::<crate::voice::MixerSettings>() as u64,
     state_bytes: 0,
@@ -7582,6 +7636,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::RingMod { .. } => Some(&RING_MOD),
         IrNodeKind::Noise { .. } => Some(&NOISE),
         IrNodeKind::Mixer { .. } => Some(&MIXER),
+        IrNodeKind::ControlMixer { .. } => Some(&CONTROL_MIXER),
         IrNodeKind::Wavetable { .. } => Some(&WAVETABLE),
         IrNodeKind::Mseg { .. } => Some(&MSEG),
         IrNodeKind::AudioInput { .. } => Some(&AUDIO_INPUT),
@@ -7731,6 +7786,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::RingMod { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Noise { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Mixer { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ControlMixer { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Wavetable { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Mseg { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::AudioInput { .. } => declared.map(NodeDeclaration::descriptor),
@@ -8086,6 +8142,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::RingMod { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Noise { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Mixer { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ControlMixer { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Wavetable { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Mseg { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::AudioInput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -8264,6 +8321,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::RingMod { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Noise { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Mixer { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ControlMixer { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Wavetable { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Mseg { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::AudioInput { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -8505,8 +8563,10 @@ fn prepare_stereovelocityscaler(
     Ok(PreparedNode::VelocityScaler { sensitivity })
 }
 
-/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan, and
-/// unipolar or bipolar CV.
+/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan,
+/// mono (`in`) or direct stereo (`AMPLIFIER_IN_L`/`AMPLIFIER_IN_R`) audio inputs
+/// (dedicated stereo inputs take precedence over mono `in` at the kernel boundary;
+/// `synth_native_render` rejects mixed mono+stereo inputs), and unipolar or bipolar CV.
 pub(crate) static VOICE_AMPLIFIER: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::VoiceAmplifier,
     name: "voice_amplifier",
@@ -8517,6 +8577,18 @@ pub(crate) static VOICE_AMPLIFIER: NodeDeclaration = NodeDeclaration {
             AMPLIFIER_CONTROL,
             PortDirection::Input,
             SignalDomain::Control,
+            ChannelLayout::Mono,
+        ),
+        PortSpec::new(
+            AMPLIFIER_IN_L,
+            PortDirection::Input,
+            SignalDomain::Audio,
+            ChannelLayout::Mono,
+        ),
+        PortSpec::new(
+            AMPLIFIER_IN_R,
+            PortDirection::Input,
+            SignalDomain::Audio,
             ChannelLayout::Mono,
         ),
         AUDIO_OUT,
@@ -9275,6 +9347,14 @@ mod tests {
                 },
             },
             IrNodeKind::Mixer {
+                settings: crate::voice::MixerSettings {
+                    input_levels: [crate::quantities::Gain::new(1.0).unwrap(); 8],
+                    master: crate::quantities::Gain::new(1.0).unwrap(),
+                    mute: false,
+                    limiter_enabled: false,
+                },
+            },
+            IrNodeKind::ControlMixer {
                 settings: crate::voice::MixerSettings {
                     input_levels: [crate::quantities::Gain::new(1.0).unwrap(); 8],
                     master: crate::quantities::Gain::new(1.0).unwrap(),
@@ -10616,6 +10696,7 @@ mod tests {
                     )
                     | (IrNodeKind::Noise { .. }, PreparedNode::Noise { .. })
                     | (IrNodeKind::Mixer { .. }, PreparedNode::Mixer { .. })
+                    | (IrNodeKind::ControlMixer { .. }, PreparedNode::Mixer { .. })
                     | (
                         IrNodeKind::AudioInput { .. },
                         PreparedNode::AudioInput { .. }
@@ -10797,6 +10878,7 @@ mod tests {
                 | IrNodeKind::VectorMixer { .. }
                 | IrNodeKind::Waveshaper { .. }
                 | IrNodeKind::Mixer { .. }
+                | IrNodeKind::ControlMixer { .. }
                 | IrNodeKind::AudioInput { .. }
                 | IrNodeKind::MidSide { .. } => (true, false),
                 IrNodeKind::VoiceOutput { .. }
@@ -11738,5 +11820,49 @@ mod tests {
             &out_b1[..],
             "VoiceSynth mid-quantum vowel_cv must update block_norm immediately"
         );
+    }
+
+    #[test]
+    fn voice_amplifier_kernel_reads_in_place_cv_with_stereo_inlets() {
+        let prepared = PreparedNode::VoiceAmplifier {
+            level: crate::quantities::Amplitude::UNITY,
+            pan: crate::controller::BipolarValue::ZERO,
+            left: 1.0,
+            right: 1.0,
+            cv_bipolar: false,
+        };
+        let mut state = kernels::NodeState::Stateless;
+        let in_l = [0.8_f32; 4];
+        let in_r = [0.2_f32; 4];
+        // Preload `out` with CV = 0.5 and pass `InputBuffer::InPlace` on `AMPLIFIER_CONTROL`
+        // to prove the kernel reads CV before overwriting `out` with `(l + r) * 0.5`.
+        let mut out = [0.5_f32; 4];
+        let mut out_l = [0.0_f32; 4];
+        let mut out_r = [0.0_f32; 4];
+        let mut hist = [];
+        let mut inputs = [kernels::InputBuffer::Unpatched; kernels::MAX_INPUTS];
+        inputs[usize::from(AMPLIFIER_CONTROL.as_raw())] = kernels::InputBuffer::InPlace;
+        inputs[usize::from(AMPLIFIER_IN_L.as_raw())] = kernels::InputBuffer::Patched(&in_l);
+        inputs[usize::from(AMPLIFIER_IN_R.as_raw())] = kernels::InputBuffer::Patched(&in_r);
+        let mut io = kernels::NodeIo {
+            assignments: Default::default(),
+            auxiliary: [Some(&mut out_l), Some(&mut out_r), None],
+            out: &mut out,
+            inputs,
+            channels: ChannelLayout::Mono,
+            history: &mut hist,
+            timeline: crate::time::QuantumTimeline::linear(None),
+            controls: &[],
+            ramps: &[],
+            samples: &[],
+            scripts: Default::default(),
+            sampler_maps: Default::default(),
+        };
+        kernels::voice_amplifier(&prepared, &mut state, &mut io);
+        for frame in 0..4 {
+            assert!((out_l[frame] - 0.4).abs() < 1e-6);
+            assert!((out_r[frame] - 0.1).abs() < 1e-6);
+            assert!((out[frame] - 0.25).abs() < 1e-6);
+        }
     }
 }

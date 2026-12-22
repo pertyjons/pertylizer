@@ -12,7 +12,7 @@ use thiserror::Error;
 
 use crate::{
     document::ProjectDocument,
-    identity::{GraphId, NoteId, PlacementId},
+    identity::{GraphId, NoteId, PatternId, PlacementId},
     notes::{
         Note, NoteExpression, NoteGlide, NoteVelocity, Ornament, OrnamentDynamics,
         OrnamentHitCount, OrnamentPlacement, OrnamentSpacing, TickSpan,
@@ -160,6 +160,8 @@ impl PreparedNoteSources {
 pub enum NoteSourceError {
     #[error("source placement is missing or is not a pattern placement")]
     Placement,
+    #[error("source pattern is missing")]
+    Pattern,
     #[error("source record count overflows the preparation domain")]
     CountOverflow,
     #[error("source-body storage layout overflows")]
@@ -223,6 +225,17 @@ impl ProjectDocument {
             .ok_or(NoteSourceError::Placement)
     }
 
+    fn source_pattern_by_id(
+        &self,
+        pattern: PatternId,
+    ) -> Result<&crate::patterns::Pattern, NoteSourceError> {
+        self.data()
+            .patterns
+            .iter()
+            .find(|p| p.id == pattern)
+            .ok_or(NoteSourceError::Pattern)
+    }
+
     /// Prepare all authored sources for a placed pattern/pass. Capacity counts
     /// raw plus expanded records. Failure returns no partial output and never
     /// mutates the immutable document. No placement transform/window is applied.
@@ -245,6 +258,44 @@ impl ProjectDocument {
         seeded: Option<&SelectedNoteIds>,
     ) -> Result<PreparedNoteSources, NoteSourceError> {
         let pattern = self.source_pattern(placement)?;
+        self.prepare_selected_sources_for_pattern(
+            Some(placement),
+            pattern,
+            placement_pass,
+            transport_pass,
+            capacity,
+            seeded,
+        )
+    }
+
+    pub(crate) fn prepare_selected_pattern_sources(
+        &self,
+        pattern: PatternId,
+        placement_pass: PlacementPass,
+        transport_pass: TransportPass,
+        capacity: NoteSourceCount,
+        seeded: Option<&SelectedNoteIds>,
+    ) -> Result<PreparedNoteSources, NoteSourceError> {
+        let pattern = self.source_pattern_by_id(pattern)?;
+        self.prepare_selected_sources_for_pattern(
+            None,
+            pattern,
+            placement_pass,
+            transport_pass,
+            capacity,
+            seeded,
+        )
+    }
+
+    fn prepare_selected_sources_for_pattern(
+        &self,
+        placement: Option<PlacementId>,
+        pattern: &crate::patterns::Pattern,
+        placement_pass: PlacementPass,
+        transport_pass: TransportPass,
+        capacity: NoteSourceCount,
+        seeded: Option<&SelectedNoteIds>,
+    ) -> Result<PreparedNoteSources, NoteSourceError> {
         let quote = NoteSourceStorageQuote::for_pattern(pattern, capacity, seeded)?;
         let mut raw = reserve(quote.raw_records().get(), "raw sources")?;
         let mut ornamented = reserve(quote.expanded_records().get(), "expanded sources")?;
@@ -260,9 +311,15 @@ impl ProjectDocument {
                 .notes
                 .get(index)
                 .ok_or(NoteSourceError::Arithmetic { note: *id })?;
-            let occurrence = self
-                .note_occurrence(placement, *id, placement_pass, transport_pass)
-                .map_err(|cause| NoteSourceError::Occurrence { note: *id, cause })?;
+            let occurrence = match placement {
+                Some(placement) => {
+                    self.note_occurrence(placement, *id, placement_pass, transport_pass)
+                }
+                None => {
+                    self.pattern_note_occurrence(pattern.id, *id, placement_pass, transport_pass)
+                }
+            }
+            .map_err(|cause| NoteSourceError::Occurrence { note: *id, cause })?;
             let source = NoteSourceRecord::from_note(note, occurrence);
             if seeded.is_some_and(|selected| !selected.contains(id)) {
                 push(&mut raw, source, "raw sources")?;

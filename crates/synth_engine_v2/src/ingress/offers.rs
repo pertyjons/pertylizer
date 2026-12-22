@@ -126,6 +126,7 @@ impl PerformanceIngress {
                         note,
                         key,
                         velocity,
+                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
                     },
                     true,
                     victim,
@@ -210,6 +211,7 @@ impl PerformanceIngress {
             note: target,
             key,
             velocity,
+            articulation,
         } = onset;
         self.admit(time)?;
         if minter.resolve(old) != Resolution::Live {
@@ -230,7 +232,7 @@ impl PerformanceIngress {
                     expression: crate::controller::NoteExpression::Legato {
                         key,
                         velocity,
-                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
+                        articulation,
                     },
                 },
                 false,
@@ -259,7 +261,7 @@ impl PerformanceIngress {
                         slot: target,
                         key,
                         velocity,
-                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
+                        articulation,
                     },
                 },
                 false,
@@ -685,6 +687,7 @@ impl PerformanceIngress {
             note,
             key,
             velocity,
+            articulation,
         } = onset;
         self.admit(time)?;
         self.sweep(table, time);
@@ -762,7 +765,7 @@ impl PerformanceIngress {
                     slot: note,
                     key,
                     velocity,
-                    articulation: crate::articulation::PreparedVoiceArticulation::NONE,
+                    articulation,
                 },
             },
             false,
@@ -835,6 +838,7 @@ impl PerformanceIngress {
             note,
             key,
             velocity,
+            articulation,
         } = onset;
         // A retrigger publishes off/on. A fade publishes fade/reset/on, even when
         // the last two events wait outside the ring for their destination quantum.
@@ -900,7 +904,7 @@ impl PerformanceIngress {
                         slot: note,
                         key,
                         velocity,
-                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
+                        articulation,
                     },
                 },
                 false,
@@ -927,7 +931,7 @@ impl PerformanceIngress {
                         slot: note,
                         key,
                         velocity,
-                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
+                        articulation,
                     },
                 },
                 false,
@@ -941,6 +945,7 @@ impl PerformanceIngress {
                 note,
                 key,
                 velocity,
+                articulation,
                 starts,
                 started: false,
                 ends: None,

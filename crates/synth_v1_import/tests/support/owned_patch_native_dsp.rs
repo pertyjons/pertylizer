@@ -290,7 +290,7 @@ fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publica
     );
 }
 #[test]
-fn amplifier_stereo_outlets_render_and_unsupported_pan_or_stereo_inlets_refuse() {
+fn amplifier_stereo_inlets_and_outlets_render_and_mixed_inlets_or_pan_cv_refuse() {
     // Stage 5: `out_l` and `out_r` carry constant-power panned left/right outputs.
     let mut stereo_out = source();
     stereo_out.modules[2]["parameters"]["pan"] = json!(0.6);
@@ -319,13 +319,71 @@ fn amplifier_stereo_outlets_render_and_unsupported_pan_or_stereo_inlets_refuse()
         "positive pan on amp out_l/out_r must favor right: L={left_energy} R={right_energy}"
     );
 
-    // Stereo amplifier inlets (`in_l`) and `pan_cv` remain refused by port/domain.
-    for (index, side, port, field) in [
-        (1, "to", "in_l", "target port/domain"),
-        (2, "to", "pan_cv", "target port/domain"),
-    ] {
+    // Stereo amplifier inlets (`in_l`/`in_r`) now compile and preserve stereo separation,
+    // while `pan_cv` remains refused by port/domain.
+    {
+        let mut stereo_src = source();
+        stereo_src.connections[1]["to"][1] = json!("in_l");
+        stereo_src.connections[3] = json!({"from":["amp-1","out_l"],"to":["out-1","in_l"]});
+        stereo_src
+            .connections
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"from":["amp-1","out_r"],"to":["out-1","in_r"]}));
+        let snapshot = captured_dsp_source(&stereo_src);
+        let program = owned_patch::compile(
+            &snapshot,
+            &requests(&snapshot),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .expect("stereo in_l amplifier routing must compile");
+        let rendered = render(&program, 2048);
+        let l_energy: f32 = rendered
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| f[0] * f[0])
+            .sum();
+        let r_energy: f32 = rendered
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| f[1] * f[1])
+            .sum();
+        assert!(
+            l_energy > 1e-4 && r_energy == 0.0,
+            "in_l only must feed left channel only: L={l_energy} R={r_energy}"
+        );
+    }
+    // Mixing mono `in` and stereo `in_l` on the same Amplifier MUST refuse rather than
+    // silently dropping `in`.
+    {
+        let mut mixed_amp = source();
+        mixed_amp
+            .connections
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"from":["flt-1","out"],"to":["amp-1","in_l"]}));
+        let snapshot = captured_dsp_source(&mixed_amp);
+        assert!(matches!(
+            owned_patch::compile(
+                &snapshot,
+                &requests(&snapshot),
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom
+            ),
+            Err(owned_patch::Fault::Unsupported {
+                field: "mixed mono and stereo amplifier inputs",
+                ..
+            })
+        ));
+    }
+    {
         let mut src = source();
-        src.connections[index][side][1] = json!(port);
+        src.connections[2]["to"][1] = json!("pan_cv");
         let snapshot = captured_dsp_source(&src);
         assert!(
             matches!(
@@ -336,9 +394,12 @@ fn amplifier_stereo_outlets_render_and_unsupported_pan_or_stereo_inlets_refuse()
                     limits(),
                     MixPolicy::FloatHeadroom
                 ),
-                Err(owned_patch::Fault::Unsupported { field: actual, .. }) if actual == field
+                Err(owned_patch::Fault::Unsupported {
+                    field: "target port/domain",
+                    ..
+                })
             ),
-            "{index}.{port}"
+            "2.pan_cv"
         );
     }
 }
@@ -855,5 +916,129 @@ fn saved_native_amplifier_level_bipolar_cv_and_output_dither_alter_rendered_audi
             .zip(bipolar_out.iter())
             .any(|(a, b)| (a - b).abs() > 1e-4),
         "amplifier.cv_bipolar did not alter rendered audio under bipolar CV"
+    );
+}
+
+#[test]
+fn control_mixer_modulates_filter_and_refuses_mixed_audio_and_control_inputs() {
+    let mut base = source();
+    base.modules[0]["parameters"]["waveform"] = json!("sawtooth");
+    base.modules[3]["parameters"]["cutoff"] = json!(500.0);
+    let base_snap = captured_dsp_source(&base);
+    let baseline = render(
+        &owned_patch::compile(
+            &base_snap,
+            &requests(&base_snap),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .unwrap(),
+        2048,
+    );
+
+    // Add env-2 + lfo-1 -> mix-1 (control-domain Mixer) -> flt-1.cutoff_cv!
+    let mut modulated = base.clone();
+    modulated.modules.as_array_mut().unwrap().extend([
+        json!({
+            "id": "env-2",
+            "type": "envelope",
+            "position": {"x": 0.0, "y": 0.0},
+            "parameters": {"attack": 0.001, "decay": 0.2, "sustain": 0.8, "release": 0.1}
+        }),
+        json!({
+            "id": "lfo-1",
+            "type": "lfo",
+            "position": {"x": 0.0, "y": 0.0},
+            "parameters": {"waveform": "sine", "rate": 6.0, "depth": 0.5}
+        }),
+        json!({
+            "id": "mix-1",
+            "type": "mixer",
+            "position": {"x": 0.0, "y": 0.0},
+            "parameters": {"master": 1.0, "input_1": 0.9, "input_2": 0.4}
+        }),
+    ]);
+    modulated.connections.as_array_mut().unwrap().extend([
+        json!({"from": ["env-2", "out"], "to": ["mix-1", "in1"]}),
+        json!({"from": ["lfo-1", "out"], "to": ["mix-1", "in2"]}),
+        json!({"from": ["mix-1", "out"], "to": ["flt-1", "cutoff_cv"]}),
+    ]);
+    let mod_snap = captured_dsp_source(&modulated);
+    let mod_out = render(
+        &owned_patch::compile(
+            &mod_snap,
+            &requests(&mod_snap),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .expect("control-domain Mixer feeding filter cutoff_cv must compile"),
+        2048,
+    );
+    assert!(
+        baseline
+            .iter()
+            .zip(mod_out.iter())
+            .any(|(a, b)| (a - b).abs() > 1e-3),
+        "control-domain Mixer must audibly modulate filter cutoff"
+    );
+
+    // Mixing Audio (`osc-1.out`) and Control (`env-2.out`) into the same Mixer MUST refuse!
+    let mut mixed = modulated.clone();
+    mixed
+        .connections
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"from": ["osc-1", "out"], "to": ["mix-1", "in3"]}));
+    let mixed_snap = captured_dsp_source(&mixed);
+    assert!(
+        matches!(
+            owned_patch::compile(
+                &mixed_snap,
+                &requests(&mixed_snap),
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom,
+            ),
+            Err(owned_patch::Fault::Unsupported {
+                field: "target port/domain",
+                ..
+            })
+        ),
+        "mixed Audio+Control inputs on one Mixer must refuse cleanly"
+    );
+
+    // Chained control mixers (`env-2 + lfo-1 -> mix-1 -> mix-2 -> flt-1.cutoff_cv`) compile
+    // and modulate the filter cleanly in polynomial time!
+    let mut chained = modulated;
+    chained.modules.as_array_mut().unwrap().push(json!({
+        "id": "mix-2",
+        "type": "mixer",
+        "position": {"x": 0.0, "y": 0.0},
+        "parameters": {"master": 1.0, "input_1": 1.0}
+    }));
+    let conns = chained.connections.as_array_mut().unwrap();
+    conns.retain(|c| c["to"] != json!(["flt-1", "cutoff_cv"]));
+    conns.push(json!({"from": ["mix-1", "out"], "to": ["mix-2", "in1"]}));
+    conns.push(json!({"from": ["mix-2", "out"], "to": ["flt-1", "cutoff_cv"]}));
+    let chained_snap = captured_dsp_source(&chained);
+    let chained_out = render(
+        &owned_patch::compile(
+            &chained_snap,
+            &requests(&chained_snap),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .expect("chained control-domain Mixers must compile"),
+        2048,
+    );
+    assert!(
+        baseline
+            .iter()
+            .zip(chained_out.iter())
+            .any(|(a, b)| (a - b).abs() > 1e-3),
+        "chained control-domain Mixers must audibly modulate filter cutoff"
     );
 }

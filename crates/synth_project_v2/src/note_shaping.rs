@@ -197,7 +197,7 @@ impl ProjectDocument {
         clock_capacity: NoteClockSegmentCount,
     ) -> Result<PreparedShapedNoteTransforms, NoteShapeError> {
         self.prepare_shaped_note_transforms_with_request(NoteTransformRequest {
-            placement,
+            target: crate::note_transforms::NotePipelineTarget::Placement(placement),
             placement_pass,
             transport_pass,
             window,

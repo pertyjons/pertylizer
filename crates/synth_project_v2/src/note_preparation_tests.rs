@@ -108,8 +108,12 @@ fn compare(doc: &ProjectDocument, placement: PlacementId, cap: NoteTransformLimi
         quote = Some(doc.note_preparation_storage_quote(placement, cap));
     });
     assert_eq!(counted.count_total, 0);
-    let actual =
-        doc.prepare_generation_inputs(placement, PlacementPass::new(2), TransportPass::new(3), cap);
+    let actual = doc.prepare_generation_inputs(
+        NotePipelineTarget::Placement(placement),
+        PlacementPass::new(2),
+        TransportPass::new(3),
+        cap,
+    );
     let old = original::generation(
         doc,
         placement,
@@ -212,7 +216,7 @@ fn metadata_shared_graph_roles_scalar_values_stages_and_quotes_match_original() 
     compare(&doc, placement, limits());
     let (_, controls, _) = doc
         .prepare_generation_inputs(
-            placement,
+            NotePipelineTarget::Placement(placement),
             PlacementPass::new(0),
             TransportPass::new(0),
             limits(),
@@ -360,7 +364,7 @@ fn complete_distinct_graph_metadata_allocation_sum_matches_quote_separately_from
     let generation = allocation_counter::measure(|| {
         prepared = Some(
             doc.prepare_generation_inputs(
-                placement,
+                NotePipelineTarget::Placement(placement),
                 PlacementPass::new(0),
                 TransportPass::new(0),
                 cap,
@@ -426,7 +430,7 @@ fn first_encounter_diagnostics_tempo_inventory_and_inactive_stages_match_origina
     compare(&doc, placement, limits());
     assert!(
         doc.prepare_generation_inputs(
-            placement,
+            NotePipelineTarget::Placement(placement),
             PlacementPass::new(0),
             TransportPass::new(0),
             limits()

@@ -14,10 +14,10 @@ use synth_engine_v2::{
     time::{FrameCount, FrameDelta, QUANTUM_FRAMES, SampleTime},
 };
 use synth_native_render::owned_patch::jobs::pattern_loop::{
-    LoopClock, LoopPassIndex, LoopWrapCount, MonitorDispatchOutcome, MonitorRefusalReason,
-    OverlayNote, OverlayTakeId, PatternLoopPlayback, PatternLoopWindow, PatternPlaybackDiagnostic,
-    PatternUpdateClassification, PatternUpdateOutcome, RenderDeadlineCheck,
-    classify_pattern_update,
+    ArticulationRejectionReason, LoopClock, LoopPassIndex, LoopWrapCount, MonitorDispatchOutcome,
+    MonitorRefusalReason, OverlayNote, OverlayTakeId, PatternLoopPlayback, PatternLoopWindow,
+    PatternPlaybackDiagnostic, PatternUpdateClassification, PatternUpdateOutcome,
+    RenderDeadlineCheck, classify_pattern_update,
 };
 use synth_project_v2::{
     archive::{self, ArchiveLimits, DecodedArchive},
@@ -26,23 +26,28 @@ use synth_project_v2::{
         copy::{CopyChoiceCount, CopyEntityCount},
         operations::{
             ApplicationCore, ApplicationLimits, AtomicEdit, DocumentByteCount, EditorEdit,
-            HistoryByteCount, HistoryUnitCount, NoteDraft, OperationCount, OperationEffect,
-            PatternTarget, PreparationByteCount, ProjectOperation, RetainedAssetByteCount,
-            RoutingEdit,
+            GridEdit, HistoryByteCount, HistoryUnitCount, MusicalEdit, NoteDraft, OperationCount,
+            OperationEffect, PatternProperties, PatternTarget, PreparationByteCount,
+            ProjectOperation, RetainedAssetByteCount, RoutingEdit,
         },
         revision::{OpenInstanceCount, OpenInstanceRegistry},
     },
     automation::SongTick,
     editor::{EditorRowCount, EditorRowGrid, EditorTicksPerRow, VoiceLaneIndex},
-    identity::{InstrumentId, PatternId},
+    identity::{EntityKind, GraphId, InstrumentId, NodeId, PatternId},
+    note_grid::{
+        ChordSelection, ChromaticInterval, EuclideanPulseCount, EuclideanRotation,
+        EuclideanStepCount, NoteGridConfig, NoteGridOutput, NoteInput, NoteSignal, StrumDirection,
+    },
     notes::{
-        ClipTick, NoteExpression, NoteVelocity, Ornament, OrnamentDynamics, OrnamentHitCount,
-        OrnamentPlacement, OrnamentSpacing, TickSpan,
+        ClipTick, GlideFrom, GlideInterpolation, NoteExpression, NoteGlide, NoteVelocity, Ornament,
+        OrnamentDynamics, OrnamentHitCount, OrnamentPlacement, OrnamentSpacing, TickSpan, Vibrato,
+        VibratoShape,
     },
     patterns::ClipLength,
     sampling::UnitValue,
     transport::{TempoBpm, TempoChange, TempoShape},
-    values::PitchOffset,
+    values::{LinearGain, ModulationRate, NoteTime, PitchOffset, ProjectSeed, Transpose},
 };
 
 fn open_subtractive_service_with_changes(
@@ -521,21 +526,16 @@ fn full_pattern_reader_preserves_rich_notes_zero_duration_implicit_duration_and_
     let diags = player.diagnostics();
     assert!(diags.iter().any(|d| matches!(
         d,
-        PatternPlaybackDiagnostic::ImplicitDurationUntilLoopEnd { note, end }
-            if *note == n1_id && *end == ClipTick::new(960)
+        PatternPlaybackDiagnostic::ImplicitDurationUntilLoopEnd { note: Some(n), end }
+            if *n == n1_id && *end == ClipTick::new(960)
     )));
-    assert!(diags.iter().any(|d| matches!(
-        d,
-        PatternPlaybackDiagnostic::UnsupportedRichField { note, field: "legato" } if *note == n1_id
-    )));
-    assert!(diags.iter().any(|d| matches!(
-        d,
-        PatternPlaybackDiagnostic::UnsupportedRichField { note, field: "ornament" } if *note == n1_id
-    )));
-    assert!(diags.iter().any(|d| matches!(
-        d,
-        PatternPlaybackDiagnostic::UnsupportedRichField { note, field: "expression" } if *note == n1_id
-    )));
+    // Ornaments, expression shaping, Note Grids, and per-note articulation (`legato`, `glide`,
+    // `vibrato`) are all executed canonically without unsupported-field diagnostics.
+    assert!(
+        !diags
+            .iter()
+            .any(|d| matches!(d, PatternPlaybackDiagnostic::InvalidArticulation { .. }))
+    );
     assert!(diags.iter().any(|d| matches!(
         d,
         PatternPlaybackDiagnostic::OverhangClippedAtLoopEnd { note: Some(n), .. } if *n == n2_id
@@ -1401,4 +1401,882 @@ fn loop_take_projection_rejects_each_exhausted_budget_and_keeps_the_take() {
     assert_eq!(take.passes.len(), 1);
     assert_eq!(take.segments.len(), 1);
     assert_eq!(take.segments[0].end, SongTick::new(8));
+}
+
+fn open_seeded_subtractive_service(
+    bpm: f64,
+    pattern_ticks: u64,
+    seed: u64,
+) -> (ApplicationService<()>, PatternId, InstrumentId) {
+    let source =
+        include_bytes!("../../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut std::io::Cursor::new(source), ArchiveLimits::DEFAULT).unwrap()
+    else {
+        panic!("native project");
+    };
+    let mut candidate = document.into_candidate();
+    candidate.seed = Some(ProjectSeed::new(seed));
+    candidate.placements.clear(); // Explicitly unplaced!
+    candidate.transport.default_tempo = TempoBpm::try_from(bpm).unwrap();
+    let pattern = &mut candidate.patterns[0];
+    pattern.length = ClipLength::try_from(pattern_ticks).unwrap();
+    pattern.notes.clear();
+    pattern.note_order.clear();
+    let pattern_id = pattern.id;
+    candidate.editor.note_lanes.clear();
+    let instrument_id = candidate.instruments[0].id;
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let service = ApplicationService::new(
+        ApplicationCore::new(
+            owner,
+            ApplicationLimits {
+                operations: OperationCount::new(64),
+                document_bytes: DocumentByteCount::new(10_000_000),
+                history_units: HistoryUnitCount::new(64),
+                history_bytes: HistoryByteCount::new(1 << 28),
+                restoration_bytes: HistoryByteCount::new(1 << 28),
+                retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
+                preparation_bytes: PreparationByteCount::new(10_000_000),
+                copy_entities: CopyEntityCount::new(4096),
+                copy_choices: CopyChoiceCount::new(4096),
+            },
+        )
+        .unwrap(),
+    );
+    (service, pattern_id, instrument_id)
+}
+
+#[test]
+fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
+    let rate = DeviceSampleRate::new(48_000).unwrap();
+    let (mut service, pattern_id, instrument_id) = open_seeded_subtractive_service(120.0, 960, 7);
+
+    // Create two Note Grids: one attached to the unplaced pattern, one unrelated.
+    let rev = service.read().snapshot().revision().expected();
+    let r = service
+        .execute(
+            rev,
+            AtomicEdit::new(vec![
+                ProjectOperation::Grid(GridEdit::CreateNote),
+                ProjectOperation::Grid(GridEdit::CreateNote),
+            ]),
+        )
+        .unwrap();
+    let created = r.operation().created();
+    assert_eq!(created[0].kind(), EntityKind::Graph);
+    assert_eq!(created[1].kind(), EntityKind::Graph);
+    let grid_id = GraphId::try_from(created[0].ordinal().as_u64()).unwrap();
+    let unrelated_grid_id = GraphId::try_from(created[1].ordinal().as_u64()).unwrap();
+
+    // Populate `grid_id` with Euclidean(steps=4, pulses=2, step_length=240) -> Chord([0, 7]).
+    let rev = service.read().snapshot().revision().expected();
+    let r = service
+        .execute(
+            rev,
+            AtomicEdit::new(vec![
+                ProjectOperation::Grid(GridEdit::AddNote {
+                    graph: grid_id,
+                    config: NoteGridConfig::Euclidean {
+                        steps: EuclideanStepCount::new(4),
+                        pulses: EuclideanPulseCount::new(2),
+                        rotation: EuclideanRotation::new(0),
+                        step_length: TickSpan::new(240),
+                        pitch: MidiNote::new(60).unwrap(),
+                        velocity: vel(0.85),
+                    },
+                    position: None,
+                }),
+                ProjectOperation::Grid(GridEdit::AddNote {
+                    graph: grid_id,
+                    config: NoteGridConfig::Chord {
+                        intervals: vec![ChromaticInterval::new(0), ChromaticInterval::new(7)],
+                        strum: TickSpan::new(0),
+                        direction: StrumDirection::Up,
+                        selection: ChordSelection::All,
+                    },
+                    position: None,
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(r.operation().created()[0].kind(), EntityKind::Node);
+    assert_eq!(r.operation().created()[1].kind(), EntityKind::Node);
+    let euclid_node = NodeId::try_from(r.operation().created()[0].ordinal().as_u64()).unwrap();
+    let chord_node = NodeId::try_from(r.operation().created()[1].ordinal().as_u64()).unwrap();
+
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::new(vec![
+                    ProjectOperation::Grid(GridEdit::NoteCable {
+                        graph: grid_id,
+                        from: euclid_node,
+                        to: chord_node,
+                        signal: NoteSignal::Notes,
+                        input: NoteInput::Notes,
+                    }),
+                    ProjectOperation::Grid(GridEdit::Output {
+                        graph: grid_id,
+                        output: NoteGridOutput::Node(chord_node),
+                    }),
+                    ProjectOperation::Musical(MusicalEdit::SetPatternProperties {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        properties: PatternProperties {
+                            name: "Euclid Pattern".to_owned(),
+                            description: String::new(),
+                            length: ClipLength::try_from(960).unwrap(),
+                            note_graph: Some(grid_id),
+                        },
+                    }),
+                ]),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+
+    let snap0 = service.read().snapshot().clone();
+    // Pattern has ZERO authored notes, yet Euclidean + Chord must generate real audio!
+    assert!(snap0.document().data().patterns[0].notes.is_empty());
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
+    assert!(
+        !player
+            .diagnostics()
+            .iter()
+            .any(|d| matches!(d, PatternPlaybackDiagnostic::InvalidArticulation { .. }))
+    );
+
+    let mut pcm0 = vec![0.0f32; 6_000 * 2];
+    let p0 = player.render(&mut pcm0).unwrap();
+    assert!(p0.event_diagnostics.is_empty());
+    assert!(peak_abs(&pcm0) > 0.01, "Euclidean+Chord must sound");
+    let frame_before_edit = player.clock().rendered_frames();
+
+    // Editing an UNRELATED Note Grid must classify as EditorOnly and not touch playback.
+    let rev = snap0.revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::Grid(GridEdit::AddNote {
+                    graph: unrelated_grid_id,
+                    config: NoteGridConfig::Chord {
+                        intervals: vec![
+                            ChromaticInterval::new(0),
+                            ChromaticInterval::new(4),
+                            ChromaticInterval::new(7),
+                        ],
+                        strum: TickSpan::new(0),
+                        direction: StrumDirection::Up,
+                        selection: ChordSelection::All,
+                    },
+                    position: None,
+                })),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap1 = service.read().snapshot().clone();
+    assert_eq!(
+        classify_pattern_update(&snap0, &snap1, pattern_id, instrument_id),
+        PatternUpdateClassification::EditorOnly
+    );
+    let r_unrelated = player.apply_snapshot_update(&snap0, &snap1).unwrap();
+    assert_eq!(r_unrelated.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
+
+    // Hot-editing the REFERENCED Note Grid (adding a 3rd chord tone via a second Chord node)
+    // must classify as PatternNotesChanged and hot-update mid-pass WITHOUT resetting clock!
+    let rev = snap1.revision().expected();
+    let added = service
+        .execute(
+            rev,
+            AtomicEdit::single(ProjectOperation::Grid(GridEdit::AddNote {
+                graph: grid_id,
+                config: NoteGridConfig::Chord {
+                    intervals: vec![
+                        ChromaticInterval::new(0),
+                        ChromaticInterval::new(4),
+                        ChromaticInterval::new(7),
+                        ChromaticInterval::new(12),
+                    ],
+                    strum: TickSpan::new(0),
+                    direction: StrumDirection::Up,
+                    selection: ChordSelection::All,
+                },
+                position: None,
+            })),
+        )
+        .unwrap();
+    assert_eq!(added.operation().created()[0].kind(), EntityKind::Node);
+    let richer_chord = NodeId::try_from(added.operation().created()[0].ordinal().as_u64()).unwrap();
+    let rev = service.read().snapshot().revision().expected();
+    let old_edge = service
+        .read()
+        .snapshot()
+        .document()
+        .data()
+        .note_graphs
+        .iter()
+        .find(|g| g.id == grid_id)
+        .unwrap()
+        .edges[0]
+        .id;
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::new(vec![
+                    ProjectOperation::Grid(GridEdit::Disconnect {
+                        graph: grid_id,
+                        edge: old_edge,
+                    }),
+                    ProjectOperation::Grid(GridEdit::NoteCable {
+                        graph: grid_id,
+                        from: euclid_node,
+                        to: richer_chord,
+                        signal: NoteSignal::Notes,
+                        input: NoteInput::Notes,
+                    }),
+                    ProjectOperation::Grid(GridEdit::Output {
+                        graph: grid_id,
+                        output: NoteGridOutput::Node(richer_chord),
+                    }),
+                ]),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap2 = service.read().snapshot().clone();
+    assert_eq!(
+        classify_pattern_update(&snap1, &snap2, pattern_id, instrument_id),
+        PatternUpdateClassification::PatternNotesChanged {
+            length_changed: false
+        }
+    );
+    let report = player.apply_snapshot_update(&snap1, &snap2).unwrap();
+    assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
+    // Clock did NOT reset!
+    assert_eq!(player.clock().rendered_frames(), frame_before_edit);
+    // Newly added chord tones at tick 0 (missed) and tick 480 (reachable) both reported!
+    assert!(
+        report
+            .deadlines
+            .iter()
+            .any(|d| matches!(d, RenderDeadlineCheck::ReachableInCurrentPass { .. }))
+    );
+    assert!(
+        report
+            .deadlines
+            .iter()
+            .any(|d| matches!(d, RenderDeadlineCheck::MissedCurrentPass { .. }))
+    );
+
+    let mut pcm1 = vec![0.0f32; 18_000 * 2];
+    assert!(
+        player
+            .render(&mut pcm1)
+            .unwrap()
+            .event_diagnostics
+            .is_empty()
+    );
+    assert!(peak_abs(&pcm1) > 0.01);
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn expression_shaping_and_pass_varying_probability_are_deterministic_across_wraps() {
+    let rate = DeviceSampleRate::new(48_000).unwrap();
+    let (mut service, pattern_id, instrument_id) = open_seeded_subtractive_service(120.0, 480, 123);
+
+    // Add a note with 50% probability + accent(1.6) + gate(0.5).
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: NoteDraft {
+                        start: ClipTick::new(0),
+                        duration: Some(TickSpan::new(240)),
+                        pitch: MidiNote::new(60).unwrap(),
+                        velocity: vel(0.5),
+                        legato: false,
+                        glide: None,
+                        expression: Some(NoteExpression {
+                            vibrato: None,
+                            accent: Some(
+                                LinearGain::try_from(synth_core_v2::Gain::new(1.6).unwrap())
+                                    .unwrap(),
+                            ),
+                            gate: Some(UnitValue::try_from(0.5).unwrap()),
+                            ghost: false,
+                            probability: Some(UnitValue::try_from(0.5).unwrap()),
+                        }),
+                        ornament: None,
+                        note_graph: None,
+                    },
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap = service.read().snapshot().clone();
+
+    let mut player_a =
+        PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
+    let mut player_b =
+        PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
+
+    // Render 8 passes (~4s at 120 BPM, 480 ticks = 24,000 frames/pass) and inspect per-pass peaks.
+    let pass_frames = usize::try_from(player_a.clock().loop_frames().as_u64()).unwrap();
+    let mut peaks_a = Vec::new();
+    let mut peaks_b = Vec::new();
+    for _ in 0..8 {
+        let mut buf_a = vec![0.0f32; pass_frames * 2];
+        let mut buf_b = vec![0.0f32; pass_frames * 2];
+        assert!(
+            player_a
+                .render(&mut buf_a)
+                .unwrap()
+                .event_diagnostics
+                .is_empty()
+        );
+        assert!(
+            player_b
+                .render(&mut buf_b)
+                .unwrap()
+                .event_diagnostics
+                .is_empty()
+        );
+        assert_eq!(buf_a, buf_b, "pass-varying playback must be bit-identical");
+        peaks_a.push(peak_abs(&buf_a));
+        peaks_b.push(peak_abs(&buf_b));
+    }
+    // Across 8 passes at p=0.5, we must see BOTH sounding passes AND gated passes!
+    let sounded = peaks_a.iter().filter(|&&p| p > 0.01).count();
+    assert!(
+        (1..8).contains(&sounded),
+        "expected pass-varying probability across 8 passes, got peaks {peaks_a:?}"
+    );
+    player_a.interrupt().unwrap();
+    player_b.interrupt().unwrap();
+}
+
+#[test]
+fn seedless_project_refuses_probability_transactional_without_mutating_running_player() {
+    let rate = DeviceSampleRate::new(48_000).unwrap();
+    let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    // Base snapshot has `seed: None` and a plain note -> prepares and plays fine!
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: note_draft(0, 240, 60, 0.85),
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap0 = service.read().snapshot().clone();
+    assert!(snap0.document().data().seed.is_none());
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
+
+    // Adding a probability-gated note on a seedless project refuses explicitly (never fabricates
+    // a seed), AND leaves the running player intact at snap0!
+    let rev = snap0.revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: NoteDraft {
+                        start: ClipTick::new(480),
+                        duration: Some(TickSpan::new(240)),
+                        pitch: MidiNote::new(64).unwrap(),
+                        velocity: vel(0.85),
+                        legato: false,
+                        glide: None,
+                        expression: Some(NoteExpression {
+                            vibrato: None,
+                            accent: None,
+                            gate: None,
+                            ghost: false,
+                            probability: Some(UnitValue::try_from(0.5).unwrap()),
+                        }),
+                        ornament: None,
+                        note_graph: None,
+                    },
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap1 = service.read().snapshot().clone();
+    assert!(PatternLoopPlayback::prepare_pattern(&snap1, pattern_id, instrument_id, rate).is_err());
+    assert!(player.apply_snapshot_update(&snap0, &snap1).is_err());
+    assert_eq!(player.snapshot_revision(), snap0.revision());
+
+    let mut pcm = vec![0.0f32; 2048 * 2];
+    assert!(
+        player
+            .render(&mut pcm)
+            .unwrap()
+            .event_diagnostics
+            .is_empty()
+    );
+    assert!(peak_abs(&pcm) > 0.01);
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn hot_edit_after_loop_wrap_reports_only_newly_added_onsets_not_existing_notes() {
+    let rate = DeviceSampleRate::new(48_000).unwrap();
+    let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+
+    // Start with two existing notes on pass 0.
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::new(vec![
+                    ProjectOperation::AddNote {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        draft: note_draft(0, 120, 60, 0.85),
+                    },
+                    ProjectOperation::AddNote {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        draft: note_draft(480, 120, 64, 0.85),
+                    },
+                ]),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap0 = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
+
+    // Render 1 full pass + 4,000 frames into pass 1 (past the first wrap!).
+    let pass_frames = usize::try_from(player.clock().loop_frames().as_u64()).unwrap();
+    let mut buf = vec![0.0f32; (pass_frames + 4_000) * 2];
+    let progress = player.render(&mut buf).unwrap();
+    assert_eq!(progress.wraps_completed, LoopWrapCount::new(1));
+    assert_eq!(progress.producer.pass(), LoopPassIndex::new(1));
+    assert!(progress.pass_diagnostics.is_empty());
+
+    // Now add ONE new note at tick 720 (frame 18,000) during pass 1.
+    let rev = snap0.revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: note_draft(720, 120, 67, 0.85),
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap1 = service.read().snapshot().clone();
+    let report = player.apply_snapshot_update(&snap0, &snap1).unwrap();
+    assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
+    // ONLY the 1 newly added note must appear in deadlines — NOT the 2 unchanged notes from pass 0!
+    assert_eq!(report.deadlines.len(), 1);
+    assert!(matches!(
+        report.deadlines[0],
+        RenderDeadlineCheck::ReachableInCurrentPass {
+            pass,
+            onset_frame,
+            ..
+        } if pass == LoopPassIndex::new(1) && onset_frame == FrameCount::new(18_000)
+    ));
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pitch() {
+    let rate = DeviceSampleRate::new(48_000).unwrap();
+
+    let render_single = |glide: Option<NoteGlide>, vibrato: Option<Vibrato>, chunk: usize| {
+        let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 480);
+        let rev = service.read().snapshot().revision().expected();
+        assert_eq!(
+            service
+                .execute(
+                    rev,
+                    AtomicEdit::single(ProjectOperation::AddNote {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        draft: NoteDraft {
+                            start: ClipTick::new(0),
+                            duration: Some(TickSpan::new(360)),
+                            pitch: MidiNote::new(69).unwrap(),
+                            velocity: vel(0.85),
+                            legato: false,
+                            glide,
+                            expression: vibrato.map(|v| NoteExpression {
+                                vibrato: Some(v),
+                                accent: None,
+                                gate: None,
+                                ghost: false,
+                                probability: None,
+                            }),
+                            ornament: None,
+                            note_graph: None,
+                        },
+                    }),
+                )
+                .unwrap()
+                .operation()
+                .effect(),
+            OperationEffect::Complete
+        );
+        let snap = service.read().snapshot().clone();
+        let mut player =
+            PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
+        assert!(
+            player.diagnostics().is_empty(),
+            "{:?}",
+            player.diagnostics()
+        );
+        let mut pcm = vec![0.0f32; 8_192 * 2];
+        for block in pcm.chunks_mut(chunk * 2) {
+            let p = player.render(block).unwrap();
+            assert!(p.event_diagnostics.is_empty(), "{:?}", p.event_diagnostics);
+        }
+        player.interrupt().unwrap();
+        pcm
+    };
+
+    let dry = render_single(None, None, 256);
+    let glide_rel = Some(NoteGlide {
+        from: GlideFrom::Semitones(PitchOffset::try_from(Semitones::new(-12.0).unwrap()).unwrap()),
+        time: NoteTime::try_from(synth_core_v2::Milliseconds::new(80.0).unwrap()).unwrap(),
+        interpolation: GlideInterpolation::Continuous,
+    });
+    let glide_pitch = Some(NoteGlide {
+        from: GlideFrom::Pitch(MidiNote::new(57).unwrap()),
+        time: NoteTime::try_from(synth_core_v2::Milliseconds::new(80.0).unwrap()).unwrap(),
+        interpolation: GlideInterpolation::Continuous,
+    });
+    let vibrato = Some(Vibrato {
+        depth: PitchOffset::try_from(Semitones::new(1.5).unwrap()).unwrap(),
+        rate: ModulationRate::try_from(synth_core_v2::Hertz::new(7.5).unwrap()).unwrap(),
+        delay: NoteTime::try_from(synth_core_v2::Milliseconds::new(0.0).unwrap()).unwrap(),
+        shape: VibratoShape::Sine,
+    });
+
+    let pcm_glide_rel_256 = render_single(glide_rel.clone(), None, 256);
+    let pcm_glide_rel_73 = render_single(glide_rel, None, 73);
+    let pcm_glide_pitch = render_single(glide_pitch, None, 256);
+    let pcm_vibrato_256 = render_single(None, vibrato.clone(), 256);
+    let pcm_vibrato_73 = render_single(None, vibrato, 73);
+
+    assert!(peak_abs(&dry) > 0.01);
+    assert_eq!(pcm_glide_rel_256, pcm_glide_rel_73);
+    assert_eq!(pcm_vibrato_256, pcm_vibrato_73);
+    assert_ne!(dry, pcm_glide_rel_256, "glide must audibly change pitch");
+    assert_ne!(dry, pcm_vibrato_256, "vibrato must audibly modulate pitch");
+    let max_diff = pcm_glide_rel_256
+        .iter()
+        .zip(&pcm_glide_pitch)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff < 1e-5,
+        "GlideFrom::Pitch(57) and GlideFrom::Semitones(-12) to pitch 69 must match, diff={max_diff}"
+    );
+
+    // An authored GlideFrom::Pitch that transposes out of MIDI 0..=127 under instrument
+    // transpose must surface InvalidArticulation rather than silently dropping glide!
+    let source =
+        include_bytes!("../../../corpus/v2-reference/native-projects/subtractive-voice.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut std::io::Cursor::new(source), ArchiveLimits::DEFAULT).unwrap()
+    else {
+        panic!("native project");
+    };
+    let mut candidate = document.into_candidate();
+    candidate.transport.default_tempo = TempoBpm::try_from(120.0).unwrap();
+    candidate.instruments[0].performance.transpose =
+        Transpose::try_from(Semitones::new(-24.0).unwrap()).unwrap();
+    let pattern_id = candidate.patterns[0].id;
+    let instrument_id = candidate.instruments[0].id;
+    candidate.patterns[0].length = ClipLength::try_from(480).unwrap();
+    candidate.patterns[0].notes.clear();
+    candidate.patterns[0].note_order.clear();
+    candidate.editor.note_lanes.clear();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let mut service: ApplicationService<()> = ApplicationService::new(
+        ApplicationCore::new(
+            owner,
+            ApplicationLimits {
+                operations: OperationCount::new(64),
+                document_bytes: DocumentByteCount::new(10_000_000),
+                history_units: HistoryUnitCount::new(64),
+                history_bytes: HistoryByteCount::new(1 << 28),
+                restoration_bytes: HistoryByteCount::new(1 << 28),
+                retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
+                preparation_bytes: PreparationByteCount::new(10_000_000),
+                copy_entities: CopyEntityCount::new(4096),
+                copy_choices: CopyChoiceCount::new(4096),
+            },
+        )
+        .unwrap(),
+    );
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: NoteDraft {
+                        start: ClipTick::new(0),
+                        duration: Some(TickSpan::new(240)),
+                        pitch: MidiNote::new(60).unwrap(),
+                        velocity: vel(0.85),
+                        legato: false,
+                        glide: Some(NoteGlide {
+                            from: GlideFrom::Pitch(MidiNote::new(12).unwrap()),
+                            time: NoteTime::try_from(
+                                synth_core_v2::Milliseconds::new(50.0).unwrap(),
+                            )
+                            .unwrap(),
+                            interpolation: GlideInterpolation::Continuous,
+                        }),
+                        expression: None,
+                        ornament: Some(Ornament {
+                            count: OrnamentHitCount::new(3),
+                            spacing: TickSpan::new(20),
+                            spacing_curve: OrnamentSpacing::Even,
+                            dynamics: OrnamentDynamics::Flat,
+                            placement: OrnamentPlacement::OnBeat,
+                            pitch_offset: PitchOffset::try_from(Semitones::new(0.0).unwrap())
+                                .unwrap(),
+                            grace_gate: UnitValue::try_from(0.5).unwrap(),
+                        }),
+                        note_graph: None,
+                    },
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap = service.read().snapshot().clone();
+    let note_id = snap.document().data().patterns[0].notes[0].id;
+    let player =
+        PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
+    // Deduplicated to one typed InvalidArticulation diagnostic even though the ornament
+    // expanded the note into 3 hits, and the unplayable intervals are omitted.
+    let invalid: Vec<_> = player
+        .diagnostics()
+        .iter()
+        .filter(|d| {
+            matches!(
+                d,
+                PatternPlaybackDiagnostic::InvalidArticulation {
+                    note: Some(n),
+                    reason: ArticulationRejectionReason::GlideSourcePitchOutOfRange,
+                } if *n == note_id
+            )
+        })
+        .collect();
+    assert_eq!(
+        invalid.len(),
+        1,
+        "expected exactly one deduplicated InvalidArticulation diagnostic, got {:?}",
+        player.diagnostics()
+    );
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_monitor() {
+    let rate = DeviceSampleRate::new(48_000).unwrap();
+
+    let render_two_notes = |second_start: u64, legato: bool, hold_monitor: bool| -> Vec<f32> {
+        let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+        let rev = service.read().snapshot().revision().expected();
+        assert_eq!(
+            service
+                .execute(
+                    rev,
+                    AtomicEdit::new(vec![
+                        ProjectOperation::AddNote {
+                            pattern: PatternTarget::Existing(pattern_id),
+                            draft: note_draft(0, 240, 60, 0.85),
+                        },
+                        ProjectOperation::AddNote {
+                            pattern: PatternTarget::Existing(pattern_id),
+                            draft: NoteDraft {
+                                start: ClipTick::new(second_start),
+                                duration: Some(TickSpan::new(240)),
+                                pitch: MidiNote::new(67).unwrap(),
+                                velocity: vel(0.85),
+                                legato,
+                                glide: None,
+                                expression: None,
+                                ornament: None,
+                                note_graph: None,
+                            },
+                        },
+                    ]),
+                )
+                .unwrap()
+                .operation()
+                .effect(),
+            OperationEffect::Complete
+        );
+        let snap = service.read().snapshot().clone();
+        let mut player =
+            PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
+        assert!(
+            player.diagnostics().is_empty(),
+            "{:?}",
+            player.diagnostics()
+        );
+        if hold_monitor {
+            assert_eq!(
+                player.monitor_note_on(MidiNote::new(48).unwrap(), vel(0.85)),
+                MonitorDispatchOutcome::Queued
+            );
+        }
+        // Render 16,000 frames (covers both notes [0, 6000) and [second_start, +6000) at 25 frames/tick).
+        let mut pcm = vec![0.0f32; 16_000 * 2];
+        for block in pcm.chunks_mut(256 * 2) {
+            let p = player.render(block).unwrap();
+            assert!(
+                p.event_diagnostics.is_empty(),
+                "legato must never emit VoiceLimitNotSounded or UnmatchedRelease: {:?}",
+                p.event_diagnostics
+            );
+        }
+        if hold_monitor {
+            assert_eq!(player.active_monitored_notes(), 1);
+            assert_eq!(
+                player.monitor_note_off(MidiNote::new(48).unwrap()),
+                MonitorDispatchOutcome::Queued
+            );
+        }
+        player.interrupt().unwrap();
+        pcm
+    };
+
+    // Abutting phrase: note 1 [0, 240), note 2 [240, 480).
+    let abutting_legato = render_two_notes(240, true, false);
+    let abutting_retrig = render_two_notes(240, false, false);
+    assert!(peak_abs(&abutting_legato) > 0.01);
+    // Legato continues the voice without retriggering attack/filter envelope, producing a
+    // measurably distinct waveform at the boundary compared to non-legato retrigger!
+    assert_ne!(
+        &abutting_legato[6000 * 2..8000 * 2],
+        &abutting_retrig[6000 * 2..8000 * 2],
+        "abutting legato must continue live voice rather than retriggering"
+    );
+
+    // Overlapping phrase: note 1 [0, 240), note 2 [180, 420).
+    let overlap_legato = render_two_notes(180, true, false);
+    let overlap_retrig = render_two_notes(180, false, false);
+    assert_ne!(
+        &overlap_legato[4500 * 2..7000 * 2],
+        &overlap_retrig[4500 * 2..7000 * 2],
+        "overlapping legato must transfer predecessor voice instead of allocating a second voice"
+    );
+
+    // Monitor isolation: live monitor key remains active and audible past sequenced phrase end
+    // (frame 12,000..16,000, well past note 2's end at frame 12,000).
+    let with_monitor = render_two_notes(240, true, true);
+    assert!(
+        peak_abs(&with_monitor[14_000 * 2..16_000 * 2]) > 0.01,
+        "live monitor voice must remain sounding after sequenced legato phrase ends"
+    );
+
+    // Overlapping same-key legato: A=[0, 720) key 60, B=[120, 240) key 60 legato.
+    // Releasing B at tick 240 (frame 6,000) must release the transferred voice cleanly instead
+    // of letting it hang until tick 720 (frame 18,000).
+    let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::new(vec![
+                    ProjectOperation::AddNote {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        draft: note_draft(0, 720, 60, 0.85),
+                    },
+                    ProjectOperation::AddNote {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        draft: NoteDraft {
+                            start: ClipTick::new(120),
+                            duration: Some(TickSpan::new(120)),
+                            pitch: MidiNote::new(60).unwrap(),
+                            velocity: vel(0.85),
+                            legato: true,
+                            glide: None,
+                            expression: None,
+                            ornament: None,
+                            note_graph: None,
+                        },
+                    },
+                ]),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
+    let mut pcm = vec![0.0f32; 20_000 * 2];
+    for block in pcm.chunks_mut(256 * 2) {
+        let p = player.render(block).unwrap();
+        assert!(p.event_diagnostics.is_empty(), "{:?}", p.event_diagnostics);
+    }
+    // Voice sounds strongly during [0, 6000) and decays far below a held sustain note well
+    // before tick 720 (frame 18,000), proving B's release at frame 6,000 ended the voice.
+    let early_peak = peak_abs(&pcm[1_000 * 2..5_500 * 2]);
+    let late_peak = peak_abs(&pcm[15_000 * 2..17_500 * 2]);
+    assert!(early_peak > 0.01);
+    assert!(
+        late_peak < early_peak * 0.25,
+        "overlapping same-key legato voice must enter release at B's end (early={early_peak}, late={late_peak})"
+    );
+    player.interrupt().unwrap();
 }

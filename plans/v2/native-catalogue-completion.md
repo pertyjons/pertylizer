@@ -798,9 +798,15 @@ It does not hold:
   owned-patch probe covers 524 fields on 65 executable types. Five more
   presets and the Dual Oscillator Voice template compile on the standalone host.
   The wavetable adds an eighth oscillator to the glide and partition checks.
-  The mixer sums audio ports and optionally soft-limits the sum with tanh.
-  Hybrid Resonator deliberately refuses its envelope-to-mixer cable because
-  the authored control output cannot drive an audio-domain mixer input.
+  The audio `Mixer` sums up to eight audio ports and optionally soft-limits the
+  sum with `tanh`; when every active incoming cable to a `Mixer` comes from
+  control-domain sources (including upstream control mixers, promoted by a
+  monotone fixed-point pass that never promotes cycles), lowering selects
+  `ControlMixer` (eight control inputs, one control output, sharing the mixer
+  kernel and optional `tanh` limiter), unlocking Hybrid Resonator while still
+  refusing mixed audio+control inputs and control-mixer graph outputs. Stereo
+  `in_l`/`in_r` inputs on `VoiceAmplifier` unlock Stereo Unison Pad, Choir, and
+  FOF Choir (bringing built-in preset compilation to 68/68).
 - For each kind whose V1 behaviour is not a sound design target, whether V2
   follows V1's audible result or records a difference, as ADR-0042 did.
 

@@ -38,18 +38,16 @@ use thiserror::Error;
 
 use crate::{
     document::ProjectDocument,
-    identity::{GraphId, NodeId, NoteId, PlacementId},
+    identity::{GraphId, NodeId, NoteId, PatternId, PlacementId},
     note_arpeggiator::{ArpProcessor, ArpeggiatorError},
-    note_clock::NoteClockSegmentCount,
+    note_clock::{NoteClockSegmentCount, PreparedProjectNoteClock, SignedSongTick},
     note_controls::{ControlSource, NoteControlError},
     note_generation::GeneratorWindow,
     note_grid::{
         NoteGridAnalysisError, NoteGridAnalysisLimits, NoteGridConfig, NoteGridSeedInput,
         PitchClass, ScaleMask, StrumDirection,
     },
-    note_placement_clock::{
-        PlacementClockBinding, PlacementNoteClockError, PreparedPlacementNoteClock,
-    },
+    note_placement_clock::{NoteClockBinding, PlacementNoteClockError},
     note_random::{NodeRandomDomain, NoteRandomContext},
     note_script::{NoteScriptDiagnostic, NoteScriptError, PreparedScript},
     note_sources::{
@@ -125,6 +123,8 @@ pub enum NoteTransformError {
     StorageCapacity(&'static str),
     #[error("transform placement is missing or is not a pattern placement")]
     Placement,
+    #[error("transform pattern is missing")]
+    Pattern,
     #[error("source material is missing authored note {note:?}")]
     SourcePartition { note: NoteId },
     #[error("source preparation failed: {0}")]
@@ -355,9 +355,19 @@ struct ProgramCapabilities<'a> {
 type ControlGraph<'a> = FixedMap<NodeId, ControlSource<'a>>;
 type ControlCache<'a> = FixedMap<GraphId, ControlGraph<'a>>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NotePipelineTarget {
+    Placement(PlacementId),
+    Pattern {
+        pattern: PatternId,
+        origin: SignedSongTick,
+        local_end: LocalNoteTick,
+    },
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct NoteTransformRequest {
-    pub(crate) placement: PlacementId,
+    pub(crate) target: NotePipelineTarget,
     pub(crate) placement_pass: PlacementPass,
     pub(crate) transport_pass: TransportPass,
     pub(crate) window: GeneratorWindow,
@@ -379,13 +389,13 @@ struct Preparation<'a> {
 
 #[derive(Clone, Copy)]
 struct ArpeggiationContext<'a> {
-    binding: PlacementClockBinding,
-    clock: Option<&'a PreparedPlacementNoteClock>,
+    binding: NoteClockBinding,
+    clock: Option<&'a PreparedProjectNoteClock>,
 }
 
 #[derive(Clone, Copy)]
 struct GenerationContext {
-    placement: PlacementId,
+    target: NotePipelineTarget,
     placement_pass: PlacementPass,
     transport_pass: TransportPass,
     window: GeneratorWindow,
@@ -566,6 +576,32 @@ impl Ledger<'_> {
 }
 
 impl ProjectDocument {
+    fn resolve_target_pattern(
+        &self,
+        target: NotePipelineTarget,
+    ) -> Result<&crate::patterns::Pattern, NoteTransformError> {
+        match target {
+            NotePipelineTarget::Placement(placement) => {
+                let Some(Placement::Pattern(placed)) =
+                    self.data().placements.iter().find(|p| p.id() == placement)
+                else {
+                    return Err(NoteTransformError::Placement);
+                };
+                self.data()
+                    .patterns
+                    .iter()
+                    .find(|pattern| pattern.id == placed.pattern)
+                    .ok_or(NoteTransformError::Placement)
+            }
+            NotePipelineTarget::Pattern { pattern, .. } => self
+                .data()
+                .patterns
+                .iter()
+                .find(|candidate| candidate.id == pattern)
+                .ok_or(NoteTransformError::Pattern),
+        }
+    }
+
     /// Only selection/control/program metadata backings; source, topology, VM
     /// and event material need their own grants. Quotation executes no graph.
     pub fn note_preparation_storage_quote(
@@ -573,17 +609,7 @@ impl ProjectDocument {
         placement: PlacementId,
         limits: NoteTransformLimits,
     ) -> Result<NotePreparationStorageQuote, NoteTransformError> {
-        let Some(Placement::Pattern(placed)) =
-            self.data().placements.iter().find(|p| p.id() == placement)
-        else {
-            return Err(NoteTransformError::Placement);
-        };
-        let pattern = self
-            .data()
-            .patterns
-            .iter()
-            .find(|pattern| pattern.id == placed.pattern)
-            .ok_or(NoteTransformError::Placement)?;
+        let pattern = self.resolve_target_pattern(NotePipelineTarget::Placement(placement))?;
         NotePreparationStorageQuote::for_pattern(self, pattern, limits)
     }
 
@@ -600,7 +626,7 @@ impl ProjectDocument {
         clock_capacity: NoteClockSegmentCount,
     ) -> Result<PreparedScriptedNoteTransforms, ScriptedNoteTransformError> {
         self.prepare_scripted_note_transforms_with_request(NoteTransformRequest {
-            placement,
+            target: NotePipelineTarget::Placement(placement),
             placement_pass,
             transport_pass,
             window,
@@ -614,7 +640,7 @@ impl ProjectDocument {
         request: NoteTransformRequest,
     ) -> Result<PreparedScriptedNoteTransforms, ScriptedNoteTransformError> {
         let NoteTransformRequest {
-            placement,
+            target,
             placement_pass,
             transport_pass,
             window,
@@ -623,7 +649,7 @@ impl ProjectDocument {
             stream_domain,
         } = request;
         let (sources, controls, tempo_required) =
-            self.prepare_generation_inputs(placement, placement_pass, transport_pass, limits)?;
+            self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;
         let random = self.data().seed.map(NoteRandomContext::new);
         // Straight authored notes have no random operand. Preserve an absent
         // seed, while still refusing graph processing and probability gates
@@ -640,15 +666,43 @@ impl ProjectDocument {
         }
         let scripts =
             self.prepare_script_cache(|| controls.keys().copied(), limits.graph, limits.work)?;
-        let binding = self.placement_clock_binding(placement, placement_pass)?;
-        let clock = if tempo_required {
-            Some(self.prepare_placement_note_clock(placement, placement_pass, clock_capacity)?)
-        } else {
-            None
+        let (binding, clock) = match target {
+            NotePipelineTarget::Placement(placement) => {
+                let binding = self.placement_clock_binding(placement, placement_pass)?;
+                let clock = if tempo_required {
+                    Some(
+                        self.prepare_placement_note_clock(
+                            placement,
+                            placement_pass,
+                            clock_capacity,
+                        )?
+                        .into_project_clock(),
+                    )
+                } else {
+                    None
+                };
+                (NoteClockBinding::from(binding), clock)
+            }
+            NotePipelineTarget::Pattern {
+                origin, local_end, ..
+            } => {
+                let binding = NoteClockBinding::for_pattern(origin);
+                let _origin_point = binding.at_tick(LocalNoteTick::new(0))?;
+                let _end_point = binding.at_tick(local_end)?;
+                let clock = if tempo_required {
+                    Some(
+                        self.prepare_project_note_clock(clock_capacity)
+                            .map_err(PlacementNoteClockError::from)?,
+                    )
+                } else {
+                    None
+                };
+                (binding, clock)
+            }
         };
         let (material, probability_rejections, script_rejections) = self
             .prepare_transform_material(
-                placement,
+                target,
                 placement_pass,
                 transport_pass,
                 limits,
@@ -659,7 +713,7 @@ impl ProjectDocument {
                     controls: Some(&controls),
                     scripts: Some(&scripts),
                     generation: Some(GenerationContext {
-                        placement,
+                        target,
                         placement_pass,
                         transport_pass,
                         window,
@@ -850,8 +904,9 @@ impl ProjectDocument {
             .data()
             .seed
             .ok_or(ControlledNoteTransformError::MissingProjectSeed)?;
+        let target = NotePipelineTarget::Placement(placement);
         let (sources, controls, tempo_required) =
-            self.prepare_generation_inputs(placement, placement_pass, transport_pass, limits)?;
+            self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;
         let binding = self.placement_clock_binding(placement, placement_pass)?;
         let clock = if tempo_required {
             Some(self.prepare_placement_note_clock(placement, placement_pass, clock_capacity)?)
@@ -859,7 +914,7 @@ impl ProjectDocument {
             None
         };
         let (material, probability_rejections, _) = self.prepare_transform_material(
-            placement,
+            target,
             placement_pass,
             transport_pass,
             limits,
@@ -870,14 +925,14 @@ impl ProjectDocument {
                 controls: Some(&controls),
                 scripts: None,
                 generation: Some(GenerationContext {
-                    placement,
+                    target,
                     placement_pass,
                     transport_pass,
                     window,
                 }),
                 arpeggiation: Some(ArpeggiationContext {
-                    binding,
-                    clock: clock.as_ref(),
+                    binding: NoteClockBinding::from(binding),
+                    clock: clock.as_ref().map(|c| c.project_clock()),
                 }),
             },
         )?;
@@ -899,7 +954,7 @@ impl ProjectDocument {
         limits: NoteTransformLimits,
     ) -> Result<PreparedNoteTransforms, NoteTransformError> {
         self.prepare_transform_material(
-            placement,
+            NotePipelineTarget::Placement(placement),
             placement_pass,
             transport_pass,
             limits,
@@ -925,7 +980,7 @@ impl ProjectDocument {
             .ok_or(SeededNoteTransformError::MissingProjectSeed)?;
         let (material, probability_rejections, _) = self
             .prepare_transform_material(
-                placement,
+                NotePipelineTarget::Placement(placement),
                 placement_pass,
                 transport_pass,
                 limits,
@@ -984,7 +1039,7 @@ impl ProjectDocument {
         }
         let (material, probability_rejections, _) = self
             .prepare_transform_material(
-                placement,
+                NotePipelineTarget::Placement(placement),
                 placement_pass,
                 transport_pass,
                 limits,
@@ -1019,11 +1074,12 @@ impl ProjectDocument {
             .data()
             .seed
             .ok_or(ControlledNoteTransformError::MissingProjectSeed)?;
+        let target = NotePipelineTarget::Placement(placement);
         let (sources, controls, _) =
-            self.prepare_generation_inputs(placement, placement_pass, transport_pass, limits)?;
+            self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;
         let (material, probability_rejections, _) = self
             .prepare_transform_material(
-                placement,
+                target,
                 placement_pass,
                 transport_pass,
                 limits,
@@ -1034,7 +1090,7 @@ impl ProjectDocument {
                     controls: Some(&controls),
                     scripts: None,
                     generation: Some(GenerationContext {
-                        placement,
+                        target,
                         placement_pass,
                         transport_pass,
                         window,
@@ -1051,22 +1107,12 @@ impl ProjectDocument {
 
     fn prepare_generation_inputs(
         &self,
-        placement: PlacementId,
+        target: NotePipelineTarget,
         placement_pass: PlacementPass,
         transport_pass: TransportPass,
         limits: NoteTransformLimits,
     ) -> Result<(PreparedNoteSources, ControlCache<'_>, bool), ControlledNoteTransformError> {
-        let Some(Placement::Pattern(placed)) =
-            self.data().placements.iter().find(|p| p.id() == placement)
-        else {
-            return Err(NoteTransformError::Placement.into());
-        };
-        let pattern = self
-            .data()
-            .patterns
-            .iter()
-            .find(|p| p.id == placed.pattern)
-            .ok_or(NoteTransformError::Placement)?;
+        let pattern = self.resolve_target_pattern(target)?;
         // Bound hosts before allocating graph-analysis/cache entries.
         if pattern.notes.len() > limits.sources.get() {
             return Err(NoteTransformError::Sources(NoteSourceError::Capacity {
@@ -1075,7 +1121,7 @@ impl ProjectDocument {
             })
             .into());
         }
-        let quote = self.note_preparation_storage_quote(placement, limits)?;
+        let quote = NotePreparationStorageQuote::for_pattern(self, pattern, limits)?;
         let pattern_requires = match pattern.note_graph {
             Some(graph) => {
                 self.analyze_note_graph(graph, limits.graph)
@@ -1114,15 +1160,23 @@ impl ProjectDocument {
                 }
             }
         }
-        let sources = self
-            .prepare_selected_sources(
+        let sources = match target {
+            NotePipelineTarget::Placement(placement) => self.prepare_selected_sources(
                 placement,
                 placement_pass,
                 transport_pass,
                 limits.sources,
                 Some(&selected),
-            )
-            .map_err(NoteTransformError::from)?;
+            ),
+            NotePipelineTarget::Pattern { pattern, .. } => self.prepare_selected_pattern_sources(
+                pattern,
+                placement_pass,
+                transport_pass,
+                limits.sources,
+                Some(&selected),
+            ),
+        }
+        .map_err(NoteTransformError::from)?;
         let mut controls = ControlCache::prepare(quote.cache_entries(), "control cache")?;
         let mut tempo_required = false;
         for graph in pattern.note_graph.into_iter().chain(
@@ -1192,37 +1246,37 @@ impl ProjectDocument {
 
     fn prepare_transform_material<'a>(
         &'a self,
-        placement: PlacementId,
+        target: NotePipelineTarget,
         placement_pass: PlacementPass,
         transport_pass: TransportPass,
         limits: NoteTransformLimits,
         input: Preparation<'a>,
     ) -> Result<(PreparedNoteTransforms, NoteMaterialCount, NoteMaterialCount), ExecutionError>
     {
-        let Some(Placement::Pattern(placed)) =
-            self.data().placements.iter().find(|p| p.id() == placement)
-        else {
-            return Err(NoteTransformError::Placement.into());
-        };
-        let pattern = self
-            .data()
-            .patterns
-            .iter()
-            .find(|p| p.id == placed.pattern)
-            .ok_or(NoteTransformError::Placement)?;
+        let pattern = self.resolve_target_pattern(target)?;
         // Bound source hosts before allocating one cached program per distinct
         // bound graph, so an undersized source budget cannot first allocate
         // programs for every note in an arbitrarily large document.
         let sources = match input.sources {
             Some(sources) => sources,
-            None => self.prepare_note_sources(
-                placement,
-                placement_pass,
-                transport_pass,
-                limits.sources,
-            )?,
+            None => match target {
+                NotePipelineTarget::Placement(placement) => self.prepare_note_sources(
+                    placement,
+                    placement_pass,
+                    transport_pass,
+                    limits.sources,
+                )?,
+                NotePipelineTarget::Pattern { pattern, .. } => self
+                    .prepare_selected_pattern_sources(
+                        pattern,
+                        placement_pass,
+                        transport_pass,
+                        limits.sources,
+                        None,
+                    )?,
+            },
         };
-        let quote = self.note_preparation_storage_quote(placement, limits)?;
+        let quote = NotePreparationStorageQuote::for_pattern(self, pattern, limits)?;
         let raw_onsets = prepare_raw_onsets(&sources, input.controls.is_some())?;
         let requires_seeded = if input.generation.is_some() {
             match pattern.note_graph {
@@ -1799,16 +1853,26 @@ impl ProjectDocument {
             let rotated = (step + u64::from(rotation.get()) % steps) % steps;
             // Both operands are at most u32::MAX; their product fits u64.
             if (rotated * pulses) % steps < pulses {
-                let occurrence = self
-                    .generated_occurrence(
-                        context.placement,
+                let occurrence = match context.target {
+                    NotePipelineTarget::Placement(placement) => self.generated_occurrence(
+                        placement,
                         host,
                         node,
                         tick,
                         context.placement_pass,
                         context.transport_pass,
-                    )
-                    .map_err(|cause| NoteTransformError::Occurrence { node, cause })?;
+                    ),
+                    NotePipelineTarget::Pattern { pattern, .. } => self
+                        .pattern_generated_occurrence(
+                            pattern,
+                            host,
+                            node,
+                            tick,
+                            context.placement_pass,
+                            context.transport_pass,
+                        ),
+                }
+                .map_err(|cause| NoteTransformError::Occurrence { node, cause })?;
                 let note =
                     NoteSourceRecord::generated(occurrence, tick, *step_length, *pitch, *velocity);
                 ledger.emit(&mut notes, note, Some(node))?;

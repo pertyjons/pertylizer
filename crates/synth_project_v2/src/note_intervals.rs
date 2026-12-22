@@ -356,6 +356,28 @@ pub enum NoteIntervalError {
     },
 }
 
+pub(crate) struct TargetNoteIntervalRequest {
+    pub(crate) target: crate::note_transforms::NotePipelineTarget,
+    pub(crate) placement_pass: PlacementPass,
+    pub(crate) transport_pass: TransportPass,
+    pub(crate) generator_window: GeneratorWindow,
+    pub(crate) scope: NoteIntervalScope,
+    pub(crate) limits: NoteTransformLimits,
+    pub(crate) clock_capacity: NoteClockSegmentCount,
+    pub(crate) stream_domain: Option<GeneratorWindow>,
+}
+
+pub(crate) struct PreparedTargetIntervals {
+    pub(crate) namespace: ProjectNamespace,
+    pub(crate) sources: PreparedNoteSources,
+    pub(crate) probability_rejections: NoteMaterialCount,
+    pub(crate) script_rejections: NoteMaterialCount,
+    pub(crate) diagnostics: Vec<NoteScriptDiagnostic>,
+    pub(crate) stream_rejections: Vec<crate::placement_source::NoteStreamRejection>,
+    pub(crate) dispositions: Vec<NoteIntervalDisposition>,
+    pub(crate) work: NoteTransformWork,
+}
+
 impl ProjectDocument {
     /// Prepare bounded musical candidates from the complete shaped pipeline.
     /// This does not prove generated-prehistory coverage or admit saved sources.
@@ -374,22 +396,56 @@ impl ProjectDocument {
         clock_capacity: NoteClockSegmentCount,
         stream_domain: Option<GeneratorWindow>,
     ) -> Result<PreparedNoteIntervals, NoteIntervalError> {
-        let selection = request.scope.onsets;
-        if selection.start < request.generator_window.start()
-            || selection.end > request.generator_window.end()
-        {
+        let prepared = self.prepare_target_note_intervals(TargetNoteIntervalRequest {
+            target: crate::note_transforms::NotePipelineTarget::Placement(request.placement),
+            placement_pass: request.placement_pass,
+            transport_pass: request.transport_pass,
+            generator_window: request.generator_window,
+            scope: request.scope,
+            limits,
+            clock_capacity,
+            stream_domain,
+        })?;
+        Ok(PreparedNoteIntervals {
+            namespace: prepared.namespace,
+            request,
+            sources: prepared.sources,
+            probability_rejections: prepared.probability_rejections,
+            script_rejections: prepared.script_rejections,
+            diagnostics: prepared.diagnostics,
+            stream_rejections: prepared.stream_rejections,
+            dispositions: prepared.dispositions,
+            work: prepared.work,
+        })
+    }
+    pub(crate) fn prepare_target_note_intervals(
+        &self,
+        request: TargetNoteIntervalRequest,
+    ) -> Result<PreparedTargetIntervals, NoteIntervalError> {
+        let TargetNoteIntervalRequest {
+            target,
+            placement_pass,
+            transport_pass,
+            generator_window,
+            scope,
+            limits,
+            clock_capacity,
+            stream_domain,
+        } = request;
+        let selection = scope.onsets;
+        if selection.start < generator_window.start() || selection.end > generator_window.end() {
             return Err(NoteIntervalError::GeneratorContext {
                 selection,
-                window: request.generator_window,
+                window: generator_window,
             });
         }
         let input = self
             .prepare_shaped_note_transforms_with_request(
                 crate::note_transforms::NoteTransformRequest {
-                    placement: request.placement,
-                    placement_pass: request.placement_pass,
-                    transport_pass: request.transport_pass,
-                    window: request.generator_window,
+                    target,
+                    placement_pass,
+                    transport_pass,
+                    window: generator_window,
                     limits,
                     clock_capacity,
                     stream_domain,
@@ -418,15 +474,12 @@ impl ProjectDocument {
             "interval dispositions",
         )?;
         for note in input.notes {
-            let resolved = resolve_interval(
-                note.onset(),
-                note.duration().as_optional_span(),
-                request.scope,
-            )
-            .ok_or_else(|| match storage::copy_error(note.occurrence()) {
-                Ok(occurrence) => NoteIntervalError::Endpoint { occurrence },
-                Err(error) => NoteIntervalError::Storage(error),
-            })?;
+            let resolved =
+                resolve_interval(note.onset(), note.duration().as_optional_span(), scope)
+                    .ok_or_else(|| match storage::copy_error(note.occurrence()) {
+                        Ok(occurrence) => NoteIntervalError::Endpoint { occurrence },
+                        Err(error) => NoteIntervalError::Storage(error),
+                    })?;
             let disposition = match resolved {
                 ResolvedInterval::Positive { end, release } => {
                     NoteIntervalDisposition::Interval(PreparedNoteInterval {
@@ -442,9 +495,8 @@ impl ProjectDocument {
             };
             storage::push(&mut dispositions, disposition, "interval dispositions")?;
         }
-        Ok(PreparedNoteIntervals {
+        Ok(PreparedTargetIntervals {
             namespace: self.data().allocation.namespace(),
-            request,
             sources: input.sources,
             probability_rejections: input.probability_rejections,
             script_rejections: input.script_rejections,

@@ -44,6 +44,75 @@ pub(super) fn transpose_note(
         .ok()
         .and_then(|raw| synth_core_v2::MidiNote::new(raw).ok())
 }
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub(crate) enum ArticulationMappingError {
+    #[error("glide source pitch out of MIDI range after placement transpose")]
+    PlacementGlidePitchOutOfRange,
+    #[error("glide source pitch out of MIDI range after instrument transpose")]
+    InstrumentGlidePitchOutOfRange,
+    #[error(transparent)]
+    Quantity(#[from] synth_core_v2::UnitError),
+    #[error(transparent)]
+    Articulation(#[from] synth_engine_v2::articulation::ArticulationError),
+}
+
+pub(crate) fn build_note_articulation(
+    note: &synth_project_v2::note_intervals::PreparedNoteInterval,
+    placement_transpose: Option<synth_core_v2::Semitones>,
+    instrument_transpose: synth_core_v2::Semitones,
+) -> std::result::Result<NoteArticulation, ArticulationMappingError> {
+    let glide = if let Some(authored) = note.glide() {
+        let from = match authored.from {
+            synth_project_v2::notes::GlideFrom::Semitones(offset) => {
+                EngineGlideSource::Relative(Semitones::new(offset.as_semitones().as_f32())?)
+            }
+            synth_project_v2::notes::GlideFrom::Pitch(source_pitch) => {
+                let placed_src = match placement_transpose {
+                    Some(shift) => transpose_note(source_pitch, shift)
+                        .ok_or(ArticulationMappingError::PlacementGlidePitchOutOfRange)?,
+                    None => source_pitch,
+                };
+                let inst_src = transpose_note(placed_src, instrument_transpose)
+                    .ok_or(ArticulationMappingError::InstrumentGlidePitchOutOfRange)?;
+                EngineGlideSource::Key(MidiNote::new(inst_src.as_u8())?)
+            }
+        };
+        let duration = Seconds::new(authored.time.as_milliseconds().as_f32() / 1000.0)?;
+        let interpolation = match authored.interpolation {
+            synth_project_v2::notes::GlideInterpolation::Continuous => {
+                EngineGlideInterpolation::Continuous
+            }
+            synth_project_v2::notes::GlideInterpolation::Stepped => {
+                EngineGlideInterpolation::Stepped
+            }
+        };
+        Some(NoteGlideIntent::new(from, duration, interpolation)?)
+    } else {
+        None
+    };
+
+    let vibrato = if let Some(authored) = note.vibrato() {
+        let depth = Semitones::new(authored.depth.as_semitones().as_f32())?;
+        let rate = Hertz::new(authored.rate.as_hertz().as_f32())?;
+        let fade_in = Seconds::new(authored.delay.as_milliseconds().as_f32() / 1000.0)?;
+        let shape = match authored.shape {
+            synth_project_v2::notes::VibratoShape::Sine => EngineVibratoShape::Sine,
+            synth_project_v2::notes::VibratoShape::Triangle => EngineVibratoShape::Triangle,
+            synth_project_v2::notes::VibratoShape::Square => EngineVibratoShape::Square,
+            synth_project_v2::notes::VibratoShape::Saw => EngineVibratoShape::Saw,
+        };
+        Some(NoteVibratoIntent::new(depth, rate, fade_in, shape)?)
+    } else {
+        None
+    };
+
+    Ok(NoteArticulation {
+        legato: note.legato(),
+        glide,
+        vibrato,
+    })
+}
+
 impl NativeIntent {
     pub const fn source(&self) -> &NoteIntervalDisposition {
         &self.source
@@ -81,81 +150,23 @@ impl NativeIntent {
             } else if let Some(key) =
                 transpose_note(placed_key, instance.performance.transpose.as_semitones())
             {
-                let glide = if let Some(authored) = note.glide() {
-                    let from = match authored.from {
-                        synth_project_v2::notes::GlideFrom::Semitones(offset) => {
-                            EngineGlideSource::Relative(checked(Semitones::new(
-                                offset.as_semitones().as_f32(),
-                            ))?)
-                        }
-                        synth_project_v2::notes::GlideFrom::Pitch(source_pitch) => {
-                            let placed_src =
-                                transpose_note(source_pitch, placed.transpose.as_semitones())
-                                    .ok_or_else(|| {
-                                        unsupported(
-                                            placed.id,
-                                            "glide source pitch out of MIDI range after placement transpose",
-                                        )
-                                    })?;
-                            let inst_src = transpose_note(
-                                placed_src,
-                                instance.performance.transpose.as_semitones(),
-                            )
-                            .ok_or_else(|| {
-                                unsupported(
-                                    placed.id,
-                                    "glide source pitch out of MIDI range after instrument transpose",
-                                )
-                            })?;
-                            EngineGlideSource::Key(checked(MidiNote::new(inst_src.as_u8()))?)
-                        }
-                    };
-                    let duration = checked(Seconds::new(
-                        authored.time.as_milliseconds().as_f32() / 1000.0,
-                    ))?;
-                    let interpolation = match authored.interpolation {
-                        synth_project_v2::notes::GlideInterpolation::Continuous => {
-                            EngineGlideInterpolation::Continuous
-                        }
-                        synth_project_v2::notes::GlideInterpolation::Stepped => {
-                            EngineGlideInterpolation::Stepped
-                        }
-                    };
-                    Some(checked(NoteGlideIntent::new(
-                        from,
-                        duration,
-                        interpolation,
-                    ))?)
-                } else {
-                    None
-                };
-
-                let vibrato = if let Some(authored) = note.vibrato() {
-                    let depth = checked(Semitones::new(authored.depth.as_semitones().as_f32()))?;
-                    let rate = checked(Hertz::new(authored.rate.as_hertz().as_f32()))?;
-                    let fade_in = checked(Seconds::new(
-                        authored.delay.as_milliseconds().as_f32() / 1000.0,
-                    ))?;
-                    let shape = match authored.shape {
-                        synth_project_v2::notes::VibratoShape::Sine => EngineVibratoShape::Sine,
-                        synth_project_v2::notes::VibratoShape::Triangle => {
-                            EngineVibratoShape::Triangle
-                        }
-                        synth_project_v2::notes::VibratoShape::Square => EngineVibratoShape::Square,
-                        synth_project_v2::notes::VibratoShape::Saw => EngineVibratoShape::Saw,
-                    };
-                    Some(checked(NoteVibratoIntent::new(
-                        depth, rate, fade_in, shape,
-                    ))?)
-                } else {
-                    None
-                };
-
-                let articulation = NoteArticulation {
-                    legato: note.legato(),
-                    glide,
-                    vibrato,
-                };
+                let articulation = build_note_articulation(
+                    note,
+                    Some(placed.transpose.as_semitones()),
+                    instance.performance.transpose.as_semitones(),
+                )
+                .map_err(|err| match err {
+                    ArticulationMappingError::PlacementGlidePitchOutOfRange => unsupported(
+                        placed.id,
+                        "glide source pitch out of MIDI range after placement transpose",
+                    ),
+                    ArticulationMappingError::InstrumentGlidePitchOutOfRange => unsupported(
+                        placed.id,
+                        "glide source pitch out of MIDI range after instrument transpose",
+                    ),
+                    ArticulationMappingError::Quantity(e) => e.into(),
+                    ArticulationMappingError::Articulation(e) => e.into(),
+                })?;
                 Some(
                     ExactNoteTarget::new(
                         target,

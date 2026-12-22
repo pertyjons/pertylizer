@@ -23,10 +23,7 @@ pub(super) fn check_occurrence(
     if source.namespace != document.data().allocation.namespace() {
         return Err(OccurrenceError::SourceContext);
     }
-    let pattern = document.occurrence_pattern(source.placement)?;
-    if pattern.id != source.pattern {
-        return Err(OccurrenceError::SourceContext);
-    }
+    let pattern = document.occurrence_pattern_for(source.placement, source.pattern)?;
     match source.origin {
         NoteOrigin::Authored(note) => {
             if !pattern.notes.iter().any(|candidate| candidate.id == note) {
@@ -62,7 +59,7 @@ fn check_emission(
     source: &LogicalNoteOccurrence,
     step: EmissionStep,
 ) -> Result<EmissionAction, OccurrenceError> {
-    let pattern = document.occurrence_pattern(source.placement)?;
+    let pattern = document.occurrence_pattern_for(source.placement, source.pattern)?;
     match step {
         EmissionStep::Ornament { hit, .. } => {
             if !source.path.is_empty() {

@@ -397,6 +397,7 @@ struct PendingStart {
     note: NoteSlot,
     key: crate::quantities::MidiNote,
     velocity: crate::quantities::Velocity,
+    articulation: crate::articulation::PreparedVoiceArticulation,
     starts: SampleTime,
     started: bool,
     /// The displaced release, once offered before the start.
@@ -417,6 +418,7 @@ pub(crate) struct LiveOnset {
     pub(crate) note: NoteSlot,
     pub(crate) key: crate::quantities::MidiNote,
     pub(crate) velocity: crate::quantities::Velocity,
+    pub(crate) articulation: crate::articulation::PreparedVoiceArticulation,
 }
 
 /// Counted outcomes at the live boundary.

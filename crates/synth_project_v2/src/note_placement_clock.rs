@@ -88,6 +88,61 @@ impl PlacementClockBinding {
     }
 }
 
+/// Internal local-to-song binding supporting both placed and unplaced pattern evaluation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) struct NoteClockBinding {
+    placement: Option<PlacementId>,
+    origin: SignedSongTick,
+}
+impl From<PlacementClockBinding> for NoteClockBinding {
+    fn from(binding: PlacementClockBinding) -> Self {
+        Self {
+            placement: Some(binding.placement),
+            origin: binding.origin,
+        }
+    }
+}
+impl NoteClockBinding {
+    pub(crate) const fn for_pattern(origin: SignedSongTick) -> Self {
+        Self {
+            placement: None,
+            origin,
+        }
+    }
+    pub(crate) const fn placement(self) -> Option<PlacementId> {
+        self.placement
+    }
+    pub(crate) fn song_tick(
+        self,
+        local: LocalNoteTick,
+    ) -> Result<SignedSongTick, PlacementNoteClockError> {
+        self.origin
+            .as_i128()
+            .checked_add(local.get())
+            .map(SignedSongTick::new)
+            .ok_or(PlacementNoteClockError::Point { local })
+    }
+    pub(crate) fn at_tick(
+        self,
+        local: LocalNoteTick,
+    ) -> Result<ProjectClockPoint, PlacementNoteClockError> {
+        Ok(ProjectClockPoint::at_tick(self.song_tick(local)?)?)
+    }
+    pub(crate) fn before_half(
+        self,
+        local: LocalNoteTick,
+    ) -> Result<ProjectClockPoint, PlacementNoteClockError> {
+        Ok(ProjectClockPoint::before_half(self.song_tick(local)?)?)
+    }
+    pub(crate) fn after_half(
+        self,
+        local: LocalNoteTick,
+    ) -> Result<ProjectClockPoint, PlacementNoteClockError> {
+        Ok(ProjectClockPoint::after_half(self.song_tick(local)?)?)
+    }
+}
+
 /// Owns the tempo snapshot; later document edits cannot retime this preparation.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
@@ -101,6 +156,9 @@ impl PreparedPlacementNoteClock {
     }
     pub const fn project_clock(&self) -> &PreparedProjectNoteClock {
         &self.clock
+    }
+    pub(crate) fn into_project_clock(self) -> PreparedProjectNoteClock {
+        self.clock
     }
     pub fn seconds_at(
         &self,

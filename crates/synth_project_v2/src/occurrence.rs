@@ -82,7 +82,7 @@ pub enum EmissionStep {
 #[must_use]
 pub struct LogicalNoteOccurrence {
     namespace: ProjectNamespace,
-    placement: PlacementId,
+    placement: Option<PlacementId>,
     pattern: PatternId,
     placement_pass: PlacementPass,
     transport_pass: TransportPass,
@@ -93,7 +93,7 @@ impl LogicalNoteOccurrence {
     pub const fn namespace(&self) -> ProjectNamespace {
         self.namespace
     }
-    pub const fn placement(&self) -> PlacementId {
+    pub const fn placement(&self) -> Option<PlacementId> {
         self.placement
     }
     pub const fn pattern(&self) -> PatternId {
@@ -161,6 +161,8 @@ impl LogicalNoteOccurrence {
 pub enum OccurrenceError {
     #[error("placement is missing or is not a pattern placement")]
     Placement,
+    #[error("pattern is missing")]
+    Pattern,
     #[error("note does not belong to the placed pattern")]
     NoteOwner,
     #[error("logical source belongs to another project namespace or placement source")]
@@ -207,7 +209,29 @@ impl ProjectDocument {
         }
         Ok(LogicalNoteOccurrence {
             namespace: self.data().allocation.namespace(),
-            placement,
+            placement: Some(placement),
+            pattern: pattern.id,
+            placement_pass,
+            transport_pass,
+            origin: NoteOrigin::Authored(note),
+            path: vec![],
+        })
+    }
+    /// Describe an authored note occurrence directly on an unplaced pattern.
+    pub(crate) fn pattern_note_occurrence(
+        &self,
+        pattern: PatternId,
+        note: NoteId,
+        placement_pass: PlacementPass,
+        transport_pass: TransportPass,
+    ) -> Result<LogicalNoteOccurrence, OccurrenceError> {
+        let pattern = self.direct_pattern(pattern)?;
+        if !pattern.notes.iter().any(|source| source.id == note) {
+            return Err(OccurrenceError::NoteOwner);
+        }
+        Ok(LogicalNoteOccurrence {
+            namespace: self.data().allocation.namespace(),
+            placement: None,
             pattern: pattern.id,
             placement_pass,
             transport_pass,
@@ -231,7 +255,36 @@ impl ProjectDocument {
         }
         Ok(LogicalNoteOccurrence {
             namespace: self.data().allocation.namespace(),
-            placement,
+            placement: Some(placement),
+            pattern: pattern.id,
+            placement_pass,
+            transport_pass,
+            origin: NoteOrigin::Generated {
+                host,
+                node,
+                trigger,
+            },
+            path: vec![],
+        })
+    }
+    /// Describe a generated note occurrence directly on an unplaced pattern.
+    pub(crate) fn pattern_generated_occurrence(
+        &self,
+        pattern: PatternId,
+        host: NoteHost,
+        node: NodeId,
+        trigger: LocalNoteTick,
+        placement_pass: PlacementPass,
+        transport_pass: TransportPass,
+    ) -> Result<LogicalNoteOccurrence, OccurrenceError> {
+        let pattern = self.direct_pattern(pattern)?;
+        let config = self.occurrence_node(pattern, host, node)?;
+        if !matches!(config, NoteGridConfig::Euclidean { .. }) {
+            return Err(OccurrenceError::NodeKind);
+        }
+        Ok(LogicalNoteOccurrence {
+            namespace: self.data().allocation.namespace(),
+            placement: None,
             pattern: pattern.id,
             placement_pass,
             transport_pass,
@@ -278,6 +331,32 @@ impl ProjectDocument {
             .find(|pattern| pattern.id == placement.pattern)
             .ok_or(OccurrenceError::Placement)
     }
+    fn direct_pattern(
+        &self,
+        pattern: PatternId,
+    ) -> Result<&crate::patterns::Pattern, OccurrenceError> {
+        self.data()
+            .patterns
+            .iter()
+            .find(|candidate| candidate.id == pattern)
+            .ok_or(OccurrenceError::Pattern)
+    }
+    fn occurrence_pattern_for(
+        &self,
+        placement: Option<PlacementId>,
+        pattern: PatternId,
+    ) -> Result<&crate::patterns::Pattern, OccurrenceError> {
+        match placement {
+            Some(placement) => {
+                let resolved = self.occurrence_pattern(placement)?;
+                if resolved.id != pattern {
+                    return Err(OccurrenceError::SourceContext);
+                }
+                Ok(resolved)
+            }
+            None => self.direct_pattern(pattern),
+        }
+    }
     fn occurrence_node(
         &self,
         pattern: &crate::patterns::Pattern,
@@ -308,10 +387,7 @@ impl ProjectDocument {
         if source.namespace != self.data().allocation.namespace() {
             return Err(OccurrenceError::SourceContext);
         }
-        let pattern = self.occurrence_pattern(source.placement)?;
-        if pattern.id != source.pattern {
-            return Err(OccurrenceError::SourceContext);
-        }
+        let pattern = self.occurrence_pattern_for(source.placement, source.pattern)?;
         match source.origin {
             NoteOrigin::Authored(note) => {
                 if !pattern.notes.iter().any(|candidate| candidate.id == note) {
@@ -346,7 +422,7 @@ impl ProjectDocument {
         prefix: &[EmissionStep],
         step: EmissionStep,
     ) -> Result<EmissionAction, OccurrenceError> {
-        let pattern = self.occurrence_pattern(source.placement)?;
+        let pattern = self.occurrence_pattern_for(source.placement, source.pattern)?;
         match step {
             EmissionStep::Ornament { hit, .. } => {
                 if !prefix.is_empty() {
@@ -457,7 +533,7 @@ mod random_profile_tests {
             namespace: ProjectNamespace::from_bytes([
                 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
             ]),
-            placement: PlacementId::try_from(5).unwrap(),
+            placement: Some(PlacementId::try_from(5).unwrap()),
             pattern: PatternId::try_from(6).unwrap(),
             placement_pass: PlacementPass::new(2),
             transport_pass: TransportPass::new(3),
@@ -606,7 +682,10 @@ mod random_profile_tests {
             variants.push(changed);
         }
         let mut changed = base.clone();
-        changed.placement = PlacementId::try_from((1_u64 << 63) + 5).unwrap();
+        changed.placement = Some(PlacementId::try_from((1_u64 << 63) + 5).unwrap());
+        variants.push(changed);
+        let mut changed = base.clone();
+        changed.placement = None;
         variants.push(changed);
         let mut changed = base.clone();
         changed.pattern = PatternId::try_from((1_u64 << 63) + 6).unwrap();

@@ -616,6 +616,7 @@ impl MixedOneShotAudio {
             note: self.audio.note,
             key,
             velocity,
+            articulation: crate::articulation::PreparedVoiceArticulation::NONE,
         };
         self.test_ingress.offer_mixed_phrase(
             &mut self.audio.live_minter,

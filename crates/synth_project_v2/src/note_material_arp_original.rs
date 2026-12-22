@@ -10,12 +10,10 @@ use thiserror::Error;
 use crate::{
     document::ProjectDocument,
     identity::NodeId,
-    note_clock::{ProjectClockPoint, original::ClockSamples},
+    note_clock::{PreparedProjectNoteClock, ProjectClockPoint, original::ClockSamples},
     note_generation::GeneratorWindow,
     note_grid::{ArpMilliHertz, ArpMode, ArpRate, ArpVelocity, Arpeggiator},
-    note_placement_clock::{
-        PlacementClockBinding, PlacementNoteClockError, PreparedPlacementNoteClock,
-    },
+    note_placement_clock::{NoteClockBinding, PlacementNoteClockError},
     note_random::{ArpRandomKey, NoteRandomContext},
     note_sources::{NoteSourceRecord, gated_gap},
     note_transforms::{ExecutionError, NoteMaterialCount, NoteTransformError},
@@ -66,8 +64,8 @@ pub(crate) struct ArpProcessor<'a> {
     pub document: &'a ProjectDocument,
     pub host: NoteHost,
     pub node: NodeId,
-    pub binding: PlacementClockBinding,
-    pub clock: Option<&'a PreparedPlacementNoteClock>,
+    pub binding: NoteClockBinding,
+    pub clock: Option<&'a PreparedProjectNoteClock>,
     pub random: NoteRandomContext,
 }
 
@@ -252,7 +250,6 @@ impl ArpProcessor<'_> {
         let value = self
             .clock
             .ok_or_else(|| self.error(ArpeggiatorError::Precision))?
-            .project_clock()
             .seconds_at(point)
             .map_err(|e| self.error(PlacementNoteClockError::from(e)))?;
         if !queries.record(point, value) {

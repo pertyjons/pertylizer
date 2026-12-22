@@ -6330,7 +6330,7 @@ fn logical_note_sources_keep_full_namespace_placement_passes_and_authored_identi
         .unwrap();
     assert_ne!(first, second);
     assert_eq!(first.namespace(), document.data().allocation.namespace());
-    assert_eq!(first.placement(), placement);
+    assert_eq!(first.placement(), Some(placement));
     assert_eq!(first.pattern(), pattern.id);
     assert_eq!(first.origin(), NoteOrigin::Authored(pattern.notes[0].id));
     assert!(first.path().is_empty());

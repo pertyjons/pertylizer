@@ -16,11 +16,17 @@ use super::{
     observation::ObservationMap,
     offline_export, preparation,
 };
-use crate::owned_patch::{GraphRoute, MixPolicy, VoiceOwnership, compile_route, sources};
-use std::collections::BTreeMap;
+use crate::owned_patch::{
+    GraphRoute, MixPolicy, NativeLimits, VoiceOwnership, compile_route, sources,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 use synth_core_v2::{DeviceSampleRate, MidiNote, Semitones};
 use synth_engine_v2::{
+    articulation::{
+        ArticulationError, GlideInterpolation, GlideSource, NoteArticulation,
+        PreparedVoiceArticulation, VibratoShape,
+    },
     host::{
         ConnectionGeneration, EndpointId,
         input::{InputCapacity, InputLimits, SimulatedNoteInput},
@@ -49,9 +55,16 @@ use synth_project_v2::{
         revision::{ProjectRevision, ProjectSnapshot},
     },
     automation::SongTick,
-    identity::{InstrumentId, NoteId, PatternId},
+    identity::{GraphId, InstrumentId, NoteId, PatternId},
+    note_grid::NoteGridConfig,
+    note_intervals::{NoteIntervalDisposition, NoteIntervalRelease, NoteIntervalSuppression},
+    note_script::NoteScriptDiagnostic,
+    note_transforms::NoteMaterialCount,
     notes::{ClipTick, NoteVelocity, TickSpan},
-    patterns::ClipLength,
+    occurrence::{LocalNoteTick, LogicalNoteOccurrence, NoteOrigin, TransportPass},
+    pattern_source::PatternSourceRequest,
+    patterns::{ClipLength, Pattern},
+    placement_source::NoteStreamBoundary,
     sampling::KeyRange,
 };
 
@@ -856,8 +869,47 @@ pub enum PatternUpdateClassification {
     RequiresRecompile { reason: &'static str },
 }
 
+fn referenced_note_graphs(pattern: &Pattern) -> BTreeSet<GraphId> {
+    let mut ids = BTreeSet::new();
+    if let Some(id) = pattern.note_graph {
+        ids.insert(id);
+    }
+    for note in &pattern.notes {
+        if let Some(id) = note.note_graph {
+            ids.insert(id);
+        }
+    }
+    ids
+}
+
+fn pattern_is_pass_varying(snapshot: &ProjectSnapshot, pattern_id: PatternId) -> bool {
+    let data = snapshot.document().data();
+    let Some(pattern) = data.patterns.iter().find(|p| p.id == pattern_id) else {
+        return false;
+    };
+    if pattern.notes.iter().any(|note| {
+        note.expression
+            .as_ref()
+            .is_some_and(|expr| expr.probability.is_some())
+    }) {
+        return true;
+    }
+    let graphs = referenced_note_graphs(pattern);
+    for graph_id in graphs {
+        if let Some(graph) = data.note_graphs.iter().find(|g| g.id == graph_id)
+            && graph
+                .nodes
+                .iter()
+                .any(|node| matches!(node.config, NoteGridConfig::Script { .. }))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// Classify whether a transition from `before` to `after` is editor-only (no clock reset),
-/// a live note edit, or requires recompiling the playing pattern loop.
+/// a live note/Note Grid edit, or requires recompiling the playing pattern loop.
 #[must_use]
 pub fn classify_pattern_update(
     before: &ProjectSnapshot,
@@ -1038,8 +1090,9 @@ fn classify_update(
     }
     // Compare every document field consumed by `GraphRoute::Audition` compilation,
     // including the master bus (`master.volume`, `master.effects`, `master.effect_order`).
-    // Tracks, return buses, placements, note_graphs, and arrangement automation are outside
-    // single-instrument pattern audition and are excluded from this check.
+    // Referenced `note_graphs` are checked below so live Note Grid edits hot-update mid-pass
+    // without resetting the loop clock. Tracks, return buses, placements, unrelated note
+    // graphs, and arrangement automation are outside single-instrument pattern audition.
     if old_doc.seed != new_doc.seed
         || old_doc.default_glide != new_doc.default_glide
         || old_doc.default_tuning != new_doc.default_tuning
@@ -1062,15 +1115,26 @@ fn classify_update(
             reason: "playing pattern removed",
         };
     };
-    if old_pat.length == new_pat.length
-        && old_pat.notes == new_pat.notes
-        && old_pat.note_order == new_pat.note_order
+    let length_changed = old_pat.length != new_pat.length;
+    if length_changed
+        || old_pat.notes != new_pat.notes
+        || old_pat.note_order != new_pat.note_order
+        || old_pat.note_graph != new_pat.note_graph
     {
-        return PatternUpdateClassification::EditorOnly;
+        return PatternUpdateClassification::PatternNotesChanged { length_changed };
     }
-    PatternUpdateClassification::PatternNotesChanged {
-        length_changed: old_pat.length != new_pat.length,
+    let mut referenced = referenced_note_graphs(old_pat);
+    referenced.extend(referenced_note_graphs(new_pat));
+    for graph_id in referenced {
+        let old_graph = old_doc.note_graphs.iter().find(|g| g.id == graph_id);
+        let new_graph = new_doc.note_graphs.iter().find(|g| g.id == graph_id);
+        if old_graph != new_graph {
+            return PatternUpdateClassification::PatternNotesChanged {
+                length_changed: false,
+            };
+        }
     }
+    PatternUpdateClassification::EditorOnly
 }
 
 /// Temporary note overlay layered over pattern playback before atomic project commit.
@@ -1081,6 +1145,51 @@ pub struct OverlayNote {
     pub duration: TickSpan,
     pub pitch: MidiNote,
     pub velocity: NoteVelocity,
+}
+
+/// Typed reason why a note interval's per-note articulation (`glide` or `vibrato`) could
+/// not be realized. When this diagnostic is emitted, the affected note interval is omitted
+/// from playback rather than silently stripping its authored glide or vibrato.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ArticulationRejectionReason {
+    GlideSourcePitchOutOfRange,
+    GlideOffsetOutOfRange,
+    GlideDurationOutOfRange,
+    VibratoDepthOutOfRange,
+    VibratoRateOutOfRange,
+    VibratoFadeOutOfRange,
+    UnpitchedGlideSource,
+    InvalidGlideFrequencies,
+    DurationFrameOverflow,
+    QuantityOutOfDomain,
+}
+
+impl ArticulationRejectionReason {
+    fn from_mapping_error(error: &sources::ArticulationMappingError) -> Self {
+        match error {
+            sources::ArticulationMappingError::PlacementGlidePitchOutOfRange
+            | sources::ArticulationMappingError::InstrumentGlidePitchOutOfRange => {
+                Self::GlideSourcePitchOutOfRange
+            }
+            sources::ArticulationMappingError::Quantity(_) => Self::QuantityOutOfDomain,
+            sources::ArticulationMappingError::Articulation(err) => {
+                Self::from_articulation_error(*err)
+            }
+        }
+    }
+
+    fn from_articulation_error(error: ArticulationError) -> Self {
+        match error {
+            ArticulationError::GlideOffsetOutOfRange { .. } => Self::GlideOffsetOutOfRange,
+            ArticulationError::GlideDurationOutOfRange { .. } => Self::GlideDurationOutOfRange,
+            ArticulationError::VibratoDepthOutOfRange { .. } => Self::VibratoDepthOutOfRange,
+            ArticulationError::VibratoRateOutOfRange { .. } => Self::VibratoRateOutOfRange,
+            ArticulationError::VibratoFadeOutOfRange { .. } => Self::VibratoFadeOutOfRange,
+            ArticulationError::UnpitchedGlideSource => Self::UnpitchedGlideSource,
+            ArticulationError::InvalidGlideFrequencies => Self::InvalidGlideFrequencies,
+            ArticulationError::DurationFrameOverflow => Self::DurationFrameOverflow,
+        }
+    }
 }
 
 /// Non-fatal playback diagnostic surfaced without mutating authored project notes.
@@ -1097,10 +1206,10 @@ pub enum PatternPlaybackDiagnostic {
         start: ClipTick,
         end: ClipTick,
     },
-    /// Authored note had `duration: None`; resolved to the loop release boundary per
-    /// canonical `NoteIntervalRelease::UntilBoundary` semantics.
+    /// Authored or generated note had `duration: None`; resolved to the loop release boundary
+    /// per canonical `NoteIntervalRelease::UntilBoundary` semantics.
     ImplicitDurationUntilLoopEnd {
-        note: NoteId,
+        note: Option<NoteId>,
         end: ClipTick,
     },
     OutsideLoopWindow {
@@ -1131,9 +1240,32 @@ pub enum PatternPlaybackDiagnostic {
         gap_frames: FrameCount,
         across_wrap: bool,
     },
-    UnsupportedRichField {
-        note: NoteId,
-        field: &'static str,
+    /// A note or ornament hit was rejected at the canonical note-stream domain boundary
+    /// (for example, a lead-in grace hit before tick 0 or an onset past pattern end).
+    NoteStreamRejected {
+        note: Option<NoteId>,
+        tick: LocalNoteTick,
+        boundary: NoteStreamBoundary,
+    },
+    /// Diagnostic surfaced by a portable Note Grid Script node during pattern preparation.
+    ScriptDiagnostic(NoteScriptDiagnostic),
+    /// One or more notes were dropped by a Note Grid Script node during pattern preparation.
+    ScriptRejections {
+        count: NoteMaterialCount,
+    },
+    /// Re-preparing a pass-varying pattern schedule at a loop wrap boundary failed; the
+    /// pattern portion of that pass was muted while live monitoring and overlays continued.
+    PassPreparationFailed {
+        pass: LoopPassIndex,
+        message: String,
+    },
+    /// Per-note articulation (`glide` or `vibrato`) could not be realized for this note
+    /// (for example, a `GlideFrom::Pitch` source transposed outside MIDI `0..=127`).
+    /// The affected note interval is omitted from playback rather than silently dropping
+    /// its authored glide or vibrato.
+    InvalidArticulation {
+        note: Option<NoteId>,
+        reason: ArticulationRejectionReason,
     },
 }
 
@@ -1217,20 +1349,23 @@ pub struct PatternLoopProgress {
     pub audible: Option<LoopPosition>,
     pub wraps_completed: LoopWrapCount,
     pub event_diagnostics: Vec<LoopEventDiagnostic>,
+    /// Non-fatal schedule diagnostics generated during pass-boundary re-preparation.
+    pub pass_diagnostics: Vec<PatternPlaybackDiagnostic>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 struct CompiledInterval {
-    note_id: Option<NoteId>,
+    occurrence: Option<LogicalNoteOccurrence>,
     overlay_id: Option<OverlayTakeId>,
     mapped_key: MidiNote,
     start_frame: FrameCount,
     end_frame: FrameCount,
     velocity: MidiVelocityByte,
+    articulation: NoteArticulation,
     tie_order: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct ScheduledEdge {
     frame: FrameCount,
     is_note_on: bool,
@@ -1238,30 +1373,72 @@ struct ScheduledEdge {
     start_frame: FrameCount,
     end_frame: FrameCount,
     velocity: MidiVelocityByte,
+    articulation: NoteArticulation,
     tie_order: usize,
+}
+
+/// Canonical bitwise fingerprint of [`NoteArticulation`] for deterministic change comparison.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct ArticulationKey {
+    legato: bool,
+    glide: Option<(u8, u32, u32, u8)>,
+    vibrato: Option<(u32, u32, u32, u8)>,
+}
+
+impl ArticulationKey {
+    fn from_articulation(articulation: NoteArticulation) -> Self {
+        let glide = articulation.glide.map(|g| {
+            let (kind, from_bits) = match g.from() {
+                GlideSource::Relative(st) => (0u8, canonical_f32_bits(st.as_f32())),
+                GlideSource::Key(key) => (1u8, u32::from(key.as_u8())),
+            };
+            let interp = match g.interpolation() {
+                GlideInterpolation::Continuous => 0u8,
+                GlideInterpolation::Stepped => 1u8,
+            };
+            (
+                kind,
+                from_bits,
+                canonical_f32_bits(g.duration().as_f32()),
+                interp,
+            )
+        });
+        let vibrato = articulation.vibrato.map(|v| {
+            let shape = match v.shape() {
+                VibratoShape::Sine => 0u8,
+                VibratoShape::Triangle => 1u8,
+                VibratoShape::Square => 2u8,
+                VibratoShape::Saw => 3u8,
+            };
+            (
+                canonical_f32_bits(v.depth().as_f32()),
+                canonical_f32_bits(v.rate().as_f32()),
+                canonical_f32_bits(v.fade_in().as_f32()),
+                shape,
+            )
+        });
+        Self {
+            legato: articulation.legato,
+            glide,
+            vibrato,
+        }
+    }
+}
+
+fn canonical_f32_bits(value: f32) -> u32 {
+    if value == 0.0 {
+        0.0f32.to_bits()
+    } else {
+        value.to_bits()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SoundingSeqNote {
+    onset_id: AuditionId,
     mapped_key: MidiNote,
     start_frame: FrameCount,
     end_frame: FrameCount,
-}
-
-#[derive(Debug, Clone)]
-struct AuthoredPatternNote {
-    id: NoteId,
-    start: ClipTick,
-    duration: Option<TickSpan>,
-    pitch: MidiNote,
-    velocity: NoteVelocity,
-    has_legato: bool,
-    has_glide: bool,
-    has_vibrato: bool,
-    has_note_graph: bool,
-    has_ornament: bool,
-    has_unsupported_expression: bool,
-    order_rank: usize,
 }
 
 struct CompiledSchedule {
@@ -1278,12 +1455,13 @@ struct PendingOutcome {
 }
 
 enum QueueOutcome {
-    Queued,
+    Queued(AuditionId),
     Capacity,
 }
 
 /// Shared project-tempo pattern loop player with live monitoring, mid-pass splicing,
-/// temporary take overlays, and exact authored retrigger timing.
+/// temporary take overlays, canonical Note Grid / ornament / expression evaluation,
+/// and exact authored retrigger timing.
 ///
 /// Cold producer-thread owner only; never call on the hardware audio callback thread.
 #[must_use]
@@ -1291,13 +1469,16 @@ pub struct PatternLoopPlayback {
     stream: LiveInputStream,
     plan: CompiledPlan,
     host: HostProfile,
+    limits: NativeLimits,
     observation: ObservationMap,
     observers: Option<ObservationSubscriptions>,
-    snapshot_revision: ProjectRevision,
+    snapshot: ProjectSnapshot,
     pattern: PatternId,
     instrument: InstrumentId,
     clock: LoopClock,
     tracks_full_pattern: bool,
+    pass_varying: bool,
+    prepared_pass: LoopPassIndex,
     range: KeyRange,
     transpose: Semitones,
     tuning: synth_engine_v2::tuning::PreparedTuning,
@@ -1310,9 +1491,8 @@ pub struct PatternLoopPlayback {
     seq_serial: EventSerial,
     monitor_serial: EventSerial,
     pending_outcomes: Vec<PendingOutcome>,
-    pending_seq_releases: Vec<MidiNote>,
+    pending_seq_releases: Vec<(MidiNote, AuditionId)>,
     pending_monitor_releases: Vec<MidiNote>,
-    pattern_notes: Vec<AuthoredPatternNote>,
     overlays: BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
     intervals: Vec<CompiledInterval>,
     edges: Vec<ScheduledEdge>,
@@ -1353,47 +1533,25 @@ fn mapped_key_for_note(
     Ok(mapped)
 }
 
-fn extract_pattern_notes(
+fn pattern_length_of(
     snapshot: &ProjectSnapshot,
     pattern_id: PatternId,
-) -> Result<(ClipLength, Vec<AuthoredPatternNote>), JobError> {
-    let pattern = snapshot
+) -> Result<ClipLength, JobError> {
+    snapshot
         .document()
         .data()
         .patterns
         .iter()
         .find(|p| p.id == pattern_id)
-        .ok_or_else(|| preparation(format!("Unknown pattern {}", pattern_id.as_u64())))?;
-    let mut rank_by_id: BTreeMap<NoteId, usize> = BTreeMap::new();
-    for (rank, &id) in pattern.note_order.iter().enumerate() {
-        rank_by_id.insert(id, rank);
+        .map(|p| p.length)
+        .ok_or_else(|| preparation(format!("Unknown pattern {}", pattern_id.as_u64())))
+}
+
+fn origin_note_id(origin: NoteOrigin) -> Option<NoteId> {
+    match origin {
+        NoteOrigin::Authored(id) => Some(id),
+        NoteOrigin::Generated { .. } => None,
     }
-    let mut notes = Vec::with_capacity(pattern.notes.len());
-    for note in &pattern.notes {
-        let has_vibrato = note
-            .expression
-            .as_ref()
-            .is_some_and(|expr| expr.vibrato.is_some());
-        let has_unsupported_expression = note.expression.as_ref().is_some_and(|expr| {
-            expr.accent.is_some() || expr.gate.is_some() || expr.ghost || expr.probability.is_some()
-        });
-        notes.push(AuthoredPatternNote {
-            id: note.id,
-            start: note.start,
-            duration: note.duration,
-            pitch: note.pitch,
-            velocity: note.velocity,
-            has_legato: note.legato,
-            has_glide: note.glide.is_some(),
-            has_vibrato,
-            has_note_graph: note.note_graph.is_some(),
-            has_ornament: note.ornament.is_some(),
-            has_unsupported_expression,
-            order_rank: rank_by_id.get(&note.id).copied().unwrap_or(usize::MAX),
-        });
-    }
-    notes.sort_by_key(|n| (n.start, n.order_rank, n.id));
-    Ok((pattern.length, notes))
 }
 
 impl PatternLoopPlayback {
@@ -1426,7 +1584,7 @@ impl PatternLoopPlayback {
         window: Option<PatternLoopWindow>,
         controls: CutoffControls,
     ) -> Result<Self, JobError> {
-        let (pattern_length, pattern_notes) = extract_pattern_notes(snapshot, pattern)?;
+        let pattern_length = pattern_length_of(snapshot, pattern)?;
         let (resolved_window, tracks_full_pattern) = match window {
             Some(explicit) => (explicit, false),
             None => (PatternLoopWindow::full_pattern(pattern_length), true),
@@ -1567,17 +1725,21 @@ impl PatternLoopPlayback {
 
         let quota_cap =
             usize::try_from(LIVE_EVENT_QUOTA.get()).map_err(|_| JobError::Limit("event quota"))?;
+        let pass_varying = pattern_is_pass_varying(snapshot, pattern);
         let mut player = Self {
             stream,
             plan,
             host,
+            limits,
             observation,
             observers: None,
-            snapshot_revision: snapshot.revision(),
+            snapshot: snapshot.clone(),
             pattern,
             instrument,
             clock,
             tracks_full_pattern,
+            pass_varying,
+            prepared_pass: LoopPassIndex::ZERO,
             range,
             transpose,
             tuning,
@@ -1592,7 +1754,6 @@ impl PatternLoopPlayback {
             pending_outcomes: Vec::with_capacity(quota_cap),
             pending_seq_releases: Vec::new(),
             pending_monitor_releases: Vec::new(),
-            pattern_notes,
             overlays: BTreeMap::new(),
             intervals: Vec::new(),
             edges: Vec::new(),
@@ -1603,13 +1764,14 @@ impl PatternLoopPlayback {
             playing: true,
             faulted: false,
         };
-        let initial = player.build_schedule(&player.pattern_notes, &player.overlays)?;
+        let initial =
+            player.build_schedule(&player.snapshot, LoopPassIndex::ZERO, &player.overlays)?;
         player.install_schedule(initial);
         Ok(player)
     }
 
     pub const fn snapshot_revision(&self) -> ProjectRevision {
-        self.snapshot_revision
+        self.snapshot.revision()
     }
 
     pub const fn pattern(&self) -> PatternId {
@@ -1749,7 +1911,7 @@ impl PatternLoopPlayback {
         after: &ProjectSnapshot,
         instrument_updates: InstrumentUpdates,
     ) -> Result<PatternUpdateReport, JobError> {
-        if before.revision() != self.snapshot_revision {
+        if before.revision() != self.snapshot.revision() {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
             ));
@@ -1762,7 +1924,7 @@ impl PatternLoopPlayback {
             instrument_updates,
         ) {
             PatternUpdateClassification::EditorOnly => {
-                self.snapshot_revision = after.revision();
+                self.snapshot = after.clone();
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::EditorOnlyNoOp,
                     deadlines: Vec::new(),
@@ -1784,15 +1946,15 @@ impl PatternLoopPlayback {
                         diagnostics: self.diagnostics.clone(),
                     });
                 }
-                let (_, new_notes) = extract_pattern_notes(after, self.pattern)?;
-                let schedule = self.build_schedule(&new_notes, &self.overlays)?;
-                let producer_frame = self.clock.producer_position()?.frame_in_pass;
+                let producer = self.clock.producer_position()?;
+                let schedule = self.build_schedule(after, producer.pass, &self.overlays)?;
                 let deadlines =
-                    self.compute_added_note_deadlines(&new_notes, &schedule.intervals, false)?;
-                self.snapshot_revision = after.revision();
-                self.pattern_notes = new_notes;
+                    self.compute_added_note_deadlines(producer.pass, &schedule.intervals, false)?;
+                self.snapshot = after.clone();
+                self.pass_varying = pattern_is_pass_varying(after, self.pattern);
+                self.prepared_pass = producer.pass;
                 self.install_schedule(schedule);
-                self.reconcile_sounding_after_schedule_change(producer_frame)?;
+                self.reconcile_sounding_after_schedule_change(producer.frame_in_pass)?;
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::AppliedMidPass,
                     deadlines,
@@ -1812,7 +1974,7 @@ impl PatternLoopPlayback {
         projection: &OwnedLoopNoteProjection,
         limits: RecordingLimits,
     ) -> Result<(LoopCommitPreview, OverlayUpdateReport), JobError> {
-        if draft.base.revision() != self.snapshot_revision || draft.pattern != self.pattern {
+        if draft.base.revision() != self.snapshot.revision() || draft.pattern != self.pattern {
             return Err(preparation("Take target or base revision changed"));
         }
         if draft.mode != NoteCommitMode::Overdub || draft.recovery.is_some() {
@@ -1851,8 +2013,12 @@ impl PatternLoopPlayback {
     ) -> Result<OverlayUpdateReport, JobError> {
         let mut candidate_overlays = self.overlays.clone();
         candidate_overlays.insert(id, notes);
-        let schedule = self.build_schedule(&self.pattern_notes, &candidate_overlays)?;
-        let producer_frame = self.clock.producer_position()?.frame_in_pass;
+        let producer = self.clock.producer_position()?;
+        let schedule = self.build_schedule_preserving_overlay_continuity(
+            &self.snapshot,
+            producer.pass,
+            &candidate_overlays,
+        )?;
         let mut deadlines = Vec::new();
         for interval in &schedule.intervals {
             if interval.overlay_id == Some(id) {
@@ -1860,8 +2026,9 @@ impl PatternLoopPlayback {
             }
         }
         self.overlays = candidate_overlays;
+        self.prepared_pass = producer.pass;
         self.install_schedule(schedule);
-        self.reconcile_sounding_after_schedule_change(producer_frame)?;
+        self.reconcile_sounding_after_schedule_change(producer.frame_in_pass)?;
         Ok(OverlayUpdateReport {
             deadlines,
             diagnostics: self.diagnostics.clone(),
@@ -1875,11 +2042,16 @@ impl PatternLoopPlayback {
         }
         let mut candidate_overlays = self.overlays.clone();
         candidate_overlays.remove(&id);
-        let schedule = self.build_schedule(&self.pattern_notes, &candidate_overlays)?;
-        let producer_frame = self.clock.producer_position()?.frame_in_pass;
+        let producer = self.clock.producer_position()?;
+        let schedule = self.build_schedule_preserving_overlay_continuity(
+            &self.snapshot,
+            producer.pass,
+            &candidate_overlays,
+        )?;
         self.overlays = candidate_overlays;
+        self.prepared_pass = producer.pass;
         self.install_schedule(schedule);
-        self.reconcile_sounding_after_schedule_change(producer_frame)?;
+        self.reconcile_sounding_after_schedule_change(producer.frame_in_pass)?;
         Ok(())
     }
 
@@ -1892,7 +2064,7 @@ impl PatternLoopPlayback {
         after: &ProjectSnapshot,
         removed_overlay: OverlayTakeId,
     ) -> Result<PatternUpdateReport, JobError> {
-        if before.revision() != self.snapshot_revision {
+        if before.revision() != self.snapshot.revision() {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
             ));
@@ -1906,12 +2078,17 @@ impl PatternLoopPlayback {
             PatternUpdateClassification::EditorOnly => {
                 let mut candidate_overlays = self.overlays.clone();
                 candidate_overlays.remove(&removed_overlay);
-                let schedule = self.build_schedule(&self.pattern_notes, &candidate_overlays)?;
-                let producer_frame = self.clock.producer_position()?.frame_in_pass;
-                self.snapshot_revision = after.revision();
+                let producer = self.clock.producer_position()?;
+                let schedule = self.build_schedule_preserving_overlay_continuity(
+                    after,
+                    producer.pass,
+                    &candidate_overlays,
+                )?;
+                self.snapshot = after.clone();
                 self.overlays = candidate_overlays;
+                self.prepared_pass = producer.pass;
                 self.install_schedule(schedule);
-                self.reconcile_sounding_after_schedule_change(producer_frame)?;
+                self.reconcile_sounding_after_schedule_change(producer.frame_in_pass)?;
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::EditorOnlyNoOp,
                     deadlines: Vec::new(),
@@ -1928,18 +2105,18 @@ impl PatternLoopPlayback {
                         diagnostics: self.diagnostics.clone(),
                     });
                 }
-                let (_, new_notes) = extract_pattern_notes(after, self.pattern)?;
                 let mut candidate_overlays = self.overlays.clone();
                 candidate_overlays.remove(&removed_overlay);
-                let schedule = self.build_schedule(&new_notes, &candidate_overlays)?;
-                let producer_frame = self.clock.producer_position()?.frame_in_pass;
+                let producer = self.clock.producer_position()?;
+                let schedule = self.build_schedule(after, producer.pass, &candidate_overlays)?;
                 let deadlines =
-                    self.compute_added_note_deadlines(&new_notes, &schedule.intervals, true)?;
-                self.snapshot_revision = after.revision();
+                    self.compute_added_note_deadlines(producer.pass, &schedule.intervals, true)?;
+                self.snapshot = after.clone();
+                self.pass_varying = pattern_is_pass_varying(after, self.pattern);
+                self.prepared_pass = producer.pass;
                 self.overlays = candidate_overlays;
-                self.pattern_notes = new_notes;
                 self.install_schedule(schedule);
-                self.reconcile_sounding_after_schedule_change(producer_frame)?;
+                self.reconcile_sounding_after_schedule_change(producer.frame_in_pass)?;
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::AppliedMidPass,
                     deadlines,
@@ -2010,7 +2187,7 @@ impl PatternLoopPlayback {
         };
         let at = self.stream.clock();
         match self.try_queue_monitor(at, [0x90, mapped.as_u8(), vel_byte.as_u8()], mapped) {
-            Ok(QueueOutcome::Queued) => {
+            Ok(QueueOutcome::Queued(_)) => {
                 *self.active_monitor.entry(mapped).or_insert(0) += 1;
                 MonitorDispatchOutcome::Queued
             }
@@ -2041,7 +2218,7 @@ impl PatternLoopPlayback {
         }
         let at = self.stream.clock();
         match self.try_queue_monitor(at, [0x80, mapped.as_u8(), 0], mapped) {
-            Ok(QueueOutcome::Queued) => {
+            Ok(QueueOutcome::Queued(_)) => {
                 if let Some(count) = self.active_monitor.get_mut(&mapped) {
                     *count = count.saturating_sub(1);
                     if *count == 0 {
@@ -2108,11 +2285,31 @@ impl PatternLoopPlayback {
         let mut offset = 0usize;
         let mut wraps_completed = LoopWrapCount::ZERO;
         let mut event_diagnostics = Vec::new();
+        let mut pass_diagnostics = Vec::new();
         let loop_len = self.clock.loop_frames();
 
         while offset < total_frames {
             let remaining = total_frames - offset;
             let producer = self.clock.producer_position()?;
+            if self.playing && self.pass_varying && producer.pass != self.prepared_pass {
+                match self.build_schedule(&self.snapshot, producer.pass, &self.overlays) {
+                    Ok(next_schedule) => {
+                        self.install_schedule(next_schedule);
+                        self.prepared_pass = producer.pass;
+                    }
+                    Err(error) => {
+                        let diag = PatternPlaybackDiagnostic::PassPreparationFailed {
+                            pass: producer.pass,
+                            message: error.to_string(),
+                        };
+                        let fallback =
+                            self.build_overlay_only_schedule(&self.overlays, diag.clone())?;
+                        self.install_schedule(fallback);
+                        self.prepared_pass = producer.pass;
+                        pass_diagnostics.push(diag);
+                    }
+                }
+            }
             let frame_in_pass = producer.frame_in_pass;
             let until_wrap =
                 usize::try_from(loop_len.as_u64().saturating_sub(frame_in_pass.as_u64()))
@@ -2218,10 +2415,12 @@ impl PatternLoopPlayback {
                             at,
                             [0x90, edge.mapped_key.as_u8(), edge.velocity.as_u8()],
                             edge.mapped_key,
+                            edge.articulation,
                         )? {
-                            QueueOutcome::Queued => {
+                            QueueOutcome::Queued(onset_id) => {
                                 queued_this_chunk += 1;
                                 self.sounding_seq.push(SoundingSeqNote {
+                                    onset_id,
                                     mapped_key: edge.mapped_key,
                                     start_frame: edge.start_frame,
                                     end_frame: edge.end_frame,
@@ -2240,9 +2439,10 @@ impl PatternLoopPlayback {
                             && active.start_frame == edge.start_frame
                             && active.end_frame == edge.end_frame
                     }) {
+                        let onset_id = self.sounding_seq[pos].onset_id;
                         if queued_this_chunk >= available_entries {
                             self.sounding_seq.swap_remove(pos);
-                            self.pending_seq_releases.push(edge.mapped_key);
+                            self.pending_seq_releases.push((edge.mapped_key, onset_id));
                             event_diagnostics.push(LoopEventDiagnostic {
                                 source: LoopEventSource::Sequencer,
                                 key: edge.mapped_key,
@@ -2250,18 +2450,14 @@ impl PatternLoopPlayback {
                             });
                             continue;
                         }
-                        match self.try_queue_seq(
-                            at,
-                            [0x80, edge.mapped_key.as_u8(), 0],
-                            edge.mapped_key,
-                        )? {
-                            QueueOutcome::Queued => {
+                        match self.try_queue_seq_release(at, edge.mapped_key, onset_id)? {
+                            QueueOutcome::Queued(_) => {
                                 self.sounding_seq.swap_remove(pos);
                                 queued_this_chunk += 1;
                             }
                             QueueOutcome::Capacity => {
                                 self.sounding_seq.swap_remove(pos);
-                                self.pending_seq_releases.push(edge.mapped_key);
+                                self.pending_seq_releases.push((edge.mapped_key, onset_id));
                                 event_diagnostics.push(LoopEventDiagnostic {
                                     source: LoopEventSource::Sequencer,
                                     key: edge.mapped_key,
@@ -2309,6 +2505,7 @@ impl PatternLoopPlayback {
             audible: self.clock.audible_position()?,
             wraps_completed,
             event_diagnostics,
+            pass_diagnostics,
         })
     }
 
@@ -2349,11 +2546,12 @@ impl PatternLoopPlayback {
         at: SampleTime,
         bytes: [u8; 3],
         key: MidiNote,
+        articulation: NoteArticulation,
     ) -> Result<QueueOutcome, JobError> {
         let next = self.seq_serial.next()?;
         let id = AuditionId::new(self.seq_source, next.as_u64()).map_err(rendering)?;
         let input = Midi1Input::from_bytes(bytes).map_err(rendering)?;
-        match self.stream.queue(id, at, input) {
+        match self.stream.queue_articulated(id, at, input, articulation) {
             Ok(()) => {
                 self.seq_serial = next;
                 self.pending_outcomes.push(PendingOutcome {
@@ -2361,7 +2559,31 @@ impl PatternLoopPlayback {
                     source: LoopEventSource::Sequencer,
                     key,
                 });
-                Ok(QueueOutcome::Queued)
+                Ok(QueueOutcome::Queued(id))
+            }
+            Err(LiveInputError::Capacity) => Ok(QueueOutcome::Capacity),
+            Err(error) => Err(rendering(error)),
+        }
+    }
+
+    fn try_queue_seq_release(
+        &mut self,
+        at: SampleTime,
+        key: MidiNote,
+        target_onset: AuditionId,
+    ) -> Result<QueueOutcome, JobError> {
+        let next = self.seq_serial.next()?;
+        let id = AuditionId::new(self.seq_source, next.as_u64()).map_err(rendering)?;
+        let input = Midi1Input::from_bytes([0x80, key.as_u8(), 0]).map_err(rendering)?;
+        match self.stream.queue_release_for(id, at, input, target_onset) {
+            Ok(()) => {
+                self.seq_serial = next;
+                self.pending_outcomes.push(PendingOutcome {
+                    id,
+                    source: LoopEventSource::Sequencer,
+                    key,
+                });
+                Ok(QueueOutcome::Queued(id))
             }
             Err(LiveInputError::Capacity) => Ok(QueueOutcome::Capacity),
             Err(error) => Err(rendering(error)),
@@ -2385,7 +2607,7 @@ impl PatternLoopPlayback {
                     source: LoopEventSource::Monitor,
                     key,
                 });
-                Ok(QueueOutcome::Queued)
+                Ok(QueueOutcome::Queued(id))
             }
             Err(LiveInputError::Capacity) => Ok(QueueOutcome::Capacity),
             Err(error) => Err(rendering(error)),
@@ -2394,9 +2616,9 @@ impl PatternLoopPlayback {
 
     fn flush_pending_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
         let mut seq_error = None;
-        while let Some(&key) = self.pending_seq_releases.last() {
-            match self.try_queue_seq(at, [0x80, key.as_u8(), 0], key) {
-                Ok(QueueOutcome::Queued) => {
+        while let Some(&(key, onset_id)) = self.pending_seq_releases.last() {
+            match self.try_queue_seq_release(at, key, onset_id) {
+                Ok(QueueOutcome::Queued(_)) => {
                     let _ = self.pending_seq_releases.pop();
                 }
                 Ok(QueueOutcome::Capacity) => break,
@@ -2409,7 +2631,7 @@ impl PatternLoopPlayback {
         let mut mon_error = None;
         while let Some(&key) = self.pending_monitor_releases.last() {
             match self.try_queue_monitor(at, [0x80, key.as_u8(), 0], key) {
-                Ok(QueueOutcome::Queued) => {
+                Ok(QueueOutcome::Queued(_)) => {
                     let _ = self.pending_monitor_releases.pop();
                 }
                 Ok(QueueOutcome::Capacity) => break,
@@ -2427,7 +2649,8 @@ impl PatternLoopPlayback {
 
     fn queue_all_sequenced_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
         for note in self.sounding_seq.drain(..) {
-            self.pending_seq_releases.push(note.mapped_key);
+            self.pending_seq_releases
+                .push((note.mapped_key, note.onset_id));
         }
         self.flush_pending_releases(at)
     }
@@ -2471,17 +2694,53 @@ impl PatternLoopPlayback {
 
     fn compute_added_note_deadlines(
         &self,
-        new_notes: &[AuthoredPatternNote],
+        pass: LoopPassIndex,
         new_intervals: &[CompiledInterval],
         check_adopted_overlay: bool,
     ) -> Result<Vec<RenderDeadlineCheck>, JobError> {
-        let mut old_by_id: BTreeMap<NoteId, &AuthoredPatternNote> = BTreeMap::new();
-        for note in &self.pattern_notes {
-            old_by_id.insert(note.id, note);
+        // When a pass-varying edit lands right after a wrap before `render` rebuilds the
+        // new pass, build the baseline from `self.snapshot` at the SAME `pass` so pass-to-pass
+        // random/script differences never masquerade as edit-added onsets. If the old snapshot
+        // fails to prepare on `pass`, fall back to an empty baseline so repairing edits succeed.
+        let same_pass_baseline = if self.pass_varying && self.prepared_pass != pass {
+            Some(
+                self.build_schedule(&self.snapshot, pass, &BTreeMap::new())
+                    .map(|schedule| schedule.intervals)
+                    .unwrap_or_default(),
+            )
+        } else {
+            None
+        };
+        let baseline_intervals = same_pass_baseline.as_deref().unwrap_or(&self.intervals);
+        #[derive(PartialEq, Eq, PartialOrd, Ord)]
+        struct OnsetKey<'a> {
+            identity: Option<(NoteOrigin, &'a [synth_project_v2::occurrence::EmissionStep])>,
+            mapped_key: MidiNote,
+            start_frame: FrameCount,
+            velocity: MidiVelocityByte,
+            articulation: ArticulationKey,
         }
-        let mut new_by_id: BTreeMap<NoteId, &AuthoredPatternNote> = BTreeMap::new();
-        for note in new_notes {
-            new_by_id.insert(note.id, note);
+        // Key by pass-independent logical identity `(origin, path)` so non-pass-varying hot
+        // edits on later passes never treat unchanged notes as newly added just because
+        // `LogicalNoteOccurrence::transport_pass` advanced across wraps.
+        let mut old_onsets: BTreeMap<OnsetKey<'_>, usize> = BTreeMap::new();
+        for interval in baseline_intervals {
+            if interval.overlay_id.is_some() {
+                continue;
+            }
+            let identity = interval
+                .occurrence
+                .as_ref()
+                .map(|occ| (occ.origin(), occ.path()));
+            *old_onsets
+                .entry(OnsetKey {
+                    identity,
+                    mapped_key: interval.mapped_key,
+                    start_frame: interval.start_frame,
+                    velocity: interval.velocity,
+                    articulation: ArticulationKey::from_articulation(interval.articulation),
+                })
+                .or_insert(0) += 1;
         }
         let mut adoptable: BTreeMap<(MidiNote, FrameCount, FrameCount), usize> = BTreeMap::new();
         if check_adopted_overlay {
@@ -2494,16 +2753,24 @@ impl PatternLoopPlayback {
         let producer = self.clock.producer_position()?;
         let mut deadlines = Vec::new();
         for interval in new_intervals {
-            let Some(note_id) = interval.note_id else {
+            if interval.overlay_id.is_some() {
                 continue;
+            }
+            let identity = interval
+                .occurrence
+                .as_ref()
+                .map(|occ| (occ.origin(), occ.path()));
+            let onset_key = OnsetKey {
+                identity,
+                mapped_key: interval.mapped_key,
+                start_frame: interval.start_frame,
+                velocity: interval.velocity,
+                articulation: ArticulationKey::from_articulation(interval.articulation),
             };
-            let Some(note) = new_by_id.get(&note_id) else {
-                continue;
-            };
-            let changed_onset = old_by_id.get(&note_id).is_none_or(|old| {
-                old.start != note.start || old.pitch != note.pitch || old.velocity != note.velocity
-            });
-            if !changed_onset {
+            if let Some(count) = old_onsets.get_mut(&onset_key)
+                && *count > 0
+            {
+                *count -= 1;
                 continue;
             }
             if check_adopted_overlay
@@ -2551,143 +2818,244 @@ impl PatternLoopPlayback {
                 *count -= 1;
                 retained.push(active);
             } else {
-                self.pending_seq_releases.push(active.mapped_key);
+                self.pending_seq_releases
+                    .push((active.mapped_key, active.onset_id));
             }
         }
         self.sounding_seq = retained;
         self.flush_pending_releases(self.stream.clock())
     }
 
+    fn build_schedule_preserving_overlay_continuity(
+        &self,
+        snapshot: &ProjectSnapshot,
+        pass: LoopPassIndex,
+        overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
+    ) -> Result<CompiledSchedule, JobError> {
+        match self.build_schedule(snapshot, pass, overlays) {
+            Ok(schedule) => Ok(schedule),
+            Err(error) => self.build_overlay_only_schedule(
+                overlays,
+                PatternPlaybackDiagnostic::PassPreparationFailed {
+                    pass,
+                    message: error.to_string(),
+                },
+            ),
+        }
+    }
+
+    fn build_overlay_only_schedule(
+        &self,
+        overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
+        pass_error: PatternPlaybackDiagnostic,
+    ) -> Result<CompiledSchedule, JobError> {
+        let mut intervals = Vec::new();
+        let mut diagnostics = vec![pass_error];
+        let mut tie_order = 0usize;
+        self.append_overlay_intervals(overlays, &mut intervals, &mut diagnostics, &mut tie_order)?;
+        Ok(self.finalize_schedule(intervals, diagnostics))
+    }
+
     fn build_schedule(
         &self,
-        pattern_notes: &[AuthoredPatternNote],
+        snapshot: &ProjectSnapshot,
+        pass: LoopPassIndex,
         overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
     ) -> Result<CompiledSchedule, JobError> {
         let mut intervals = Vec::new();
-        let mut edges = Vec::new();
         let mut diagnostics = Vec::new();
 
         let window = self.clock.window();
-        let loop_len = self.clock.loop_frames();
         let mut tie_order = 0usize;
 
-        for note in pattern_notes {
-            if note.has_legato {
-                diagnostics.push(PatternPlaybackDiagnostic::UnsupportedRichField {
-                    note: note.id,
-                    field: "legato",
-                });
-            }
-            if note.has_glide {
-                diagnostics.push(PatternPlaybackDiagnostic::UnsupportedRichField {
-                    note: note.id,
-                    field: "glide",
-                });
-            }
-            if note.has_vibrato {
-                diagnostics.push(PatternPlaybackDiagnostic::UnsupportedRichField {
-                    note: note.id,
-                    field: "vibrato",
-                });
-            }
-            if note.has_note_graph {
-                diagnostics.push(PatternPlaybackDiagnostic::UnsupportedRichField {
-                    note: note.id,
-                    field: "note_graph",
-                });
-            }
-            if note.has_ornament {
-                diagnostics.push(PatternPlaybackDiagnostic::UnsupportedRichField {
-                    note: note.id,
-                    field: "ornament",
-                });
-            }
-            if note.has_unsupported_expression {
-                diagnostics.push(PatternPlaybackDiagnostic::UnsupportedRichField {
-                    note: note.id,
-                    field: "expression",
-                });
-            }
-            let Some(velocity) = MidiVelocityByte::from_note_velocity(note.velocity) else {
-                diagnostics.push(PatternPlaybackDiagnostic::SilentVelocity {
-                    note: Some(note.id),
-                });
-                continue;
-            };
-            if note.start < window.start() || note.start >= window.end() {
-                diagnostics.push(PatternPlaybackDiagnostic::OutsideLoopWindow {
-                    note: Some(note.id),
-                    start: note.start,
-                });
-                continue;
-            }
-            let mapped = match mapped_key_for_note(
-                note.pitch,
-                self.range,
-                self.transpose,
-                &self.tuning,
-                self.clock.rate(),
-                Some(note.id),
-            ) {
-                Ok(mapped) => mapped,
-                Err(diag) => {
-                    diagnostics.push(diag);
-                    continue;
-                }
-            };
-            let clamped_end = match note.duration {
-                Some(span) if span.as_u64() > 0 => {
-                    let authored_end =
-                        ClipTick::new(note.start.as_u64().saturating_add(span.as_u64()));
-                    if authored_end > window.end() {
-                        diagnostics.push(PatternPlaybackDiagnostic::OverhangClippedAtLoopEnd {
-                            note: Some(note.id),
-                            authored_end,
-                            playback_end: window.end(),
-                        });
-                        window.end()
-                    } else {
-                        authored_end
-                    }
-                }
-                Some(_) => {
-                    diagnostics.push(PatternPlaybackDiagnostic::ZeroDuration {
-                        note: Some(note.id),
-                    });
-                    continue;
-                }
-                None => {
-                    // Canonical V2 `NoteIntervalRelease::UntilBoundary`: an absent duration
-                    // sustains until the explicit loop release boundary (`window.end()`).
-                    diagnostics.push(PatternPlaybackDiagnostic::ImplicitDurationUntilLoopEnd {
-                        note: note.id,
-                        end: window.end(),
-                    });
-                    window.end()
-                }
-            };
-            let start_frame = self.clock.tick_to_frame(note.start)?;
-            let end_frame = self.clock.tick_to_frame(clamped_end)?;
-            if end_frame <= start_frame {
-                diagnostics.push(PatternPlaybackDiagnostic::CollapsedToZeroFrames {
-                    note: Some(note.id),
-                    start: note.start,
-                    end: clamped_end,
-                });
-                continue;
-            }
-            intervals.push(CompiledInterval {
-                note_id: Some(note.id),
-                overlay_id: None,
-                mapped_key: mapped,
-                start_frame,
-                end_frame,
-                velocity,
-                tie_order,
+        let request = PatternSourceRequest::new(
+            self.pattern,
+            self.clock.anchor(),
+            TransportPass::new(pass.as_u64()),
+            window.start(),
+            window.end(),
+            window.end(),
+        )
+        .map_err(preparation)?;
+        let prepared = snapshot
+            .prepare_pattern_source(request, self.limits.source, self.limits.clock)
+            .map_err(preparation)?;
+
+        for diag in prepared.diagnostics() {
+            diagnostics.push(PatternPlaybackDiagnostic::ScriptDiagnostic(diag.clone()));
+        }
+        if prepared.script_rejections().get() > 0 {
+            diagnostics.push(PatternPlaybackDiagnostic::ScriptRejections {
+                count: prepared.script_rejections(),
             });
-            tie_order += 1;
+        }
+        for rejection in prepared.stream_rejections() {
+            let note = origin_note_id(rejection.occurrence().origin());
+            diagnostics.push(PatternPlaybackDiagnostic::NoteStreamRejected {
+                note,
+                tick: rejection.onset(),
+                boundary: rejection.boundary(),
+            });
         }
 
+        let mut reported_invalid_articulation: BTreeSet<(
+            Option<NoteId>,
+            ArticulationRejectionReason,
+        )> = BTreeSet::new();
+        for disposition in prepared.dispositions() {
+            match disposition {
+                NoteIntervalDisposition::Suppressed(suppressed) => {
+                    let note = origin_note_id(suppressed.shaped_intent().occurrence().origin());
+                    match suppressed.reason() {
+                        NoteIntervalSuppression::ZeroDuration => {
+                            diagnostics.push(PatternPlaybackDiagnostic::ZeroDuration { note });
+                        }
+                        NoteIntervalSuppression::OutsideSelection => {
+                            let onset = suppressed.shaped_intent().onset();
+                            if let Ok(tick) = u64::try_from(onset.get()) {
+                                diagnostics.push(PatternPlaybackDiagnostic::OutsideLoopWindow {
+                                    note,
+                                    start: ClipTick::new(tick),
+                                });
+                            } else {
+                                diagnostics.push(PatternPlaybackDiagnostic::NoteStreamRejected {
+                                    note,
+                                    tick: onset,
+                                    boundary: NoteStreamBoundary::Output,
+                                });
+                            }
+                        }
+                    }
+                }
+                NoteIntervalDisposition::Interval(interval) => {
+                    let note = origin_note_id(interval.occurrence().origin());
+                    let Some(velocity) =
+                        MidiVelocityByte::from_note_velocity(interval.velocity().as_velocity())
+                    else {
+                        diagnostics.push(PatternPlaybackDiagnostic::SilentVelocity { note });
+                        continue;
+                    };
+                    let mapped = match mapped_key_for_note(
+                        interval.pitch(),
+                        self.range,
+                        self.transpose,
+                        &self.tuning,
+                        self.clock.rate(),
+                        note,
+                    ) {
+                        Ok(mapped) => mapped,
+                        Err(diag) => {
+                            diagnostics.push(diag);
+                            continue;
+                        }
+                    };
+                    let articulation =
+                        match sources::build_note_articulation(interval, None, self.transpose) {
+                            Ok(articulation) => {
+                                // Validate engine preparation up front against this plan's
+                                // tuning and sample rate so `render()` never faults mid-chunk
+                                // on an unpreparable articulation.
+                                if let Err(err) = PreparedVoiceArticulation::prepare(
+                                    articulation,
+                                    mapped,
+                                    Some(&self.tuning),
+                                    self.plan.sample_rate(),
+                                ) {
+                                    let reason =
+                                        ArticulationRejectionReason::from_articulation_error(err);
+                                    if reported_invalid_articulation.insert((note, reason)) {
+                                        diagnostics.push(
+                                            PatternPlaybackDiagnostic::InvalidArticulation {
+                                                note,
+                                                reason,
+                                            },
+                                        );
+                                    }
+                                    continue;
+                                }
+                                articulation
+                            }
+                            Err(err) => {
+                                let reason = ArticulationRejectionReason::from_mapping_error(&err);
+                                if reported_invalid_articulation.insert((note, reason)) {
+                                    diagnostics.push(
+                                        PatternPlaybackDiagnostic::InvalidArticulation {
+                                            note,
+                                            reason,
+                                        },
+                                    );
+                                }
+                                continue;
+                            }
+                        };
+                    let start_u64 = u64::try_from(interval.start().as_local_tick().get())
+                        .map_err(|_| preparation("Prepared interval start lies outside u64"))?;
+                    let end_u64 = u64::try_from(interval.end().as_local_tick().get())
+                        .map_err(|_| preparation("Prepared interval end lies outside u64"))?;
+                    let start_tick = ClipTick::new(start_u64);
+                    let end_tick = ClipTick::new(end_u64);
+                    match interval.release() {
+                        NoteIntervalRelease::Natural => {}
+                        NoteIntervalRelease::ReleaseBoundary => {
+                            let authored_end = interval
+                                .shaped_intent()
+                                .duration()
+                                .as_optional_span()
+                                .map_or(end_tick, |span| {
+                                    ClipTick::new(start_u64.saturating_add(span.as_u64()))
+                                });
+                            diagnostics.push(PatternPlaybackDiagnostic::OverhangClippedAtLoopEnd {
+                                note,
+                                authored_end,
+                                playback_end: end_tick,
+                            });
+                        }
+                        NoteIntervalRelease::UntilBoundary => {
+                            diagnostics.push(
+                                PatternPlaybackDiagnostic::ImplicitDurationUntilLoopEnd {
+                                    note,
+                                    end: end_tick,
+                                },
+                            );
+                        }
+                    }
+                    let start_frame = self.clock.tick_to_frame(start_tick)?;
+                    let end_frame = self.clock.tick_to_frame(end_tick)?;
+                    if end_frame <= start_frame {
+                        diagnostics.push(PatternPlaybackDiagnostic::CollapsedToZeroFrames {
+                            note,
+                            start: start_tick,
+                            end: end_tick,
+                        });
+                        continue;
+                    }
+                    intervals.push(CompiledInterval {
+                        occurrence: Some(interval.occurrence().clone()),
+                        overlay_id: None,
+                        mapped_key: mapped,
+                        start_frame,
+                        end_frame,
+                        velocity,
+                        articulation,
+                        tie_order,
+                    });
+                    tie_order += 1;
+                }
+            }
+        }
+
+        self.append_overlay_intervals(overlays, &mut intervals, &mut diagnostics, &mut tie_order)?;
+        Ok(self.finalize_schedule(intervals, diagnostics))
+    }
+
+    fn append_overlay_intervals(
+        &self,
+        overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
+        intervals: &mut Vec<CompiledInterval>,
+        diagnostics: &mut Vec<PatternPlaybackDiagnostic>,
+        tie_order: &mut usize,
+    ) -> Result<(), JobError> {
+        let window = self.clock.window();
         for (&overlay_id, overlay_notes) in overlays {
             for note in overlay_notes {
                 let Some(velocity) = MidiVelocityByte::from_note_velocity(note.velocity) else {
@@ -2742,18 +3110,28 @@ impl PatternLoopPlayback {
                     continue;
                 }
                 intervals.push(CompiledInterval {
-                    note_id: None,
+                    occurrence: None,
                     overlay_id: Some(overlay_id),
                     mapped_key: mapped,
                     start_frame,
                     end_frame,
                     velocity,
-                    tie_order,
+                    articulation: NoteArticulation::NONE,
+                    tie_order: *tie_order,
                 });
-                tie_order += 1;
+                *tie_order += 1;
             }
         }
+        Ok(())
+    }
 
+    fn finalize_schedule(
+        &self,
+        intervals: Vec<CompiledInterval>,
+        mut diagnostics: Vec<PatternPlaybackDiagnostic>,
+    ) -> CompiledSchedule {
+        let loop_len = self.clock.loop_frames();
+        let mut edges = Vec::new();
         // Surface sub-quantum retrigger gaps (including across loop wrap) WITHOUT shortening gates.
         let mut by_key: BTreeMap<MidiNote, Vec<(FrameCount, FrameCount)>> = BTreeMap::new();
         for interval in &intervals {
@@ -2804,6 +3182,7 @@ impl PatternLoopPlayback {
                 start_frame: interval.start_frame,
                 end_frame: interval.end_frame,
                 velocity: interval.velocity,
+                articulation: interval.articulation,
                 tie_order: interval.tie_order,
             });
             edges.push(ScheduledEdge {
@@ -2813,16 +3192,31 @@ impl PatternLoopPlayback {
                 start_frame: interval.start_frame,
                 end_frame: interval.end_frame,
                 velocity: interval.velocity,
+                articulation: NoteArticulation::NONE,
                 tie_order: interval.tie_order,
             });
         }
-        // NoteOff strictly before NoteOn at identical frame so zero-gap retriggers stay exact.
-        edges.sort_by_key(|edge| (edge.frame, edge.is_note_on, edge.mapped_key, edge.tie_order));
-        Ok(CompiledSchedule {
+        // Order identical-frame edges as:
+        // 0: legato NoteOn (so abutting legato notes claim the latest live same-source
+        //    voice before predecessor release; loop-end releases still close at `loop_len`
+        //    so frame-0 legato notes start fresh on the next pass, matching ReleaseBoundary)
+        // 1: NoteOff (so non-legato zero-gap retriggers still release strictly before NoteOn)
+        // 2: non-legato NoteOn
+        edges.sort_by_key(|edge| {
+            let rank = if edge.is_note_on && edge.articulation.legato {
+                0u8
+            } else if !edge.is_note_on {
+                1u8
+            } else {
+                2u8
+            };
+            (edge.frame, rank, edge.mapped_key, edge.tie_order)
+        });
+        CompiledSchedule {
             intervals,
             edges,
             diagnostics,
-        })
+        }
     }
 }
 

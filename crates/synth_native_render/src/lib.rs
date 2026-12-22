@@ -6,4 +6,6 @@ pub mod analysis;
 pub mod owned_patch;
 #[cfg(not(test))]
 pub mod sampler_core_bridge;
+#[cfg(not(test))]
+pub mod service;
 pub mod viz;

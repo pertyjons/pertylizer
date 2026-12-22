@@ -77,12 +77,17 @@ pub enum LiveInputError {
     Render(#[from] ScheduledRenderError),
     #[error(transparent)]
     Ingress(#[from] IngressRefused),
+    #[error("invalid per-note articulation: {0}")]
+    Articulation(#[from] crate::articulation::ArticulationError),
 }
 #[derive(Clone, Copy)]
 struct Entry {
     id: AuditionId,
     nominal: SampleTime,
     input: Midi1Input,
+    articulation: crate::articulation::PreparedVoiceArticulation,
+    legato: bool,
+    target_onset: Option<AuditionId>,
     staged: Option<AuditionOutcome>,
     outcome: Option<AuditionOutcome>,
 }
@@ -90,11 +95,14 @@ struct Entry {
 struct Held {
     id: AuditionId,
     onset_order: u64,
+    onset_at: SampleTime,
     channel: MidiChannel,
     key: MidiNote,
     velocity: crate::quantities::Velocity,
+    articulation: crate::articulation::PreparedVoiceArticulation,
     down: bool,
     identity: Option<NoteIdentity>,
+    transferred_legato: bool,
 }
 #[derive(Clone, Copy)]
 struct PreviewHeld {
@@ -122,6 +130,7 @@ pub struct LiveInputStream {
     arbiter: PublicationArbiter,
     ingress: PerformanceIngress,
     note: NoteSlot,
+    pitch_tuning: Option<crate::plan::TuningSlot>,
     articulation: crate::schedule::exact::notes::Articulation,
     onset_seq: u64,
     entries: Box<[Option<Entry>]>,
@@ -195,6 +204,13 @@ impl LiveInputStream {
         else {
             return Err(LiveInputError::Configuration);
         };
+        let pitch_tuning = plan.note_magnitudes_of(note).iter().find_map(|mag| {
+            if mag.magnitude == crate::node::NoteMagnitude::Pitch {
+                mag.tuning
+            } else {
+                None
+            }
+        });
         let quota = usize::try_from(quota.get()).map_err(|_| LiveInputError::Bytes)?;
         let table_bytes = plan.host_table_bytes().ok_or(LiveInputError::Bytes)?;
         let metadata = quota
@@ -249,6 +265,7 @@ impl LiveInputStream {
             arbiter,
             ingress,
             note,
+            pitch_tuning,
             articulation,
             onset_seq: 0,
             entries: slots(quota)?,
@@ -268,6 +285,71 @@ impl LiveInputStream {
             bytes,
         })
     }
+    /// Queue a simulated MIDI 1 event with optional per-note articulation (`legato`,
+    /// explicit `glide`, and `vibrato`). Resolves articulation coefficients off-thread
+    /// against the target note slot's tuning and sample rate before admitting the cell.
+    ///
+    /// On a `Polyphonic` target, per-note `legato` continues the most recent live held
+    /// voice on the same `(source, channel)` without retriggering envelopes or disturbing
+    /// voices owned by other sources. On `Mono`, `Unison`, and `Legato` targets, it
+    /// continues the active voice without retriggering envelopes. Non-`NoteOn` events
+    /// ignore `articulation` and are queued normally.
+    pub fn queue_articulated(
+        &mut self,
+        id: AuditionId,
+        nominal: SampleTime,
+        input: Midi1Input,
+        articulation: crate::articulation::NoteArticulation,
+    ) -> Result<(), LiveInputError> {
+        let prepared =
+            if let crate::recording::notes::Midi1Event::NoteOn { key, .. } = input.event() {
+                let plan = self.control.plan();
+                let tuning = self
+                    .pitch_tuning
+                    .and_then(|slot| plan.prepared_tunings().get(slot.index()));
+                crate::articulation::PreparedVoiceArticulation::prepare(
+                    articulation,
+                    key,
+                    tuning,
+                    plan.sample_rate(),
+                )?
+            } else {
+                crate::articulation::PreparedVoiceArticulation::NONE
+            };
+        let legato = matches!(
+            input.event(),
+            crate::recording::notes::Midi1Event::NoteOn { .. }
+        ) && articulation.legato;
+        self.queue_prepared(id, nominal, input, prepared, legato, None)
+    }
+
+    /// Queue a simulated MIDI 1 `KeyRelease` targeting a specific prior onset `AuditionId`
+    /// from the same source. Preserves exact occurrence identity when same-key legato notes
+    /// overlap or abut out of FIFO release order.
+    pub fn queue_release_for(
+        &mut self,
+        id: AuditionId,
+        nominal: SampleTime,
+        input: Midi1Input,
+        target_onset: AuditionId,
+    ) -> Result<(), LiveInputError> {
+        if !matches!(
+            input.event(),
+            crate::recording::notes::Midi1Event::KeyRelease { .. }
+        ) || target_onset.source() != id.source()
+        {
+            return Err(LiveInputError::Identity);
+        }
+        self.queue_prepared(
+            id,
+            nominal,
+            input,
+            crate::articulation::PreparedVoiceArticulation::NONE,
+            false,
+            Some(target_onset),
+        )
+    }
+
     pub const fn bytes(&self) -> PreparedBytes {
         self.bytes
     }

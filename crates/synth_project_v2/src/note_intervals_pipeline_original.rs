@@ -22,7 +22,9 @@ impl ProjectDocument {
         let input = self
             .prepare_shaped_note_transforms_with_request_parent(
                 crate::note_transforms::NoteTransformRequest {
-                    placement: request.placement,
+                    target: crate::note_transforms::NotePipelineTarget::Placement(
+                        request.placement,
+                    ),
                     placement_pass: request.placement_pass,
                     transport_pass: request.transport_pass,
                     window: request.generator_window,

@@ -317,7 +317,12 @@ fn cached_programs_from_the_original_builder_produce_complete_identical_material
     let transport = TransportPass::new(3);
     let window = GeneratorWindow::new(LocalNoteTick::new(-2), LocalNoteTick::new(240)).unwrap();
     let (sources, controls, _) = doc
-        .prepare_generation_inputs(placement, pass, transport, cap)
+        .prepare_generation_inputs(
+            NotePipelineTarget::Placement(placement),
+            pass,
+            transport,
+            cap,
+        )
         .unwrap();
     let new = doc
         .prepare_script_cache(|| ids.iter().copied(), cap.graph, cap.work)
@@ -347,21 +352,33 @@ fn cached_programs_from_the_original_builder_produce_complete_identical_material
         controls: Some(&controls),
         scripts: Some(scripts),
         generation: Some(GenerationContext {
-            placement,
+            target: NotePipelineTarget::Placement(placement),
             placement_pass: pass,
             transport_pass: transport,
             window,
         }),
         arpeggiation: Some(ArpeggiationContext {
-            binding,
-            clock: Some(&clock),
+            binding: binding.into(),
+            clock: Some(clock.project_clock()),
         }),
     };
     assert_eq!(
-        doc.prepare_transform_material(placement, pass, transport, cap, prepare(&new))
-            .unwrap(),
-        doc.prepare_transform_material(placement, pass, transport, cap, prepare(&old))
-            .unwrap()
+        doc.prepare_transform_material(
+            NotePipelineTarget::Placement(placement),
+            pass,
+            transport,
+            cap,
+            prepare(&new),
+        )
+        .unwrap(),
+        doc.prepare_transform_material(
+            NotePipelineTarget::Placement(placement),
+            pass,
+            transport,
+            cap,
+            prepare(&old),
+        )
+        .unwrap()
     );
     let actual = doc
         .prepare_scripted_note_transforms(

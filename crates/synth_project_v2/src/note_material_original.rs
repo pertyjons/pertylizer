@@ -595,9 +595,12 @@ impl OriginalExecution<'_> {
             let rotated = (step + u64::from(rotation.get()) % steps) % steps;
             // Both operands are at most u32::MAX; their product fits u64.
             if (rotated * pulses) % steps < pulses {
+                let NotePipelineTarget::Placement(placement) = context.target else {
+                    return Err(NoteTransformError::Placement);
+                };
                 let occurrence = self
                     .generated_occurrence(
-                        context.placement,
+                        placement,
                         host,
                         node,
                         tick,

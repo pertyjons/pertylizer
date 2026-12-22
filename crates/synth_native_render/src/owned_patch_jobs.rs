@@ -633,7 +633,7 @@ fn run_audio(
 #[path = "loop_take.rs"]
 pub mod loop_take;
 #[path = "offline_export.rs"]
-mod offline_export;
+pub(crate) mod offline_export;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
 #[path = "live_parameters.rs"]
 pub mod live_parameters;
@@ -656,10 +656,10 @@ pub use arrangement_playback::{
 pub mod pattern_loop;
 #[cfg(not(test))]
 pub use pattern_loop::{
-    LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource, LoopPassIndex, LoopPosition,
-    LoopWrapCount, MappedInputPosition, MonitorDispatchOutcome, MonitorRefusalReason, OverlayNote,
-    OverlayTakeId, OverlayUpdateReport, PatternLoopPlayback, PatternLoopProgress,
-    PatternLoopWindow, PatternPlaybackDiagnostic, PatternUpdateClassification,
+    ArticulationRejectionReason, LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource,
+    LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, MonitorDispatchOutcome,
+    MonitorRefusalReason, OverlayNote, OverlayTakeId, OverlayUpdateReport, PatternLoopPlayback,
+    PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic, PatternUpdateClassification,
     PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck, classify_pattern_update,
 };
 

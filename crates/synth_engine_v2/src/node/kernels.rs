@@ -8194,8 +8194,35 @@ pub fn feedback_read(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
     }
 }
 
-/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan, and
-/// unipolar or bipolar CV.
+#[inline]
+fn read_amplifier_cv(cv_in: InputBuffer<'_>, out: &[f32], frame: usize, cv_bipolar: bool) -> f32 {
+    match cv_in {
+        InputBuffer::Unpatched => 1.0,
+        InputBuffer::Patched(values) => {
+            let raw = values.get(frame).copied().unwrap_or(0.0);
+            if !raw.is_finite() {
+                0.0
+            } else if cv_bipolar {
+                raw
+            } else {
+                raw.max(0.0)
+            }
+        }
+        InputBuffer::InPlace => {
+            let raw = out.get(frame).copied().unwrap_or(0.0);
+            if !raw.is_finite() {
+                0.0
+            } else if cv_bipolar {
+                raw
+            } else {
+                raw.max(0.0)
+            }
+        }
+    }
+}
+
+/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan,
+/// mono (`in`) or direct stereo (`in_l`/`in_r`) inputs, and unipolar or bipolar CV.
 pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::VoiceAmplifier {
         level,
@@ -8212,7 +8239,11 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
     let authored_level = level.as_f32();
     let authored_pan = pan.as_f32();
     let source = io.inputs[0];
-    let cv_in = io.inputs[1];
+    let cv_in = io.inputs[crate::node::AMPLIFIER_CONTROL_INDEX];
+    let in_l = io.inputs[crate::node::AMPLIFIER_IN_L_INDEX];
+    let in_r = io.inputs[crate::node::AMPLIFIER_IN_R_INDEX];
+    let has_stereo_in =
+        !matches!(in_l, InputBuffer::Unpatched) || !matches!(in_r, InputBuffer::Unpatched);
     let (aux0, rest) = io.auxiliary.split_at_mut(1);
     let mut out_l_buf = aux0[0].as_deref_mut();
     let mut out_r_buf = rest[0].as_deref_mut();
@@ -8225,36 +8256,29 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
             dsp_math::pan_gains(pan_now)
         };
         for frame in 0..io.out.len() {
-            let cv = match cv_in {
-                InputBuffer::Unpatched => 1.0,
-                InputBuffer::Patched(values) => {
-                    let raw = values.get(frame).copied().unwrap_or(0.0);
-                    if !raw.is_finite() {
-                        0.0
-                    } else if *cv_bipolar {
-                        raw
-                    } else {
-                        raw.max(0.0)
-                    }
-                }
-                InputBuffer::InPlace => 0.0,
-            };
-            let raw_input = stage_input(source, io.out, frame);
-            let input = if raw_input.is_finite() {
-                raw_input
+            let cv = read_amplifier_cv(cv_in, io.out, frame, *cv_bipolar);
+            let (input_l, input_r) = if has_stereo_in {
+                let raw_l = stage_input(in_l, io.out, frame);
+                let raw_r = stage_input(in_r, io.out, frame);
+                (
+                    if raw_l.is_finite() { raw_l } else { 0.0 },
+                    if raw_r.is_finite() { raw_r } else { 0.0 },
+                )
             } else {
-                0.0
+                let raw_input = stage_input(source, io.out, frame);
+                let mono = if raw_input.is_finite() {
+                    raw_input
+                } else {
+                    0.0
+                };
+                (mono, mono)
             };
             let raw_gain = level_now * cv;
             let gain = if raw_gain.is_finite() { raw_gain } else { 0.0 };
-            let raw_scaled = input * gain;
-            let scaled = if raw_scaled.is_finite() {
-                raw_scaled
-            } else {
-                0.0
-            };
-            let l = scaled * gain_l;
-            let r = scaled * gain_r;
+            let raw_l = input_l * gain * gain_l;
+            let raw_r = input_r * gain * gain_r;
+            let l = if raw_l.is_finite() { raw_l } else { 0.0 };
+            let r = if raw_r.is_finite() { raw_r } else { 0.0 };
             if let Some(sample) = io.out.get_mut(frame) {
                 *sample = (l + r) * 0.5;
             }
@@ -8272,20 +8296,7 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         return;
     }
     for frame in 0..io.out.len() {
-        let cv = match cv_in {
-            InputBuffer::Unpatched => 1.0,
-            InputBuffer::Patched(values) => {
-                let raw = values.get(frame).copied().unwrap_or(0.0);
-                if !raw.is_finite() {
-                    0.0
-                } else if *cv_bipolar {
-                    raw
-                } else {
-                    raw.max(0.0)
-                }
-            }
-            InputBuffer::InPlace => 0.0,
-        };
+        let cv = read_amplifier_cv(cv_in, io.out, frame, *cv_bipolar);
         let level_now = control_at(levels, frame, authored_level);
         let pan_now = control_at(pans, frame, authored_pan);
         let (gain_l, gain_r) = if pan_now.to_bits() == authored_pan.to_bits() {
@@ -8293,22 +8304,28 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         } else {
             dsp_math::pan_gains(pan_now)
         };
-        let raw_input = stage_input(source, io.out, frame);
-        let input = if raw_input.is_finite() {
-            raw_input
+        let (input_l, input_r) = if has_stereo_in {
+            let raw_l = stage_input(in_l, io.out, frame);
+            let raw_r = stage_input(in_r, io.out, frame);
+            (
+                if raw_l.is_finite() { raw_l } else { 0.0 },
+                if raw_r.is_finite() { raw_r } else { 0.0 },
+            )
         } else {
-            0.0
+            let raw_input = stage_input(source, io.out, frame);
+            let mono = if raw_input.is_finite() {
+                raw_input
+            } else {
+                0.0
+            };
+            (mono, mono)
         };
         let raw_gain = level_now * cv;
         let gain = if raw_gain.is_finite() { raw_gain } else { 0.0 };
-        let raw_scaled = input * gain;
-        let scaled = if raw_scaled.is_finite() {
-            raw_scaled
-        } else {
-            0.0
-        };
-        let l = scaled * gain_l;
-        let r = scaled * gain_r;
+        let raw_l = input_l * gain * gain_l;
+        let raw_r = input_r * gain * gain_r;
+        let l = if raw_l.is_finite() { raw_l } else { 0.0 };
+        let r = if raw_r.is_finite() { raw_r } else { 0.0 };
         if let Some(sample) = io.out.get_mut(frame) {
             *sample = (l + r) * 0.5;
         }
@@ -10925,7 +10942,8 @@ fn finite_audio(sample: f32) -> f32 {
     }
 }
 
-/// Sum the eight authored channel roles with one final master gain.
+/// Sum up to eight audio or control channels with per-channel and master gain,
+/// applying optional `tanh` soft-limiting when `limiter_enabled` is set.
 pub fn mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Mixer { settings } = prepared else {
         return;

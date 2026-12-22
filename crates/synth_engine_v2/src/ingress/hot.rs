@@ -249,7 +249,7 @@ impl PerformanceIngress {
                                 slot: pending.note,
                                 key: pending.key,
                                 velocity: pending.velocity,
-                                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
+                                articulation: pending.articulation,
                             },
                         },
                     ),

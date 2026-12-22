@@ -48,7 +48,14 @@ impl StreamControl {
         {
             return Err(crate::ingress::IngressRefused::OccurrenceOwnerRequired { slot: note });
         }
-        self.offer_articulated_note_on(store, time, note, key, velocity)
+        self.offer_articulated_note_on(
+            store,
+            time,
+            note,
+            key,
+            velocity,
+            crate::articulation::PreparedVoiceArticulation::NONE,
+        )
     }
 
     /// Internal offer path for callers that own physical key-occurrence tracking and recall
@@ -61,6 +68,7 @@ impl StreamControl {
         note: crate::plan::NoteSlot,
         key: crate::quantities::MidiNote,
         velocity: crate::quantities::Velocity,
+        articulation: crate::articulation::PreparedVoiceArticulation,
     ) -> Result<NoteIdentity, crate::ingress::IngressRefused> {
         if note.plan() != self.plan.id() {
             return Err(crate::ingress::IngressRefused::ForeignSlot {
@@ -84,6 +92,7 @@ impl StreamControl {
                 note,
                 key,
                 velocity,
+                articulation,
             },
         )?;
         self.live_notes_open =

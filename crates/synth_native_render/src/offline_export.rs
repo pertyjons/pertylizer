@@ -130,10 +130,26 @@ pub(super) fn settings(
     settings_with(rate, NativeHostSettings::prepare)
 }
 
-pub(super) fn audition_settings(
+pub(crate) fn audition_settings(
     rate: DeviceSampleRate,
 ) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
     settings_with(rate, NativeHostSettings::prepare_audition)
+}
+
+pub(crate) fn pattern_source_limits()
+-> std::result::Result<(NoteTransformLimits, NoteClockSegmentCount), JobError> {
+    Ok((
+        NoteTransformLimits {
+            graph: NoteGridAnalysisLimits {
+                nodes: 4096.try_into().map_err(preparation)?,
+                edges: 8192.try_into().map_err(preparation)?,
+            },
+            sources: NoteSourceCount::new(65_536),
+            material: NoteMaterialCount::new(65_536),
+            work: NoteTransformWork::new(16_000_000),
+        },
+        NoteClockSegmentCount::new(4096),
+    ))
 }
 
 fn settings_with(

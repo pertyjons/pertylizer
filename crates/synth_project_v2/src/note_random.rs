@@ -20,7 +20,7 @@ pub(crate) struct NoteRandomContext(ProjectSeed);
 #[derive(Clone, Copy)]
 pub(crate) struct ArpRandomKey {
     pub namespace: ProjectNamespace,
-    pub placement: PlacementId,
+    pub placement: Option<PlacementId>,
     pub pattern: PatternId,
     pub host: NoteHost,
     pub node: NodeId,
@@ -110,7 +110,7 @@ impl NoteRandomContext {
         hash.update([5]); // Independent from probability and both Humanize draws.
         hash.update(self.0.as_u64().to_be_bytes());
         hash.update(key.namespace.as_bytes());
-        id(&mut hash, key.placement);
+        optional_id(&mut hash, key.placement);
         id(&mut hash, key.pattern);
         host(&mut hash, key.host);
         id(&mut hash, key.node);
@@ -151,7 +151,7 @@ impl NoteRandomContext {
         hash.update([domain.tag()]);
         hash.update(self.0.as_u64().to_be_bytes());
         hash.update(source.namespace().as_bytes());
-        id(&mut hash, source.placement());
+        optional_id(&mut hash, source.placement());
         id(&mut hash, source.pattern());
         let passes = matches!(
             domain,
@@ -231,6 +231,11 @@ impl NoteRandomContext {
 fn id<I: PersistentId>(hash: &mut Sha256, value: I) {
     hash.update(value.ordinal().as_u64().to_be_bytes());
 }
+fn optional_id<I: PersistentId>(hash: &mut Sha256, value: Option<I>) {
+    // Persistent ordinals are NonZeroU64; 0 cleanly separates unplaced patterns
+    // from every placed occurrence while preserving identical v1 hashes for Some.
+    hash.update(value.map_or(0_u64, |v| v.ordinal().as_u64()).to_be_bytes());
+}
 fn host(hash: &mut Sha256, value: NoteHost) {
     match value {
         NoteHost::Pattern(pattern) => {
@@ -252,7 +257,7 @@ mod tests {
         let context = NoteRandomContext::new(ProjectSeed::new(0));
         let key = ArpRandomKey {
             namespace: ProjectNamespace::from_bytes([0; 16]),
-            placement: PlacementId::try_from(1).unwrap(),
+            placement: Some(PlacementId::try_from(1).unwrap()),
             pattern: PatternId::try_from(2).unwrap(),
             host: NoteHost::Pattern(PatternId::try_from(2).unwrap()),
             node: NodeId::try_from(3).unwrap(),
@@ -271,7 +276,11 @@ mod tests {
         }
         keys.extend([
             ArpRandomKey {
-                placement: PlacementId::try_from((1_u64 << 48) + 1).unwrap(),
+                placement: Some(PlacementId::try_from((1_u64 << 48) + 1).unwrap()),
+                ..key
+            },
+            ArpRandomKey {
+                placement: None,
                 ..key
             },
             ArpRandomKey {

@@ -146,7 +146,10 @@ impl Warnings {
                 PitchReachesNyquist { .. } => "Pitch too high for playback rate",
                 OverhangClippedAtLoopEnd { .. } => "Playback ends at loop boundary",
                 RetriggerWithinQuantum { .. } => "Repeated key within one engine quantum",
-                UnsupportedRichField { .. } => "Unsupported note detail",
+                NoteStreamRejected { .. } => "Note lies outside stream boundary",
+                ScriptDiagnostic(_) | ScriptRejections { .. } => "Note Grid script diagnostic",
+                PassPreparationFailed { .. } => "Loop pass preparation failed",
+                InvalidArticulation { .. } => "Invalid note articulation",
             });
         }
     }

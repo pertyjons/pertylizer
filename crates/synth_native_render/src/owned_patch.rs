@@ -1300,6 +1300,34 @@ fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
         _ => None,
     }
 }
+fn control_mixer_input_port(
+    target: &NodeDefinition,
+    target_id: NodeId,
+    port: &str,
+    domain: SignalDomain,
+    simple: &NativeBindings<NodeId, Option<IrNodeKind>>,
+) -> Option<PortId> {
+    if !matches!(target, NodeDefinition::Mixer(_))
+        || domain != SignalDomain::Control
+        || !matches!(
+            simple.get(&target_id),
+            Some(Some(IrNodeKind::ControlMixer { .. }))
+        )
+    {
+        return None;
+    }
+    match port {
+        "in1" => Some(PortId::new(0)),
+        "in2" => Some(PortId::new(1)),
+        "in3" => Some(PortId::new(2)),
+        "in4" => Some(PortId::new(3)),
+        "in5" => Some(PortId::new(4)),
+        "in6" => Some(PortId::new(5)),
+        "in7" => Some(PortId::new(6)),
+        "in8" => Some(PortId::new(7)),
+        _ => None,
+    }
+}
 fn oscillator_audio_modulation_port(
     target: &NodeDefinition,
     port: &str,
@@ -1756,6 +1784,74 @@ fn lower_graph_ir<'a>(
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
     }
+    // Promote active `Mixer` nodes whose active inputs all come from control-domain sources
+    // (including upstream control mixers) to `IrNodeKind::ControlMixer`. Polynomial fixed-point
+    // pass (at most `nodes.len()` passes) with zero extra heap allocation; cycles are never promoted.
+    for _ in 0..nodes.len() {
+        let mut promoted = false;
+        for node in &nodes {
+            let Some(Some(IrNodeKind::Mixer { settings })) = simple.get(&node.id).copied() else {
+                continue;
+            };
+            let mut saw_incoming = false;
+            let mut all_control = true;
+            for edge in graph
+                .edges
+                .iter()
+                .filter(|edge| edge.to.node == node.id && active.contains(&edge.from.node))
+            {
+                saw_incoming = true;
+                let Ok(src_idx) = nodes.binary_search_by_key(&edge.from.node, |n| n.id) else {
+                    all_control = false;
+                    break;
+                };
+                let src = nodes[src_idx];
+                let src_is_control = modulation::is_control_modulation_source(&src.definition)
+                    || matches!(
+                        simple.get(&src.id),
+                        Some(Some(IrNodeKind::ControlMixer { .. }))
+                    );
+                if !src_is_control {
+                    all_control = false;
+                    break;
+                }
+            }
+            if saw_incoming && all_control {
+                let _previous =
+                    simple.insert(node.id, Some(IrNodeKind::ControlMixer { settings }))?;
+                promoted = true;
+            }
+        }
+        if !promoted {
+            break;
+        }
+    }
+    // Refuse mixing mono (`in`) and stereo (`in_l`/`in_r`) inputs on the same Amplifier so
+    // an authored `in` cable is never silently dropped by stereo-input precedence.
+    for node in &nodes {
+        if !matches!(node.definition, NodeDefinition::Amplifier(_)) {
+            continue;
+        }
+        let mut has_mono = false;
+        let mut has_stereo = false;
+        for edge in graph
+            .edges
+            .iter()
+            .filter(|edge| edge.to.node == node.id && active.contains(&edge.from.node))
+        {
+            match edge.to.port.as_str() {
+                "in" => has_mono = true,
+                "in_l" | "in_r" => has_stereo = true,
+                _ => {}
+            }
+        }
+        if has_mono && has_stereo {
+            return Err(unsupported(
+                node.id,
+                "mixed mono and stereo amplifier inputs",
+            ));
+        }
+    }
     let gate = gate
         .or_else(|| {
             nodes.iter().find_map(|node| {
@@ -1959,25 +2055,11 @@ fn lower_graph_ir<'a>(
         if matches!(source.definition, NodeDefinition::StereoOutput(_)) {
             return Err(unsupported(edge.id, "terminating output source"));
         }
-        let domain = if matches!(
-            source.definition,
-            NodeDefinition::Lfo(_)
-                | NodeDefinition::Envelope(_)
-                | NodeDefinition::Mseg(_)
-                | NodeDefinition::EnvelopeFollower(_)
-                | NodeDefinition::Euclidean(_)
-                | NodeDefinition::RandomGates(_)
-                | NodeDefinition::TuringMachine(_)
-                | NodeDefinition::BeatDetector(_)
-                | NodeDefinition::PitchTracker(_)
-                | NodeDefinition::ChaoticOsc(_)
-                | NodeDefinition::KineticModulator(_)
-                | NodeDefinition::DriftGenerator(_)
-        ) || matches!(
-            &source.definition,
-            NodeDefinition::Script(script)
-                if script.domain() == synth_project_v2::scripts::ScriptDomain::Control
-        ) {
+        let domain = if modulation::is_control_modulation_source(&source.definition)
+            || matches!(
+                simple.get(&source.id),
+                Some(Some(IrNodeKind::ControlMixer { .. }))
+            ) {
             SignalDomain::Control
         } else {
             SignalDomain::Audio
@@ -2026,6 +2108,12 @@ fn lower_graph_ir<'a>(
         let port = match (&target.definition, edge.to.port.as_str(), domain) {
             (NodeDefinition::Amplifier(_), "cv", SignalDomain::Control) => {
                 synth_engine_v2::node::AMPLIFIER_CONTROL
+            }
+            (NodeDefinition::Amplifier(_), "in_l", SignalDomain::Audio) => {
+                synth_engine_v2::node::AMPLIFIER_IN_L
+            }
+            (NodeDefinition::Amplifier(_), "in_r", SignalDomain::Audio) => {
+                synth_engine_v2::node::AMPLIFIER_IN_R
             }
             (
                 NodeDefinition::PadSynth(_)
@@ -2155,6 +2243,15 @@ fn lower_graph_ir<'a>(
             (NodeDefinition::SignalMonitor(_), "in", SignalDomain::Audio) => PortId::FIRST,
             _ => {
                 oscillator_audio_modulation_port(&target.definition, edge.to.port.as_str(), domain)
+                    .or_else(|| {
+                        control_mixer_input_port(
+                            &target.definition,
+                            target.id,
+                            edge.to.port.as_str(),
+                            domain,
+                            &simple,
+                        )
+                    })
                     .ok_or_else(|| unsupported(edge.id, "target port/domain"))?
             }
         };
@@ -2337,22 +2434,16 @@ fn lower_graph_ir<'a>(
         .output
         .as_ref()
         .ok_or_else(|| unsupported(graph.id, "output"))?;
-    if matches!(
-        graph
-            .nodes
-            .iter()
-            .find(|node| node.id == endpoint.node)
-            .map(|node| &node.definition),
-        Some(NodeDefinition::Envelope(_))
-    ) || matches!(
-        graph
-            .nodes
-            .iter()
-            .find(|node| node.id == endpoint.node)
-            .map(|node| &node.definition),
-        Some(NodeDefinition::Script(script))
-            if script.domain() == synth_project_v2::scripts::ScriptDomain::Control
-    ) {
+    let endpoint_is_control = graph
+        .nodes
+        .iter()
+        .find(|node| node.id == endpoint.node)
+        .is_some_and(|node| modulation::is_control_modulation_source(&node.definition))
+        || matches!(
+            simple.get(&endpoint.node),
+            Some(Some(IrNodeKind::ControlMixer { .. }))
+        );
+    if endpoint_is_control {
         return Err(unsupported(graph.id, "control output is not audio"));
     }
     let mut previous = core(endpoint.node)?;

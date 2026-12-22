@@ -164,7 +164,7 @@ fn assert_capture_context(
         assert_eq!(occurrence.transport_pass(), transport);
         assert_eq!(
             occurrence.placement(),
-            snapshot.document().data().placements[0].id()
+            Some(snapshot.document().data().placements[0].id())
         );
         assert_eq!(
             occurrence.pattern(),

@@ -2266,11 +2266,24 @@ V1's actual compressor, not a second transcription of its arithmetic.
 1. `VoiceAmplifier` represents the native voice amplifier: authored linear
    `level` (quantum-rate `VOICE_AMPLIFIER_LEVEL` under `Smoothing::Quantum`,
    closing `P05-R001` in Stage 5), unipolar or bipolar CV (`cv_bipolar`, unity
-   when unpatched, non-finite sanitized to zero), constant-power left/right pan
-   exposed on auxiliary `out_l`/`out_r` ports and their arithmetic mean on mono
-   `out`. It is distinct from the native `Amplifier` whose unpatched control is
-   silence. Legacy V1 lowering in `pertylizer/src/lowering/graph.rs` keeps its
-   neutral-level guard; stereo amplifier inputs and pan CV remain refused.
+   when unpatched, non-finite sanitized to zero), mono audio input (`in`, port 0)
+   or direct stereo audio inputs (`AMPLIFIER_IN_L` / `in_l`, port 2; and
+   `AMPLIFIER_IN_R` / `in_r`, port 3), constant-power left/right pan exposed on
+   auxiliary `out_l`/`out_r` ports and their arithmetic mean on mono `out`. At
+   the kernel boundary, dedicated stereo inputs (`in_l`/`in_r`) take precedence
+   over mono `in` (matching `VoiceOutput`), while `synth_native_render` refuses
+   authored graphs that connect both `in` and `in_l`/`in_r` to the same
+   Amplifier (`mixed mono and stereo amplifier inputs`) so no authored cable is
+   silently dropped. It is distinct from the native `Amplifier` whose unpatched
+   control is silence. Legacy V1 lowering in `pertylizer/src/lowering/graph.rs`
+   keeps its neutral-level guard; `pan_cv` remains refused.
+   `ControlMixer` is the control-domain counterpart of `Mixer`: eight mono
+   control inputs and one mono control output sharing the signed-gain and
+   optional `tanh` soft-limiting mixer kernel (`stateless_timing`). Lowering
+   promotes an active `Mixer` to `ControlMixer` via a monotone fixed-point pass
+   when it has at least one active input and every active input originates from
+   a control-domain source (cycles are never promoted; mixed audio+control
+   inputs and control-mixer graph outputs remain refused).
 2. `VoiceOutput` is the per-voice terminating stereo gain, pan, mute, limiter,
    and optional per-voice deterministic 24-bit first-order error-feedback
    noise-shaped quantization (`dither: bool`, `H(z) = 1 - z^-1` without additive

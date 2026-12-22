@@ -100,7 +100,9 @@ pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor
         IrNodeKind::AmFormant { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::RingMod { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Noise { .. } => declared.map(NodeDeclaration::descriptor_original),
-        IrNodeKind::Mixer { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Mixer { .. } | IrNodeKind::ControlMixer { .. } => {
+            declared.map(NodeDeclaration::descriptor_original)
+        }
         IrNodeKind::Wavetable { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Mseg { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::AudioInput { .. } => declared.map(NodeDeclaration::descriptor_original),

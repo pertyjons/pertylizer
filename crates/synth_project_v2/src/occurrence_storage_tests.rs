@@ -116,7 +116,7 @@ fn borrowed_prefixes_and_fallible_appends_match_original_staging_kinds_and_norma
     let choices = steps(&doc, &nodes);
     let generated = doc
         .generated_occurrence(
-            seed.placement,
+            seed.placement.unwrap(),
             NoteHost::Note(doc.data().patterns[0].notes[0].id),
             nodes[3],
             LocalNoteTick::new(-1),

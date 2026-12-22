@@ -99,7 +99,12 @@ fn compare(
     let transport = TransportPass::new(3);
     let window = GeneratorWindow::new(LocalNoteTick::new(-2), LocalNoteTick::new(240)).unwrap();
     let (sources, controls, _) = doc
-        .prepare_generation_inputs(placement, pass, transport, cap)
+        .prepare_generation_inputs(
+            NotePipelineTarget::Placement(placement),
+            pass,
+            transport,
+            cap,
+        )
         .unwrap();
     let scripts = doc
         .prepare_script_cache(|| controls.keys().copied(), cap.graph, cap.work)
@@ -117,17 +122,23 @@ fn compare(
         controls: Some(&controls),
         scripts: Some(&scripts),
         generation: Some(GenerationContext {
-            placement,
+            target: NotePipelineTarget::Placement(placement),
             placement_pass: pass,
             transport_pass: transport,
             window,
         }),
         arpeggiation: Some(ArpeggiationContext {
-            binding,
-            clock: Some(&clock),
+            binding: binding.into(),
+            clock: Some(clock.project_clock()),
         }),
     };
-    let actual = doc.prepare_transform_material(placement, pass, transport, cap, input());
+    let actual = doc.prepare_transform_material(
+        NotePipelineTarget::Placement(placement),
+        pass,
+        transport,
+        cap,
+        input(),
+    );
     let old = material_original::OriginalExecution(doc).prepare_transform_material(
         placement,
         pass,
@@ -282,7 +293,12 @@ fn bounded_real_execution_peak_and_rejection_retention_fit_the_quote() {
         let (doc, placement) = setup(&[config.to_owned()], false);
         let cap = limits();
         let (sources, controls, _) = doc
-            .prepare_generation_inputs(placement, PlacementPass::new(0), TransportPass::new(0), cap)
+            .prepare_generation_inputs(
+                NotePipelineTarget::Placement(placement),
+                PlacementPass::new(0),
+                TransportPass::new(0),
+                cap,
+            )
             .unwrap();
         let graph = doc.data().patterns[0].note_graph.unwrap();
         let program = doc
@@ -315,13 +331,13 @@ fn bounded_real_execution_peak_and_rejection_retention_fit_the_quote() {
             );
             state.random = Some(NoteRandomContext::new(doc.data().seed.unwrap()));
             state.generation = Some(GenerationContext {
-                placement,
+                target: NotePipelineTarget::Placement(placement),
                 placement_pass: PlacementPass::new(0),
                 transport_pass: TransportPass::new(0),
                 window,
             });
             state.arpeggiation = Some(ArpeggiationContext {
-                binding,
+                binding: binding.into(),
                 clock: None,
             });
             let mut seeded = MaterialBuffer::prepare(cap.material).unwrap();
