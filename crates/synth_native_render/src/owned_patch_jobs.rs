@@ -644,12 +644,29 @@ pub mod observation;
 #[cfg(not(test))]
 pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent};
 #[cfg(not(test))]
+#[path = "observation_hub.rs"]
+pub mod observation_hub;
+#[cfg(not(test))]
+pub use observation_hub::{
+    LiveObservationHub, MixerSubscriptionReport, ObservationHubError, PlanSyncReport,
+    TargetMeterSnapshot, TargetTelemetryStatus,
+};
+#[cfg(not(test))]
 #[path = "arrangement_playback.rs"]
 pub mod arrangement_playback;
 #[cfg(not(test))]
 pub use arrangement_playback::{
     ArrangementPlayback, ArrangementProgress, PreparedArrangementProgram, ReplaceAttempt,
     ReplaceCompiledAttempt, ReplacementStatus,
+};
+#[cfg(not(test))]
+#[path = "loop_record.rs"]
+pub mod loop_record;
+#[cfg(not(test))]
+pub use loop_record::{
+    CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, CapturedInputOutcome,
+    LiveHeldNote, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason, RecordingSourceId,
+    SealedLoopTake,
 };
 #[cfg(not(test))]
 #[path = "pattern_loop.rs"]
@@ -659,8 +676,9 @@ pub use pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource,
     LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, MonitorDispatchOutcome,
     MonitorRefusalReason, OverlayNote, OverlayTakeId, OverlayUpdateReport, PatternLoopPlayback,
-    PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic, PatternUpdateClassification,
-    PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck, classify_pattern_update,
+    PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic,
+    PatternReplaceCompiledAttempt, PatternUpdateClassification, PatternUpdateOutcome,
+    PatternUpdateReport, PreparedPatternLoopProgram, RenderDeadlineCheck, classify_pattern_update,
 };
 
 #[cfg(test)]

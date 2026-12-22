@@ -1896,6 +1896,233 @@ fn script_bindings_replace_the_table_and_must_name_nodes_of_the_scripts_graph() 
 }
 
 #[test]
+fn set_script_bindings_validates_target_ports_and_parameter_keys() {
+    use synth_project_v2::{
+        authoring::presentation,
+        choices::ModMatrixGridSize,
+        mod_matrix::ModulationParameterLayer,
+        script_bindings::{
+            ScriptAudioChannel, ScriptAudioLayout, ScriptBinding, ScriptBindingTable,
+            ScriptBindingTarget, ScriptModuleInstance, ScriptModuleSelector,
+            ScriptParameterAddress, ScriptParameterRepresentation,
+        },
+        scripts::ScriptDomain,
+        values::{ParameterKey, PortKey},
+    };
+
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let voice = before.document().data().instruments[0].patch.graph.id;
+    let add = |factory| ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(voice),
+        draft: NodeDraft {
+            description: String::new(),
+            factory,
+        },
+    };
+    let created = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                add(NativeNodeFactory::Script {
+                    domain: ScriptDomain::Control,
+                    source: "out1 = 0".to_owned().into(),
+                    reserve_names: Vec::new(),
+                }),
+                add(NativeNodeFactory::Script {
+                    domain: ScriptDomain::AudioStereo,
+                    source: "out_l = 0\nout_r = 0".to_owned().into(),
+                    reserve_names: Vec::new(),
+                }),
+                add(NativeNodeFactory::Lfo(
+                    presentation::lfo::creation_preset().unwrap(),
+                )),
+                add(NativeNodeFactory::Filter(
+                    presentation::filter::creation_preset().unwrap(),
+                )),
+                add(NativeNodeFactory::Oscillator(
+                    presentation::oscillator_preset().unwrap(),
+                )),
+                add(NativeNodeFactory::ModMatrix(ModMatrixGridSize::Grid2x2)),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(created.effect(), OperationEffect::Complete);
+
+    let snap = f.core.snapshot();
+    let nodes = &snap.document().data().instruments[0].patch.graph.nodes;
+    let find =
+        |pred: fn(&NodeDefinition) -> bool| nodes.iter().find(|n| pred(&n.definition)).unwrap().id;
+    let script =
+        find(|d| matches!(d, NodeDefinition::Script(s) if s.domain() == ScriptDomain::Control));
+    let audio_script =
+        find(|d| matches!(d, NodeDefinition::Script(s) if s.domain() == ScriptDomain::AudioStereo));
+    let lfo = find(|d| matches!(d, NodeDefinition::Lfo(_)));
+    let filter = find(|d| matches!(d, NodeDefinition::Filter(_)));
+    let osc = find(|d| matches!(d, NodeDefinition::Oscillator(_)));
+    let matrix = find(|d| matches!(d, NodeDefinition::ModMatrix(_)));
+
+    let selector = |m: &str, k: &str| {
+        ScriptModuleSelector::new(
+            ParameterKey::try_from(m.to_owned()).unwrap(),
+            ScriptModuleInstance::new(1),
+            ParameterKey::try_from(k.to_owned()).unwrap(),
+        )
+        .unwrap()
+    };
+    let bind_target = |sel: ScriptModuleSelector, target: ScriptBindingTarget| {
+        ProjectOperation::SetScriptBindings {
+            graph: GraphTarget::Existing(voice),
+            node: NodeTarget::Existing(script),
+            bindings: ScriptBindingTable::new(vec![ScriptBinding {
+                selector: sel,
+                target,
+            }])
+            .unwrap(),
+        }
+    };
+    let param = |node: NodeId, key: &str| ScriptBindingTarget::Parameter {
+        address: ScriptParameterAddress::Native {
+            node,
+            parameter: ParameterKey::try_from(key.to_owned()).unwrap(),
+        },
+        layer: ModulationParameterLayer::Base,
+        representation: ScriptParameterRepresentation::NormalizedDescriptor,
+    };
+
+    // Valid output ports, audio output ports, Script domain ports, static fields, and
+    // Grid2x2-scoped matrix keys (`slot_1_amount..slot_4_amount`) succeed.
+    let valid_table = ScriptBindingTable::new(vec![
+        ScriptBinding {
+            selector: selector("lfo", "out"),
+            target: ScriptBindingTarget::Signal {
+                node: lfo,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+        },
+        ScriptBinding {
+            selector: selector("osc", "out"),
+            target: ScriptBindingTarget::AudioSignal {
+                node: osc,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+                layout: ScriptAudioLayout::Mono,
+                channel: ScriptAudioChannel::Mono,
+            },
+        },
+        ScriptBinding {
+            selector: selector("scr", "out_l"),
+            target: ScriptBindingTarget::AudioSignal {
+                node: audio_script,
+                port: PortKey::try_from("out_l".to_owned()).unwrap(),
+                layout: ScriptAudioLayout::Stereo,
+                channel: ScriptAudioChannel::Left,
+            },
+        },
+        ScriptBinding {
+            selector: selector("flt", "cutoff"),
+            target: param(filter, "cutoff"),
+        },
+        ScriptBinding {
+            selector: selector("mm", "slot_4_amount"),
+            target: param(matrix, "slot_4_amount"),
+        },
+        ScriptBinding {
+            selector: selector("mm", "grid_size"),
+            target: param(matrix, "grid_size"),
+        },
+    ])
+    .unwrap();
+    let accepted = f
+        .core
+        .execute(
+            snap.revision().expected(),
+            AtomicEdit::single(ProjectOperation::SetScriptBindings {
+                graph: GraphTarget::Existing(voice),
+                node: NodeTarget::Existing(script),
+                bindings: valid_table,
+            }),
+        )
+        .unwrap();
+    assert_eq!(accepted.effect(), OperationEffect::Complete);
+    let current = f.core.snapshot();
+    let missing_node = NodeId::try_from(999_999).unwrap();
+
+    // Invalid ports, wrong Script domain ports, Native address on Script node, missing target
+    // node, and ModMatrix slots outside Grid2x2 (`slot_0_amount`, `slot_5_amount`, `slot_17_amount`)
+    // must all be refused cleanly.
+    let invalid_cases = vec![
+        bind_target(
+            selector("lfo", "bogus"),
+            ScriptBindingTarget::Signal {
+                node: lfo,
+                port: PortKey::try_from("bogus_port".to_owned()).unwrap(),
+            },
+        ),
+        bind_target(
+            selector("flt", "in"),
+            ScriptBindingTarget::Signal {
+                node: filter,
+                port: PortKey::try_from("in".to_owned()).unwrap(),
+            },
+        ),
+        bind_target(
+            selector("lfo", "out"),
+            ScriptBindingTarget::AudioSignal {
+                node: lfo,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+                layout: ScriptAudioLayout::Mono,
+                channel: ScriptAudioChannel::Mono,
+            },
+        ),
+        bind_target(
+            selector("scr", "out1"),
+            ScriptBindingTarget::AudioSignal {
+                node: script,
+                port: PortKey::try_from("out1".to_owned()).unwrap(),
+                layout: ScriptAudioLayout::Mono,
+                channel: ScriptAudioChannel::Mono,
+            },
+        ),
+        bind_target(
+            selector("scr", "out1"),
+            ScriptBindingTarget::Signal {
+                node: audio_script,
+                port: PortKey::try_from("out1".to_owned()).unwrap(),
+            },
+        ),
+        bind_target(selector("scr", "cutoff"), param(script, "cutoff")),
+        bind_target(
+            selector("ghost", "out"),
+            ScriptBindingTarget::Signal {
+                node: missing_node,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+        ),
+        bind_target(selector("flt", "nonexistent"), param(filter, "nonexistent")),
+        bind_target(
+            selector("mm", "slot_0_amount"),
+            param(matrix, "slot_0_amount"),
+        ),
+        bind_target(
+            selector("mm", "slot_5_amount"),
+            param(matrix, "slot_5_amount"),
+        ),
+        bind_target(
+            selector("mm", "slot_17_amount"),
+            param(matrix, "slot_17_amount"),
+        ),
+    ];
+    for op in invalid_cases {
+        let refused = f
+            .core
+            .execute(current.revision().expected(), AtomicEdit::single(op))
+            .unwrap();
+        assert_unchanged(&f.core, &current, &refused);
+    }
+}
+
+#[test]
 fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph() {
     use synth_project_v2::authoring::{parameter_fields::FieldChange, presentation};
     let mut f = routed();

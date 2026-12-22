@@ -11,8 +11,14 @@
 //! renders blocks into a lock-free ring buffer drained by the device callback.
 
 use super::{
+    arrangement_playback::{ReplaceAttempt, ReplacementStatus},
     audition::CutoffControls,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
+    loop_record::{
+        ActiveLoopRecorder, CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState,
+        CapturedInputOutcome, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason,
+        RecordingSourceId, SealedLoopTake,
+    },
     observation::ObservationMap,
     offline_export, preparation,
 };
@@ -32,8 +38,10 @@ use synth_engine_v2::{
         input::{InputCapacity, InputLimits, SimulatedNoteInput},
         live::{AuditionId, AuditionOutcome, LiveInputError, LiveInputStream, UpdateVersion},
     },
-    observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
-    plan::CompiledPlan,
+    observe::{
+        ObservationHandoff, ObservationSubscriptions, TelemetryConsumer, TelemetryTransport,
+    },
+    plan::{CompiledPlan, NoteSlot},
     profile::HostProfile,
     quantities::{
         ChannelLayout, EventCount, PreparedBytes, ProjectionTickCount, SampleRate, TapCount,
@@ -69,6 +77,7 @@ use synth_project_v2::{
 };
 
 const HOST_BYTES: PreparedBytes = PreparedBytes::measured(128 << 20);
+const OBSERVATION_HANDOFF_BUDGET: PreparedBytes = PreparedBytes::measured(1 << 20);
 const LIVE_EVENT_QUOTA: EventCount = EventCount::measured(128);
 const MAX_PROJECTION_TICKS: ProjectionTickCount = ProjectionTickCount::measured(1_048_576);
 const PROJECTION_TABLE_BYTES: PreparedBytes = PreparedBytes::measured(16 << 20);
@@ -665,6 +674,79 @@ impl LoopClock {
                 .ok_or(JobError::Limit("rendered frame counter overflow"))?,
         );
         Ok(())
+    }
+
+    fn retarget_preserving_timeline(
+        &self,
+        mut next: Self,
+        playing: bool,
+    ) -> Result<Self, JobError> {
+        let current = self.locate_frame(self.rendered_frames)?;
+        // Preserve musical position by tick across tempo changes, clamped into the new window.
+        let current_tick = self.floor_tick_in_window(current.frame_in_pass)?;
+        let target_frame =
+            if current_tick >= next.window.start() && current_tick < next.window.end() {
+                next.tick_to_frame(current_tick)?
+            } else {
+                FrameCount::new(current.frame_in_pass.as_u64() % next.loop_frames.as_u64())
+            };
+        let wrapped = FrameCount::new(target_frame.as_u64() % next.loop_frames.as_u64());
+        next.rendered_frames = self.rendered_frames;
+        next.consumed_frames = self.consumed_frames;
+        next.calibrated_offset = self.calibrated_offset;
+        let earliest_needed = apply_frame_offset_opt(self.consumed_frames, self.calibrated_offset)?
+            .unwrap_or(self.consumed_frames)
+            .min(self.rendered_frames);
+        let kind = if playing {
+            ClockSegmentKind::Playing {
+                loop_start_frame: wrapped,
+                pass_base: current.pass,
+            }
+        } else {
+            ClockSegmentKind::Stopped {
+                held_pass: current.pass,
+                held_frame_in_pass: wrapped,
+            }
+        };
+        let mut segments = Vec::with_capacity(2);
+        if earliest_needed < self.rendered_frames {
+            let back_delta = self.rendered_frames.as_u64() - earliest_needed.as_u64();
+            let pre_kind = if playing {
+                let next_len = next.loop_frames.as_u64();
+                let pre_frame = if back_delta <= wrapped.as_u64() {
+                    wrapped.as_u64() - back_delta
+                } else {
+                    let rem = (back_delta - wrapped.as_u64()) % next_len;
+                    if rem == 0 { 0 } else { next_len - rem }
+                };
+                let pre_passes_back = if back_delta <= wrapped.as_u64() {
+                    0
+                } else {
+                    (back_delta - wrapped.as_u64()).div_ceil(next_len)
+                };
+                ClockSegmentKind::Playing {
+                    loop_start_frame: FrameCount::new(pre_frame),
+                    pass_base: LoopPassIndex::new(
+                        current.pass.as_u64().saturating_sub(pre_passes_back),
+                    ),
+                }
+            } else {
+                ClockSegmentKind::Stopped {
+                    held_pass: current.pass,
+                    held_frame_in_pass: wrapped,
+                }
+            };
+            segments.push(ClockSegment {
+                rendered_origin: earliest_needed,
+                kind: pre_kind,
+            });
+        }
+        segments.push(ClockSegment {
+            rendered_origin: self.rendered_frames,
+            kind,
+        });
+        next.segments = segments;
+        Ok(next)
     }
 
     fn record_seek(&mut self, target_frame: FrameCount, playing: bool) -> Result<(), JobError> {
@@ -1351,6 +1433,239 @@ pub struct PatternLoopProgress {
     pub event_diagnostics: Vec<LoopEventDiagnostic>,
     /// Non-fatal schedule diagnostics generated during pass-boundary re-preparation.
     pub pass_diagnostics: Vec<PatternPlaybackDiagnostic>,
+    /// Reports when a queued structural live replacement finished installing.
+    pub replacement: Option<ReplacementStatus>,
+}
+
+/// Off-audio compiled pattern loop replacement candidate that can be built on a background
+/// thread and handed to [`PatternLoopPlayback::replace_running_compiled`] without stalling
+/// paced audio production.
+#[must_use]
+pub struct PreparedPatternLoopProgram {
+    snapshot: ProjectSnapshot,
+    pattern: PatternId,
+    instrument: InstrumentId,
+    rate: DeviceSampleRate,
+    anchor: SongTick,
+    window: PatternLoopWindow,
+    tracks_full_pattern: bool,
+    clock: LoopClock,
+    plan: CompiledPlan,
+    target: NoteSlot,
+    host: HostProfile,
+    limits: NativeLimits,
+    observation: ObservationMap,
+    range: KeyRange,
+    transpose: Semitones,
+    tuning: synth_engine_v2::tuning::PreparedTuning,
+    voices: VoiceCount,
+    params: LiveParameterTable,
+    param_warning: Option<String>,
+    controls: CutoffControls,
+}
+
+impl PreparedPatternLoopProgram {
+    /// Compile `snapshot` off-audio for `pattern` and `instrument` at `rate` without
+    /// touching any active playback session.
+    pub fn compile(
+        snapshot: &ProjectSnapshot,
+        pattern: PatternId,
+        instrument: InstrumentId,
+        rate: DeviceSampleRate,
+        anchor: SongTick,
+        window: Option<PatternLoopWindow>,
+        controls: CutoffControls,
+    ) -> Result<Box<Self>, JobError> {
+        let pattern_length = pattern_length_of(snapshot, pattern)?;
+        let (resolved_window, tracks_full_pattern) = match window {
+            Some(explicit) => (explicit, false),
+            None => (PatternLoopWindow::full_pattern(pattern_length), true),
+        };
+        let clock = LoopClock::prepare(snapshot, rate, anchor, resolved_window)?;
+
+        let instance = snapshot
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .find(|i| i.id == instrument)
+            .ok_or_else(|| preparation(format!("Unknown instrument {}", instrument.as_u64())))?;
+        let performance = &instance.performance;
+        let route = GraphRoute::Audition(instance);
+        let voices = route
+            .voices(VoiceOwnership::Exclusive)
+            .map_err(preparation)?;
+        let range = performance.key_range;
+        let transpose = performance.transpose.as_semitones();
+        let (_, host, limits) = offline_export::audition_settings(rate)?;
+        let host = host
+            .with_stealing_release_headroom(voices)
+            .map_err(preparation)?;
+        let graph = compile_route(
+            snapshot,
+            route,
+            host,
+            &limits,
+            MixPolicy::FloatHeadroom,
+            VoiceOwnership::Exclusive,
+        )
+        .map_err(preparation)?;
+        let tuning = match graph.plan.prepared_tunings() {
+            [tuning] => tuning.clone(),
+            [] => {
+                return Err(preparation(
+                    "No tuned voice path. Connect the oscillator to the filter or amplifier and check the patch output.",
+                ));
+            }
+            _ => {
+                return Err(preparation(
+                    "Multiple prepared tunings are unsupported in pattern loop playback",
+                ));
+            }
+        };
+
+        let max_slots = usize::try_from(
+            host.limits()
+                .events()
+                .shares()
+                .session_event_share()
+                .get()
+                .saturating_sub(1),
+        )
+        .unwrap_or(0);
+        let (params, param_warning) = match controls {
+            CutoffControls::Disabled => (LiveParameterTable::empty(rate), None),
+            CutoffControls::Available => {
+                let (table, mut missing) = LiveParameterTable::for_audition(
+                    snapshot,
+                    instance,
+                    &graph,
+                    rate,
+                    None,
+                    Some(max_slots),
+                );
+                let warning = (!missing.is_empty()).then(|| {
+                    missing.sort_unstable();
+                    format!(
+                        "Live cutoff unavailable for filter IDs {}",
+                        missing
+                            .iter()
+                            .map(|id| id.as_u64().to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                });
+                (table, warning)
+            }
+            CutoffControls::Required(node) => {
+                let (table, missing) = LiveParameterTable::for_audition(
+                    snapshot,
+                    instance,
+                    &graph,
+                    rate,
+                    Some(node),
+                    Some(max_slots),
+                );
+                if !missing.is_empty() || table.is_empty() {
+                    return Err(preparation("Required filter cutoff unavailable in patch"));
+                }
+                (table, None)
+            }
+        };
+
+        let observation = ObservationMap::for_audition(snapshot, instance, &graph);
+        Ok(Box::new(Self {
+            snapshot: snapshot.clone(),
+            pattern,
+            instrument,
+            rate,
+            anchor,
+            window: resolved_window,
+            tracks_full_pattern,
+            clock,
+            plan: graph.plan,
+            target: graph.target,
+            host,
+            limits,
+            observation,
+            range,
+            transpose,
+            tuning,
+            voices,
+            params,
+            param_warning,
+            controls,
+        }))
+    }
+
+    #[must_use]
+    pub fn plan(&self) -> &CompiledPlan {
+        &self.plan
+    }
+
+    pub fn observation(&self) -> &ObservationMap {
+        &self.observation
+    }
+
+    pub const fn pattern(&self) -> PatternId {
+        self.pattern
+    }
+
+    pub const fn instrument(&self) -> InstrumentId {
+        self.instrument
+    }
+
+    pub const fn rate(&self) -> DeviceSampleRate {
+        self.rate
+    }
+}
+
+/// Result of attempting to install a pre-compiled candidate on [`PatternLoopPlayback`].
+pub enum PatternReplaceCompiledAttempt {
+    /// Candidate queued for a seamless one-quantum crossfade.
+    Queued,
+    /// Player already has a structural replacement in flight; returns the candidate so the
+    /// caller can retry on the next block without recompiling.
+    Busy(Box<PreparedPatternLoopProgram>),
+}
+
+struct PendingPatternReplacement {
+    stream: LiveInputStream,
+    plan: CompiledPlan,
+    host: HostProfile,
+    limits: NativeLimits,
+    observation: ObservationMap,
+    obs_handoff: Option<ObservationHandoff>,
+    obs_refused: bool,
+    obs_warning: Option<String>,
+    snapshot: ProjectSnapshot,
+    /// Freshly compiled clock retargeted lazily at fade start against the live `self.clock`
+    /// so intervening `record_consumed_frames`, `set_calibrated_offset`, `stop_playback`, or
+    /// `panic` calls are never overwritten.
+    pending_retarget_clock: Option<LoopClock>,
+    tracks_full_pattern: bool,
+    pass_varying: bool,
+    range: KeyRange,
+    transpose: Semitones,
+    tuning: synth_engine_v2::tuning::PreparedTuning,
+    voices: VoiceCount,
+    params: LiveParameterTable,
+    param_warning: Option<String>,
+    active_overrides: BTreeMap<LiveParameterTarget, ParameterValue>,
+    seq_source: ConnectionGeneration,
+    monitor_source: ConnectionGeneration,
+    seq_serial: EventSerial,
+    monitor_serial: EventSerial,
+    pending_outcomes: Vec<PendingOutcome>,
+    sounding_seq: Vec<SoundingSeqNote>,
+    pending_seq_releases: Vec<(MidiNote, AuditionId)>,
+    active_monitor: BTreeMap<MidiNote, usize>,
+    pending_monitor_releases: Vec<MidiNote>,
+    schedule: CompiledSchedule,
+    prepared_pass: LoopPassIndex,
+    fading: bool,
+    fade_position: usize,
+    chased_on_fade_start: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1475,6 +1790,8 @@ pub struct PatternLoopPlayback {
     snapshot: ProjectSnapshot,
     pattern: PatternId,
     instrument: InstrumentId,
+    anchor: SongTick,
+    controls: CutoffControls,
     clock: LoopClock,
     tracks_full_pattern: bool,
     pass_varying: bool,
@@ -1485,7 +1802,13 @@ pub struct PatternLoopPlayback {
     voices: VoiceCount,
     params: LiveParameterTable,
     param_warning: Option<String>,
+    observation_warning: Option<String>,
     version: Option<UpdateVersion>,
+    active_overrides: BTreeMap<LiveParameterTarget, ParameterValue>,
+    pending_replacement: Option<PendingPatternReplacement>,
+    active_recording: Option<ActiveLoopRecorder>,
+    sealed_recording: Option<SealedLoopTake>,
+    next_recording_source_gen: u64,
     seq_source: ConnectionGeneration,
     monitor_source: ConnectionGeneration,
     seq_serial: EventSerial,
@@ -1584,130 +1907,41 @@ impl PatternLoopPlayback {
         window: Option<PatternLoopWindow>,
         controls: CutoffControls,
     ) -> Result<Self, JobError> {
-        let pattern_length = pattern_length_of(snapshot, pattern)?;
-        let (resolved_window, tracks_full_pattern) = match window {
-            Some(explicit) => (explicit, false),
-            None => (PatternLoopWindow::full_pattern(pattern_length), true),
-        };
-        let clock = LoopClock::prepare(snapshot, rate, anchor, resolved_window)?;
+        let compiled = PreparedPatternLoopProgram::compile(
+            snapshot, pattern, instrument, rate, anchor, window, controls,
+        )?;
+        Self::prepare_compiled(compiled)
+    }
 
-        let instance = snapshot
-            .document()
-            .data()
-            .instruments
-            .iter()
-            .find(|i| i.id == instrument)
-            .ok_or_else(|| preparation(format!("Unknown instrument {}", instrument.as_u64())))?;
-        let performance = &instance.performance;
-        let route = GraphRoute::Audition(instance);
-        let voices = route
-            .voices(VoiceOwnership::Exclusive)
-            .map_err(preparation)?;
-        let range = performance.key_range;
-        let transpose = performance.transpose.as_semitones();
-        let (_, host, limits) = offline_export::audition_settings(rate)?;
-        let host = host
-            .with_stealing_release_headroom(voices)
-            .map_err(preparation)?;
-        let graph = compile_route(
+    /// Arm a pattern loop playback session from an off-audio [`PreparedPatternLoopProgram`].
+    pub fn prepare_compiled(compiled: Box<PreparedPatternLoopProgram>) -> Result<Self, JobError> {
+        let PreparedPatternLoopProgram {
             snapshot,
-            route,
+            pattern,
+            instrument,
+            anchor,
+            tracks_full_pattern,
+            clock,
+            plan,
+            target,
             host,
-            &limits,
-            MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
-        )
-        .map_err(preparation)?;
-        let tuning = match graph.plan.prepared_tunings() {
-            [tuning] => tuning.clone(),
-            [] => {
-                return Err(preparation(
-                    "No tuned voice path. Connect the oscillator to the filter or amplifier and check the patch output.",
-                ));
-            }
-            _ => {
-                return Err(preparation(
-                    "Multiple prepared tunings are unsupported in pattern loop playback",
-                ));
-            }
-        };
+            limits,
+            observation,
+            range,
+            transpose,
+            tuning,
+            voices,
+            mut params,
+            mut param_warning,
+            controls,
+            ..
+        } = *compiled;
 
-        let seq_source = SimulatedNoteInput::new(
-            EndpointId::new("Pattern loop sequencer".into()).map_err(preparation)?,
-            InputLimits {
-                cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
-                bytes: PreparedBytes::measured(256 << 10),
-            },
-        )
-        .map_err(preparation)?
-        .begin()
-        .map_err(preparation)?;
-        let monitor_source = SimulatedNoteInput::new(
-            EndpointId::new("Pattern loop monitor".into()).map_err(preparation)?,
-            InputLimits {
-                cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
-                bytes: PreparedBytes::measured(256 << 10),
-            },
-        )
-        .map_err(preparation)?
-        .begin()
-        .map_err(preparation)?;
-
-        let max_slots = usize::try_from(
-            host.limits()
-                .events()
-                .shares()
-                .session_event_share()
-                .get()
-                .saturating_sub(1),
-        )
-        .unwrap_or(0);
-        let (mut params, mut param_warning) = match controls {
-            CutoffControls::Disabled => (LiveParameterTable::empty(rate), None),
-            CutoffControls::Available => {
-                let (table, mut missing) = LiveParameterTable::for_audition(
-                    snapshot,
-                    instance,
-                    &graph,
-                    rate,
-                    None,
-                    Some(max_slots),
-                );
-                let warning = (!missing.is_empty()).then(|| {
-                    missing.sort_unstable();
-                    format!(
-                        "Live cutoff unavailable for filter IDs {}",
-                        missing
-                            .iter()
-                            .map(|id| id.as_u64().to_string())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )
-                });
-                (table, warning)
-            }
-            CutoffControls::Required(node) => {
-                let (table, missing) = LiveParameterTable::for_audition(
-                    snapshot,
-                    instance,
-                    &graph,
-                    rate,
-                    Some(node),
-                    Some(max_slots),
-                );
-                if !missing.is_empty() || table.is_empty() {
-                    return Err(preparation("Required filter cutoff unavailable in patch"));
-                }
-                (table, None)
-            }
-        };
-
-        let plan = graph.plan.clone();
-        let observation = ObservationMap::for_audition(snapshot, instance, &graph);
+        let (seq_source, monitor_source) = mint_loop_sources()?;
         let mut stream = LiveInputStream::prepare(
-            graph.plan,
+            plan.clone(),
             host,
-            graph.target,
+            target,
             &[seq_source, monitor_source],
             LIVE_EVENT_QUOTA,
             HOST_BYTES,
@@ -1725,7 +1959,7 @@ impl PatternLoopPlayback {
 
         let quota_cap =
             usize::try_from(LIVE_EVENT_QUOTA.get()).map_err(|_| JobError::Limit("event quota"))?;
-        let pass_varying = pattern_is_pass_varying(snapshot, pattern);
+        let pass_varying = pattern_is_pass_varying(&snapshot, pattern);
         let mut player = Self {
             stream,
             plan,
@@ -1733,9 +1967,11 @@ impl PatternLoopPlayback {
             limits,
             observation,
             observers: None,
-            snapshot: snapshot.clone(),
+            snapshot,
             pattern,
             instrument,
+            anchor,
+            controls,
             clock,
             tracks_full_pattern,
             pass_varying,
@@ -1746,7 +1982,13 @@ impl PatternLoopPlayback {
             voices,
             params,
             param_warning,
+            observation_warning: None,
             version: None,
+            active_overrides: BTreeMap::new(),
+            pending_replacement: None,
+            active_recording: None,
+            sealed_recording: None,
+            next_recording_source_gen: 1,
             seq_source,
             monitor_source,
             seq_serial: EventSerial::default(),
@@ -1796,27 +2038,63 @@ impl PatternLoopPlayback {
 
     #[must_use]
     pub fn plan(&self) -> &CompiledPlan {
-        &self.plan
+        match &self.pending_replacement {
+            Some(pending) if pending.fading => &pending.plan,
+            _ => &self.plan,
+        }
     }
 
     pub fn observation(&self) -> &ObservationMap {
-        &self.observation
+        match &self.pending_replacement {
+            Some(pending) if pending.fading => &pending.observation,
+            _ => &self.observation,
+        }
     }
 
     pub fn diagnostics(&self) -> &[PatternPlaybackDiagnostic] {
         &self.diagnostics
     }
 
+    fn active_params(&self) -> &LiveParameterTable {
+        match &self.pending_replacement {
+            Some(pending) if pending.fading => &pending.params,
+            _ => &self.params,
+        }
+    }
+
     pub fn live_targets(&self) -> impl Iterator<Item = &LiveParameterTarget> {
-        self.params.targets()
+        self.active_params().targets()
     }
 
     pub fn parameter_warning(&self) -> Option<&str> {
-        self.param_warning.as_deref()
+        match &self.pending_replacement {
+            Some(pending) if pending.fading => pending.param_warning.as_deref(),
+            _ => self.param_warning.as_deref(),
+        }
+    }
+
+    /// Surfaces any non-fatal observation/telemetry handoff refusal that occurred on the
+    /// latest structural replacement (`ADR-0084`).
+    pub fn observation_warning(&self) -> Option<&str> {
+        match &self.pending_replacement {
+            Some(pending) if pending.fading => pending.obs_warning.as_deref(),
+            _ => self.observation_warning.as_deref(),
+        }
+    }
+
+    /// Advance confirmed audio-device consumption and check audible-frontier recording pass
+    /// limits (`TAKE-INV-004`). Prefer this over mutating `clock_mut()` directly while armed.
+    pub fn record_consumed_frames(&mut self, consumed: FrameCount) -> Result<(), JobError> {
+        self.clock.record_consumed_frames(consumed)?;
+        self.observe_recording_progress()
     }
 
     pub const fn is_playing(&self) -> bool {
         self.playing
+    }
+
+    pub const fn is_replacing(&self) -> bool {
+        self.pending_replacement.is_some()
     }
 
     pub fn active_sequenced_notes(&self) -> usize {
@@ -1832,10 +2110,17 @@ impl PatternLoopPlayback {
     }
 
     /// Arm lock-free cross-thread telemetry streaming over this session's declared taps.
+    ///
+    /// Survives running structural plan replacements automatically via `ObservationMap::remap_slot`.
     pub fn enable_telemetry(
         &mut self,
         slot_capacity: TapCount,
     ) -> Result<TelemetryConsumer, JobError> {
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot enable telemetry while a structural replacement is in flight",
+            ));
+        }
         let mut store =
             ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
         let (producer, consumer) =
@@ -1851,13 +2136,52 @@ impl PatternLoopPlayback {
         target: &LiveParameterTarget,
         value: ParameterValue,
     ) -> Result<UpdateVersion, JobError> {
+        if let Some(pending) = self.pending_replacement.as_mut() {
+            if pending.fading {
+                let (slots, param_value) = pending.params.validate_value(target, value)?;
+                let version = next_param_version(self.version)?;
+                for &slot in slots {
+                    let _superseded = pending
+                        .stream
+                        .update_parameter(slot, version, param_value)
+                        .map_err(rendering)?;
+                }
+                self.version = Some(version);
+                pending.active_overrides.insert(target.clone(), param_value);
+                return Ok(version);
+            }
+            let (incumbent_slots, incumbent_value) = self.params.validate_value(target, value)?;
+            let next_validated = if pending.params.entry(target).is_some() {
+                Some(pending.params.validate_value(target, value)?)
+            } else {
+                None
+            };
+            let version = next_param_version(self.version)?;
+            for &slot in incumbent_slots {
+                let _superseded = self
+                    .stream
+                    .update_parameter(slot, version, incumbent_value)
+                    .map_err(rendering)?;
+            }
+            // Advance monotonic version immediately once incumbent accepts the update so a
+            // failure on the successor can never cause version reuse.
+            self.version = Some(version);
+            self.active_overrides
+                .insert(target.clone(), incumbent_value);
+            if let Some((next_slots, next_value)) = next_validated {
+                for &slot in next_slots {
+                    let _superseded = pending
+                        .stream
+                        .update_parameter(slot, version, next_value)
+                        .map_err(rendering)?;
+                }
+                pending.active_overrides.insert(target.clone(), next_value);
+            }
+            return Ok(version);
+        }
+
         let (slots, param_value) = self.params.validate_value(target, value)?;
-        let next = self
-            .version
-            .map_or(0, UpdateVersion::as_u64)
-            .checked_add(1)
-            .ok_or(JobError::Limit("pattern loop parameter version"))?;
-        let version = UpdateVersion::new(next).map_err(rendering)?;
+        let version = next_param_version(self.version)?;
         for &slot in slots {
             let _superseded = self
                 .stream
@@ -1865,20 +2189,283 @@ impl PatternLoopPlayback {
                 .map_err(rendering)?;
         }
         self.version = Some(version);
+        self.active_overrides.insert(target.clone(), param_value);
         Ok(version)
     }
 
     pub fn applied_parameter(&self, target: &LiveParameterTarget) -> Option<UpdateVersion> {
-        let entry = self.params.entry(target)?;
+        let (table, stream) = match &self.pending_replacement {
+            Some(pending) if pending.fading => (&pending.params, &pending.stream),
+            _ => (&self.params, &self.stream),
+        };
+        let entry = table.entry(target)?;
         let mut earliest: Option<UpdateVersion> = None;
         for &slot in &entry.slots {
-            let applied = self.stream.applied_parameter(slot)?;
+            let applied = stream.applied_parameter(slot)?;
             earliest = Some(match earliest {
                 Some(current) => current.min(applied),
                 None => applied,
             });
         }
         earliest
+    }
+
+    /// Compile `snapshot` off-audio and queue a seamless one-quantum crossfade structural
+    /// replacement without stopping playback, resetting the loop clock, dropping take
+    /// overlays, or breaking live telemetry subscriptions.
+    ///
+    /// Strict last-valid-plan guarantee: any compile, parameter, or schedule error returns
+    /// `Err` and leaves the currently playing session completely untouched.
+    pub fn replace_running(
+        &mut self,
+        snapshot: &ProjectSnapshot,
+        overrides: &BTreeMap<LiveParameterTarget, ParameterValue>,
+    ) -> Result<ReplaceAttempt, JobError> {
+        if self.faulted {
+            return Err(rendering(
+                "Pattern loop playback faulted; discard and re-prepare",
+            ));
+        }
+        if self.pending_replacement.is_some() {
+            return Ok(ReplaceAttempt::Busy);
+        }
+        let window = (!self.tracks_full_pattern).then_some(self.clock.window());
+        let compiled = PreparedPatternLoopProgram::compile(
+            snapshot,
+            self.pattern,
+            self.instrument,
+            self.clock.rate(),
+            self.anchor,
+            window,
+            self.controls,
+        )?;
+        match self.replace_running_compiled(compiled, overrides)? {
+            PatternReplaceCompiledAttempt::Queued => Ok(ReplaceAttempt::Queued),
+            PatternReplaceCompiledAttempt::Busy(_) => Ok(ReplaceAttempt::Busy),
+        }
+    }
+
+    /// Queue a [`PreparedPatternLoopProgram`] (whose DSP graph was compiled off-audio) for a
+    /// seamless one-quantum crossfade replacement. Prepares the successor stream, schedule, and
+    /// observation handoff on this producer thread before queuing; any failure leaves the
+    /// incumbent session untouched.
+    pub fn replace_running_compiled(
+        &mut self,
+        compiled: Box<PreparedPatternLoopProgram>,
+        overrides: &BTreeMap<LiveParameterTarget, ParameterValue>,
+    ) -> Result<PatternReplaceCompiledAttempt, JobError> {
+        if self.faulted {
+            return Err(rendering(
+                "Pattern loop playback faulted; discard and re-prepare",
+            ));
+        }
+        if self.pending_replacement.is_some() {
+            return Ok(PatternReplaceCompiledAttempt::Busy(compiled));
+        }
+        if compiled.rate != self.clock.rate() {
+            return Err(preparation("Replacement sample rate mismatch"));
+        }
+        if compiled.pattern != self.pattern || compiled.instrument != self.instrument {
+            return Err(preparation(
+                "Replacement pattern or instrument does not match active playback session",
+            ));
+        }
+        if compiled.anchor != self.anchor || compiled.controls != self.controls {
+            return Err(preparation(
+                "Replacement anchor or cutoff control policy does not match active playback session",
+            ));
+        }
+
+        let PreparedPatternLoopProgram {
+            snapshot,
+            window,
+            tracks_full_pattern,
+            clock: compiled_clock,
+            plan,
+            target,
+            host,
+            limits,
+            observation,
+            range,
+            transpose,
+            tuning,
+            voices,
+            mut params,
+            mut param_warning,
+            controls,
+            ..
+        } = *compiled;
+
+        // Carry existing live overrides into the successor, with explicit caller `overrides`
+        // taking precedence on any shared target, and validate all surviving targets BEFORE
+        // allocating stream resources or staging telemetry handoffs.
+        let mut merged_overrides = self.active_overrides.clone();
+        for (param_target, &value) in overrides {
+            merged_overrides.insert(param_target.clone(), value);
+        }
+        let mut validated_overrides = Vec::new();
+        let mut next_active_overrides = BTreeMap::new();
+        for (param_target, value) in merged_overrides {
+            if params.entry(&param_target).is_none() {
+                continue;
+            }
+            let (_, param_value) = params.validate_value(&param_target, value)?;
+            next_active_overrides.insert(param_target.clone(), param_value);
+            validated_overrides.push((param_target, param_value));
+        }
+
+        // Preserve the existing LoopClock when tempo and window are identical so pass/frame
+        // history stays completely unbroken; otherwise keep `compiled_clock` and retarget
+        // lazily at fade start against the live `self.clock`.
+        let cur_transport = &self.snapshot.document().data().transport;
+        let next_transport = &snapshot.document().data().transport;
+        let same_timeline = window == self.clock.window()
+            && compiled_clock.loop_frames() == self.clock.loop_frames()
+            && cur_transport.default_tempo == next_transport.default_tempo
+            && cur_transport.tempo_changes == next_transport.tempo_changes;
+        if !same_timeline && self.active_recording.is_some() {
+            return Err(preparation(
+                "Cannot change loop tempo or length while live recording is armed",
+            ));
+        }
+        let pending_retarget_clock = (!same_timeline).then_some(compiled_clock);
+        let schedule_clock = pending_retarget_clock.as_ref().unwrap_or(&self.clock);
+        let producer = self.clock.producer_position()?;
+        let schedule = compile_schedule(
+            &ScheduleContext {
+                pattern: self.pattern,
+                clock: schedule_clock,
+                limits: &limits,
+                range,
+                transpose,
+                tuning: &tuning,
+                sample_rate: plan.sample_rate(),
+            },
+            &snapshot,
+            producer.pass,
+            &self.overlays,
+        )?;
+
+        let (seq_source, monitor_source) = mint_loop_sources()?;
+        let mut stream = LiveInputStream::prepare(
+            plan.clone(),
+            host,
+            target,
+            &[seq_source, monitor_source],
+            LIVE_EVENT_QUOTA,
+            HOST_BYTES,
+        )
+        .map_err(preparation)?;
+
+        let mut planned_version = self.version;
+        if !params.is_empty() {
+            if let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES) {
+                if controls != CutoffControls::Available {
+                    return Err(preparation(error));
+                }
+                params.clear();
+                next_active_overrides.clear();
+                param_warning = Some(format!("All live cutoffs unavailable after edit: {error}"));
+            } else {
+                for (param_target, param_value) in validated_overrides {
+                    let Some(entry) = params.entry(&param_target) else {
+                        continue;
+                    };
+                    let version = next_param_version(planned_version)?;
+                    for &slot in &entry.slots {
+                        let _superseded = stream
+                            .update_parameter(slot, version, param_value)
+                            .map_err(preparation)?;
+                    }
+                    planned_version = Some(version);
+                }
+            }
+        }
+
+        // ADR-0084: failed observation handoff never rejects an admitted sound replacement,
+        // but we surface the refusal explicitly via `observation_warning()`.
+        let mut obs_handoff = None;
+        let mut obs_refused = false;
+        let mut obs_warning = None;
+        if let Some(observers) = self.observers.as_mut() {
+            match observers.prepare_handoff(&self.plan, &plan, OBSERVATION_HANDOFF_BUDGET) {
+                Ok(handoff) => {
+                    obs_handoff = Some(handoff);
+                }
+                Err(error) => {
+                    obs_refused = true;
+                    obs_warning = Some(format!(
+                        "Observation handoff refused on structural replacement: {error}"
+                    ));
+                }
+            }
+            if let Some(telemetry) = observers.telemetry_mut() {
+                let _ = telemetry.take_retired_handoff();
+                if !obs_refused {
+                    match telemetry.prepare_handoff_mapped(
+                        &self.plan,
+                        &plan,
+                        OBSERVATION_HANDOFF_BUDGET,
+                        |old_slot| self.observation.remap_slot(old_slot, &observation),
+                    ) {
+                        Ok(handoff) => {
+                            let _ = telemetry.stage_handoff(handoff);
+                        }
+                        Err(error) => {
+                            let _ = telemetry.clear_staged_handoff();
+                            obs_handoff = None;
+                            obs_refused = true;
+                            obs_warning = Some(format!(
+                                "Telemetry handoff refused on structural replacement: {error}"
+                            ));
+                        }
+                    }
+                } else {
+                    let _ = telemetry.clear_staged_handoff();
+                }
+            }
+        }
+
+        let quota_cap =
+            usize::try_from(LIVE_EVENT_QUOTA.get()).map_err(|_| JobError::Limit("event quota"))?;
+        let pass_varying = pattern_is_pass_varying(&snapshot, self.pattern);
+        self.version = planned_version;
+        self.pending_replacement = Some(PendingPatternReplacement {
+            stream,
+            plan,
+            host,
+            limits,
+            observation,
+            obs_handoff,
+            obs_refused,
+            obs_warning,
+            snapshot,
+            pending_retarget_clock,
+            tracks_full_pattern,
+            pass_varying,
+            range,
+            transpose,
+            tuning,
+            voices,
+            params,
+            param_warning,
+            active_overrides: next_active_overrides,
+            seq_source,
+            monitor_source,
+            seq_serial: EventSerial::default(),
+            monitor_serial: EventSerial::default(),
+            pending_outcomes: Vec::with_capacity(quota_cap),
+            sounding_seq: Vec::new(),
+            pending_seq_releases: Vec::new(),
+            active_monitor: BTreeMap::new(),
+            pending_monitor_releases: Vec::new(),
+            schedule,
+            prepared_pass: producer.pass,
+            fading: false,
+            fade_position: 0,
+            chased_on_fade_start: false,
+        });
+        Ok(PatternReplaceCompiledAttempt::Queued)
     }
 
     /// Apply a project snapshot change mid-pass without resetting the clock when eligible.
@@ -1911,6 +2498,11 @@ impl PatternLoopPlayback {
         after: &ProjectSnapshot,
         instrument_updates: InstrumentUpdates,
     ) -> Result<PatternUpdateReport, JobError> {
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot apply snapshot update while structural replacement is in flight",
+            ));
+        }
         if before.revision() != self.snapshot.revision() {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
@@ -2011,6 +2603,11 @@ impl PatternLoopPlayback {
         id: OverlayTakeId,
         notes: Vec<OverlayNote>,
     ) -> Result<OverlayUpdateReport, JobError> {
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot update take overlay while structural replacement is in flight",
+            ));
+        }
         let mut candidate_overlays = self.overlays.clone();
         candidate_overlays.insert(id, notes);
         let producer = self.clock.producer_position()?;
@@ -2037,6 +2634,11 @@ impl PatternLoopPlayback {
 
     /// Remove a temporary take overlay layer without stopping playback. Transactional on error.
     pub fn clear_take_overlay(&mut self, id: OverlayTakeId) -> Result<(), JobError> {
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot clear take overlay while structural replacement is in flight",
+            ));
+        }
         if !self.overlays.contains_key(&id) {
             return Ok(());
         }
@@ -2064,6 +2666,11 @@ impl PatternLoopPlayback {
         after: &ProjectSnapshot,
         removed_overlay: OverlayTakeId,
     ) -> Result<PatternUpdateReport, JobError> {
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot commit overlay revision while structural replacement is in flight",
+            ));
+        }
         if before.revision() != self.snapshot.revision() {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
@@ -2128,7 +2735,19 @@ impl PatternLoopPlayback {
 
     /// Seek pattern loop playback to `tick` within the loop window. Releases active sequenced
     /// gates cleanly while leaving live monitored keys untouched.
+    ///
+    /// Refused while a structural replacement is in flight or while live recording is armed.
     pub fn seek(&mut self, tick: ClipTick) -> Result<(), JobError> {
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot seek while structural replacement is in flight",
+            ));
+        }
+        if self.active_recording.is_some() {
+            return Err(preparation(
+                "Cannot seek while live recording is armed; disarm first",
+            ));
+        }
         if tick < self.clock.window().start() || tick >= self.clock.window().end() {
             return Err(preparation("Seek tick lies outside half-open loop window"));
         }
@@ -2138,12 +2757,33 @@ impl PatternLoopPlayback {
         self.queue_all_sequenced_releases(self.stream.clock())
     }
 
-    /// Stop sequenced loop playback and release all active sequenced gates with zero stuck notes.
+    /// Stop sequenced loop playback and release all active sequenced gates with zero stuck notes
+    /// (including across any queued or fading structural replacement).
     /// Live monitoring remains available, and stream consumption continues tracking cleanly.
+    /// If live recording is armed, seals and retains the take non-destructively after releasing.
     pub fn stop_playback(&mut self) -> Result<(), JobError> {
-        self.clock.record_stop()?;
+        let stop_clock_res = self.clock.record_stop();
         self.playing = false;
-        self.queue_all_sequenced_releases(self.stream.clock())
+        let seq_res = self.queue_all_sequenced_releases(self.stream.clock());
+        let pending_res = if let Some(pending) = self.pending_replacement.as_mut() {
+            pending.chased_on_fade_start = true;
+            pending.queue_all_sequenced_releases(pending.stream.clock())
+        } else {
+            Ok(())
+        };
+        let seal_res = if let Some(recorder) = self.active_recording.as_ref() {
+            match recorder.seal(LoopRecordSealReason::TransportStopped, &self.clock) {
+                Ok(sealed) => {
+                    self.active_recording = None;
+                    self.sealed_recording = Some(sealed);
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            Ok(())
+        };
+        stop_clock_res.and(seq_res).and(pending_res).and(seal_res)
     }
 
     /// Resume sequenced loop playback from the held loop position without breaking stream sync.
@@ -2153,15 +2793,255 @@ impl PatternLoopPlayback {
         Ok(())
     }
 
-    /// Immediately release all active sequenced AND monitored gates with zero stuck notes.
-    /// Always attempts both sequenced and monitored releases before reporting any non-capacity error.
+    /// Immediately release all active sequenced AND monitored gates with zero stuck notes
+    /// (including across any queued or fading structural replacement).
+    /// Always attempts every release queue before reporting any error, and seals any armed
+    /// recording non-destructively so the take is never lost on error.
     pub fn panic(&mut self) -> Result<(), JobError> {
-        self.clock.record_stop()?;
+        let stop_clock_res = self.clock.record_stop();
         self.playing = false;
         let now = self.stream.clock();
         let seq_res = self.queue_all_sequenced_releases(now);
         let mon_res = self.queue_all_monitored_releases(now);
-        seq_res.and(mon_res)
+        let (pending_seq_res, pending_mon_res) =
+            if let Some(pending) = self.pending_replacement.as_mut() {
+                pending.chased_on_fade_start = true;
+                let p_now = pending.stream.clock();
+                (
+                    pending.queue_all_sequenced_releases(p_now),
+                    pending.queue_all_monitored_releases(p_now),
+                )
+            } else {
+                (Ok(()), Ok(()))
+            };
+        let seal_res = if let Some(recorder) = self.active_recording.as_mut() {
+            let _ = recorder.drain_all_monitored_keys();
+            match recorder.seal(LoopRecordSealReason::Panic, &self.clock) {
+                Ok(sealed) => {
+                    self.active_recording = None;
+                    self.sealed_recording = Some(sealed);
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            Ok(())
+        };
+        stop_clock_res
+            .and(seq_res)
+            .and(mon_res)
+            .and(pending_seq_res)
+            .and(pending_mon_res)
+            .and(seal_res)
+    }
+
+    /// Arm multi-pass live loop recording on this shared playback session (`TAKE-INV-001..005`).
+    ///
+    /// Validates `config.arm` against the active snapshot revision, pattern, and loop window,
+    /// requires unsnapped raw capture (`RecordingQuantization::Off`), refuses double-arming,
+    /// and refuses arming while a structural replacement is in flight.
+    pub fn arm_recording(&mut self, config: LoopRecordConfig) -> Result<(), JobError> {
+        if self.faulted {
+            return Err(rendering(
+                "Pattern loop playback faulted; discard and re-prepare",
+            ));
+        }
+        if self.pending_replacement.is_some() {
+            return Err(preparation(
+                "Cannot arm live loop recording while structural replacement is in flight",
+            ));
+        }
+        if self.active_recording.is_some() {
+            return Err(preparation("Live loop recording is already armed"));
+        }
+        if config.arm.base.revision() != self.snapshot.revision() {
+            return Err(preparation(
+                "Recording arm base revision does not match active playback snapshot",
+            ));
+        }
+        if config.arm.pattern != self.pattern {
+            return Err(preparation(
+                "Recording arm target pattern does not match active playback pattern",
+            ));
+        }
+        let recorder = ActiveLoopRecorder::arm(config, &self.clock)?;
+        self.active_recording = Some(recorder);
+        Ok(())
+    }
+
+    /// Whether a live loop recording session is currently armed.
+    pub const fn is_recording_armed(&self) -> bool {
+        self.active_recording.is_some()
+    }
+
+    /// Bind an independent concurrent input source (e.g. physical MIDI controller or QWERTY
+    /// keyboard) to the armed recording session. Refuses unknown held-key or pedal state.
+    pub fn bind_recording_source(
+        &mut self,
+        initial: CaptureSourceInitialState,
+    ) -> Result<RecordingSourceId, JobError> {
+        let Some(recorder) = self.active_recording.as_mut() else {
+            return Err(preparation(
+                "No active loop recording session to bind source",
+            ));
+        };
+        let generation_raw = self.next_recording_source_gen;
+        let next_gen = generation_raw
+            .checked_add(1)
+            .ok_or(JobError::Limit("recording source generation overflow"))?;
+        let id = recorder.bind_source(generation_raw, initial)?;
+        self.next_recording_source_gen = next_gen;
+        Ok(id)
+    }
+
+    /// Explicitly fence a bound recording source at engine time `at`.
+    ///
+    /// Releases any monitor voices currently held on `source` so no voice is stranded,
+    /// refuses subsequent events from `source` at `>= at` with `RefusedSourceFenced`, and
+    /// non-destructively seals the take once all bound sources are fenced while leaving
+    /// sequenced playback running undisturbed.
+    pub fn fence_recording_source(
+        &mut self,
+        source: RecordingSourceId,
+        at: SampleTime,
+    ) -> Result<bool, JobError> {
+        let outcome = {
+            let Some(recorder) = self.active_recording.as_mut() else {
+                return Err(preparation(
+                    "No active loop recording session to fence source",
+                ));
+            };
+            recorder.fence_source(source, at, &self.clock)?
+        };
+        for key in outcome.monitor_release_keys {
+            let _ = self.monitor_note_off(key);
+        }
+        if outcome.all_fenced {
+            let (sealed, remaining_keys) = {
+                let Some(recorder) = self.active_recording.as_mut() else {
+                    return Ok(true);
+                };
+                let sealed = recorder.seal(LoopRecordSealReason::AllSourcesFenced, &self.clock)?;
+                let keys = recorder.drain_all_monitored_keys();
+                (sealed, keys)
+            };
+            self.active_recording = None;
+            self.sealed_recording = Some(sealed);
+            for key in remaining_keys {
+                let _ = self.monitor_note_off(key);
+            }
+        }
+        Ok(outcome.all_fenced)
+    }
+
+    /// Offer a timestamped live input event from `source` to the armed recording session.
+    ///
+    /// Raw capture always runs BEFORE live monitoring voice admission: a monitoring refusal
+    /// (voice limit, key range, or stream capacity) never erases captured input. Delayed
+    /// historical events (`at < fence.at`) on an already-fenced source are captured without
+    /// spawning new live monitor voices that could never be released after the fence.
+    pub fn push_recording_input(
+        &mut self,
+        source: RecordingSourceId,
+        at: SampleTime,
+        event: CaptureSourceEvent,
+    ) -> Result<CapturedInputOutcome, JobError> {
+        let (capture, should_monitor) = {
+            let Some(recorder) = self.active_recording.as_mut() else {
+                return Err(preparation(
+                    "No active loop recording session to receive input",
+                ));
+            };
+            let already_fenced = recorder.is_source_fenced(source);
+            let disp = recorder.push_input(source, at, event, &self.clock)?;
+            let monitor = recorder.monitor_input()
+                && !already_fenced
+                && !matches!(
+                    disp,
+                    CaptureEventDisposition::RefusedUnknownSource
+                        | CaptureEventDisposition::RefusedSourceFenced
+                );
+            (disp, monitor)
+        };
+        let monitor = if should_monitor {
+            match event {
+                CaptureSourceEvent::NoteOn { key, velocity } => {
+                    let out = self.monitor_note_on(key, velocity);
+                    if out == MonitorDispatchOutcome::Queued
+                        && let Some(recorder) = self.active_recording.as_mut()
+                    {
+                        recorder.note_monitor_dispatched(source, key, true);
+                    }
+                    Some(out)
+                }
+                CaptureSourceEvent::NoteOff { key } => {
+                    let out = self.monitor_note_off(key);
+                    // Both `Queued` and `StreamCapacity` decrement `active_monitor` (the latter
+                    // enqueues into `pending_monitor_releases`), so decrement `monitored_held`
+                    // on both to prevent a later fence from releasing another source's voice.
+                    if matches!(
+                        out,
+                        MonitorDispatchOutcome::Queued
+                            | MonitorDispatchOutcome::Refused(MonitorRefusalReason::StreamCapacity)
+                    ) && let Some(recorder) = self.active_recording.as_mut()
+                    {
+                        recorder.note_monitor_dispatched(source, key, false);
+                    }
+                    Some(out)
+                }
+                CaptureSourceEvent::SustainPedal { .. }
+                | CaptureSourceEvent::UnsupportedMidi { .. } => None,
+            }
+        } else {
+            None
+        };
+        Ok(CapturedInputOutcome { capture, monitor })
+    }
+
+    /// Convenience wrapper over [`Self::push_recording_input`] timestamped at the current
+    /// audible engine time (or current producer stream frame before device consumption starts).
+    pub fn push_live_recording_input(
+        &mut self,
+        source: RecordingSourceId,
+        event: CaptureSourceEvent,
+    ) -> Result<CapturedInputOutcome, JobError> {
+        let at = self
+            .clock
+            .audible_engine_time()?
+            .unwrap_or_else(|| SampleTime::new(self.clock.rendered_frames().as_u64()));
+        self.push_recording_input(source, at, event)
+    }
+
+    /// Inspect live completed segments and currently held notes in the armed recording take.
+    pub fn live_recording_preview(&self) -> Result<Option<LiveTakePreview>, JobError> {
+        match &self.active_recording {
+            Some(recorder) => recorder.live_preview().map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Disarm live recording, sealing the take non-destructively with explicit synthetic
+    /// closures for any still-held keys while leaving sequenced loop playback running.
+    pub fn disarm_recording(&mut self) -> Result<SealedLoopTake, JobError> {
+        let sealed = {
+            let Some(recorder) = self.active_recording.as_ref() else {
+                return Err(preparation("No active loop recording session to disarm"));
+            };
+            recorder.seal(LoopRecordSealReason::Disarmed, &self.clock)?
+        };
+        self.active_recording = None;
+        self.sealed_recording = Some(sealed.clone());
+        Ok(sealed)
+    }
+
+    /// Borrow the most recently sealed take (from disarm, stop, panic, source fence, or pass limit).
+    pub fn sealed_recording(&self) -> Option<&SealedLoopTake> {
+        self.sealed_recording.as_ref()
+    }
+
+    /// Take ownership of the most recently sealed take.
+    pub fn take_sealed_recording(&mut self) -> Option<SealedLoopTake> {
+        self.sealed_recording.take()
     }
 
     /// Trigger a live monitored key press independently of sequenced pattern gates.
@@ -2171,17 +3051,19 @@ impl PatternLoopPlayback {
         key: MidiNote,
         velocity: NoteVelocity,
     ) -> MonitorDispatchOutcome {
-        let mapped = match mapped_key_for_note(
-            key,
-            self.range,
-            self.transpose,
-            &self.tuning,
-            self.clock.rate(),
-            None,
-        ) {
-            Ok(mapped) => mapped,
-            Err(diag) => return MonitorDispatchOutcome::Refused(monitor_refusal_from_diag(diag)),
-        };
+        let rate = self.clock.rate();
+        if let Some(pending) = self.pending_replacement.as_mut()
+            && pending.fading
+        {
+            return pending.monitor_note_on(key, velocity, rate);
+        }
+        let mapped =
+            match mapped_key_for_note(key, self.range, self.transpose, &self.tuning, rate, None) {
+                Ok(mapped) => mapped,
+                Err(diag) => {
+                    return MonitorDispatchOutcome::Refused(monitor_refusal_from_diag(diag));
+                }
+            };
         let Some(vel_byte) = MidiVelocityByte::from_note_velocity(velocity) else {
             return MonitorDispatchOutcome::Refused(MonitorRefusalReason::SilentVelocity);
         };
@@ -2202,17 +3084,19 @@ impl PatternLoopPlayback {
 
     /// Release a live monitored key press independently of sequenced pattern gates.
     pub fn monitor_note_off(&mut self, key: MidiNote) -> MonitorDispatchOutcome {
-        let mapped = match mapped_key_for_note(
-            key,
-            self.range,
-            self.transpose,
-            &self.tuning,
-            self.clock.rate(),
-            None,
-        ) {
-            Ok(mapped) => mapped,
-            Err(diag) => return MonitorDispatchOutcome::Refused(monitor_refusal_from_diag(diag)),
-        };
+        let rate = self.clock.rate();
+        if let Some(pending) = self.pending_replacement.as_mut()
+            && pending.fading
+        {
+            return pending.monitor_note_off(key, rate);
+        }
+        let mapped =
+            match mapped_key_for_note(key, self.range, self.transpose, &self.tuning, rate, None) {
+                Ok(mapped) => mapped,
+                Err(diag) => {
+                    return MonitorDispatchOutcome::Refused(monitor_refusal_from_diag(diag));
+                }
+            };
         if !self.active_monitor.contains_key(&mapped) {
             return MonitorDispatchOutcome::Refused(MonitorRefusalReason::UnmatchedRelease);
         }
@@ -2286,10 +3170,27 @@ impl PatternLoopPlayback {
         let mut wraps_completed = LoopWrapCount::ZERO;
         let mut event_diagnostics = Vec::new();
         let mut pass_diagnostics = Vec::new();
-        let loop_len = self.clock.loop_frames();
+        let mut replacement_event = None;
 
         while offset < total_frames {
             let remaining = total_frames - offset;
+            if self.pending_replacement.is_some() {
+                let (chunk, installed) = self.render_replacement_chunk(
+                    &mut samples[offset * 2..],
+                    remaining,
+                    max_block,
+                    quota_total,
+                    &mut wraps_completed,
+                    &mut event_diagnostics,
+                    &mut pass_diagnostics,
+                )?;
+                if installed {
+                    replacement_event = Some(ReplacementStatus::Installed);
+                }
+                offset += chunk;
+                continue;
+            }
+            let loop_len = self.clock.loop_frames();
             let producer = self.clock.producer_position()?;
             if self.playing && self.pass_varying && producer.pass != self.prepared_pass {
                 match self.build_schedule(&self.snapshot, producer.pass, &self.overlays) {
@@ -2484,6 +3385,7 @@ impl PatternLoopPlayback {
             // `rendered_frames` stays locked to `stream.clock()` even if validation fails.
             let chunk_frames = FrameCount::new(u64::try_from(chunk).map_err(|_| JobError::State)?);
             self.clock.advance_rendered(chunk_frames)?;
+            self.observe_recording_progress()?;
             self.drain_outcomes(&mut event_diagnostics);
 
             if slice.iter().any(|s| !s.is_finite()) {
@@ -2506,7 +3408,435 @@ impl PatternLoopPlayback {
             wraps_completed,
             event_diagnostics,
             pass_diagnostics,
+            replacement: replacement_event,
         })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_replacement_chunk(
+        &mut self,
+        dest: &mut [f32],
+        remaining: usize,
+        max_block: usize,
+        quota_total: usize,
+        wraps_completed: &mut LoopWrapCount,
+        event_diagnostics: &mut Vec<LoopEventDiagnostic>,
+        pass_diagnostics: &mut Vec<PatternPlaybackDiagnostic>,
+    ) -> Result<(usize, bool), JobError> {
+        let mut pending = self.pending_replacement.take().ok_or(JobError::State)?;
+        let step_result = self.render_replacement_chunk_inner(
+            &mut pending,
+            dest,
+            remaining,
+            max_block,
+            quota_total,
+            wraps_completed,
+            event_diagnostics,
+            pass_diagnostics,
+        );
+        match step_result {
+            Ok((chunk, true)) => {
+                self.finish_replacement(pending)?;
+                self.observe_recording_progress()?;
+                Ok((chunk, true))
+            }
+            Ok((chunk, false)) => {
+                self.pending_replacement = Some(pending);
+                self.observe_recording_progress()?;
+                Ok((chunk, false))
+            }
+            Err(error) => {
+                // Always restore `pending` on any error so `interrupt()` / `Drop` can collect
+                // its cancellation receipts cleanly rather than dropping an uncancelled stream.
+                self.pending_replacement = Some(pending);
+                Err(error)
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    fn render_replacement_chunk_inner(
+        &mut self,
+        pending: &mut PendingPatternReplacement,
+        dest: &mut [f32],
+        remaining: usize,
+        max_block: usize,
+        quota_total: usize,
+        wraps_completed: &mut LoopWrapCount,
+        event_diagnostics: &mut Vec<LoopEventDiagnostic>,
+        pass_diagnostics: &mut Vec<PatternPlaybackDiagnostic>,
+    ) -> Result<(usize, bool), JobError> {
+        if !pending.fading {
+            // Lazily retarget `self.clock` at fade start against the LIVE `self.clock` so any
+            // intervening `record_consumed_frames`, `set_calibrated_offset`, `stop_playback`,
+            // or `panic` is preserved intact.
+            if let Some(compiled_clock) = pending.pending_retarget_clock.take() {
+                self.clock = self
+                    .clock
+                    .retarget_preserving_timeline(compiled_clock, self.playing)?;
+            }
+            if let Some(observers) = self.observers.as_mut() {
+                if pending.obs_refused {
+                    observers.end();
+                } else if let Some(handoff) = pending.obs_handoff.take()
+                    && let Err(error) = observers.handoff(&handoff)
+                {
+                    observers.end();
+                    pending.obs_refused = true;
+                    pending.obs_warning =
+                        Some(format!("Observation handoff failed at fade start: {error}"));
+                }
+            }
+            pending.fading = true;
+            pending.fade_position = 0;
+        }
+
+        let loop_len = self.clock.loop_frames();
+        let producer = self.clock.producer_position()?;
+        if self.playing && pending.pass_varying && producer.pass != pending.prepared_pass {
+            match compile_schedule(
+                &ScheduleContext {
+                    pattern: self.pattern,
+                    clock: &self.clock,
+                    limits: &pending.limits,
+                    range: pending.range,
+                    transpose: pending.transpose,
+                    tuning: &pending.tuning,
+                    sample_rate: pending.plan.sample_rate(),
+                },
+                &pending.snapshot,
+                producer.pass,
+                &self.overlays,
+            ) {
+                Ok(next_schedule) => {
+                    pending.schedule = next_schedule;
+                    pending.prepared_pass = producer.pass;
+                }
+                Err(error) => {
+                    let diag = PatternPlaybackDiagnostic::PassPreparationFailed {
+                        pass: producer.pass,
+                        message: error.to_string(),
+                    };
+                    let fallback = compile_overlay_only_schedule(
+                        &self.clock,
+                        pending.range,
+                        pending.transpose,
+                        &pending.tuning,
+                        &self.overlays,
+                        diag.clone(),
+                    )?;
+                    pending.schedule = fallback;
+                    pending.prepared_pass = producer.pass;
+                    pass_diagnostics.push(diag);
+                }
+            }
+        }
+
+        let fade_total = QUANTUM_FRAMES as usize;
+        let fade_left = fade_total.saturating_sub(pending.fade_position).max(1);
+        let frame_in_pass = producer.frame_in_pass;
+        let until_wrap = usize::try_from(loop_len.as_u64().saturating_sub(frame_in_pass.as_u64()))
+            .unwrap_or(remaining)
+            .max(1);
+        let mut chunk = remaining.min(max_block).min(fade_left);
+        if self.playing {
+            chunk = chunk.min(until_wrap);
+        }
+
+        // Flush any pending releases on the successor stream before queuing new attacks.
+        let pending_now = pending.stream.clock();
+        pending.flush_pending_releases(pending_now)?;
+
+        if self.playing {
+            let start_idx = pending
+                .schedule
+                .edges
+                .partition_point(|e| e.frame < frame_in_pass);
+            let available_entries = quota_total
+                .saturating_sub(pending.pending_outcomes.len())
+                .min(quota_total / 2);
+            let chunk_u64 = u64::try_from(chunk).map_err(|_| JobError::State)?;
+            let chunk_end = FrameCount::new(
+                frame_in_pass
+                    .as_u64()
+                    .checked_add(chunk_u64)
+                    .ok_or(JobError::Limit("chunk end frame overflow"))?,
+            );
+            let chase = !pending.chased_on_fade_start;
+            let mut scheduled_in_chunk = if chase {
+                pending.schedule.edges[..start_idx]
+                    .iter()
+                    .filter(|e| e.is_note_on && e.end_frame > frame_in_pass)
+                    .count()
+            } else {
+                0
+            };
+            let mut end_idx = start_idx;
+            while end_idx < pending.schedule.edges.len() {
+                let edge = pending.schedule.edges[end_idx];
+                let hits_end_boundary =
+                    edge.frame == loop_len && chunk_end == loop_len && !edge.is_note_on;
+                let inside = edge.frame < chunk_end;
+                if !inside && !hits_end_boundary {
+                    break;
+                }
+                if scheduled_in_chunk >= available_entries && edge.frame > frame_in_pass {
+                    chunk = usize::try_from(edge.frame.as_u64() - frame_in_pass.as_u64())
+                        .unwrap_or(1)
+                        .max(1);
+                    break;
+                }
+                scheduled_in_chunk += 1;
+                end_idx += 1;
+            }
+            let final_chunk_u64 = u64::try_from(chunk).map_err(|_| JobError::State)?;
+            let final_end = FrameCount::new(
+                frame_in_pass
+                    .as_u64()
+                    .checked_add(final_chunk_u64)
+                    .ok_or(JobError::Limit("final chunk end overflow"))?,
+            );
+            let stream_base = pending.stream.clock().as_u64();
+            let mut queued_this_chunk = 0usize;
+            let first = if chase {
+                pending.chased_on_fade_start = true;
+                0
+            } else {
+                start_idx
+            };
+            for idx in first..end_idx {
+                let mut edge = pending.schedule.edges[idx];
+                if idx < start_idx {
+                    if !edge.is_note_on || edge.end_frame <= frame_in_pass {
+                        continue;
+                    }
+                    edge.frame = frame_in_pass;
+                }
+                let inside = edge.frame < final_end;
+                let hits_end_boundary =
+                    final_end == loop_len && edge.frame == loop_len && !edge.is_note_on;
+                if !inside && !hits_end_boundary {
+                    break;
+                }
+                let delta = edge.frame.as_u64() - frame_in_pass.as_u64();
+                let at = SampleTime::new(
+                    stream_base
+                        .checked_add(delta)
+                        .ok_or(JobError::Limit("sample clock overflow"))?,
+                );
+                if edge.is_note_on {
+                    if queued_this_chunk >= available_entries {
+                        event_diagnostics.push(LoopEventDiagnostic {
+                            source: LoopEventSource::Sequencer,
+                            key: edge.mapped_key,
+                            reason: LoopEventReason::SameFrameQuotaReached,
+                        });
+                        continue;
+                    }
+                    match pending.try_queue_seq(
+                        at,
+                        [0x90, edge.mapped_key.as_u8(), edge.velocity.as_u8()],
+                        edge.mapped_key,
+                        edge.articulation,
+                    )? {
+                        QueueOutcome::Queued(onset_id) => {
+                            queued_this_chunk += 1;
+                            pending.sounding_seq.push(SoundingSeqNote {
+                                onset_id,
+                                mapped_key: edge.mapped_key,
+                                start_frame: edge.start_frame,
+                                end_frame: edge.end_frame,
+                            });
+                        }
+                        QueueOutcome::Capacity => {
+                            event_diagnostics.push(LoopEventDiagnostic {
+                                source: LoopEventSource::Sequencer,
+                                key: edge.mapped_key,
+                                reason: LoopEventReason::StreamCapacity,
+                            });
+                        }
+                    }
+                } else if let Some(pos) = pending.sounding_seq.iter().position(|active| {
+                    active.mapped_key == edge.mapped_key
+                        && active.start_frame == edge.start_frame
+                        && active.end_frame == edge.end_frame
+                }) {
+                    let onset_id = pending.sounding_seq[pos].onset_id;
+                    if queued_this_chunk >= available_entries {
+                        pending.sounding_seq.swap_remove(pos);
+                        pending
+                            .pending_seq_releases
+                            .push((edge.mapped_key, onset_id));
+                        event_diagnostics.push(LoopEventDiagnostic {
+                            source: LoopEventSource::Sequencer,
+                            key: edge.mapped_key,
+                            reason: LoopEventReason::SameFrameQuotaReached,
+                        });
+                        continue;
+                    }
+                    match pending.try_queue_seq_release(at, edge.mapped_key, onset_id)? {
+                        QueueOutcome::Queued(_) => {
+                            pending.sounding_seq.swap_remove(pos);
+                            queued_this_chunk += 1;
+                        }
+                        QueueOutcome::Capacity => {
+                            pending.sounding_seq.swap_remove(pos);
+                            pending
+                                .pending_seq_releases
+                                .push((edge.mapped_key, onset_id));
+                            event_diagnostics.push(LoopEventDiagnostic {
+                                source: LoopEventSource::Sequencer,
+                                key: edge.mapped_key,
+                                reason: LoopEventReason::StreamCapacity,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        // Render incumbent unobserved into stack scratch and successor observed into dest.
+        let mut old_scratch = [0.0_f32; QUANTUM_FRAMES as usize * 2];
+        let old_block =
+            AudioBlockMut::new(&mut old_scratch[..chunk * 2], chunk, ChannelLayout::Stereo)
+                .map_err(rendering)?;
+        self.stream.render(old_block).map_err(rendering)?;
+
+        let slice = &mut dest[..chunk * 2];
+        let new_block =
+            AudioBlockMut::new(slice, chunk, ChannelLayout::Stereo).map_err(rendering)?;
+        if let Some(observers) = self.observers.as_mut() {
+            pending
+                .stream
+                .render_observed(new_block, observers)
+                .map_err(rendering)?;
+        } else {
+            pending.stream.render(new_block).map_err(rendering)?;
+        }
+
+        // Sample-exact linear Q-frame crossfade from incumbent to successor.
+        #[allow(clippy::cast_precision_loss)]
+        let denom = fade_total as f32;
+        for f in 0..chunk {
+            #[allow(clippy::cast_precision_loss)]
+            let alpha = (pending.fade_position + f + 1) as f32 / denom;
+            let inv = 1.0 - alpha;
+            let idx = f * 2;
+            slice[idx] = old_scratch[idx] * inv + slice[idx] * alpha;
+            slice[idx + 1] = old_scratch[idx + 1] * inv + slice[idx + 1] * alpha;
+        }
+
+        let before_pass = self.clock.producer_position()?.pass;
+        let chunk_frames = FrameCount::new(u64::try_from(chunk).map_err(|_| JobError::State)?);
+        self.clock.advance_rendered(chunk_frames)?;
+        self.drain_outcomes(event_diagnostics);
+        pending.drain_outcomes(event_diagnostics);
+
+        if slice.iter().any(|s| !s.is_finite()) {
+            return Err(rendering(
+                "Non-finite audio sample during pattern loop crossfade replacement",
+            ));
+        }
+        if self.playing {
+            let after_pass = self.clock.producer_position()?.pass;
+            *wraps_completed = wraps_completed.checked_add(LoopWrapCount::new(
+                after_pass.as_u64().saturating_sub(before_pass.as_u64()),
+            ))?;
+        }
+
+        pending.fade_position += chunk;
+        Ok((chunk, pending.fade_position >= fade_total))
+    }
+
+    fn observe_recording_progress(&mut self) -> Result<(), JobError> {
+        let should_seal = match self.active_recording.as_mut() {
+            Some(recorder) => recorder.observe_progress(&self.clock)?,
+            None => false,
+        };
+        if should_seal {
+            let (sealed, release_keys) = {
+                let Some(recorder) = self.active_recording.as_mut() else {
+                    return Ok(());
+                };
+                // Non-destructive seal before dropping the recorder so an error never loses the take.
+                let sealed = recorder.seal(LoopRecordSealReason::MaxPassesReached, &self.clock)?;
+                let keys = recorder.drain_all_monitored_keys();
+                (sealed, keys)
+            };
+            self.active_recording = None;
+            self.sealed_recording = Some(sealed);
+            for key in release_keys {
+                let _ = self.monitor_note_off(key);
+            }
+        }
+        Ok(())
+    }
+
+    fn finish_replacement(&mut self, pending: PendingPatternReplacement) -> Result<(), JobError> {
+        // Retire incumbent stream cleanly before installing successor state.
+        let retire_result = self.cancel_incumbent_stream();
+        if let Some(telemetry) = self.observers.as_mut().and_then(|o| o.telemetry_mut()) {
+            let _ = telemetry.take_retired_handoff();
+        }
+        let PendingPatternReplacement {
+            stream,
+            plan,
+            host,
+            limits,
+            observation,
+            obs_warning,
+            snapshot,
+            tracks_full_pattern,
+            pass_varying,
+            range,
+            transpose,
+            tuning,
+            voices,
+            params,
+            param_warning,
+            active_overrides,
+            seq_source,
+            monitor_source,
+            seq_serial,
+            monitor_serial,
+            pending_outcomes,
+            sounding_seq,
+            pending_seq_releases,
+            active_monitor,
+            pending_monitor_releases,
+            schedule,
+            prepared_pass,
+            ..
+        } = pending;
+        self.stream = stream;
+        self.plan = plan;
+        self.host = host;
+        self.limits = limits;
+        self.observation = observation;
+        self.observation_warning = obs_warning;
+        self.snapshot = snapshot;
+        self.tracks_full_pattern = tracks_full_pattern;
+        self.pass_varying = pass_varying;
+        self.prepared_pass = prepared_pass;
+        self.range = range;
+        self.transpose = transpose;
+        self.tuning = tuning;
+        self.voices = voices;
+        self.params = params;
+        self.param_warning = param_warning;
+        self.active_overrides = active_overrides;
+        self.seq_source = seq_source;
+        self.monitor_source = monitor_source;
+        self.seq_serial = seq_serial;
+        self.monitor_serial = monitor_serial;
+        self.pending_outcomes = pending_outcomes;
+        self.sounding_seq = sounding_seq;
+        self.pending_seq_releases = pending_seq_releases;
+        self.active_monitor = active_monitor;
+        self.pending_monitor_releases = pending_monitor_releases;
+        self.chase_after_seek = false;
+        self.install_schedule(schedule);
+        retire_result
     }
 
     /// Terminal cancellation by the sole render owner after stopping its render loop.
@@ -2520,7 +3850,7 @@ impl PatternLoopPlayback {
         self.diagnostics = schedule.diagnostics;
     }
 
-    fn cancel_pending(&mut self) -> Result<(), JobError> {
+    fn cancel_incumbent_stream(&mut self) -> Result<(), JobError> {
         self.stream.interrupt();
         let mut complete = true;
         for pending in self.pending_outcomes.drain(..) {
@@ -2539,6 +3869,32 @@ impl PatternLoopPlayback {
             ));
         }
         Ok(())
+    }
+
+    fn cancel_pending(&mut self) -> Result<(), JobError> {
+        let mut first_error = self.cancel_incumbent_stream().err();
+        if let Some(mut pending) = self.pending_replacement.take() {
+            pending.stream.interrupt();
+            let mut complete = true;
+            for item in pending.pending_outcomes.drain(..) {
+                complete &= matches!(
+                    pending.stream.take_outcome(item.id),
+                    Some(AuditionOutcome::Cancelled | AuditionOutcome::Executed { .. })
+                );
+            }
+            if !complete && first_error.is_none() {
+                first_error = Some(preparation(
+                    "Missing or unexpected pending replacement cancellation receipt",
+                ));
+            }
+        }
+        if let Some(observers) = self.observers.as_mut() {
+            observers.end();
+        }
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     fn try_queue_seq(
@@ -2849,11 +4205,14 @@ impl PatternLoopPlayback {
         overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
         pass_error: PatternPlaybackDiagnostic,
     ) -> Result<CompiledSchedule, JobError> {
-        let mut intervals = Vec::new();
-        let mut diagnostics = vec![pass_error];
-        let mut tie_order = 0usize;
-        self.append_overlay_intervals(overlays, &mut intervals, &mut diagnostics, &mut tie_order)?;
-        Ok(self.finalize_schedule(intervals, diagnostics))
+        compile_overlay_only_schedule(
+            &self.clock,
+            self.range,
+            self.transpose,
+            &self.tuning,
+            overlays,
+            pass_error,
+        )
     }
 
     fn build_schedule(
@@ -2862,121 +4221,419 @@ impl PatternLoopPlayback {
         pass: LoopPassIndex,
         overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
     ) -> Result<CompiledSchedule, JobError> {
-        let mut intervals = Vec::new();
-        let mut diagnostics = Vec::new();
-
-        let window = self.clock.window();
-        let mut tie_order = 0usize;
-
-        let request = PatternSourceRequest::new(
-            self.pattern,
-            self.clock.anchor(),
-            TransportPass::new(pass.as_u64()),
-            window.start(),
-            window.end(),
-            window.end(),
+        compile_schedule(
+            &ScheduleContext {
+                pattern: self.pattern,
+                clock: &self.clock,
+                limits: &self.limits,
+                range: self.range,
+                transpose: self.transpose,
+                tuning: &self.tuning,
+                sample_rate: self.plan.sample_rate(),
+            },
+            snapshot,
+            pass,
+            overlays,
         )
+    }
+}
+
+fn mint_loop_sources() -> Result<(ConnectionGeneration, ConnectionGeneration), JobError> {
+    let seq_source = SimulatedNoteInput::new(
+        EndpointId::new("Pattern loop sequencer".into()).map_err(preparation)?,
+        InputLimits {
+            cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
+            bytes: PreparedBytes::measured(256 << 10),
+        },
+    )
+    .map_err(preparation)?
+    .begin()
+    .map_err(preparation)?;
+    let monitor_source = SimulatedNoteInput::new(
+        EndpointId::new("Pattern loop monitor".into()).map_err(preparation)?,
+        InputLimits {
+            cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
+            bytes: PreparedBytes::measured(256 << 10),
+        },
+    )
+    .map_err(preparation)?
+    .begin()
+    .map_err(preparation)?;
+    Ok((seq_source, monitor_source))
+}
+
+fn next_param_version(current: Option<UpdateVersion>) -> Result<UpdateVersion, JobError> {
+    let next = current
+        .map_or(0, UpdateVersion::as_u64)
+        .checked_add(1)
+        .ok_or(JobError::Limit("pattern loop parameter version"))?;
+    UpdateVersion::new(next).map_err(rendering)
+}
+
+impl PendingPatternReplacement {
+    fn try_queue_seq(
+        &mut self,
+        at: SampleTime,
+        bytes: [u8; 3],
+        key: MidiNote,
+        articulation: NoteArticulation,
+    ) -> Result<QueueOutcome, JobError> {
+        let next = self.seq_serial.next()?;
+        let id = AuditionId::new(self.seq_source, next.as_u64()).map_err(rendering)?;
+        let input = Midi1Input::from_bytes(bytes).map_err(rendering)?;
+        match self.stream.queue_articulated(id, at, input, articulation) {
+            Ok(()) => {
+                self.seq_serial = next;
+                self.pending_outcomes.push(PendingOutcome {
+                    id,
+                    source: LoopEventSource::Sequencer,
+                    key,
+                });
+                Ok(QueueOutcome::Queued(id))
+            }
+            Err(LiveInputError::Capacity) => Ok(QueueOutcome::Capacity),
+            Err(error) => Err(rendering(error)),
+        }
+    }
+
+    fn try_queue_seq_release(
+        &mut self,
+        at: SampleTime,
+        key: MidiNote,
+        target_onset: AuditionId,
+    ) -> Result<QueueOutcome, JobError> {
+        let next = self.seq_serial.next()?;
+        let id = AuditionId::new(self.seq_source, next.as_u64()).map_err(rendering)?;
+        let input = Midi1Input::from_bytes([0x80, key.as_u8(), 0]).map_err(rendering)?;
+        match self.stream.queue_release_for(id, at, input, target_onset) {
+            Ok(()) => {
+                self.seq_serial = next;
+                self.pending_outcomes.push(PendingOutcome {
+                    id,
+                    source: LoopEventSource::Sequencer,
+                    key,
+                });
+                Ok(QueueOutcome::Queued(id))
+            }
+            Err(LiveInputError::Capacity) => Ok(QueueOutcome::Capacity),
+            Err(error) => Err(rendering(error)),
+        }
+    }
+
+    fn try_queue_monitor(
+        &mut self,
+        at: SampleTime,
+        bytes: [u8; 3],
+        key: MidiNote,
+    ) -> Result<QueueOutcome, JobError> {
+        let next = self.monitor_serial.next()?;
+        let id = AuditionId::new(self.monitor_source, next.as_u64()).map_err(rendering)?;
+        let input = Midi1Input::from_bytes(bytes).map_err(rendering)?;
+        match self.stream.queue(id, at, input) {
+            Ok(()) => {
+                self.monitor_serial = next;
+                self.pending_outcomes.push(PendingOutcome {
+                    id,
+                    source: LoopEventSource::Monitor,
+                    key,
+                });
+                Ok(QueueOutcome::Queued(id))
+            }
+            Err(LiveInputError::Capacity) => Ok(QueueOutcome::Capacity),
+            Err(error) => Err(rendering(error)),
+        }
+    }
+
+    fn monitor_note_on(
+        &mut self,
+        key: MidiNote,
+        velocity: NoteVelocity,
+        rate: DeviceSampleRate,
+    ) -> MonitorDispatchOutcome {
+        let mapped =
+            match mapped_key_for_note(key, self.range, self.transpose, &self.tuning, rate, None) {
+                Ok(mapped) => mapped,
+                Err(diag) => {
+                    return MonitorDispatchOutcome::Refused(monitor_refusal_from_diag(diag));
+                }
+            };
+        let Some(vel_byte) = MidiVelocityByte::from_note_velocity(velocity) else {
+            return MonitorDispatchOutcome::Refused(MonitorRefusalReason::SilentVelocity);
+        };
+        let at = self.stream.clock();
+        match self.try_queue_monitor(at, [0x90, mapped.as_u8(), vel_byte.as_u8()], mapped) {
+            Ok(QueueOutcome::Queued(_)) => {
+                *self.active_monitor.entry(mapped).or_insert(0) += 1;
+                MonitorDispatchOutcome::Queued
+            }
+            Ok(QueueOutcome::Capacity) => {
+                MonitorDispatchOutcome::Refused(MonitorRefusalReason::StreamCapacity)
+            }
+            Err(error) => MonitorDispatchOutcome::Refused(MonitorRefusalReason::EngineError(
+                error.to_string(),
+            )),
+        }
+    }
+
+    fn monitor_note_off(
+        &mut self,
+        key: MidiNote,
+        rate: DeviceSampleRate,
+    ) -> MonitorDispatchOutcome {
+        let mapped =
+            match mapped_key_for_note(key, self.range, self.transpose, &self.tuning, rate, None) {
+                Ok(mapped) => mapped,
+                Err(diag) => {
+                    return MonitorDispatchOutcome::Refused(monitor_refusal_from_diag(diag));
+                }
+            };
+        if !self.active_monitor.contains_key(&mapped) {
+            return MonitorDispatchOutcome::Refused(MonitorRefusalReason::UnmatchedRelease);
+        }
+        let at = self.stream.clock();
+        match self.try_queue_monitor(at, [0x80, mapped.as_u8(), 0], mapped) {
+            Ok(QueueOutcome::Queued(_)) => {
+                if let Some(count) = self.active_monitor.get_mut(&mapped) {
+                    *count = count.saturating_sub(1);
+                    if *count == 0 {
+                        self.active_monitor.remove(&mapped);
+                    }
+                }
+                MonitorDispatchOutcome::Queued
+            }
+            Ok(QueueOutcome::Capacity) => {
+                if let Some(count) = self.active_monitor.get_mut(&mapped)
+                    && *count > 0
+                {
+                    *count -= 1;
+                    if *count == 0 {
+                        self.active_monitor.remove(&mapped);
+                    }
+                    self.pending_monitor_releases.push(mapped);
+                }
+                MonitorDispatchOutcome::Refused(MonitorRefusalReason::StreamCapacity)
+            }
+            Err(error) => MonitorDispatchOutcome::Refused(MonitorRefusalReason::EngineError(
+                error.to_string(),
+            )),
+        }
+    }
+
+    fn flush_pending_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
+        let mut seq_error = None;
+        while let Some(&(key, onset_id)) = self.pending_seq_releases.last() {
+            match self.try_queue_seq_release(at, key, onset_id) {
+                Ok(QueueOutcome::Queued(_)) => {
+                    let _ = self.pending_seq_releases.pop();
+                }
+                Ok(QueueOutcome::Capacity) => break,
+                Err(error) => {
+                    seq_error = Some(error);
+                    break;
+                }
+            }
+        }
+        let mut mon_error = None;
+        while let Some(&key) = self.pending_monitor_releases.last() {
+            match self.try_queue_monitor(at, [0x80, key.as_u8(), 0], key) {
+                Ok(QueueOutcome::Queued(_)) => {
+                    let _ = self.pending_monitor_releases.pop();
+                }
+                Ok(QueueOutcome::Capacity) => break,
+                Err(error) => {
+                    mon_error = Some(error);
+                    break;
+                }
+            }
+        }
+        if let Some(error) = seq_error.or(mon_error) {
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn queue_all_sequenced_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
+        for note in self.sounding_seq.drain(..) {
+            self.pending_seq_releases
+                .push((note.mapped_key, note.onset_id));
+        }
+        self.flush_pending_releases(at)
+    }
+
+    fn queue_all_monitored_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
+        let active = std::mem::take(&mut self.active_monitor);
+        for (key, count) in active {
+            for _ in 0..count {
+                self.pending_monitor_releases.push(key);
+            }
+        }
+        self.flush_pending_releases(at)
+    }
+
+    fn drain_outcomes(&mut self, out: &mut Vec<LoopEventDiagnostic>) {
+        let mut idx = 0usize;
+        while idx < self.pending_outcomes.len() {
+            let pending = self.pending_outcomes[idx];
+            if let Some(outcome) = self.stream.take_outcome(pending.id) {
+                self.pending_outcomes.swap_remove(idx);
+                let reason = match outcome {
+                    AuditionOutcome::Executed { .. } => continue,
+                    AuditionOutcome::Refused(error) => {
+                        LoopEventReason::EngineRefused(error.to_string())
+                    }
+                    AuditionOutcome::Unsupported => LoopEventReason::UnsupportedMidi,
+                    AuditionOutcome::UnmatchedRelease => LoopEventReason::UnmatchedRelease,
+                    AuditionOutcome::NotSounded => LoopEventReason::VoiceLimitNotSounded,
+                    AuditionOutcome::Cancelled => LoopEventReason::Cancelled,
+                };
+                out.push(LoopEventDiagnostic {
+                    source: pending.source,
+                    key: pending.key,
+                    reason,
+                });
+            } else {
+                idx += 1;
+            }
+        }
+    }
+}
+
+struct ScheduleContext<'a> {
+    pattern: PatternId,
+    clock: &'a LoopClock,
+    limits: &'a NativeLimits,
+    range: KeyRange,
+    transpose: Semitones,
+    tuning: &'a synth_engine_v2::tuning::PreparedTuning,
+    sample_rate: SampleRate,
+}
+
+fn compile_overlay_only_schedule(
+    clock: &LoopClock,
+    range: KeyRange,
+    transpose: Semitones,
+    tuning: &synth_engine_v2::tuning::PreparedTuning,
+    overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
+    pass_error: PatternPlaybackDiagnostic,
+) -> Result<CompiledSchedule, JobError> {
+    let mut intervals = Vec::new();
+    let mut diagnostics = vec![pass_error];
+    let mut tie_order = 0usize;
+    append_overlay_intervals_with(
+        clock,
+        range,
+        transpose,
+        tuning,
+        overlays,
+        &mut intervals,
+        &mut diagnostics,
+        &mut tie_order,
+    )?;
+    Ok(finalize_schedule_with(clock, intervals, diagnostics))
+}
+
+fn compile_schedule(
+    ctx: &ScheduleContext<'_>,
+    snapshot: &ProjectSnapshot,
+    pass: LoopPassIndex,
+    overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
+) -> Result<CompiledSchedule, JobError> {
+    let mut intervals = Vec::new();
+    let mut diagnostics = Vec::new();
+
+    let window = ctx.clock.window();
+    let mut tie_order = 0usize;
+
+    let request = PatternSourceRequest::new(
+        ctx.pattern,
+        ctx.clock.anchor(),
+        TransportPass::new(pass.as_u64()),
+        window.start(),
+        window.end(),
+        window.end(),
+    )
+    .map_err(preparation)?;
+    let prepared = snapshot
+        .prepare_pattern_source(request, ctx.limits.source, ctx.limits.clock)
         .map_err(preparation)?;
-        let prepared = snapshot
-            .prepare_pattern_source(request, self.limits.source, self.limits.clock)
-            .map_err(preparation)?;
 
-        for diag in prepared.diagnostics() {
-            diagnostics.push(PatternPlaybackDiagnostic::ScriptDiagnostic(diag.clone()));
-        }
-        if prepared.script_rejections().get() > 0 {
-            diagnostics.push(PatternPlaybackDiagnostic::ScriptRejections {
-                count: prepared.script_rejections(),
-            });
-        }
-        for rejection in prepared.stream_rejections() {
-            let note = origin_note_id(rejection.occurrence().origin());
-            diagnostics.push(PatternPlaybackDiagnostic::NoteStreamRejected {
-                note,
-                tick: rejection.onset(),
-                boundary: rejection.boundary(),
-            });
-        }
+    for diag in prepared.diagnostics() {
+        diagnostics.push(PatternPlaybackDiagnostic::ScriptDiagnostic(diag.clone()));
+    }
+    if prepared.script_rejections().get() > 0 {
+        diagnostics.push(PatternPlaybackDiagnostic::ScriptRejections {
+            count: prepared.script_rejections(),
+        });
+    }
+    for rejection in prepared.stream_rejections() {
+        let note = origin_note_id(rejection.occurrence().origin());
+        diagnostics.push(PatternPlaybackDiagnostic::NoteStreamRejected {
+            note,
+            tick: rejection.onset(),
+            boundary: rejection.boundary(),
+        });
+    }
 
-        let mut reported_invalid_articulation: BTreeSet<(
-            Option<NoteId>,
-            ArticulationRejectionReason,
-        )> = BTreeSet::new();
-        for disposition in prepared.dispositions() {
-            match disposition {
-                NoteIntervalDisposition::Suppressed(suppressed) => {
-                    let note = origin_note_id(suppressed.shaped_intent().occurrence().origin());
-                    match suppressed.reason() {
-                        NoteIntervalSuppression::ZeroDuration => {
-                            diagnostics.push(PatternPlaybackDiagnostic::ZeroDuration { note });
-                        }
-                        NoteIntervalSuppression::OutsideSelection => {
-                            let onset = suppressed.shaped_intent().onset();
-                            if let Ok(tick) = u64::try_from(onset.get()) {
-                                diagnostics.push(PatternPlaybackDiagnostic::OutsideLoopWindow {
-                                    note,
-                                    start: ClipTick::new(tick),
-                                });
-                            } else {
-                                diagnostics.push(PatternPlaybackDiagnostic::NoteStreamRejected {
-                                    note,
-                                    tick: onset,
-                                    boundary: NoteStreamBoundary::Output,
-                                });
-                            }
+    let mut reported_invalid_articulation: BTreeSet<(Option<NoteId>, ArticulationRejectionReason)> =
+        BTreeSet::new();
+    for disposition in prepared.dispositions() {
+        match disposition {
+            NoteIntervalDisposition::Suppressed(suppressed) => {
+                let note = origin_note_id(suppressed.shaped_intent().occurrence().origin());
+                match suppressed.reason() {
+                    NoteIntervalSuppression::ZeroDuration => {
+                        diagnostics.push(PatternPlaybackDiagnostic::ZeroDuration { note });
+                    }
+                    NoteIntervalSuppression::OutsideSelection => {
+                        let onset = suppressed.shaped_intent().onset();
+                        if let Ok(tick) = u64::try_from(onset.get()) {
+                            diagnostics.push(PatternPlaybackDiagnostic::OutsideLoopWindow {
+                                note,
+                                start: ClipTick::new(tick),
+                            });
+                        } else {
+                            diagnostics.push(PatternPlaybackDiagnostic::NoteStreamRejected {
+                                note,
+                                tick: onset,
+                                boundary: NoteStreamBoundary::Output,
+                            });
                         }
                     }
                 }
-                NoteIntervalDisposition::Interval(interval) => {
-                    let note = origin_note_id(interval.occurrence().origin());
-                    let Some(velocity) =
-                        MidiVelocityByte::from_note_velocity(interval.velocity().as_velocity())
-                    else {
-                        diagnostics.push(PatternPlaybackDiagnostic::SilentVelocity { note });
+            }
+            NoteIntervalDisposition::Interval(interval) => {
+                let note = origin_note_id(interval.occurrence().origin());
+                let Some(velocity) =
+                    MidiVelocityByte::from_note_velocity(interval.velocity().as_velocity())
+                else {
+                    diagnostics.push(PatternPlaybackDiagnostic::SilentVelocity { note });
+                    continue;
+                };
+                let mapped = match mapped_key_for_note(
+                    interval.pitch(),
+                    ctx.range,
+                    ctx.transpose,
+                    ctx.tuning,
+                    ctx.clock.rate(),
+                    note,
+                ) {
+                    Ok(mapped) => mapped,
+                    Err(diag) => {
+                        diagnostics.push(diag);
                         continue;
-                    };
-                    let mapped = match mapped_key_for_note(
-                        interval.pitch(),
-                        self.range,
-                        self.transpose,
-                        &self.tuning,
-                        self.clock.rate(),
-                        note,
-                    ) {
-                        Ok(mapped) => mapped,
-                        Err(diag) => {
-                            diagnostics.push(diag);
-                            continue;
-                        }
-                    };
-                    let articulation =
-                        match sources::build_note_articulation(interval, None, self.transpose) {
-                            Ok(articulation) => {
-                                // Validate engine preparation up front against this plan's
-                                // tuning and sample rate so `render()` never faults mid-chunk
-                                // on an unpreparable articulation.
-                                if let Err(err) = PreparedVoiceArticulation::prepare(
-                                    articulation,
-                                    mapped,
-                                    Some(&self.tuning),
-                                    self.plan.sample_rate(),
-                                ) {
-                                    let reason =
-                                        ArticulationRejectionReason::from_articulation_error(err);
-                                    if reported_invalid_articulation.insert((note, reason)) {
-                                        diagnostics.push(
-                                            PatternPlaybackDiagnostic::InvalidArticulation {
-                                                note,
-                                                reason,
-                                            },
-                                        );
-                                    }
-                                    continue;
-                                }
-                                articulation
-                            }
-                            Err(err) => {
-                                let reason = ArticulationRejectionReason::from_mapping_error(&err);
+                    }
+                };
+                let articulation =
+                    match sources::build_note_articulation(interval, None, ctx.transpose) {
+                        Ok(articulation) => {
+                            if let Err(err) = PreparedVoiceArticulation::prepare(
+                                articulation,
+                                mapped,
+                                Some(ctx.tuning),
+                                ctx.sample_rate,
+                            ) {
+                                let reason =
+                                    ArticulationRejectionReason::from_articulation_error(err);
                                 if reported_invalid_articulation.insert((note, reason)) {
                                     diagnostics.push(
                                         PatternPlaybackDiagnostic::InvalidArticulation {
@@ -2987,236 +4644,246 @@ impl PatternLoopPlayback {
                                 }
                                 continue;
                             }
-                        };
-                    let start_u64 = u64::try_from(interval.start().as_local_tick().get())
-                        .map_err(|_| preparation("Prepared interval start lies outside u64"))?;
-                    let end_u64 = u64::try_from(interval.end().as_local_tick().get())
-                        .map_err(|_| preparation("Prepared interval end lies outside u64"))?;
-                    let start_tick = ClipTick::new(start_u64);
-                    let end_tick = ClipTick::new(end_u64);
-                    match interval.release() {
-                        NoteIntervalRelease::Natural => {}
-                        NoteIntervalRelease::ReleaseBoundary => {
-                            let authored_end = interval
-                                .shaped_intent()
-                                .duration()
-                                .as_optional_span()
-                                .map_or(end_tick, |span| {
-                                    ClipTick::new(start_u64.saturating_add(span.as_u64()))
-                                });
-                            diagnostics.push(PatternPlaybackDiagnostic::OverhangClippedAtLoopEnd {
-                                note,
-                                authored_end,
-                                playback_end: end_tick,
-                            });
+                            articulation
                         }
-                        NoteIntervalRelease::UntilBoundary => {
-                            diagnostics.push(
-                                PatternPlaybackDiagnostic::ImplicitDurationUntilLoopEnd {
+                        Err(err) => {
+                            let reason = ArticulationRejectionReason::from_mapping_error(&err);
+                            if reported_invalid_articulation.insert((note, reason)) {
+                                diagnostics.push(PatternPlaybackDiagnostic::InvalidArticulation {
                                     note,
-                                    end: end_tick,
-                                },
-                            );
+                                    reason,
+                                });
+                            }
+                            continue;
                         }
-                    }
-                    let start_frame = self.clock.tick_to_frame(start_tick)?;
-                    let end_frame = self.clock.tick_to_frame(end_tick)?;
-                    if end_frame <= start_frame {
-                        diagnostics.push(PatternPlaybackDiagnostic::CollapsedToZeroFrames {
+                    };
+                let start_u64 = u64::try_from(interval.start().as_local_tick().get())
+                    .map_err(|_| preparation("Prepared interval start lies outside u64"))?;
+                let end_u64 = u64::try_from(interval.end().as_local_tick().get())
+                    .map_err(|_| preparation("Prepared interval end lies outside u64"))?;
+                let start_tick = ClipTick::new(start_u64);
+                let end_tick = ClipTick::new(end_u64);
+                match interval.release() {
+                    NoteIntervalRelease::Natural => {}
+                    NoteIntervalRelease::ReleaseBoundary => {
+                        let authored_end = interval
+                            .shaped_intent()
+                            .duration()
+                            .as_optional_span()
+                            .map_or(end_tick, |span| {
+                                ClipTick::new(start_u64.saturating_add(span.as_u64()))
+                            });
+                        diagnostics.push(PatternPlaybackDiagnostic::OverhangClippedAtLoopEnd {
                             note,
-                            start: start_tick,
+                            authored_end,
+                            playback_end: end_tick,
+                        });
+                    }
+                    NoteIntervalRelease::UntilBoundary => {
+                        diagnostics.push(PatternPlaybackDiagnostic::ImplicitDurationUntilLoopEnd {
+                            note,
                             end: end_tick,
                         });
-                        continue;
                     }
-                    intervals.push(CompiledInterval {
-                        occurrence: Some(interval.occurrence().clone()),
-                        overlay_id: None,
-                        mapped_key: mapped,
-                        start_frame,
-                        end_frame,
-                        velocity,
-                        articulation,
-                        tie_order,
-                    });
-                    tie_order += 1;
                 }
+                let start_frame = ctx.clock.tick_to_frame(start_tick)?;
+                let end_frame = ctx.clock.tick_to_frame(end_tick)?;
+                if end_frame <= start_frame {
+                    diagnostics.push(PatternPlaybackDiagnostic::CollapsedToZeroFrames {
+                        note,
+                        start: start_tick,
+                        end: end_tick,
+                    });
+                    continue;
+                }
+                intervals.push(CompiledInterval {
+                    occurrence: Some(interval.occurrence().clone()),
+                    overlay_id: None,
+                    mapped_key: mapped,
+                    start_frame,
+                    end_frame,
+                    velocity,
+                    articulation,
+                    tie_order,
+                });
+                tie_order += 1;
             }
         }
-
-        self.append_overlay_intervals(overlays, &mut intervals, &mut diagnostics, &mut tie_order)?;
-        Ok(self.finalize_schedule(intervals, diagnostics))
     }
 
-    fn append_overlay_intervals(
-        &self,
-        overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
-        intervals: &mut Vec<CompiledInterval>,
-        diagnostics: &mut Vec<PatternPlaybackDiagnostic>,
-        tie_order: &mut usize,
-    ) -> Result<(), JobError> {
-        let window = self.clock.window();
-        for (&overlay_id, overlay_notes) in overlays {
-            for note in overlay_notes {
-                let Some(velocity) = MidiVelocityByte::from_note_velocity(note.velocity) else {
-                    diagnostics.push(PatternPlaybackDiagnostic::SilentVelocity { note: None });
-                    continue;
-                };
-                if note.start < window.start() || note.start >= window.end() {
-                    diagnostics.push(PatternPlaybackDiagnostic::OutsideLoopWindow {
-                        note: None,
-                        start: note.start,
-                    });
-                    continue;
-                }
-                let mapped = match mapped_key_for_note(
-                    note.pitch,
-                    self.range,
-                    self.transpose,
-                    &self.tuning,
-                    self.clock.rate(),
-                    None,
-                ) {
+    append_overlay_intervals_with(
+        ctx.clock,
+        ctx.range,
+        ctx.transpose,
+        ctx.tuning,
+        overlays,
+        &mut intervals,
+        &mut diagnostics,
+        &mut tie_order,
+    )?;
+    Ok(finalize_schedule_with(ctx.clock, intervals, diagnostics))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_overlay_intervals_with(
+    clock: &LoopClock,
+    range: KeyRange,
+    transpose: Semitones,
+    tuning: &synth_engine_v2::tuning::PreparedTuning,
+    overlays: &BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
+    intervals: &mut Vec<CompiledInterval>,
+    diagnostics: &mut Vec<PatternPlaybackDiagnostic>,
+    tie_order: &mut usize,
+) -> Result<(), JobError> {
+    let window = clock.window();
+    for (&overlay_id, overlay_notes) in overlays {
+        for note in overlay_notes {
+            let Some(velocity) = MidiVelocityByte::from_note_velocity(note.velocity) else {
+                diagnostics.push(PatternPlaybackDiagnostic::SilentVelocity { note: None });
+                continue;
+            };
+            if note.start < window.start() || note.start >= window.end() {
+                diagnostics.push(PatternPlaybackDiagnostic::OutsideLoopWindow {
+                    note: None,
+                    start: note.start,
+                });
+                continue;
+            }
+            let mapped =
+                match mapped_key_for_note(note.pitch, range, transpose, tuning, clock.rate(), None)
+                {
                     Ok(mapped) => mapped,
                     Err(diag) => {
                         diagnostics.push(diag);
                         continue;
                     }
                 };
-                if note.duration.as_u64() == 0 {
-                    diagnostics.push(PatternPlaybackDiagnostic::ZeroDuration { note: None });
-                    continue;
-                }
-                let authored_end =
-                    ClipTick::new(note.start.as_u64().saturating_add(note.duration.as_u64()));
-                let clamped_end = if authored_end > window.end() {
-                    diagnostics.push(PatternPlaybackDiagnostic::OverhangClippedAtLoopEnd {
-                        note: None,
-                        authored_end,
-                        playback_end: window.end(),
-                    });
-                    window.end()
-                } else {
-                    authored_end
-                };
-                let start_frame = self.clock.tick_to_frame(note.start)?;
-                let end_frame = self.clock.tick_to_frame(clamped_end)?;
-                if end_frame <= start_frame {
-                    diagnostics.push(PatternPlaybackDiagnostic::CollapsedToZeroFrames {
-                        note: None,
-                        start: note.start,
-                        end: clamped_end,
-                    });
-                    continue;
-                }
-                intervals.push(CompiledInterval {
-                    occurrence: None,
-                    overlay_id: Some(overlay_id),
-                    mapped_key: mapped,
-                    start_frame,
-                    end_frame,
-                    velocity,
-                    articulation: NoteArticulation::NONE,
-                    tie_order: *tie_order,
+            if note.duration.as_u64() == 0 {
+                diagnostics.push(PatternPlaybackDiagnostic::ZeroDuration { note: None });
+                continue;
+            }
+            let authored_end =
+                ClipTick::new(note.start.as_u64().saturating_add(note.duration.as_u64()));
+            let clamped_end = if authored_end > window.end() {
+                diagnostics.push(PatternPlaybackDiagnostic::OverhangClippedAtLoopEnd {
+                    note: None,
+                    authored_end,
+                    playback_end: window.end(),
                 });
-                *tie_order += 1;
+                window.end()
+            } else {
+                authored_end
+            };
+            let start_frame = clock.tick_to_frame(note.start)?;
+            let end_frame = clock.tick_to_frame(clamped_end)?;
+            if end_frame <= start_frame {
+                diagnostics.push(PatternPlaybackDiagnostic::CollapsedToZeroFrames {
+                    note: None,
+                    start: note.start,
+                    end: clamped_end,
+                });
+                continue;
             }
+            intervals.push(CompiledInterval {
+                occurrence: None,
+                overlay_id: Some(overlay_id),
+                mapped_key: mapped,
+                start_frame,
+                end_frame,
+                velocity,
+                articulation: NoteArticulation::NONE,
+                tie_order: *tie_order,
+            });
+            *tie_order += 1;
         }
-        Ok(())
     }
+    Ok(())
+}
 
-    fn finalize_schedule(
-        &self,
-        intervals: Vec<CompiledInterval>,
-        mut diagnostics: Vec<PatternPlaybackDiagnostic>,
-    ) -> CompiledSchedule {
-        let loop_len = self.clock.loop_frames();
-        let mut edges = Vec::new();
-        // Surface sub-quantum retrigger gaps (including across loop wrap) WITHOUT shortening gates.
-        let mut by_key: BTreeMap<MidiNote, Vec<(FrameCount, FrameCount)>> = BTreeMap::new();
-        for interval in &intervals {
-            by_key
-                .entry(interval.mapped_key)
-                .or_default()
-                .push((interval.start_frame, interval.end_frame));
-        }
-        let quantum = FrameCount::new(u64::from(QUANTUM_FRAMES));
-        for (pitch, mut spans) in by_key {
-            spans.sort_by_key(|&(start, end)| (start, end));
-            for pair in spans.windows(2) {
-                let (_, prev_end) = pair[0];
-                let (next_start, _) = pair[1];
-                if next_start >= prev_end {
-                    let gap = FrameCount::new(next_start.as_u64() - prev_end.as_u64());
-                    if gap < quantum {
-                        diagnostics.push(PatternPlaybackDiagnostic::RetriggerWithinQuantum {
-                            pitch,
-                            gap_frames: gap,
-                            across_wrap: false,
-                        });
-                    }
-                }
-            }
-            if let (Some(&(first_start, _)), Some(&(_, last_end))) = (spans.first(), spans.last()) {
-                let wrap_gap = FrameCount::new(
-                    loop_len
-                        .as_u64()
-                        .saturating_sub(last_end.as_u64())
-                        .saturating_add(first_start.as_u64()),
-                );
-                if wrap_gap < quantum {
+fn finalize_schedule_with(
+    clock: &LoopClock,
+    intervals: Vec<CompiledInterval>,
+    mut diagnostics: Vec<PatternPlaybackDiagnostic>,
+) -> CompiledSchedule {
+    let loop_len = clock.loop_frames();
+    let mut edges = Vec::new();
+    let mut by_key: BTreeMap<MidiNote, Vec<(FrameCount, FrameCount)>> = BTreeMap::new();
+    for interval in &intervals {
+        by_key
+            .entry(interval.mapped_key)
+            .or_default()
+            .push((interval.start_frame, interval.end_frame));
+    }
+    let quantum = FrameCount::new(u64::from(QUANTUM_FRAMES));
+    for (pitch, mut spans) in by_key {
+        spans.sort_by_key(|&(start, end)| (start, end));
+        for pair in spans.windows(2) {
+            let (_, prev_end) = pair[0];
+            let (next_start, _) = pair[1];
+            if next_start >= prev_end {
+                let gap = FrameCount::new(next_start.as_u64() - prev_end.as_u64());
+                if gap < quantum {
                     diagnostics.push(PatternPlaybackDiagnostic::RetriggerWithinQuantum {
                         pitch,
-                        gap_frames: wrap_gap,
-                        across_wrap: true,
+                        gap_frames: gap,
+                        across_wrap: false,
                     });
                 }
             }
         }
+        if let (Some(&(first_start, _)), Some(&(_, last_end))) = (spans.first(), spans.last()) {
+            let wrap_gap = FrameCount::new(
+                loop_len
+                    .as_u64()
+                    .saturating_sub(last_end.as_u64())
+                    .saturating_add(first_start.as_u64()),
+            );
+            if wrap_gap < quantum {
+                diagnostics.push(PatternPlaybackDiagnostic::RetriggerWithinQuantum {
+                    pitch,
+                    gap_frames: wrap_gap,
+                    across_wrap: true,
+                });
+            }
+        }
+    }
 
-        for interval in &intervals {
-            edges.push(ScheduledEdge {
-                frame: interval.start_frame,
-                is_note_on: true,
-                mapped_key: interval.mapped_key,
-                start_frame: interval.start_frame,
-                end_frame: interval.end_frame,
-                velocity: interval.velocity,
-                articulation: interval.articulation,
-                tie_order: interval.tie_order,
-            });
-            edges.push(ScheduledEdge {
-                frame: interval.end_frame,
-                is_note_on: false,
-                mapped_key: interval.mapped_key,
-                start_frame: interval.start_frame,
-                end_frame: interval.end_frame,
-                velocity: interval.velocity,
-                articulation: NoteArticulation::NONE,
-                tie_order: interval.tie_order,
-            });
-        }
-        // Order identical-frame edges as:
-        // 0: legato NoteOn (so abutting legato notes claim the latest live same-source
-        //    voice before predecessor release; loop-end releases still close at `loop_len`
-        //    so frame-0 legato notes start fresh on the next pass, matching ReleaseBoundary)
-        // 1: NoteOff (so non-legato zero-gap retriggers still release strictly before NoteOn)
-        // 2: non-legato NoteOn
-        edges.sort_by_key(|edge| {
-            let rank = if edge.is_note_on && edge.articulation.legato {
-                0u8
-            } else if !edge.is_note_on {
-                1u8
-            } else {
-                2u8
-            };
-            (edge.frame, rank, edge.mapped_key, edge.tie_order)
+    for interval in &intervals {
+        edges.push(ScheduledEdge {
+            frame: interval.start_frame,
+            is_note_on: true,
+            mapped_key: interval.mapped_key,
+            start_frame: interval.start_frame,
+            end_frame: interval.end_frame,
+            velocity: interval.velocity,
+            articulation: interval.articulation,
+            tie_order: interval.tie_order,
         });
-        CompiledSchedule {
-            intervals,
-            edges,
-            diagnostics,
-        }
+        edges.push(ScheduledEdge {
+            frame: interval.end_frame,
+            is_note_on: false,
+            mapped_key: interval.mapped_key,
+            start_frame: interval.start_frame,
+            end_frame: interval.end_frame,
+            velocity: interval.velocity,
+            articulation: NoteArticulation::NONE,
+            tie_order: interval.tie_order,
+        });
+    }
+    edges.sort_by_key(|edge| {
+        let rank = if edge.is_note_on && edge.articulation.legato {
+            0u8
+        } else if !edge.is_note_on {
+            1u8
+        } else {
+            2u8
+        };
+        (edge.frame, rank, edge.mapped_key, edge.tie_order)
+    });
+    CompiledSchedule {
+        intervals,
+        edges,
+        diagnostics,
     }
 }
 
@@ -3237,7 +4904,7 @@ fn monitor_refusal_from_diag(diag: PatternPlaybackDiagnostic) -> MonitorRefusalR
 
 impl Drop for PatternLoopPlayback {
     fn drop(&mut self) {
-        if !self.pending_outcomes.is_empty()
+        if (!self.pending_outcomes.is_empty() || self.pending_replacement.is_some())
             && let Err(error) = self.cancel_pending()
         {
             eprintln!("Pattern loop cancellation failed: {error}");

@@ -13,11 +13,20 @@ use synth_engine_v2::{
     tempo::{Bpm, MusicalTick, TempoChange as EngineTempoChange, TempoMap},
     time::{FrameCount, FrameDelta, QUANTUM_FRAMES, SampleTime},
 };
+use synth_native_render::owned_patch::jobs::arrangement_playback::{
+    ReplaceAttempt, ReplacementStatus,
+};
+use synth_native_render::owned_patch::jobs::audition::CutoffControls;
+use synth_native_render::owned_patch::jobs::loop_record::{
+    CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, LoopRecordConfig,
+    LoopRecordSealReason,
+};
+use synth_native_render::owned_patch::jobs::observation::ObservationTarget;
 use synth_native_render::owned_patch::jobs::pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopPassIndex, LoopWrapCount, MonitorDispatchOutcome,
     MonitorRefusalReason, OverlayNote, OverlayTakeId, PatternLoopPlayback, PatternLoopWindow,
-    PatternPlaybackDiagnostic, PatternUpdateClassification, PatternUpdateOutcome,
-    RenderDeadlineCheck, classify_pattern_update,
+    PatternPlaybackDiagnostic, PatternReplaceCompiledAttempt, PatternUpdateClassification,
+    PatternUpdateOutcome, PreparedPatternLoopProgram, RenderDeadlineCheck, classify_pattern_update,
 };
 use synth_project_v2::{
     archive::{self, ArchiveLimits, DecodedArchive},
@@ -2279,4 +2288,1698 @@ fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_m
         "overlapping same-key legato voice must enter release at B's end (early={early_peak}, late={late_peak})"
     );
     player.interrupt().unwrap();
+}
+
+// ============================================================================
+// Slice 1: Seamless structural live hot-reload on PatternLoopPlayback
+// ============================================================================
+
+#[test]
+fn pattern_loop_structural_hot_reload_crossfades_preserves_clock_overlay_telemetry_and_last_valid_plan()
+ {
+    use std::collections::BTreeMap;
+    use synth_engine_v2::observe::Decimation;
+    use synth_engine_v2::quantities::TapCount;
+    use synth_project_v2::authoring::operations::{InstrumentEdit, InstrumentProperty};
+
+    let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: note_draft(0, 840, 60, 0.85),
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let base_snap = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+
+    // Add a take overlay and arm cross-thread telemetry on the instrument's channel output.
+    let overlay_id = OverlayTakeId::try_new(7).unwrap();
+    let _ = player
+        .set_take_overlay(
+            overlay_id,
+            vec![OverlayNote {
+                start: ClipTick::new(480),
+                duration: TickSpan::new(240),
+                pitch: MidiNote::new(67).unwrap(),
+                velocity: vel(0.75),
+            }],
+        )
+        .unwrap();
+
+    let channel_id = base_snap.document().data().instruments[0].channel.id;
+    let channel_target = ObservationTarget::InstrumentChannel {
+        channel: channel_id,
+    };
+    let mut consumer = player
+        .enable_telemetry(TapCount::limit(4).unwrap())
+        .unwrap();
+    let old_plan = player.plan().clone();
+    let old_slot = player
+        .observation()
+        .resolve(&channel_target)
+        .expect("instrument channel tap");
+    let handle = consumer
+        .subscribe(&old_plan, old_slot, Decimation::Raw)
+        .unwrap();
+
+    // Render 512 frames and set a calibrated clock offset so we verify full clock continuity.
+    let mut warmup = vec![0.0_f32; 512 * 2];
+    let p0 = player.render(&mut warmup).unwrap();
+    assert!(p0.replacement.is_none());
+    assert!(peak_abs(&warmup) > 0.01);
+    player
+        .clock_mut()
+        .record_consumed_frames(FrameCount::new(256))
+        .unwrap();
+    player
+        .clock_mut()
+        .set_calibrated_offset(FrameDelta::new(-16))
+        .unwrap();
+
+    // Verify last-valid-plan guarantee: a broken snapshot (disconnecting all patch cables)
+    // opens as a valid document but fails compilation cleanly without disturbing the running player.
+    let broken_snap = {
+        let mut candidate = base_snap.document().clone().into_candidate();
+        candidate.instruments[0].patch.graph.edges.clear();
+        let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+            .open(candidate, base_snap.assets().clone())
+            .unwrap();
+        owner.snapshot()
+    };
+    assert!(
+        player
+            .replace_running(&broken_snap, &BTreeMap::new())
+            .is_err(),
+        "uncompilable patch must refuse structural hot-reload"
+    );
+    assert!(!player.is_replacing());
+    assert_eq!(player.plan().id(), old_plan.id());
+
+    // Perform a structural edit: transpose instrument up +12 semitones (RequiresRecompile).
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::Instrument(InstrumentEdit::SetProperty {
+                    instrument: instrument_id,
+                    property: InstrumentProperty::Transpose(
+                        Transpose::try_from(Semitones::new(12.0).unwrap()).unwrap(),
+                    ),
+                })),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let next_snap = service.read().snapshot().clone();
+    assert!(matches!(
+        classify_pattern_update(&base_snap, &next_snap, pattern_id, instrument_id),
+        PatternUpdateClassification::RequiresRecompile { .. }
+    ));
+
+    // Pre-compile off-audio and queue replacement.
+    let compiled = PreparedPatternLoopProgram::compile(
+        &next_snap,
+        pattern_id,
+        instrument_id,
+        rate,
+        SongTick::new(0),
+        None,
+        CutoffControls::Available,
+    )
+    .unwrap();
+    let new_plan_id = compiled.plan().id();
+    assert!(matches!(
+        player
+            .replace_running_compiled(compiled, &BTreeMap::new())
+            .unwrap(),
+        PatternReplaceCompiledAttempt::Queued
+    ));
+    assert!(player.is_replacing());
+
+    // A second replacement while one is in flight returns Busy without dropping the candidate.
+    let compiled2 = PreparedPatternLoopProgram::compile(
+        &next_snap,
+        pattern_id,
+        instrument_id,
+        rate,
+        SongTick::new(0),
+        None,
+        CutoffControls::Available,
+    )
+    .unwrap();
+    assert!(matches!(
+        player
+            .replace_running_compiled(compiled2, &BTreeMap::new())
+            .unwrap(),
+        PatternReplaceCompiledAttempt::Busy(_)
+    ));
+    assert_eq!(
+        player
+            .replace_running(&next_snap, &BTreeMap::new())
+            .unwrap(),
+        ReplaceAttempt::Busy
+    );
+
+    // Render the 64-sample crossfade split across odd chunk sizes: 17 + 29 + 37 = 83 frames.
+    let mut fade_audio = Vec::new();
+    let mut installed_count = 0usize;
+    for frames in [17usize, 29, 37] {
+        let mut block = vec![0.0_f32; frames * 2];
+        let progress = player.render(&mut block).unwrap();
+        assert!(block.iter().all(|s| s.is_finite()));
+        if progress.replacement == Some(ReplacementStatus::Installed) {
+            installed_count += 1;
+        }
+        fade_audio.extend_from_slice(&block);
+    }
+    assert_eq!(
+        installed_count, 1,
+        "replacement must install once after 64 fade frames"
+    );
+    assert!(!player.is_replacing());
+    assert_eq!(player.plan().id(), new_plan_id);
+    assert_eq!(player.snapshot_revision(), next_snap.revision());
+    assert!(
+        peak_abs(&fade_audio) > 0.01,
+        "crossfade must maintain continuous audible signal with zero dropout"
+    );
+
+    // LoopClock timeline & calibrated offset must remain unbroken.
+    assert_eq!(player.clock().rendered_frames(), FrameCount::new(512 + 83));
+    assert_eq!(player.clock().calibrated_offset(), FrameDelta::new(-16));
+    assert!(player.clock().audible_position().unwrap().is_some());
+
+    // Render additional audio and confirm telemetry consumer survived the plan handoff cleanly.
+    let mut post = vec![0.0_f32; 512 * 2];
+    let p_post = player.render(&mut post).unwrap();
+    assert!(p_post.replacement.is_none());
+    assert!(peak_abs(&post) > 0.01);
+
+    let mut tap_buf = vec![0.0_f32; 1024 * 2];
+    let read = consumer
+        .read(handle, &mut tap_buf)
+        .expect("telemetry active");
+    assert_eq!(read.plan, new_plan_id);
+    assert!(
+        !read.ended,
+        "channel tap subscription must survive plan swap"
+    );
+    assert!(read.frames.as_u64() > 0);
+    assert!(peak_abs(&tap_buf[..read.frames.as_u64() as usize * 2]) > 0.001);
+
+    // Confirm overlay survived across structural hot-reload (clearing it succeeds cleanly).
+    player.clear_take_overlay(overlay_id).unwrap();
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_structural_hot_reload_retargets_pattern_length_and_interrupts_mid_fade() {
+    use std::collections::BTreeMap;
+
+    let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: note_draft(0, 480, 60, 0.8),
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let snap1 = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&snap1, pattern_id, instrument_id, rate).unwrap();
+    let mut buf = vec![0.0_f32; 512 * 2];
+    let _ = player.render(&mut buf).unwrap();
+    player
+        .clock_mut()
+        .record_consumed_frames(FrameCount::new(256))
+        .unwrap();
+
+    // Double the pattern length (960 -> 1920 ticks).
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::Musical(
+                    MusicalEdit::SetPatternProperties {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        properties: PatternProperties {
+                            name: "Extended".to_owned(),
+                            description: String::new(),
+                            length: ClipLength::try_from(1920).unwrap(),
+                            note_graph: None,
+                        },
+                    },
+                )),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap2 = service.read().snapshot().clone();
+    assert_eq!(
+        player.replace_running(&snap2, &BTreeMap::new()).unwrap(),
+        ReplaceAttempt::Queued
+    );
+    let mut swap_buf = vec![0.0_f32; 128 * 2];
+    let p = player.render(&mut swap_buf).unwrap();
+    assert_eq!(p.replacement, Some(ReplacementStatus::Installed));
+    assert_eq!(player.clock().window().end(), ClipTick::new(1920));
+    assert_eq!(player.clock().rendered_frames(), FrameCount::new(512 + 128));
+    assert!(player.clock().audible_position().unwrap().is_some());
+
+    // Queue another replacement and interrupt mid-fade (after 20 of 64 fade frames).
+    assert_eq!(
+        player.replace_running(&snap2, &BTreeMap::new()).unwrap(),
+        ReplaceAttempt::Queued
+    );
+    let mut partial = vec![0.0_f32; 20 * 2];
+    let p_mid = player.render(&mut partial).unwrap();
+    assert!(p_mid.replacement.is_none());
+    assert!(player.is_replacing());
+    player.interrupt().unwrap();
+}
+
+// ============================================================================
+// Slice 2: Concurrent live input capture, source fences, and loop recording
+// ============================================================================
+
+#[test]
+fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_cleanly() {
+    use synth_project_v2::authoring::operations::NoteCommitMode;
+    use synth_project_v2::authoring::recording::{
+        CaptureRowCount, CarryOutPolicy, LoopNoteArmContext, LoopPassSelection, LoopSegmentEnding,
+        MappingEvidence, NoteDestination, RecordedNoteCount, RecordedPassCount, RecordedPassId,
+        RecordingBytes, RecordingLimits, RecordingQuantization, SourceInterval,
+        preview_loop_commit,
+    };
+
+    let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rate = DeviceSampleRate::DVD_QUALITY; // 48 kHz -> 960 ticks (1 quarter @ 120 BPM) = 24,000 frames/pass (25 frames/tick)
+    let base_snap = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    let pass_frames = player.clock().loop_frames().as_u64();
+    assert_eq!(pass_frames, 24_000);
+
+    let limits = RecordingLimits {
+        rows: CaptureRowCount::new(4),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(256),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    let arm = LoopNoteArmContext {
+        base: base_snap.clone(),
+        pattern: pattern_id,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Off,
+        max_passes: RecordedPassCount::try_new(4).unwrap(),
+    };
+    player
+        .arm_recording(LoopRecordConfig {
+            arm: arm.clone(),
+            limits,
+            lateness_allowance: FrameCount::new(4096),
+            monitor_input: true,
+            count_in_frames: FrameCount::ZERO,
+        })
+        .unwrap();
+    assert!(player.is_recording_armed());
+
+    // Unknown initial held-key/pedal state must be refused explicitly.
+    assert!(
+        player
+            .bind_recording_source(CaptureSourceInitialState::Unknown)
+            .is_err()
+    );
+
+    // Bind two concurrent input sources (e.g. physical MIDI + QWERTY keyboard).
+    let src_midi = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    let src_qwerty = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    assert_ne!(src_midi, src_qwerty);
+
+    // Advance into pass 1 (frame 6,000 = tick 240).
+    let mut pcm = vec![0.0_f32; 256 * 2];
+    while player.clock().rendered_frames().as_u64() < 6_000 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+
+    // Concurrent out-of-order arrivals within lateness_allowance:
+    // Source A arrives first with frame 5,750 (tick 230), Source B arrives second with earlier frame 5,500 (tick 220).
+    let out_a = player
+        .push_recording_input(
+            src_midi,
+            SampleTime::new(5_750),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(60).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        out_a.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    assert_eq!(out_a.monitor, Some(MonitorDispatchOutcome::Queued));
+
+    let out_b = player
+        .push_recording_input(
+            src_qwerty,
+            SampleTime::new(5_500),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(64).unwrap(),
+                velocity: vel(0.75),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        out_b.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    assert_eq!(out_b.monitor, Some(MonitorDispatchOutcome::Queued));
+
+    // Press sustain pedal on src_midi, then release key 60 at frame 12,000 (tick 480):
+    // physical key duration must end at tick 480 regardless of sustain pedal!
+    while player.clock().rendered_frames().as_u64() < 12_000 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    let _ = player
+        .push_recording_input(
+            src_midi,
+            SampleTime::new(10_000),
+            CaptureSourceEvent::SustainPedal { pressed: true },
+        )
+        .unwrap();
+    let _ = player
+        .push_recording_input(
+            src_midi,
+            SampleTime::new(12_000),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(60).unwrap(),
+            },
+        )
+        .unwrap();
+
+    // Unsupported MIDI CC message is refused explicitly while retaining the take intact.
+    let unsup = player
+        .push_recording_input(
+            src_midi,
+            SampleTime::new(12_010),
+            CaptureSourceEvent::UnsupportedMidi {
+                status: 0xB0,
+                data1: 1,
+                data2: 64,
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        unsup.capture,
+        CaptureEventDisposition::RefusedUnsupportedData { .. }
+    ));
+
+    // Hold key 64 on src_qwerty ACROSS the pass 1 -> pass 2 wrap (frame 24,000), and
+    // release it at the EXACT pass 2 -> pass 3 wrap (frame 48,000)!
+    while player.clock().rendered_frames().as_u64() < 48_000 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    let rel_at_wrap = player
+        .push_recording_input(
+            src_qwerty,
+            SampleTime::new(48_000),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(64).unwrap(),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        rel_at_wrap.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+
+    // Fence src_qwerty at frame 48,064: any later event on src_qwerty must be refused!
+    assert!(
+        !player
+            .fence_recording_source(src_qwerty, SampleTime::new(48_064))
+            .unwrap()
+    );
+    let fenced_attempt = player
+        .push_recording_input(
+            src_qwerty,
+            SampleTime::new(48_100),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(67).unwrap(),
+                velocity: vel(0.9),
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        fenced_attempt.capture,
+        CaptureEventDisposition::RefusedSourceFenced
+    );
+    assert!(fenced_attempt.monitor.is_none());
+
+    // Start a note on src_midi at EXACT pass 3 wrap boundary (frame 48,000) and leave it held
+    // until disarm -> must belong to pass 3 (attack=true, start=0) and close synthetically!
+    let at_wrap = player
+        .push_recording_input(
+            src_midi,
+            SampleTime::new(48_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(67).unwrap(),
+                velocity: vel(0.9),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        at_wrap.capture,
+        CaptureEventDisposition::Recorded {
+            pass,
+            occurrence: Some(_),
+        } if pass == RecordedPassId::try_new(3).unwrap()
+    ));
+
+    // Advance slightly into pass 3 and check live preview shows held note + completed segments.
+    while player.clock().rendered_frames().as_u64() < 54_000 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    let preview = player
+        .live_recording_preview()
+        .unwrap()
+        .expect("live preview while armed");
+    assert_eq!(preview.passes.len(), 3);
+    assert_eq!(preview.held_notes.len(), 1);
+    assert_eq!(preview.held_notes[0].pitch, MidiNote::new(67).unwrap());
+    assert_eq!(preview.unsupported_events_refused, 1);
+
+    // Disarm: must seal cleanly with playback STILL running continuously!
+    let sealed = player.disarm_recording().unwrap();
+    assert!(!player.is_recording_armed());
+    assert!(player.is_playing(), "disarm must leave playback running");
+    assert_eq!(sealed.sealed_by(), LoopRecordSealReason::Disarmed);
+    assert_eq!(sealed.passes().len(), 3);
+
+    // Project into canonical OwnedLoopNoteProjection and verify every segment invariant:
+    let projection = sealed.project(limits).unwrap();
+    let pass1 = RecordedPassId::try_new(1).unwrap();
+    let pass2 = RecordedPassId::try_new(2).unwrap();
+    let pass3 = RecordedPassId::try_new(3).unwrap();
+
+    // Key 60 (src_midi): pass 1, ticks [230, 480), KeyRelease (sustain pedal did not extend it).
+    let seg_60 = projection
+        .segments
+        .iter()
+        .find(|s| s.pitch == MidiNote::new(60).unwrap())
+        .expect("key 60 segment");
+    assert_eq!(seg_60.pass, pass1);
+    assert_eq!(seg_60.start, SongTick::new(230));
+    assert_eq!(seg_60.end, SongTick::new(480));
+    assert_eq!(seg_60.ending, LoopSegmentEnding::KeyRelease);
+
+    // Key 64 (src_qwerty): carried from pass 1 [220, 960) LoopContinuation into pass 2 [0, 960)
+    // KeyRelease (released at exact pass 2->3 wrap, so NO carry-in in pass 3!).
+    let segs_64: Vec<_> = projection
+        .segments
+        .iter()
+        .filter(|s| s.pitch == MidiNote::new(64).unwrap())
+        .collect();
+    assert_eq!(segs_64.len(), 2);
+    assert_eq!(segs_64[0].pass, pass1);
+    assert!(segs_64[0].attack && segs_64[0].continues);
+    assert_eq!(segs_64[0].ending, LoopSegmentEnding::LoopContinuation);
+    assert_eq!(segs_64[1].pass, pass2);
+    assert!(!segs_64[1].attack && !segs_64[1].continues);
+    assert_eq!(segs_64[1].start, SongTick::new(0));
+    assert_eq!(segs_64[1].end, SongTick::new(960));
+    assert_eq!(segs_64[1].ending, LoopSegmentEnding::KeyRelease);
+    assert_eq!(segs_64[0].occurrence, segs_64[1].occurrence);
+
+    // Key 67 (src_midi): attack at exact pass 3 wrap, held at disarm -> SyntheticClosure with pedal_held = Some(true).
+    let seg_67 = projection
+        .segments
+        .iter()
+        .find(|s| s.pitch == MidiNote::new(67).unwrap())
+        .expect("key 67 segment");
+    assert_eq!(seg_67.pass, pass3);
+    assert!(seg_67.attack && !seg_67.continues);
+    assert_eq!(seg_67.start, SongTick::new(0));
+    assert_eq!(
+        seg_67.ending,
+        LoopSegmentEnding::SyntheticClosure {
+            key_held: true,
+            pedal_held: Some(true),
+        }
+    );
+
+    // Feed directly into preview_loop_commit AND PatternLoopPlayback::preview_overdub!
+    let draft = arm.draft(
+        LoopPassSelection::try_new(vec![pass1, pass2, pass3]).unwrap(),
+        CarryOutPolicy::Refuse,
+    );
+    let commit_preview = preview_loop_commit(&draft, &projection, limits).unwrap();
+    assert_eq!(commit_preview.inserted_notes.len(), 3);
+
+    let overlay_id = OverlayTakeId::try_new(42).unwrap();
+    let (overdub_preview, _) = player
+        .preview_overdub(overlay_id, &draft, &projection, limits)
+        .unwrap();
+    assert_eq!(overdub_preview.inserted_notes.len(), 3);
+
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retention() {
+    use synth_project_v2::authoring::operations::NoteCommitMode;
+    use synth_project_v2::authoring::recording::{
+        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
+        RecordedNoteCount, RecordedPassCount, RecordingBytes, RecordingLimits,
+        RecordingQuantization, SourceInterval,
+    };
+
+    let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let base_snap = service.read().snapshot().clone();
+
+    // Restrict instrument key range to C4..C5 so an out-of-range key triggers monitor refusal
+    // while proving raw capture still succeeds (capture-before-monitoring isolation).
+    let restricted_snap = {
+        let mut candidate = base_snap.document().clone().into_candidate();
+        candidate.instruments[0].performance.key_range = synth_project_v2::sampling::KeyRange::new(
+            MidiNote::new(60).unwrap(),
+            MidiNote::new(72).unwrap(),
+        )
+        .unwrap();
+        let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+            .open(candidate, base_snap.assets().clone())
+            .unwrap();
+        owner.snapshot()
+    };
+
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&restricted_snap, pattern_id, instrument_id, rate)
+            .unwrap();
+    let limits = RecordingLimits {
+        rows: CaptureRowCount::new(4),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(64),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    let arm = LoopNoteArmContext {
+        base: restricted_snap.clone(),
+        pattern: pattern_id,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Off,
+        max_passes: RecordedPassCount::try_new(2).unwrap(),
+    };
+
+    // Arm with a 1024-frame count-in.
+    player
+        .arm_recording(LoopRecordConfig {
+            arm,
+            limits,
+            lateness_allowance: FrameCount::new(4096),
+            monitor_input: true,
+            count_in_frames: FrameCount::new(1024),
+        })
+        .unwrap();
+    let src = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+
+    // Input during count-in is ignored for capture but still monitored!
+    let mut pcm = vec![0.0_f32; 512 * 2];
+    let _ = player.render(&mut pcm).unwrap();
+    let count_in_ev = player
+        .push_recording_input(
+            src,
+            SampleTime::new(256),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(60).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert_eq!(count_in_ev.capture, CaptureEventDisposition::CountInIgnored);
+    assert_eq!(count_in_ev.monitor, Some(MonitorDispatchOutcome::Queued));
+    let _ = player
+        .push_recording_input(
+            src,
+            SampleTime::new(512),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(60).unwrap(),
+            },
+        )
+        .unwrap();
+
+    // Advance past count-in into pass 1.
+    let _ = player.render(&mut pcm).unwrap();
+    let _ = player.render(&mut pcm).unwrap();
+
+    // Out-of-range key (MIDI 48 < 60): monitoring refuses, raw capture STILL succeeds!
+    let isolated = player
+        .push_recording_input(
+            src,
+            SampleTime::new(1_200),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(48).unwrap(),
+                velocity: vel(0.85),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        isolated.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    assert!(matches!(
+        isolated.monitor,
+        Some(MonitorDispatchOutcome::Refused(
+            MonitorRefusalReason::KeyOutsideInstrumentRange(_)
+        ))
+    ));
+
+    // Trigger Panic while key 48 is still held -> releases all voices and seals/retains the take!
+    let _ = player.render(&mut pcm).unwrap();
+    player.panic().unwrap();
+    assert!(!player.is_recording_armed());
+    assert_eq!(player.active_sequenced_notes(), 0);
+    assert_eq!(player.active_monitored_notes(), 0);
+
+    let sealed = player
+        .take_sealed_recording()
+        .expect("panic must retain sealed take");
+    assert_eq!(sealed.sealed_by(), LoopRecordSealReason::Panic);
+    assert_eq!(sealed.segments().len(), 1);
+    assert_eq!(sealed.segments()[0].pitch, MidiNote::new(48).unwrap());
+    assert_eq!(
+        sealed.segments()[0].ending,
+        LoopSegmentEnding::SyntheticClosure {
+            key_held: true,
+            pedal_held: Some(false),
+        }
+    );
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_transport_guards_and_release_during_queued_and_fading_replacement() {
+    use std::collections::BTreeMap;
+    use synth_project_v2::authoring::operations::NoteCommitMode;
+    use synth_project_v2::authoring::recording::{
+        CaptureRowCount, LoopNoteArmContext, MappingEvidence, NoteDestination, RecordedNoteCount,
+        RecordedPassCount, RecordingBytes, RecordingLimits, RecordingQuantization, SourceInterval,
+    };
+
+    let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::AddNote {
+                    pattern: PatternTarget::Existing(pattern_id),
+                    draft: note_draft(0, 840, 60, 0.85),
+                }),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let snap1 = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&snap1, pattern_id, instrument_id, rate).unwrap();
+    let mut buf = vec![0.0_f32; 512 * 2];
+    let _ = player.render(&mut buf).unwrap();
+
+    // Queue a pattern-length-changing replacement (960 -> 1920 ticks).
+    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(
+        service
+            .execute(
+                rev,
+                AtomicEdit::single(ProjectOperation::Musical(
+                    MusicalEdit::SetPatternProperties {
+                        pattern: PatternTarget::Existing(pattern_id),
+                        properties: PatternProperties {
+                            name: "Longer".to_owned(),
+                            description: String::new(),
+                            length: ClipLength::try_from(1920).unwrap(),
+                            note_graph: None,
+                        },
+                    },
+                )),
+            )
+            .unwrap()
+            .operation()
+            .effect(),
+        OperationEffect::Complete
+    );
+    let snap2 = service.read().snapshot().clone();
+    assert_eq!(
+        player.replace_running(&snap2, &BTreeMap::new()).unwrap(),
+        ReplaceAttempt::Queued
+    );
+
+    // B2 & B4: seek and arm_recording are refused while replacement is queued.
+    assert!(player.seek(ClipTick::new(120)).is_err());
+    let dummy_arm = LoopNoteArmContext {
+        base: snap1.clone(),
+        pattern: pattern_id,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Off,
+        max_passes: RecordedPassCount::try_new(2).unwrap(),
+    };
+    let dummy_limits = RecordingLimits {
+        rows: CaptureRowCount::new(2),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(16),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    assert!(
+        player
+            .arm_recording(LoopRecordConfig {
+                arm: dummy_arm,
+                limits: dummy_limits,
+                lateness_allowance: FrameCount::new(4096),
+                monitor_input: true,
+                count_in_frames: FrameCount::ZERO,
+            })
+            .is_err()
+    );
+
+    // B2: Intervening consumption, calibrated offset, and stop_playback BEFORE render must
+    // survive lazy retargeting at fade start (never overwritten by stale queue-time clock).
+    player.record_consumed_frames(FrameCount::new(256)).unwrap();
+    player
+        .clock_mut()
+        .set_calibrated_offset(FrameDelta::new(-12))
+        .unwrap();
+    player.stop_playback().unwrap();
+    assert!(!player.is_playing());
+
+    let mut swap_buf = vec![0.0_f32; 128 * 2];
+    let p = player.render(&mut swap_buf).unwrap();
+    assert_eq!(p.replacement, Some(ReplacementStatus::Installed));
+    assert!(!player.is_playing());
+    assert_eq!(player.clock().consumed_frames(), FrameCount::new(256));
+    assert_eq!(player.clock().calibrated_offset(), FrameDelta::new(-12));
+    assert_eq!(player.clock().window().end(), ClipTick::new(1920));
+
+    // B2: Resume, start a second replacement, trigger panic MID-FADE with active sequenced &
+    // monitored voices on pending.stream -> zero stuck notes after fade finishes!
+    player.resume_playback().unwrap();
+    assert_eq!(
+        player.replace_running(&snap2, &BTreeMap::new()).unwrap(),
+        ReplaceAttempt::Queued
+    );
+    let mut partial = vec![0.0_f32; 20 * 2];
+    let p_mid = player.render(&mut partial).unwrap();
+    assert!(p_mid.replacement.is_none());
+    assert_eq!(
+        player.monitor_note_on(MidiNote::new(64).unwrap(), vel(0.8)),
+        MonitorDispatchOutcome::Queued
+    );
+    player.panic().unwrap();
+    assert!(!player.is_playing());
+
+    let mut finish_buf = vec![0.0_f32; 64 * 2];
+    let p_done = player.render(&mut finish_buf).unwrap();
+    assert_eq!(p_done.replacement, Some(ReplacementStatus::Installed));
+    assert_eq!(player.active_sequenced_notes(), 0);
+    assert_eq!(player.active_monitored_notes(), 0);
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allows_earlier_release()
+{
+    use synth_project_v2::authoring::operations::NoteCommitMode;
+    use synth_project_v2::authoring::recording::{
+        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
+        RecordedNoteCount, RecordedPassCount, RecordingBytes, RecordingLimits,
+        RecordingQuantization, SourceInterval,
+    };
+
+    let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rate = DeviceSampleRate::DVD_QUALITY; // 24,000 frames/pass, 25 frames/tick
+    let base_snap = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+
+    let limits = RecordingLimits {
+        rows: CaptureRowCount::new(4),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(64),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    let arm = LoopNoteArmContext {
+        base: base_snap.clone(),
+        pattern: pattern_id,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Off,
+        max_passes: RecordedPassCount::try_new(2).unwrap(),
+    };
+    player
+        .arm_recording(LoopRecordConfig {
+            arm,
+            limits,
+            lateness_allowance: FrameCount::new(16_000),
+            monitor_input: true,
+            count_in_frames: FrameCount::ZERO,
+        })
+        .unwrap();
+
+    // B4: seek is refused while armed.
+    assert!(player.seek(ClipTick::new(120)).is_err());
+
+    let src_a = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    let _src_b = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+
+    let mut pcm = vec![0.0_f32; 256 * 2];
+    while player.clock().rendered_frames().as_u64() < 14_000 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+
+    // Press key 60 at tick 100 (frame 2,500) and key 64 at tick 200 (frame 5,000).
+    let _ = player
+        .push_recording_input(
+            src_a,
+            SampleTime::new(2_500),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(60).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    let _ = player
+        .push_recording_input(
+            src_a,
+            SampleTime::new(5_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(64).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert_eq!(player.active_monitored_notes(), 2);
+
+    // B7: fence earlier than an already-captured event must be refused!
+    assert!(
+        player
+            .fence_recording_source(src_a, SampleTime::new(4_000))
+            .is_err()
+    );
+
+    // Fence src_a at tick 480 (frame 12,000):
+    // B3: monitored voices for src_a must be released immediately (zero stranded voices!).
+    assert!(
+        !player
+            .fence_recording_source(src_a, SampleTime::new(12_000))
+            .unwrap()
+    );
+    assert_eq!(
+        player.active_monitored_notes(),
+        0,
+        "B3: fencing a source must release its monitored voices immediately"
+    );
+
+    // B7: live_preview must NOT show fenced key 64 as still held, and must close it at tick 480.
+    let preview = player.live_recording_preview().unwrap().unwrap();
+    assert!(
+        preview.held_notes.is_empty(),
+        "B7: fenced source notes must not remain in live_preview held_notes"
+    );
+
+    // B7: a legitimately earlier delayed NoteOff (`at < fence`, tick 300 = frame 7,500) for
+    // key 60 must still be accepted and project as KeyRelease at tick 300!
+    let delayed_off = player
+        .push_recording_input(
+            src_a,
+            SampleTime::new(7_500),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(60).unwrap(),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        delayed_off.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+
+    // Advance further to frame 18,000 (tick 720) and disarm; key 64 must STILL close at fence
+    // tick 480 (NOT seal tick 720!).
+    while player.clock().rendered_frames().as_u64() < 18_000 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    let sealed = player.disarm_recording().unwrap();
+    let seg_60 = sealed
+        .segments()
+        .iter()
+        .find(|s| s.pitch == MidiNote::new(60).unwrap())
+        .unwrap();
+    assert_eq!(seg_60.start, SongTick::new(100));
+    assert_eq!(seg_60.end, SongTick::new(300));
+    assert_eq!(seg_60.ending, LoopSegmentEnding::KeyRelease);
+
+    let seg_64 = sealed
+        .segments()
+        .iter()
+        .find(|s| s.pitch == MidiNote::new(64).unwrap())
+        .unwrap();
+    assert_eq!(seg_64.start, SongTick::new(200));
+    assert_eq!(
+        seg_64.end,
+        SongTick::new(480),
+        "B7: fenced note in final pass must close at fence tick 480, not seal tick"
+    );
+    assert_eq!(
+        seg_64.ending,
+        LoopSegmentEnding::SyntheticClosure {
+            key_held: true,
+            pedal_held: Some(false),
+        }
+    );
+    player.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
+    use synth_project_v2::authoring::operations::NoteCommitMode;
+    use synth_project_v2::authoring::recording::{
+        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
+        RecordedNoteCount, RecordedPassCount, RecordingBytes, RecordingLimits,
+        RecordingQuantization, SourceInterval,
+    };
+
+    // Part A (B5): Audible-frontier auto-seal allows inputs in the final queue-delay tail!
+    let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rate = DeviceSampleRate::DVD_QUALITY; // 24,000 frames/pass
+    let base_snap = service.read().snapshot().clone();
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+
+    let limits = RecordingLimits {
+        rows: CaptureRowCount::new(4),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(16),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    let arm = LoopNoteArmContext {
+        base: base_snap.clone(),
+        pattern: pattern_id,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Off,
+        max_passes: RecordedPassCount::try_new(1).unwrap(),
+    };
+    player
+        .arm_recording(LoopRecordConfig {
+            arm: arm.clone(),
+            limits,
+            lateness_allowance: FrameCount::new(8_192),
+            monitor_input: true,
+            count_in_frames: FrameCount::ZERO,
+        })
+        .unwrap();
+    let src = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+
+    // Device consumption trails producer by 4,000 frames; producer renders PAST pass 1 end
+    // (25,600 > 24,000), while audible frontier is still at 20,000!
+    let mut pcm = vec![0.0_f32; 256 * 2];
+    while player.clock().rendered_frames().as_u64() < 20_000 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    player
+        .record_consumed_frames(FrameCount::new(20_000))
+        .unwrap();
+    while player.clock().rendered_frames().as_u64() < 25_600 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    assert!(
+        player.is_recording_armed(),
+        "B5: take must NOT prematurely auto-seal while audible frontier is still inside pass 1"
+    );
+
+    // Audible-stamped NoteOn at frame 20,000 and exact-final-wrap NoteOff at frame 24,000!
+    let on = player
+        .push_recording_input(
+            src,
+            SampleTime::new(20_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(60).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        on.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    let off = player
+        .push_recording_input(
+            src,
+            SampleTime::new(24_000),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(60).unwrap(),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        off.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+
+    // Once device consumption crosses pass 1 end, auto-seal fires cleanly!
+    player
+        .record_consumed_frames(FrameCount::new(24_064))
+        .unwrap();
+    assert!(!player.is_recording_armed());
+    let sealed = player.take_sealed_recording().unwrap();
+    assert_eq!(sealed.sealed_by(), LoopRecordSealReason::MaxPassesReached);
+    assert_eq!(sealed.segments().len(), 1);
+    assert_eq!(sealed.segments()[0].end, SongTick::new(960));
+    assert_eq!(sealed.segments()[0].ending, LoopSegmentEnding::KeyRelease);
+
+    // Part B (B6): Capacity exhaustion reserves NoteOff slots so already-captured notes close cleanly!
+    let tiny_limits = RecordingLimits {
+        rows: CaptureRowCount::new(2),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(2),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    let mut player2 =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    player2
+        .arm_recording(LoopRecordConfig {
+            arm,
+            limits: tiny_limits,
+            lateness_allowance: FrameCount::new(8_192),
+            monitor_input: false,
+            count_in_frames: FrameCount::ZERO,
+        })
+        .unwrap();
+    let src2 = player2
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    while player2.clock().rendered_frames().as_u64() < 6_000 {
+        let _ = player2.render(&mut pcm).unwrap();
+    }
+    // Admit 2 NoteOns (filling projection_notes = 2 and reserving 2 release slots).
+    for (frame, pitch) in [(1_000, 60), (2_000, 64)] {
+        let out = player2
+            .push_recording_input(
+                src2,
+                SampleTime::new(frame),
+                CaptureSourceEvent::NoteOn {
+                    key: MidiNote::new(pitch).unwrap(),
+                    velocity: vel(0.8),
+                },
+            )
+            .unwrap();
+        assert!(matches!(
+            out.capture,
+            CaptureEventDisposition::Recorded { .. }
+        ));
+    }
+    // 3rd NoteOn must hit RefusedCapacityExhausted.
+    let overflow = player2
+        .push_recording_input(
+            src2,
+            SampleTime::new(3_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(67).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        overflow.capture,
+        CaptureEventDisposition::RefusedCapacityExhausted
+    );
+    // B6: Releases for the 2 already-captured notes MUST still succeed as KeyRelease!
+    for (frame, pitch) in [(4_000, 60), (5_000, 64)] {
+        let off = player2
+            .push_recording_input(
+                src2,
+                SampleTime::new(frame),
+                CaptureSourceEvent::NoteOff {
+                    key: MidiNote::new(pitch).unwrap(),
+                },
+            )
+            .unwrap();
+        assert!(
+            matches!(off.capture, CaptureEventDisposition::Recorded { .. }),
+            "B6: reserved NoteOff slot must never be dropped on capacity exhaustion"
+        );
+    }
+    let sealed2 = player2.disarm_recording().unwrap();
+    assert!(sealed2.capacity_exhausted());
+    let proj2 = sealed2.project(tiny_limits).unwrap();
+    assert_eq!(proj2.segments.len(), 2);
+    assert!(
+        proj2
+            .segments
+            .iter()
+            .all(|s| s.ending == LoopSegmentEnding::KeyRelease),
+        "B6: earlier captured notes must project as exact KeyRelease, not SyntheticClosure"
+    );
+
+    player.interrupt().unwrap();
+    player2.interrupt().unwrap();
+}
+
+#[test]
+fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_exact_wrap_fence_and_delayed_fenced_onset()
+ {
+    use synth_project_v2::authoring::operations::NoteCommitMode;
+    use synth_project_v2::authoring::recording::{
+        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
+        RecordedNoteCount, RecordedPassCount, RecordedPassId, RecordingBytes, RecordingLimits,
+        RecordingQuantization, SourceInterval,
+    };
+
+    let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
+    let rate = DeviceSampleRate::DVD_QUALITY; // 24,000 frames/pass, 25 frames/tick
+    let base_snap = service.read().snapshot().clone();
+    let mut pcm = vec![0.0_f32; 256 * 2];
+
+    let make_limits = |notes: usize| RecordingLimits {
+        rows: CaptureRowCount::new(4),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(notes),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
+    };
+    let make_arm = |passes: usize| LoopNoteArmContext {
+        base: base_snap.clone(),
+        pattern: pattern_id,
+        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+        destination: NoteDestination {
+            origin: ClipTick::new(0),
+            evidence: MappingEvidence::ExplicitPatternOrigin,
+        },
+        mode: NoteCommitMode::Overdub,
+        quantization: RecordingQuantization::Off,
+        max_passes: RecordedPassCount::try_new(passes).unwrap(),
+    };
+
+    // 1. B5: Held note at tick 800 when producer is in pass 2 (25,600) and consumed crosses pass 1
+    //    (24,064) must seal at source.end() = 960, NOT truncated [800, 801)!
+    let mut p_b5 =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    p_b5.arm_recording(LoopRecordConfig {
+        arm: make_arm(1),
+        limits: make_limits(16),
+        lateness_allowance: FrameCount::new(8_192),
+        monitor_input: true,
+        count_in_frames: FrameCount::ZERO,
+    })
+    .unwrap();
+    let src_b5 = p_b5
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    while p_b5.clock().rendered_frames().as_u64() < 20_000 {
+        let _ = p_b5.render(&mut pcm).unwrap();
+    }
+    p_b5.record_consumed_frames(FrameCount::new(20_000))
+        .unwrap();
+    while p_b5.clock().rendered_frames().as_u64() < 25_600 {
+        let _ = p_b5.render(&mut pcm).unwrap();
+    }
+    let _ = p_b5
+        .push_recording_input(
+            src_b5,
+            SampleTime::new(20_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(60).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    p_b5.record_consumed_frames(FrameCount::new(24_064))
+        .unwrap();
+    let sealed_b5 = p_b5.take_sealed_recording().unwrap();
+    assert_eq!(sealed_b5.segments().len(), 1);
+    assert_eq!(sealed_b5.segments()[0].start, SongTick::new(800));
+    assert_eq!(
+        sealed_b5.segments()[0].end,
+        SongTick::new(960),
+        "B5: held note on MaxPassesReached must close at source.end()=960, not producer tick"
+    );
+    p_b5.interrupt().unwrap();
+
+    // 2. B6: Multi-pass segment reservation prevents sealed take from exceeding projection_notes,
+    //    and releasing a note reclaims unused future-pass reservations immediately.
+    let mut p_b6 =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    let b6_limits = make_limits(4);
+    p_b6.arm_recording(LoopRecordConfig {
+        arm: make_arm(4),
+        limits: b6_limits,
+        lateness_allowance: FrameCount::new(8_192),
+        monitor_input: false,
+        count_in_frames: FrameCount::ZERO,
+    })
+    .unwrap();
+    let src_b6 = p_b6
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    while p_b6.clock().rendered_frames().as_u64() < 4_000 {
+        let _ = p_b6.render(&mut pcm).unwrap();
+    }
+    // 1st note in pass 1 reserves 4 segments (passes 1..=4).
+    assert!(matches!(
+        p_b6.push_recording_input(
+            src_b6,
+            SampleTime::new(1_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(60).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap()
+        .capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    // 2nd simultaneous note in pass 1 would require 8 > 4 segments -> RefusedCapacityExhausted!
+    assert_eq!(
+        p_b6.push_recording_input(
+            src_b6,
+            SampleTime::new(1_500),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(64).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap()
+        .capture,
+        CaptureEventDisposition::RefusedCapacityExhausted
+    );
+    // Releasing note 1 in pass 1 reclaims 3 unused pass reservations!
+    assert!(matches!(
+        p_b6.push_recording_input(
+            src_b6,
+            SampleTime::new(2_000),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(60).unwrap(),
+            },
+        )
+        .unwrap()
+        .capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    // In pass 2 (3 remaining passes <= 3 remaining budget), a new held note now succeeds AND
+    // projects within b6_limits even if held to the end of pass 4!
+    while p_b6.clock().rendered_frames().as_u64() < 26_000 {
+        let _ = p_b6.render(&mut pcm).unwrap();
+    }
+    assert!(matches!(
+        p_b6.push_recording_input(
+            src_b6,
+            SampleTime::new(25_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(64).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap()
+        .capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    while p_b6.is_recording_armed() {
+        let _ = p_b6.render(&mut pcm).unwrap();
+    }
+    let sealed_b6 = p_b6.take_sealed_recording().unwrap();
+    let proj_b6 = sealed_b6.project(b6_limits).unwrap();
+    assert_eq!(proj_b6.segments.len(), 4);
+    p_b6.interrupt().unwrap();
+
+    // 3. B7 & B3: Exact-wrap fence (frame 24,000), rounded legato ordering (NoteOn @ 23,990
+    //    before NoteOff @ 23,995), and delayed historical NoteOn (`at < fence`) on fenced source.
+    let mut p_b7 =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    p_b7.arm_recording(LoopRecordConfig {
+        arm: make_arm(3),
+        limits: make_limits(32),
+        lateness_allowance: FrameCount::new(16_000),
+        monitor_input: true,
+        count_in_frames: FrameCount::ZERO,
+    })
+    .unwrap();
+    let src_fence = p_b7
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    let src_legato = p_b7
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+
+    while p_b7.clock().rendered_frames().as_u64() < 26_000 {
+        let _ = p_b7.render(&mut pcm).unwrap();
+    }
+
+    // Held note on src_fence started in pass 1, fenced at EXACT pass 1->2 wrap (frame 24,000).
+    let _ = p_b7
+        .push_recording_input(
+            src_fence,
+            SampleTime::new(12_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(60).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert!(
+        !p_b7
+            .fence_recording_source(src_fence, SampleTime::new(24_000))
+            .unwrap()
+    );
+    assert_eq!(p_b7.active_monitored_notes(), 0);
+
+    // B3: Delayed historical NoteOn (`at = 15,000 < fence = 24,000`) on already-fenced src_fence
+    //     is captured cleanly WITHOUT opening a new stranded monitor voice!
+    let hist = p_b7
+        .push_recording_input(
+            src_fence,
+            SampleTime::new(15_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(62).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        hist.capture,
+        CaptureEventDisposition::Recorded { .. }
+    ));
+    assert!(hist.monitor.is_none());
+    assert_eq!(p_b7.active_monitored_notes(), 0);
+
+    // B7: Rounded NoteOn in pass 2 (frame 23,990 -> rounds to pass 2 tick 0) with smaller `at`
+    //     than rounded NoteOff for pass-1 note (frame 23,995 -> rounds to pass 2 tick 0).
+    let _ = p_b7
+        .push_recording_input(
+            src_legato,
+            SampleTime::new(12_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(64).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    let _ = p_b7
+        .push_recording_input(
+            src_legato,
+            SampleTime::new(23_990),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(67).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    let _ = p_b7
+        .push_recording_input(
+            src_legato,
+            SampleTime::new(23_995),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(64).unwrap(),
+            },
+        )
+        .unwrap();
+    let _ = p_b7
+        .push_recording_input(
+            src_legato,
+            SampleTime::new(25_000),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(67).unwrap(),
+            },
+        )
+        .unwrap();
+
+    let sealed_b7 = p_b7.disarm_recording().unwrap();
+    let pass1 = RecordedPassId::try_new(1).unwrap();
+    let pass2 = RecordedPassId::try_new(2).unwrap();
+
+    // Key 60 (fenced at exact wrap 24,000): ONLY 1 segment in pass 1 [480, 960), ZERO carry-in in pass 2!
+    let segs_60: Vec<_> = sealed_b7
+        .segments()
+        .iter()
+        .filter(|s| s.pitch == MidiNote::new(60).unwrap())
+        .collect();
+    assert_eq!(
+        segs_60.len(),
+        1,
+        "B7: exact-wrap fence must not fabricate pass-2 carry-in"
+    );
+    assert_eq!(segs_60[0].pass, pass1);
+    assert_eq!(segs_60[0].end, SongTick::new(960));
+
+    // Key 64 (rounded NoteOff @ 23,995 after rounded NoteOn @ 23,990): ONLY 1 segment in pass 1!
+    let segs_64: Vec<_> = sealed_b7
+        .segments()
+        .iter()
+        .filter(|s| s.pitch == MidiNote::new(64).unwrap())
+        .collect();
+    assert_eq!(
+        segs_64.len(),
+        1,
+        "B7: rounded NoteOff behind earlier rounded NoteOn must still close pass 1 cleanly"
+    );
+    assert_eq!(segs_64[0].pass, pass1);
+    assert_eq!(segs_64[0].end, SongTick::new(960));
+    assert_eq!(segs_64[0].ending, LoopSegmentEnding::KeyRelease);
+
+    // Key 67 (rounded NoteOn @ 23,990): starts in pass 2 at tick 0.
+    let seg_67 = sealed_b7
+        .segments()
+        .iter()
+        .find(|s| s.pitch == MidiNote::new(67).unwrap())
+        .unwrap();
+    assert_eq!(seg_67.pass, pass2);
+    assert_eq!(seg_67.start, SongTick::new(0));
+    assert_eq!(seg_67.ending, LoopSegmentEnding::KeyRelease);
+
+    // 4. B7-a / B7-b / B5-residual:
+    //    - Same-wrap-frame NoteOn + NoteOff pair (both at exact frame 24,000) closes cleanly in
+    //      pass 2 as a 1-tick KeyRelease (never orphaned as a multi-pass held note).
+    //    - Half-tick-rounded NoteOn (23,995 -> pass 2 tick 0) disarmed while frontier is still in
+    //      pass 1 (frame 23,996) closes at 1 tick [0, 1), NOT a full pass [0, 960).
+    let mut p_wrap =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    p_wrap
+        .arm_recording(LoopRecordConfig {
+            arm: make_arm(3),
+            limits: make_limits(16),
+            lateness_allowance: FrameCount::new(8_192),
+            monitor_input: false,
+            count_in_frames: FrameCount::ZERO,
+        })
+        .unwrap();
+    let src_wrap = p_wrap
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    while p_wrap.clock().rendered_frames().as_u64() < 24_064 {
+        let _ = p_wrap.render(&mut pcm).unwrap();
+    }
+    let _ = p_wrap
+        .push_recording_input(
+            src_wrap,
+            SampleTime::new(24_000),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(72).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    let _ = p_wrap
+        .push_recording_input(
+            src_wrap,
+            SampleTime::new(24_000),
+            CaptureSourceEvent::NoteOff {
+                key: MidiNote::new(72).unwrap(),
+            },
+        )
+        .unwrap();
+    let sealed_wrap = p_wrap.disarm_recording().unwrap();
+    let segs_72: Vec<_> = sealed_wrap
+        .segments()
+        .iter()
+        .filter(|s| s.pitch == MidiNote::new(72).unwrap())
+        .collect();
+    assert_eq!(segs_72.len(), 1);
+    assert_eq!(segs_72[0].pass, pass2);
+    assert_eq!(segs_72[0].start, SongTick::new(0));
+    assert_eq!(segs_72[0].end, SongTick::new(1));
+    assert_eq!(segs_72[0].ending, LoopSegmentEnding::KeyRelease);
+
+    // B5 residual: half-tick-rounded NoteOn at frame 23,995 (rounds to pass 2 tick 0) disarmed
+    // while frontier is still in pass 1 (frame 23,996) must close at [0, 1), NOT [0, 960).
+    let mut p_round_disarm =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    p_round_disarm
+        .arm_recording(LoopRecordConfig {
+            arm: make_arm(3),
+            limits: make_limits(16),
+            lateness_allowance: FrameCount::new(8_192),
+            monitor_input: false,
+            count_in_frames: FrameCount::ZERO,
+        })
+        .unwrap();
+    let src_rd = p_round_disarm
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    while p_round_disarm.clock().rendered_frames().as_u64() < 23_996 {
+        let step = (23_996 - p_round_disarm.clock().rendered_frames().as_u64()).min(256) as usize;
+        let mut small = vec![0.0_f32; step * 2];
+        let _ = p_round_disarm.render(&mut small).unwrap();
+    }
+    let _ = p_round_disarm
+        .push_recording_input(
+            src_rd,
+            SampleTime::new(23_995),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(74).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    let sealed_rd = p_round_disarm.disarm_recording().unwrap();
+    assert_eq!(sealed_rd.segments().len(), 1);
+    assert_eq!(sealed_rd.segments()[0].pass, pass2);
+    assert_eq!(sealed_rd.segments()[0].start, SongTick::new(0));
+    assert_eq!(
+        sealed_rd.segments()[0].end,
+        SongTick::new(1),
+        "B5: disarm while frontier is in pass 1 must close rounded pass-2 note at [0, 1)"
+    );
+
+    // B7-b: half-tick-rounded NoteOn at frame 23,995 fenced at exact wrap 24,000 must close at
+    // [0, 1) (not a full-pass phantom [0, 960)).
+    let mut p_round_fence =
+        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
+    p_round_fence
+        .arm_recording(LoopRecordConfig {
+            arm: make_arm(3),
+            limits: make_limits(16),
+            lateness_allowance: FrameCount::new(8_192),
+            monitor_input: false,
+            count_in_frames: FrameCount::ZERO,
+        })
+        .unwrap();
+    let src_rf = p_round_fence
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    while p_round_fence.clock().rendered_frames().as_u64() < 24_064 {
+        let _ = p_round_fence.render(&mut pcm).unwrap();
+    }
+    let _ = p_round_fence
+        .push_recording_input(
+            src_rf,
+            SampleTime::new(23_995),
+            CaptureSourceEvent::NoteOn {
+                key: MidiNote::new(76).unwrap(),
+                velocity: vel(0.8),
+            },
+        )
+        .unwrap();
+    assert!(
+        p_round_fence
+            .fence_recording_source(src_rf, SampleTime::new(24_000))
+            .unwrap()
+    );
+    let sealed_rf = p_round_fence.take_sealed_recording().unwrap();
+    assert_eq!(sealed_rf.segments().len(), 1);
+    assert_eq!(sealed_rf.segments()[0].pass, pass2);
+    assert_eq!(sealed_rf.segments()[0].start, SongTick::new(0));
+    assert_eq!(
+        sealed_rf.segments()[0].end,
+        SongTick::new(1),
+        "B7-b: wrap fence over rounded pass-2 note must close at [0, 1), not [0, 960)"
+    );
+
+    p_b7.interrupt().unwrap();
+    p_wrap.interrupt().unwrap();
+    p_round_disarm.interrupt().unwrap();
+    p_round_fence.interrupt().unwrap();
 }
