@@ -1,46 +1,16 @@
 //! Compile the saved note source with the same portable compiler used for playback.
 use super::*;
 
-use std::{cell::RefCell, collections::BTreeMap};
-use synth_project_v2::identity::NodeId;
-
-/// A card and its Inspector share one buffer even across canvas remounts.
-#[derive(Default)]
-pub(crate) struct NoteDrafts(RefCell<BTreeMap<NodeId, Buffer>>);
-
-#[derive(Clone)]
-struct Buffer {
-    text: Signal<String>,
-    base: Signal<String>,
-    saved: Signal<String>,
-}
-
 pub(super) fn editor(
     ui: &impl pert_ui::StateOwner,
     source: &str,
     target: &Target,
 ) -> Result<Element, Error> {
-    let buffer = {
-        let owner = target.owner.borrow();
-        let mut drafts = owner.note_drafts.0.borrow_mut();
-        let new = || Buffer {
-            text: ui.signal(source.to_owned()),
-            base: ui.signal(source.to_owned()),
-            saved: ui.signal(source.to_owned()),
-        };
-        let entry = drafts.entry(target.node).or_insert_with(new);
-        let saved = entry.saved.get()?;
-        if saved != source {
-            let text = entry.text.get()?;
-            if text == saved || text == source {
-                *entry = new();
-            } else {
-                // Preserve both the draft and its original conflict check.
-                entry.saved = ui.signal(source.to_owned());
-            }
-        }
-        entry.clone()
-    };
+    let buffer = target
+        .owner
+        .borrow()
+        .note_drafts
+        .open(ui, target.node, source)?;
     let changes = ReadSignal::combine(
         (&buffer.text.read_only(), &buffer.saved.read_only()),
         |(text, saved)| text != saved,

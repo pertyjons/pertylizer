@@ -1,10 +1,7 @@
 //! Placement edits use native references. Independent copies are created and
 //! placed in one transaction so undo never leaves an orphan pattern.
 use super::super::phrase::{self, BAR, Bar, Tone};
-use crate::{
-    document::{Error, apply_all},
-    song::Song,
-};
+use crate::{document::Error, song::Song};
 use synth_core_v2::{Gain, MidiNote, Semitones};
 use synth_project_v2::{
     authoring::{
@@ -141,7 +138,7 @@ pub(super) fn place(
 
     let mut ops = Vec::new();
     append_clip(&before, slot, pattern, mode, None, &mut ops)?;
-    apply_all(song, AtomicEdit::new(ops))?;
+    song.apply_all(AtomicEdit::new(ops))?;
     match slot.occupancy(&song.core.snapshot(), span) {
         Occupancy::Clip(id) => Ok(id),
         _ => Err("Placement committed but could not be located".into()),
@@ -254,7 +251,7 @@ pub(crate) fn lab() -> Result<Song, Error> {
         }
         ops.push(Op::CreatePattern(draft));
     }
-    apply_all(&mut song, AtomicEdit::new(ops))?;
+    song.apply_all(AtomicEdit::new(ops))?;
     Song::of(song.core.snapshot().document().candidate())
 }
 

@@ -48,7 +48,7 @@ impl Palette {
             return Ok("Nothing to apply.");
         }
         let check = crate::scripting::script::check(definition.domain(), draft);
-        crate::document::apply_all(&mut song, AtomicEdit::new(operations))?;
+        song.apply_all(AtomicEdit::new(operations))?;
         let updated = song.core.snapshot();
         drop(song);
         self.settle(ui, instrument, editor, &updated, Some(node), &host)?;

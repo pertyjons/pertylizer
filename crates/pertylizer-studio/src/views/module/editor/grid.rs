@@ -71,7 +71,6 @@ pub(in crate::views::module) fn registered(
 
 mod entry;
 mod script;
-pub(crate) use script::NoteDrafts;
 mod sequence;
 mod steps;
 use entry::Draft;

@@ -1,19 +1,22 @@
 //! Studio document editing and native file operations.
 mod connections;
+mod drafts;
 mod fields;
 mod followers;
 mod io;
 mod labs;
 pub(crate) use connections::{ConnectionCase, audio_cable, audio_pair, check_cable};
+use drafts::NoteDrafts;
+pub(crate) use followers::{FieldSync, follow_field, follow_node, restore};
 use followers::{Follower, Followers};
-pub(crate) use followers::{follow_field, follow_node, restore};
 pub(crate) use io::{SaveOutcome, load, write_conversion_report};
 #[cfg(test)]
 pub(crate) use labs::saw_project;
 mod module_fields;
 mod note_labs;
+mod routes;
 use crate::document::Error;
-use crate::views::module::{FieldSync, Follow};
+pub(crate) use routes::apply_route;
 use serde_json::Value;
 use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc};
 use synth_native_files::io::atomic::{self, DurableWriteOutcome};
@@ -31,7 +34,7 @@ use synth_project_v2::{
 use synth_v1_import::conversion::{catalogue::Catalogue, project::*, report::*, source::*};
 
 use synth_project_v2::{
-    authoring::operations::{GraphConnection, GraphEdit, ProjectOperation},
+    authoring::operations::{AtomicEdit, GraphConnection, GraphEdit, ProjectOperation},
     document::ProjectCandidate,
     graph::{GraphDefinition, NodeDefinition},
 };
@@ -60,7 +63,7 @@ pub(crate) struct Song {
     rejected: Option<synth_project_v2::authoring::operations::OperationId>,
     pub(crate) import_report: Option<Arc<ConversionReport>>,
     followers: std::cell::RefCell<Followers>,
-    pub(crate) note_drafts: crate::views::module::NoteDrafts,
+    pub(crate) note_drafts: NoteDrafts,
     bindings:
         std::cell::RefCell<std::collections::HashMap<pert_ui::ParameterId, pert_ui::ParameterId>>,
     pub case: Option<ConnectionCase>,
@@ -77,10 +80,22 @@ impl Song {
     }
 
     pub(crate) fn apply(&mut self, operation: ProjectOperation) -> Result<(), Error> {
-        crate::document::apply_all(
-            self,
-            synth_project_v2::authoring::operations::AtomicEdit::single(operation),
-        )
+        self.apply_all(AtomicEdit::single(operation))
+    }
+
+    /// Commits operations as one edit and reports a history warning.
+    pub(crate) fn apply_all(&mut self, edit: AtomicEdit) -> Result<(), Error> {
+        let Some(warning) = self.core.edit(edit)? else {
+            return Ok(());
+        };
+        if let Some(status) = &self.history_warning {
+            if let Err(display) = status.set(warning.clone()) {
+                eprintln!("{warning}. Cannot update Studio status: {display}");
+            }
+        } else {
+            eprintln!("{warning}");
+        }
+        Ok(())
     }
 
     /// A document outside any file, as a fixture or a new project provides it.

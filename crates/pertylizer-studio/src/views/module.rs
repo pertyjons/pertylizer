@@ -7,7 +7,6 @@ mod binding;
 mod build;
 mod cell;
 mod editor;
-pub(crate) use editor::grid::NoteDrafts;
 mod field;
 mod inspector;
 pub(crate) use inspector::ModuleContext;
@@ -22,7 +21,7 @@ pub(crate) mod script_editor;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use binding::{FieldSync, Follow, Live};
+pub(crate) use binding::Live;
 pub(crate) use build::project_parameters;
 pub(super) use build::{Links, ModulePanel, panel};
 pub(crate) use routes::{EditScript, Scope, ShowRoute};

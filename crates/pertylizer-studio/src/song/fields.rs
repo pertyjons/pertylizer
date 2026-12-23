@@ -111,10 +111,9 @@ impl Song {
                 }
             })
             .collect::<Result<Vec<_>, parameter_fields::FieldError>>()?;
-        crate::document::apply_all(
-            self,
-            synth_project_v2::authoring::operations::AtomicEdit::new(operations),
-        )
+        self.apply_all(synth_project_v2::authoring::operations::AtomicEdit::new(
+            operations,
+        ))
     }
 
     pub fn write_field_json(

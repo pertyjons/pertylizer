@@ -253,7 +253,7 @@ impl Editors {
                 }))
             })?;
         if !edits.is_empty() {
-            crate::document::apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(edits))?;
+            self.owner.borrow_mut().apply_all(AtomicEdit::new(edits))?;
         }
         Ok(())
     }

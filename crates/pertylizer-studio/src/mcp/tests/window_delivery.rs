@@ -182,7 +182,7 @@ fn refused_view_restores_the_edit_and_a_fresh_request_can_retry() -> Result<(), 
         }))
     };
     let before = call(&mut ui, &server, read())??;
-    let refuse: crate::views::module::FieldSync = Rc::new(|_| {
+    let refuse: crate::song::FieldSync = Rc::new(|_| {
         Err(pert_ui::ApplicationError::from("The view cannot follow".to_owned()).into())
     });
     session

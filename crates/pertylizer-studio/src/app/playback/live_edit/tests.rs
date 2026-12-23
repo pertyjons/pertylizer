@@ -1,3 +1,5 @@
+//! Which edits are live, and how the lane delivers them.
+mod order;
 use super::*;
 use synth_native_render::owned_patch::jobs::audition::Audition;
 use synth_project_v2::identity::NodeId;

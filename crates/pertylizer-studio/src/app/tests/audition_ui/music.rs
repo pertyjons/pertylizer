@@ -61,7 +61,7 @@ fn compose() -> Result<Song, Error> {
             draft: tone.draft(),
         });
     }
-    crate::document::apply_all(&mut song, AtomicEdit::new(edits))?;
+    song.apply_all(AtomicEdit::new(edits))?;
     let snapshot = song.core.snapshot();
     let bar = Bar::read(&snapshot, id)?;
     assert_eq!(bar.notes.len(), 3);

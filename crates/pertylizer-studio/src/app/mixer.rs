@@ -1,7 +1,7 @@
 //! Instrument-track mixes, upstream of the project master and WAV export.
 mod binding;
 use super::{Session, SongOwner, preview::Workspace, workspace::Editor};
-use crate::document::{Error, app_error, apply_all};
+use crate::document::{Error, app_error};
 use binding::{Binding, Field};
 use pert_ui::{
     Align, Capacity, ColorRole, Dynamic, Mailbox, RegionLayout, ScrollArea, ScrollAxes, TextStyle,
@@ -204,7 +204,7 @@ impl Mixer {
         }
         if ops.is_empty() {
             self.follow(&s)?;
-        } else if let Err(error) = apply_all(&mut owner.borrow_mut(), AtomicEdit::new(ops)) {
+        } else if let Err(error) = owner.borrow_mut().apply_all(AtomicEdit::new(ops)) {
             self.solo.replace(previous);
             return Err(error);
         }

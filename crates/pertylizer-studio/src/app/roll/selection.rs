@@ -7,7 +7,7 @@ impl Roll {
         if ops.is_empty() {
             return Ok(());
         }
-        let result = crate::document::apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops));
+        let result = self.owner.borrow_mut().apply_all(AtomicEdit::new(ops));
         self.message
             .set(result.err().map_or_else(String::new, |e| e.to_string()))
     }

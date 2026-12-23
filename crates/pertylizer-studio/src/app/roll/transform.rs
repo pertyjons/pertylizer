@@ -105,7 +105,7 @@ impl Transform {
                 }))
             })
             .collect::<Result<Vec<_>, crate::document::Error>>()?;
-        crate::document::apply_all(&mut owner.borrow_mut(), AtomicEdit::new(ops))
+        owner.borrow_mut().apply_all(AtomicEdit::new(ops))
     }
 
     pub(super) fn window(

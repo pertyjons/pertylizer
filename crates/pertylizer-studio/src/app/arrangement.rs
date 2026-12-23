@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use synth_project_v2::{
     authoring::{
         operations::{DeleteEntity, ProjectOperation as Op},
-        revision::ProjectRevision,
+        revision::{ProjectRevision, ProjectSnapshot},
     },
     automation::SongTick,
     identity::{PatternId, PlacementId, TrackId},

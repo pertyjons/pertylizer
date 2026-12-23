@@ -7,7 +7,7 @@ mod scalar;
 use super::field::{Curve, Field, Kind, Travel};
 use crate::{
     document::{Error, app_error},
-    song::{self, Song},
+    song::{self, FieldSync, Song},
 };
 pub(super) use control::{Control, control};
 use gesture::{Preview, bind_with_preview};
@@ -16,10 +16,6 @@ pub(super) use scalar::Scalar;
 use serde_json::Value;
 use std::{any::Any, cell::RefCell, rc::Rc};
 use synth_project_v2::{authoring::revision::ExpectedRevision, identity::NodeId};
-
-/// Brings a control to a value the document already holds.
-pub(crate) type FieldSync = Rc<Follow>;
-pub(crate) type Follow = dyn Fn(&Value) -> Result<(), RuntimeError>;
 
 /// Keeps a card's bindings alive with the canvas that shows them.
 #[derive(Default)]

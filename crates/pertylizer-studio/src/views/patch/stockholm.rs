@@ -167,7 +167,7 @@ pub(crate) fn instrument(
         for slot in matrix.slots().iter().map(|entry| entry.position) {
             for end in crate::scripting::matrix::End::BOTH {
                 let (list, order, matrix) = (routes.clone(), order.clone(), node.id);
-                let sync: module::FieldSync = Rc::new(move |value| {
+                let sync: crate::song::FieldSync = Rc::new(move |value| {
                     let mut followed = Ok(());
                     list.update(|list| {
                         followed = crate::scripting::matrix::follow(

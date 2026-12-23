@@ -1,5 +1,10 @@
 //! Keeps controls in step with the document.
 use super::*;
+use pert_ui::RuntimeError;
+
+/// Brings a control to a value the document already holds.
+pub(crate) type FieldSync = Rc<Follow>;
+pub(crate) type Follow = dyn Fn(&Value) -> Result<(), RuntimeError>;
 
 pub(super) struct Follower {
     pub(super) node: NodeId,

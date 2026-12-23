@@ -258,8 +258,7 @@ impl Timeline {
                     self.message
                         .set("Bring all selected clips into view before deleting".into())?;
                 } else {
-                    let result = crate::document::apply_all(
-                        &mut self.owner.borrow_mut(),
+                    let result = self.owner.borrow_mut().apply_all(
                         synth_project_v2::authoring::operations::AtomicEdit::new(visible),
                     );
                     if result.is_ok() {

@@ -33,9 +33,9 @@ impl Settings {
         ui: &impl StateOwner,
         instance: &InstrumentInstance,
     ) -> Result<Vec<Element>, Error> {
-        let clear = self.uncolored.clone();
-        let color = self.color.clone();
-        let picker = ColorPicker::new(self.color.value.clone())
+        let clear = self.identity.uncolored.clone();
+        let color = self.identity.color.clone();
+        let picker = ColorPicker::new(self.identity.color.value.clone())
             .name("Instrument color")
             .on_change(move |_, value| color.save(value));
         let color = Row::new([
@@ -46,19 +46,29 @@ impl Settings {
         ])
         .gap(6);
         let patch = PropertyGrid::new([
-            text("patch-name", "Name", &self.patch_name),
-            text("patch-version", "Version", &self.patch_version),
-            text("patch-author", "Author", &self.patch_author),
-            text("patch-tags", "Tags", &self.patch_tags).help("Separate tags with commas."),
-            area("patch-description", "Description", &self.patch_description),
-            area("patch-notes", "Notes", &self.patch_notes),
+            text("patch-name", "Name", &self.credits.patch_name),
+            text("patch-version", "Version", &self.credits.patch_version),
+            text("patch-author", "Author", &self.credits.patch_author),
+            text("patch-tags", "Tags", &self.credits.patch_tags).help("Separate tags with commas."),
+            area(
+                "patch-description",
+                "Description",
+                &self.credits.patch_description,
+            ),
+            area("patch-notes", "Notes", &self.credits.patch_notes),
         ]);
         Ok(vec![
             PropertyGrid::new([
-                name(&self.name),
-                choice(ui, "category", "Category", &self.category, categories())?,
+                name(&self.identity.name),
+                choice(
+                    ui,
+                    "category",
+                    "Category",
+                    &self.identity.category,
+                    categories(),
+                )?,
                 Property::new("color", "Color", color.key("value")),
-                area("description", "Description", &self.description),
+                area("description", "Description", &self.identity.description),
             ])
             .key("instrument-identity"),
             Collapsible::new("Patch info", patch.key("patch-fields"))
@@ -88,7 +98,13 @@ impl Settings {
             (S::LowestPriority, "Lowest priority"),
             (S::SameNote, "Same note"),
         ];
-        let mut stealing = choice(ui, "stealing", "Voice stealing", &self.stealing, strategies)?;
+        let mut stealing = choice(
+            ui,
+            "stealing",
+            "Voice stealing",
+            &self.voices.stealing,
+            strategies,
+        )?;
         if matches!(
             performance.stealing_strategy,
             S::Quietest | S::LowestPriority
@@ -96,11 +112,17 @@ impl Settings {
             stealing = stealing.help("Plays as Oldest for now.");
         }
         let mut rows = vec![
-            choice(ui, "allocation", "Allocation", &self.allocation, modes)?,
+            choice(
+                ui,
+                "allocation",
+                "Allocation",
+                &self.voices.allocation,
+                modes,
+            )?,
             Property::new(
                 "voices",
                 "Voices",
-                InlineInteger::for_parameter(self.voices.parameter.clone()).key("value"),
+                InlineInteger::for_parameter(self.voices.voices.parameter.clone()).key("value"),
             ),
             stealing,
         ];
@@ -108,25 +130,27 @@ impl Settings {
             rows.push(Property::new(
                 "detune",
                 "Unison detune",
-                InlineDecimal::for_parameter(self.detune.parameter.clone())
+                InlineDecimal::for_parameter(self.voices.detune.parameter.clone())
                     .step(1.0)?
                     .unit("ct")
                     .key("value"),
             ));
-            rows.push(self.percent("spread", "Unison spread", &self.spread)?);
+            rows.push(self.percent("spread", "Unison spread", &self.voices.spread)?);
         }
-        rows.push(switch("own-glide", "Own glide", &self.own_glide).help(
-            if performance.glide_override.is_some() {
-                "Replaces the project's glide."
-            } else {
-                "Follows the project's glide."
-            },
-        ));
+        rows.push(
+            switch("own-glide", "Own glide", &self.voices.own_glide).help(
+                if performance.glide_override.is_some() {
+                    "Replaces the project's glide."
+                } else {
+                    "Follows the project's glide."
+                },
+            ),
+        );
         if performance.glide_override.is_some() {
             rows.push(Property::new(
                 "glide",
                 "Glide time",
-                InlineDecimal::for_parameter(self.glide.parameter.clone())
+                InlineDecimal::for_parameter(self.voices.glide.parameter.clone())
                     .step(0.01)?
                     .unit("s")
                     .key("value"),
@@ -154,9 +178,9 @@ impl Settings {
             let tuning = TuningSelection::Definition { tuning: t.id() };
             (tuning, t.name().to_owned())
         }));
-        let mut tuning = choice(ui, "tuning", "Tuning", &self.tuning, tunings)?;
+        let mut tuning = choice(ui, "tuning", "Tuning", &self.playing.tuning, tunings)?;
         if let (TuningSelection::ProjectDefault {}, Some(standard)) =
-            (self.tuning.value.get()?, standard)
+            (self.playing.tuning.value.get()?, standard)
         {
             tuning = tuning.help(format!("Plays {}.", standard.name()));
         }
@@ -172,7 +196,7 @@ impl Settings {
                 Property::new(
                     "transpose",
                     "Transpose",
-                    InlineDecimal::for_parameter(self.transpose.parameter.clone())
+                    InlineDecimal::for_parameter(self.playing.transpose.parameter.clone())
                         .step(1.0)?
                         .unit("st")
                         .key("value"),
@@ -192,21 +216,32 @@ impl Settings {
                         },
                     )?
                 }),
-                key("lowest-key", "Lowest key", &self.low),
-                key("highest-key", "Highest key", &self.high),
+                key("lowest-key", "Lowest key", &self.playing.low),
+                key("highest-key", "Highest key", &self.playing.high),
                 tuning,
-                self.percent("velocity-amp", "Velocity to volume", &self.velocity_amp)?,
+                self.percent(
+                    "velocity-amp",
+                    "Velocity to volume",
+                    &self.playing.velocity_amp,
+                )?,
                 self.percent(
                     "velocity-filter",
                     "Velocity to filter",
-                    &self.velocity_filter,
+                    &self.playing.velocity_filter,
                 )?
                 .help("Affects Multimode Filter modules only."),
-                choice(ui, "midi-channel", "MIDI channel", &self.midi, channels)?.help(UNUSED),
+                choice(
+                    ui,
+                    "midi-channel",
+                    "MIDI channel",
+                    &self.playing.midi,
+                    channels,
+                )?
+                .help(UNUSED),
                 Property::new(
                     "preview-octave",
                     "Preview octave",
-                    InlineInteger::for_parameter(self.preview_octave.parameter.clone())
+                    InlineInteger::for_parameter(self.playing.preview_octave.parameter.clone())
                         .key("value"),
                 )
                 .help(UNUSED),
@@ -251,30 +286,36 @@ impl Settings {
                 )
             }));
         let mut rows = vec![
-            self.percent("volume", "Volume", &self.volume)?,
+            self.percent("volume", "Volume", &self.output.volume)?,
             Property::new(
                 "pan",
                 "Pan",
-                InlineDecimal::for_parameter(self.pan.parameter.clone())
+                InlineDecimal::for_parameter(self.output.pan.parameter.clone())
                     .step(0.01)?
                     .format(self.formats.pan.clone())
                     .key("value"),
             ),
-            switch("mute", "Mute", &self.mute),
-            trim("trim", "Trim", &self.trim)?,
-            trim("patch-trim", "Patch trim", &self.patch_trim)?,
+            switch("mute", "Mute", &self.output.mute),
+            trim("trim", "Trim", &self.output.trim)?,
+            trim("patch-trim", "Patch trim", &self.output.patch_trim)?,
             choice(
                 ui,
                 "oversampling",
                 "Oversampling",
-                &self.oversampling,
+                &self.output.oversampling,
                 [
                     (Oversampling::One, "Off"),
                     (Oversampling::Two, "2×"),
                     (Oversampling::Four, "4×"),
                 ],
             )?,
-            choice(ui, "sidechain", "Sidechain", &self.sidechain, sources)?,
+            choice(
+                ui,
+                "sidechain",
+                "Sidechain",
+                &self.output.sidechain,
+                sources,
+            )?,
         ];
         if instance.performance.sidechain.is_some() {
             let positions = [
@@ -287,7 +328,7 @@ impl Settings {
                 ui,
                 "sidechain-tap",
                 "Sidechain tap",
-                &self.tap,
+                &self.output.tap,
                 positions,
             )?);
         }

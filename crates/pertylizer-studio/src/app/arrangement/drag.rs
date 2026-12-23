@@ -1,9 +1,6 @@
 //! Clip gestures propose edits locally. Release publishes one native transaction.
 use super::*;
-use crate::{
-    components::interval::Geometry,
-    document::{Error, apply_all},
-};
+use crate::{components::interval::Geometry, document::Error};
 use synth_project_v2::authoring::operations::{AtomicEdit, MusicalEdit};
 
 pub(super) struct Drag {
@@ -169,7 +166,7 @@ impl Timeline {
         if ops.is_empty() || (d.copy.is_some() && destination.is_none()) {
             return Err("Dragged clip unavailable".into());
         }
-        apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops))?;
+        self.owner.borrow_mut().apply_all(AtomicEdit::new(ops))?;
         let Some((slot, length)) = destination else {
             return Ok(None);
         };

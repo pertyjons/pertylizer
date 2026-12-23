@@ -1,9 +1,10 @@
 # Studio and V2 code structure
 
-**Status:** Active. Slices 1–5 of stage 1 and `synth_native_render` in stage 2 are
-implemented and verified by the maintainer. `synth_core_v2`,
-`synth_native_files`, `synth_project_v2`, `synth_script_v2` and the test moves
-in `synth_engine_v2` are implemented and approved by the maintainer.
+**Status:** Active. Stage 1 and `synth_native_render` in stage 2 are implemented
+and verified by the maintainer. `synth_core_v2`, `synth_native_files`,
+`synth_project_v2`, `synth_script_v2` and the test moves in `synth_engine_v2` are
+implemented and approved by the maintainer. Three functions in slice 6 wait for
+the sample editors.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
@@ -39,11 +40,54 @@ adjusted when the code is split.
 5. **Remaining modules.** Split `song`, `document`, `mcp` and `views/module`.
    Group `script` and `matrix` in `scripting/` and move command-line handling to `cli.rs`.
 6. **Decisions.** Long functions such as `play` and the cycle between `song` and
-   `views` need more than moves and get their own plan.
+   `views` need more than moves. See [slice 6](#slice-6-cycles-and-long-functions).
 
 Four source files remain above 400 lines after slice 5. `inspector/instrument.rs`
 and `playback/worker/transport.rs` each hold one long function that belongs to
 slice 6. The `envelope` and `mseg` editors are coherent.
+
+### Slice 6: cycles and long functions
+
+This slice changes the shape of the code and keeps its behavior. Approved
+2026-12-23 after reviews of the plan by three independent readers. The patch
+version rises once for the slice.
+
+All five parts are implemented and approved by the maintainer.
+
+1. **Cycles.** Production code in `document` and `scripting` stops using `song`,
+   and `song` stops using `views`. The follower types and Note Script drafts
+   move to `song`, and `Song` applies edits and Mod Matrix routes. Tests may
+   still use `Song`.
+2. **`play`.** Tests of the unchanged function come first in their own commit.
+   Then its state is split into replacement, live edits and clock, and
+   reconciliation after a plan swap is tested branch by branch.
+3. **Instrument settings.** `Settings::new` is split into five groups. One loop
+   still follows all 34 controls and then the key range, and returns the first
+   error without skipping any control.
+4. **Live edits.** Tests of edit order and refusals come first in their own commit.
+   Then `collect_node_edits` and `classify` are split. Arrangement scope, the
+   master bus and the final comparison of the whole document keep their rules.
+5. **Views.** `arrangement/view`, `paint_roll` and `files/menu` become named parts
+   with the same order and keys.
+
+These rules bind the split of `play`:
+
+- The order of the loop and the call from `worker.rs` stay the same.
+- Candidates, seeks and pending edits are picked up with `try_lock`. The two
+  existing blocking locks, for retries and acknowledgements, stay. No lock or
+  allocation per block is added.
+- The compiler's shutdown guard stays inside `thread::scope`. Displaced candidates
+  are dropped outside the lock, and a queue error ends only the compiler thread.
+- The device finishes before `Finished` is reported and is released before
+  `playback.stop()`. An error from `stop()` is returned only when playback neither
+  failed nor was stopped.
+
+Parts 2 and 4 use the core gate and an independent review before each commit. The
+maintainer listens to playback on a real device before the merge, because tests
+without a device do not cover hardware timing.
+
+`patch::build`, the playback `receive` and `patch/canvas/view::element` wait until
+the sample editors have landed. Production functions under 200 lines stay whole.
 
 ## Stage 2: V2 crates
 

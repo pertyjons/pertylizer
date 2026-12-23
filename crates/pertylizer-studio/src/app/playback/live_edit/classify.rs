@@ -1,5 +1,6 @@
 //! Decides which document changes can be applied live.
 use super::*;
+use synth_project_v2::document::{InstrumentInstance, MasterBus, ReturnBus};
 
 /// Classify a consecutive revision step whose ONLY differences are live-eligible quantum-rate
 /// parameters within `scope`. Comparing the complete mutated candidate against `after` guarantees
@@ -43,60 +44,7 @@ pub(in crate::app::playback) fn classify(
         if matches!(scope, Scope::Instrument(id) if id != old_inst.id) {
             continue;
         }
-        collect_node_edits(
-            &mut edits,
-            after,
-            &mut old_inst.patch.graph.nodes,
-            &new_inst.patch.graph.nodes,
-        );
-        collect_node_edits(
-            &mut edits,
-            after,
-            &mut old_inst.channel.inserts.nodes,
-            &new_inst.channel.inserts.nodes,
-        );
-        push_if_changed(
-            &mut edits,
-            revision,
-            LiveParameterTarget::InstanceTrim {
-                instrument: old_inst.id,
-            },
-            &mut old_inst.trim,
-            new_inst.trim,
-            |v| v.as_gain().as_f32(),
-        );
-        push_if_changed(
-            &mut edits,
-            revision,
-            LiveParameterTarget::PatchTrim {
-                patch: old_inst.patch.id,
-            },
-            &mut old_inst.patch.output_trim,
-            new_inst.patch.output_trim,
-            |v| v.as_gain().as_f32(),
-        );
-        push_if_changed(
-            &mut edits,
-            revision,
-            LiveParameterTarget::ChannelMix {
-                channel: old_inst.channel.id,
-                parameter: MixParameter::Volume,
-            },
-            &mut old_inst.channel.mix.volume,
-            new_inst.channel.mix.volume,
-            |v| v.as_normalized().as_f32(),
-        );
-        push_if_changed(
-            &mut edits,
-            revision,
-            LiveParameterTarget::ChannelMix {
-                channel: old_inst.channel.id,
-                parameter: MixParameter::Pan,
-            },
-            &mut old_inst.channel.mix.pan,
-            new_inst.channel.mix.pan,
-            |v| v.as_f32(),
-        );
+        instrument_edits(&mut edits, after, old_inst, new_inst);
     }
 
     if scope == Scope::Arrangement {
@@ -106,103 +54,182 @@ pub(in crate::app::playback) fn classify(
             return None;
         }
         for (old_track, new_track) in candidate.tracks.iter_mut().zip(&target_data.tracks) {
-            if let (Track::Instrument(l), Track::Instrument(r)) = (old_track, new_track)
-                && l.id == r.id
-            {
-                push_if_changed(
-                    &mut edits,
-                    revision,
-                    LiveParameterTarget::TrackMix {
-                        track: l.id,
-                        parameter: MixParameter::Volume,
-                    },
-                    &mut l.mix.volume,
-                    r.mix.volume,
-                    |v| v.as_normalized().as_f32(),
-                );
-                push_if_changed(
-                    &mut edits,
-                    revision,
-                    LiveParameterTarget::TrackMix {
-                        track: l.id,
-                        parameter: MixParameter::Pan,
-                    },
-                    &mut l.mix.pan,
-                    r.mix.pan,
-                    |v| v.as_f32(),
-                );
-                for (ls, rs) in l.sends.iter_mut().zip(&r.sends) {
-                    if ls.target == rs.target && ls.pre_fader == rs.pre_fader {
-                        push_if_changed(
-                            &mut edits,
-                            revision,
-                            LiveParameterTarget::TrackSend {
-                                track: l.id,
-                                target: ls.target,
-                                parameter: SendParameter::Level,
-                            },
-                            &mut ls.level,
-                            rs.level,
-                            |v| v.as_normalized().as_f32(),
-                        );
-                    }
-                }
-            }
+            track_edits(&mut edits, revision, old_track, new_track);
         }
         for (old_bus, new_bus) in candidate.returns.iter_mut().zip(&target_data.returns) {
             if old_bus.id != new_bus.id {
                 return None;
             }
-            collect_node_edits(
-                &mut edits,
-                after,
-                &mut old_bus.effects.nodes,
-                &new_bus.effects.nodes,
-            );
-            push_if_changed(
-                &mut edits,
-                revision,
-                LiveParameterTarget::ReturnMix {
-                    bus: old_bus.id,
-                    parameter: MixParameter::Volume,
-                },
-                &mut old_bus.mix.volume,
-                new_bus.mix.volume,
-                |v| v.as_normalized().as_f32(),
-            );
-            push_if_changed(
-                &mut edits,
-                revision,
-                LiveParameterTarget::ReturnMix {
-                    bus: old_bus.id,
-                    parameter: MixParameter::Pan,
-                },
-                &mut old_bus.mix.pan,
-                new_bus.mix.pan,
-                |v| v.as_f32(),
-            );
+            return_edits(&mut edits, after, old_bus, new_bus);
         }
     }
 
-    collect_node_edits(
+    master_edits(
         &mut edits,
         after,
-        &mut candidate.master.effects.nodes,
-        &target_data.master.effects.nodes,
+        &mut candidate.master,
+        &target_data.master,
     );
-    push_if_changed(
-        &mut edits,
-        revision,
-        LiveParameterTarget::MasterVolume {
-            bus: candidate.master.id,
-        },
-        &mut candidate.master.volume,
-        target_data.master.volume,
-        |v| v.as_gain().as_f32(),
-    );
-
     if edits.is_empty() || &candidate != target_data {
         return None;
     }
     Some(edits)
+}
+
+/// The voice, the inserts, the trims and the channel, in that order.
+fn instrument_edits(
+    edits: &mut Vec<Edit>,
+    after: &ProjectSnapshot,
+    old: &mut InstrumentInstance,
+    new: &InstrumentInstance,
+) {
+    let revision = after.revision();
+    collect_node_edits(
+        edits,
+        after,
+        &mut old.patch.graph.nodes,
+        &new.patch.graph.nodes,
+    );
+    collect_node_edits(
+        edits,
+        after,
+        &mut old.channel.inserts.nodes,
+        &new.channel.inserts.nodes,
+    );
+    push_if_changed(
+        edits,
+        revision,
+        LiveParameterTarget::InstanceTrim { instrument: old.id },
+        &mut old.trim,
+        new.trim,
+        |v| v.as_gain().as_f32(),
+    );
+    push_if_changed(
+        edits,
+        revision,
+        LiveParameterTarget::PatchTrim {
+            patch: old.patch.id,
+        },
+        &mut old.patch.output_trim,
+        new.patch.output_trim,
+        |v| v.as_gain().as_f32(),
+    );
+    push_if_changed(
+        edits,
+        revision,
+        LiveParameterTarget::ChannelMix {
+            channel: old.channel.id,
+            parameter: MixParameter::Volume,
+        },
+        &mut old.channel.mix.volume,
+        new.channel.mix.volume,
+        |v| v.as_normalized().as_f32(),
+    );
+    push_if_changed(
+        edits,
+        revision,
+        LiveParameterTarget::ChannelMix {
+            channel: old.channel.id,
+            parameter: MixParameter::Pan,
+        },
+        &mut old.channel.mix.pan,
+        new.channel.mix.pan,
+        |v| v.as_f32(),
+    );
+}
+
+/// The mix and then the sends. A send counts only while its routing is unchanged.
+fn track_edits(edits: &mut Vec<Edit>, revision: ProjectRevision, old: &mut Track, new: &Track) {
+    if let (Track::Instrument(l), Track::Instrument(r)) = (old, new)
+        && l.id == r.id
+    {
+        push_if_changed(
+            edits,
+            revision,
+            LiveParameterTarget::TrackMix {
+                track: l.id,
+                parameter: MixParameter::Volume,
+            },
+            &mut l.mix.volume,
+            r.mix.volume,
+            |v| v.as_normalized().as_f32(),
+        );
+        push_if_changed(
+            edits,
+            revision,
+            LiveParameterTarget::TrackMix {
+                track: l.id,
+                parameter: MixParameter::Pan,
+            },
+            &mut l.mix.pan,
+            r.mix.pan,
+            |v| v.as_f32(),
+        );
+        for (ls, rs) in l.sends.iter_mut().zip(&r.sends) {
+            if ls.target == rs.target && ls.pre_fader == rs.pre_fader {
+                push_if_changed(
+                    edits,
+                    revision,
+                    LiveParameterTarget::TrackSend {
+                        track: l.id,
+                        target: ls.target,
+                        parameter: SendParameter::Level,
+                    },
+                    &mut ls.level,
+                    rs.level,
+                    |v| v.as_normalized().as_f32(),
+                );
+            }
+        }
+    }
+}
+
+fn return_edits(
+    edits: &mut Vec<Edit>,
+    after: &ProjectSnapshot,
+    old: &mut ReturnBus,
+    new: &ReturnBus,
+) {
+    let revision = after.revision();
+    collect_node_edits(edits, after, &mut old.effects.nodes, &new.effects.nodes);
+    push_if_changed(
+        edits,
+        revision,
+        LiveParameterTarget::ReturnMix {
+            bus: old.id,
+            parameter: MixParameter::Volume,
+        },
+        &mut old.mix.volume,
+        new.mix.volume,
+        |v| v.as_normalized().as_f32(),
+    );
+    push_if_changed(
+        edits,
+        revision,
+        LiveParameterTarget::ReturnMix {
+            bus: old.id,
+            parameter: MixParameter::Pan,
+        },
+        &mut old.mix.pan,
+        new.mix.pan,
+        |v| v.as_f32(),
+    );
+}
+
+fn master_edits(
+    edits: &mut Vec<Edit>,
+    after: &ProjectSnapshot,
+    old: &mut MasterBus,
+    new: &MasterBus,
+) {
+    let revision = after.revision();
+    collect_node_edits(edits, after, &mut old.effects.nodes, &new.effects.nodes);
+    push_if_changed(
+        edits,
+        revision,
+        LiveParameterTarget::MasterVolume { bus: old.id },
+        &mut old.volume,
+        new.volume,
+        |v| v.as_gain().as_f32(),
+    );
 }

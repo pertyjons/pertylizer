@@ -154,6 +154,28 @@ impl Document {
             eprintln!("Studio document: {message}");
         }
     }
+    /// Commits an edit. Returns a warning when the edit was applied but its
+    /// undo history could not be reclaimed.
+    pub(crate) fn edit(&mut self, edit: AtomicEdit) -> Result<Option<String>, Error> {
+        let target = snapshot_budget()?;
+        let before = self.snapshot.revision();
+        let result =
+            self.workspace
+                .files
+                .borrow_mut()
+                .edit_complete(&self.id, before.expected(), edit)?;
+        self.update(result)?;
+        // Only successful changes retire history. Leave headroom for the next
+        // transaction's before and after snapshots and affected references.
+        if self.snapshot.revision() != before
+            && let Err(error) = reclaim(self, target)
+        {
+            return Ok(Some(format!(
+                "Edit applied. Could not reclaim undo history: {error}"
+            )));
+        }
+        Ok(None)
+    }
     fn update(&mut self, result: OperationResult) -> Result<(), Error> {
         let before = self.snapshot.revision();
         self.snapshot = self.workspace.files.borrow().snapshot(&self.id)?;
@@ -191,33 +213,6 @@ pub(crate) fn open_core(
 ) -> Result<Document, Error> {
     Workspace::new()?.detached(LoadedProject::new(candidate, assets)?)
 }
-pub(crate) fn apply_all(song: &mut crate::song::Song, edit: AtomicEdit) -> Result<(), Error> {
-    let core = &mut song.core;
-    let target = snapshot_budget()?;
-    let before = core.snapshot.revision();
-    let result = core.workspace.files.borrow_mut().edit_complete(
-        &core.id,
-        core.snapshot.revision().expected(),
-        edit,
-    )?;
-    core.update(result)?;
-    // Only successful changes retire history. Leave headroom for the next
-    // transaction's before and after snapshots and affected references.
-    if core.snapshot().revision() != before
-        && let Err(error) = reclaim(core, target)
-    {
-        let warning = format!("Edit applied. Could not reclaim undo history: {error}");
-        if let Some(status) = &song.history_warning {
-            if let Err(display) = status.set(warning.clone()) {
-                eprintln!("{warning}. Cannot update Studio status: {display}");
-            }
-        } else {
-            eprintln!("{warning}");
-        }
-    }
-    Ok(())
-}
-
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod recovery_tests;
 

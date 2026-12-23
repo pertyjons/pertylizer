@@ -1,5 +1,11 @@
 use super::*;
 
+mod clock;
+mod edits;
+mod notifications;
+mod play;
+mod replacement;
+
 #[test]
 fn underrun_monitor_reports_budget_ratio_and_recovery() {
     let start = Instant::now();

@@ -171,8 +171,7 @@ pub(super) fn panel(
                             if ops.is_empty() {
                                 return Ok(());
                             }
-                            crate::document::apply_all(
-                                &mut owner.borrow_mut(),
+                            owner.borrow_mut().apply_all(
                                 synth_project_v2::authoring::operations::AtomicEdit::new(ops),
                             )
                         })();

@@ -59,7 +59,7 @@ impl Palette {
         }
         let edits = placement(&proposed, data, instance, None)?;
         if !edits.is_empty() {
-            crate::document::apply_all(&mut editor.song.borrow_mut(), AtomicEdit::new(edits))?;
+            editor.song.borrow_mut().apply_all(AtomicEdit::new(edits))?;
         }
         editor
             .actions
@@ -84,7 +84,7 @@ impl Palette {
         if edits.is_empty() {
             return Ok(());
         }
-        crate::document::apply_all(&mut editor.song.borrow_mut(), AtomicEdit::new(edits))
+        editor.song.borrow_mut().apply_all(AtomicEdit::new(edits))
     }
 
     pub(super) fn apply_action(
@@ -166,7 +166,7 @@ impl Palette {
                     spot = position.or(editor.memory.free_spot()?);
                     let added = spot.map(|spot| (GraphTarget::Existing(voice.id), spot));
                     let edits = placement(&editor.memory, data, instance, added)?;
-                    routed = Some(crate::scripting::matrix::apply(&mut song, plan, edits)?);
+                    routed = Some(crate::song::apply_route(&mut song, plan, edits)?);
                 }
                 (Err(reason), Err(crate::scripting::matrix::NoRoute::Ineligible)) => {
                     return Err(reason.into());
@@ -209,7 +209,7 @@ impl Palette {
             }];
             let added = spot.map(|spot| (GraphTarget::Existing(graph), spot));
             edits.extend(placement(&editor.memory, data, instance, added)?);
-            crate::document::apply_all(&mut song, AtomicEdit::new(edits))?;
+            song.apply_all(AtomicEdit::new(edits))?;
         }
         let updated = song.core.snapshot();
         drop(song);

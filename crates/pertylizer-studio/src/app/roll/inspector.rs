@@ -202,7 +202,7 @@ impl Form {
                 if ops.is_empty() {
                     return Ok(());
                 }
-                crate::document::apply_all(&mut self.owner.borrow_mut(), AtomicEdit::new(ops))
+                self.owner.borrow_mut().apply_all(AtomicEdit::new(ops))
             })
         } else {
             Err("Project changed. Edit the current value again".into())
