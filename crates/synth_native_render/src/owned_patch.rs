@@ -1,4 +1,5 @@
 //! Compile captured native graphs and report unsupported fields before execution.
+mod cables;
 mod convert;
 mod fault;
 mod limits;
@@ -6,6 +7,7 @@ mod lower;
 mod program;
 mod route;
 mod sockets;
+pub use cables::VoiceCables;
 mod voices;
 use super::sampler_core_bridge::{self, SamplerResourceBank};
 use convert::{
@@ -126,6 +128,7 @@ fn clock_tempo(
 }
 mod native_kinds;
 mod scripts;
+pub use scripts::script_parameter_binding;
 
 #[allow(dead_code)]
 pub(crate) fn is_control_modulation_source_for_probe(def: &NodeDefinition) -> bool {

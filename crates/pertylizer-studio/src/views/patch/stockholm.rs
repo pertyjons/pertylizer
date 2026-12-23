@@ -118,7 +118,7 @@ pub(crate) fn instrument(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let all_nodes = voice.nodes.iter().chain(ordered_inserts.iter().copied());
-    let names = PatchNames::new(all_nodes.clone())?;
+    let names = PatchNames::for_patch(voice, ordered_inserts.iter().copied())?;
     let mut sockets = BTreeMap::new();
     for node in all_nodes.clone() {
         sockets.insert(

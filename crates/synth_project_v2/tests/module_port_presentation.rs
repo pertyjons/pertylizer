@@ -60,9 +60,9 @@ fn has(variant: &str, key: &str, direction: PortDirection) -> Option<&'static Po
 
 #[test]
 fn the_owned_patch_renderer_reads_only_declared_sockets() {
-    let source = include_str!("../../synth_native_render/src/owned_patch/lower.rs");
+    let source = include_str!("../../synth_native_render/src/owned_patch/cables.rs");
     let inputs = &source[source.find("let port = match (&target.definition").unwrap()..];
-    let inputs = &inputs[..inputs.find("\"target port/domain\"").unwrap()];
+    let inputs = &inputs[..inputs.find("Some(port)").unwrap()];
     let outlets = include_str!("../../synth_native_render/src/owned_patch/sockets.rs");
     let mut checked = 0;
     for (variants, key, domain) in patterns(inputs) {

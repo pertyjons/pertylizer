@@ -29,6 +29,14 @@ impl Editor {
         label: &str,
         action: impl Fn(&Frame) -> Action + 'static,
     ) -> Element {
+        self.action_button(key, label, action).key(key.to_owned())
+    }
+    fn action_button(
+        &self,
+        key: &str,
+        label: &str,
+        action: impl Fn(&Frame) -> Action + 'static,
+    ) -> Button {
         let cancellation = self.jobs.cancellation.clone();
         let key_is_freeze = key == "freeze";
         let enabled = self.enabled.clone();
@@ -59,7 +67,6 @@ impl Editor {
                 Err(TrySendError::Disconnected(_)) => "Analysis unavailable".into(),
             })
         })
-        .key(key.to_owned())
     }
     pub(in crate::app) fn view(
         &self,
@@ -68,6 +75,7 @@ impl Editor {
     ) -> Result<Element, RuntimeError> {
         use crate::app::{preview::Workspace, workspace::Editor as Destination};
         let nav = &session.nav;
+        let icons = &nav.icons;
         let compare = ui.signal(true);
         let frame = self.frame.read_only();
         let initial = frame.get()?;
@@ -88,7 +96,9 @@ impl Editor {
         let tools = Row::new([
             self.button("resume-live", "Live", |_| Action::Freeze(None)),
             self.button("freeze", "Freeze", |f| Action::Freeze(f.0.clip.clone())),
-            self.button("pin-a", "Pin A", |f| Action::Pin(f.clone())),
+            self.action_button("pin-a", "Pin A", |f| Action::Pin(f.clone()))
+                .leading_icon(icons.audio_capture.clone())
+                .key("pin-a"),
             pert_ui::InlineToggle::new(compare.clone(), "Compare with A")
                 .glyph("A")
                 .key("compare"),
@@ -173,10 +183,11 @@ impl Editor {
                 .center(graph(key, single))
                 .key(format!("{key}-panel"))
         };
-        let layout = ToolWindowLayout::new(self.detail.tabs(graph("comparison", None)))
+        let layout = ToolWindowLayout::new(self.detail.tabs(graph("comparison", None), icons))
             .detachable(true)
             .window(
                 ToolWindow::new("render-settings", "Render", self.render_panel(ui, session)?)
+                    .icon(icons.render_note.clone())
                     .extent(Length::new(220.)?)
                     .edge(pert_ui::ToolEdge::Right),
             )
@@ -186,6 +197,7 @@ impl Editor {
                     "Sources",
                     pert_ui::ScrollArea::new(sources).key("source-scroll"),
                 )
+                .icon(icons.signal_source.clone())
                 .extent(Length::new(145.)?)
                 .expanded(true),
             )
@@ -195,10 +207,12 @@ impl Editor {
                     "Mixer taps",
                     pert_ui::ScrollArea::new(buses).key("tap-scroll"),
                 )
+                .icon(icons.mixer_tap.clone())
                 .extent(Length::new(270.)?),
             )
             .window(
                 ToolWindow::new("scope-tool", "Scope", monitor("scope-graph", Some(0)))
+                    .icon(icons.module("oscilloscope"))
                     .edge(pert_ui::ToolEdge::Right)
                     .extent(Length::new(350.)?),
             )
@@ -208,6 +222,7 @@ impl Editor {
                     "Spectrum",
                     monitor("spectrum-graph", Some(1)),
                 )
+                .icon(icons.module("spectrum_analyzer"))
                 .edge(pert_ui::ToolEdge::Right)
                 .extent(Length::new(350.)?),
             )
@@ -221,6 +236,7 @@ impl Editor {
                     ])
                     .key("readout"),
                 )
+                .icon(icons.module("level_meter"))
                 .edge(pert_ui::ToolEdge::Right),
             );
         Ok(RegionLayout::new()

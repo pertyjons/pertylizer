@@ -380,10 +380,7 @@ fn a_restore_after_a_plan_swap_takes_the_installed_value() -> TestResult {
     let filter = node(&song, |d| matches!(d, NodeDefinition::Filter(_)))?;
     let _changed = write(&mut song, filter, "/cutoff", "1000")?;
     let next = waveform(&mut song, "Square")?;
-    let target = LiveParameterTarget::NodeField {
-        node: filter,
-        path: "/cutoff".into(),
-    };
+    let target = LiveParameterTarget::filter_cutoff(filter);
     let mut stage = Stage::start(&snapshot, press(&snapshot, true, None), 64, None)?;
     stage.wait(0, |event| position(event).is_some())?;
     // The preview is still held when the plan is replaced.

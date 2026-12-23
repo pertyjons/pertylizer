@@ -265,3 +265,49 @@ fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
     assert_eq!(rate(&song)?, 1.0);
     Ok(())
 }
+
+#[test]
+fn cutoff_preview_depends_on_the_node_and_zero_still_commits_on_noise() -> Result<(), Error> {
+    for (variant, live) in [("filter", true), ("mechanical_noise", false)] {
+        let (song, node) = document(variant, &configuration(variant)?)?;
+        let sent = Rc::new(std::cell::Cell::new(false));
+        let flag = sent.clone();
+        song.borrow_mut().dial_preview = Some(Rc::new(move |_, _, _| flag.set(true)));
+        assert_eq!(
+            song.borrow().patch_preview(node.id, "/cutoff").is_some(),
+            live
+        );
+        assert_eq!(
+            song.borrow().accepts_module_field(node.id, "/cutoff", "0"),
+            !live
+        );
+        let mut mounted = mount(&song, &node)?;
+        let knob = mounted.part("content", "cutoff", "knob")?;
+        let start = mounted.ui.bounds(&knob)?.ok_or("knob")?.center();
+        let end = start.offset(0., -30.)?;
+        pointer(
+            &mut mounted.ui,
+            start,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut mounted.ui, end, PointerKind::Move)?;
+        assert_eq!(sent.get(), live, "{variant}");
+        let expected = song.borrow().core.snapshot().revision().expected();
+        song.borrow_mut()
+            .write_field_json(expected, node.id, "/cutoff", "735")?;
+        let committed = revision(&song);
+        pointer(
+            &mut mounted.ui,
+            end,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        assert_eq!(revision(&song), committed);
+        assert_eq!(number(&song, &node, "/cutoff")?, 735.);
+        if !live {
+            mounted.enter("tree", "cutoff", "0")?;
+            assert_eq!(read_back(&song, &node, "/cutoff")?.as_f64(), Some(0.0));
+            assert!(!sent.get());
+        }
+    }
+    Ok(())
+}

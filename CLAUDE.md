@@ -54,6 +54,7 @@ being misinterpreted.
 | Studio and pert-ui | [Studio](crates/pertylizer-studio/CLAUDE.md) |
 | V1 application, egui and thread model | [Legacy application](crates/pertylizer/CLAUDE.md) |
 | V2 design and current specifications | [Core V2](plans/v2/README.md) |
+| Shared V2 rules, parameter fields, ports and editor capabilities | [Shared contract ownership](#shared-contract-ownership) |
 | V2 engine and simulator | [Engine](crates/synth_engine_v2/CLAUDE.md) |
 | V2 persistence and probes | [Project](crates/synth_project_v2/CLAUDE.md) |
 | Planning and status | [Plans](plans/README.md) |
@@ -134,6 +135,43 @@ the `docs/history.md` style.
 ---
 
 ## Engineering invariants
+
+### Shared contract ownership
+
+Give each semantic rule one owner. Before adding or changing a rule, find
+the applicable [V2 specification](plans/v2/specs/README.md), the executable
+definition and its consumers. Reuse that definition or move the rule to a
+shared owner within the existing dependency boundaries. Avoid parallel
+allowlists, range checks and type inference in Studio, MCP and rendering.
+Keep independent test oracles and boundary validation.
+
+- For native patch fields start with the [parameter register](crates/synth_project_v2/src/authoring/parameter_domains.rs)
+  and [discovery and edits](crates/synth_project_v2/src/authoring/parameter_fields.rs).
+  Edit the [source table](crates/synth_project_v2/src/authoring/parameter_domains/v2-parameter-domains.csv)
+  and run `python3 -B scripts/generate_v2_parameter_domains.py` for generated fields.
+  Typed decoding checks local values. Validate references against the full
+  candidate document. Use the existing [grid](crates/synth_project_v2/src/authoring/parameter_fields/grid.rs)
+  and [instrument](crates/synth_project_v2/src/authoring/instrument_ranges.rs)
+  definitions for their respective fields. Display travel, playback behavior,
+  modulation support and live editability are separate questions. Resolve
+  dynamic Script fields from their declarations. Check live availability
+  against the [native bindings](crates/synth_native_render/src/owned_patch/jobs/live_parameters.rs)
+  for the active plan. Check [matrix targets](crates/synth_native_render/src/owned_patch/modulation/targets.rs)
+  and [automation conversion](crates/synth_native_render/src/owned_patch/automation/values.rs)
+  separately. Test Script output names and binding representations from
+  authoring through [native compilation](crates/synth_native_render/src/owned_patch/scripts.rs).
+- For cables distinguish [catalog metadata](crates/synth_project_v2/src/authoring/presentation/ports.rs)
+  from [voice signal resolution](crates/synth_project_v2/src/voice_signals.rs)
+  and [native admission](crates/synth_native_render/src/owned_patch/lower.rs).
+  A category or label alone cannot establish placement, routability or
+  observation support. Preserve the distinction between direct cables and
+  modulation routes. [Known gaps](plans/studio-signal-audit.md) are an
+  investigation record.
+- When changing a shared rule, update affected consumers and test agreement
+  in both directions. Check what consumers offer against what the owner
+  accepts, and cover supported cases consumers should expose. Include
+  rejected cases and document intentional differences. Keep audio-thread
+  execution bounded by preparing any required mappings off the audio thread.
 
 ### Newtypes for domain concepts (critical)
 

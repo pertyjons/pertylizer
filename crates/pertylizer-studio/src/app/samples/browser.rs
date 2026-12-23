@@ -163,10 +163,10 @@ impl Editor {
         };
         Tabs::new([
             Tab::new("wave", "Waveform", wave)
-                .leading_icon(self.nav.icons.sampler.clone())
+                .leading_icon(self.nav.icons.waveform_time.clone())
                 .fixed(),
             Tab::new("map", "Sample Map Editor", map)
-                .leading_icon(self.nav.icons.piano.clone())
+                .leading_icon(self.nav.icons.sample_map.clone())
                 .fixed(),
         ])
         .selected(active)
@@ -218,7 +218,7 @@ impl Editor {
                     .iter()
                     .map(|m| (Item::Map(m.id()), m.name().to_owned()))
                     .collect(),
-                icon: icons.piano.clone(),
+                icon: icons.sample_map.clone(),
             },
             &self.browsers.maps,
             state.map.map(Item::Map),
@@ -255,7 +255,7 @@ impl Editor {
                             "sample-maps",
                             "Sample Maps",
                             maps.key("map-list"),
-                            icons.piano.clone(),
+                            icons.sample_map.clone(),
                         )
                         .group(pert_ui::StripeGroup::End)
                         .expanded(true),
@@ -263,7 +263,7 @@ impl Editor {
                 .window(
                     ToolWindow::new("sample-inspector", "Inspector", panel("fields", properties))
                         .edge(ToolEdge::Right)
-                        .icon(Icon::Info)
+                        .icon(icons.inspector.clone())
                         .extent(280.into())
                         .expanded(true),
                 )
@@ -274,7 +274,7 @@ impl Editor {
                         panel("import-controls", self.import_controls(ui)),
                     )
                     .edge(ToolEdge::Right)
-                    .icon(Icon::Folder)
+                    .icon(icons.sample_import.clone())
                     .extent(280.into())
                     .expanded(data.samples().is_empty()),
                 )

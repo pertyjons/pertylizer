@@ -2,6 +2,7 @@
 use super::{ModulePresentation, table::modules};
 
 pub(super) static MODULES: &[ModulePresentation] = modules! {
+    Patch;
     "filter" Filter "Filter" / "Filter"
     "Shapes the spectrum of an audio signal around its cutoff frequency."
     ["filter", "cutoff", "resonance"] {
@@ -116,14 +117,14 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "dither" "Dither" / "Dither" "Dither the output.";
         }
     }
-    "level_meter" Analysis "Level meter" / "Meter"
+    @Channel "level_meter" Analysis "Level meter" / "Meter"
     "Shows the level of a signal."
     ["meter", "level"] {
         Primary "" {
             "peak_hold" "Peak hold" / "Peak hold" "How long a peak stays shown.";
         }
     }
-    "oscilloscope" Analysis "Oscilloscope" / "Scope"
+    @Channel "oscilloscope" Analysis "Oscilloscope" / "Scope"
     "Shows the waveform of a signal."
     ["scope", "waveform"] {
         Primary "" {
@@ -143,7 +144,7 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "initially_frozen" "Start frozen" / "Start frozen" "Open with the display stopped.";
         }
     }
-    "spectrum_analyzer" Analysis "Spectrum analyzer" / "Spectrum"
+    @Channel "spectrum_analyzer" Analysis "Spectrum analyzer" / "Spectrum"
     "Shows the spectrum of a signal."
     ["spectrum", "fft"] {
         Primary "" {

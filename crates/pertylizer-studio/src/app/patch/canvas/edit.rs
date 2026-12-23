@@ -105,8 +105,6 @@ impl Palette {
             .find_descendant(&root, &format!("slot-{instrument}"))?
             .ok_or("Canvas closed")?;
         let mut song = editor.song.borrow_mut();
-        // The matrix that took a route made from a cable.
-        let mut routed = None;
         let initial = song.core.snapshot();
         let instance = initial
             .document()
@@ -149,33 +147,30 @@ impl Palette {
             let cable = match proposal {
                 Some(cable) => cable,
                 None => {
-                    let (from, to) = kind
-                        .strip_prefix("connect/")
-                        .and_then(|k| k.split_once('/'))
-                        .ok_or("Missing connection endpoints")?;
-                    crate::song::audio_cable(
-                        voice,
-                        from.parse::<u64>()?.try_into()?,
-                        to.parse::<u64>()?.try_into()?,
-                    )?
+                    use synth_project_v2::{
+                        authoring::operations::GraphConnection, graph::GraphEndpoint,
+                    };
+                    let parts = kind.split('/').collect::<Vec<_>>();
+                    let ["connect", graph, from, out, to, input] = parts.as_slice() else {
+                        return Err("Missing connection endpoints".into());
+                    };
+                    let endpoint = |node: &str, port: &str| -> Result<GraphEndpoint, Error> {
+                        Ok(GraphEndpoint {
+                            node: node.parse()?,
+                            port: port.to_owned().try_into()?,
+                        })
+                    };
+                    GraphConnection {
+                        graph: graph.parse()?,
+                        from: endpoint(from, out)?,
+                        to: endpoint(to, input)?,
+                    }
                 }
             };
-            // A cable the patch does not take may be a matrix route instead.
-            match (song.check_connection(&cable), song.route_plan(&cable)) {
-                (Err(_), Ok(plan)) => {
-                    spot = position.or(editor.memory.free_spot()?);
-                    let added = spot.map(|spot| (GraphTarget::Existing(voice.id), spot));
-                    let edits = placement(&editor.memory, data, instance, added)?;
-                    routed = Some(crate::song::apply_route(&mut song, plan, edits)?);
-                }
-                (Err(reason), Err(crate::scripting::matrix::NoRoute::Ineligible)) => {
-                    return Err(reason.into());
-                }
-                (Err(_), Err(crate::scripting::matrix::NoRoute::Refused(why))) => {
-                    return Err(why.into());
-                }
-                (Ok(()), _) => song.connect(cable)?,
+            if cable.graph != voice.id {
+                return Err(crate::song::VOICE_PORTS_REQUIRED.into());
             }
+            song.connect(cable)?;
         } else if let Some(edge) = kind.strip_prefix("disconnect-") {
             let id = voice
                 .edges
@@ -194,10 +189,10 @@ impl Palette {
             };
             let module = presentation::module(kind).ok_or("Unknown module type")?;
             let factory = creation::factory(kind, map)?;
-            let graph = if module.category == presentation::Category::Effect {
-                instance.channel.inserts.id
-            } else {
-                voice.id
+            let graph = match module.instrument_graph {
+                Some(InstrumentGraph::Patch) => voice.id,
+                Some(InstrumentGraph::Channel) => instance.channel.inserts.id,
+                None => return Err("Module has no instrument destination".into()),
             };
             spot = position.or(editor.memory.free_spot()?);
             let mut edits = vec![ProjectOperation::AddNode {
@@ -241,7 +236,6 @@ impl Palette {
         if let (Some(node), Some(point)) = (added, spot) {
             editor.memory.place_at(node, point);
         }
-        let added = added.or(routed);
         self.settle(ui, instrument, editor, &updated, added, &host)
     }
 

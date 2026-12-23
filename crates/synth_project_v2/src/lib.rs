@@ -60,6 +60,7 @@ pub mod transport;
 pub mod tuning;
 pub(crate) mod units_serde;
 pub mod values;
+pub mod voice_signals;
 
 pub mod pattern_source;
 pub mod placement_source;

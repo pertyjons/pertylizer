@@ -3,36 +3,6 @@ use super::*;
 
 fn read_node_field(node: &GraphNode, path: &str) -> Option<f32> {
     match (&node.definition, path) {
-        (NodeDefinition::Filter(f), "/cutoff") => Some(f.cutoff.as_hertz().as_f32()),
-        (NodeDefinition::Filter(f), "/resonance") => Some(f.resonance.as_normalized().as_f32()),
-        (NodeDefinition::Oscillator(o), "/level") => Some(o.level.as_gain().as_f32()),
-        (NodeDefinition::Amplifier(a), "/level") => Some(a.level.as_gain().as_f32()),
-        (NodeDefinition::Amplifier(a), "/pan") => Some(a.pan.as_f32()),
-        (NodeDefinition::Lfo(l), "/rate") => Some(l.rate.as_hertz().as_f32()),
-        (NodeDefinition::Lfo(l), "/depth") => Some(l.depth.as_normalized().as_f32()),
-        (NodeDefinition::Envelope(e), "/attack") => Some(e.attack.as_seconds().as_f32()),
-        (NodeDefinition::Envelope(e), "/decay") => Some(e.decay.as_seconds().as_f32()),
-        (NodeDefinition::Envelope(e), "/sustain") => Some(e.sustain.as_normalized().as_f32()),
-        (NodeDefinition::Envelope(e), "/release") => Some(e.release.as_seconds().as_f32()),
-        (NodeDefinition::Envelope(e), "/velocity_sensitivity") => {
-            Some(e.velocity_sensitivity.as_normalized().as_f32())
-        }
-        (NodeDefinition::Sampler(s), "/level") => Some(s.level.as_gain().as_f32()),
-        (NodeDefinition::Sampler(s), "/velocity_sensitivity") => {
-            Some(s.velocity_sensitivity.as_normalized().as_f32())
-        }
-        (NodeDefinition::Distortion(d), "/drive") => Some(d.drive.as_normalized().as_f32()),
-        (NodeDefinition::Distortion(d), "/tone") => Some(d.tone.as_normalized().as_f32()),
-        (NodeDefinition::Distortion(d), "/mix") => Some(d.mix.as_normalized().as_f32()),
-        (NodeDefinition::Delay(d), "/time_left") => Some(d.time_left.as_seconds().as_f32()),
-        (NodeDefinition::Delay(d), "/time_right") => Some(d.time_right.as_seconds().as_f32()),
-        (NodeDefinition::Delay(d), "/feedback") => Some(d.feedback.as_normalized().as_f32()),
-        (NodeDefinition::Delay(d), "/mix") => Some(d.mix.as_normalized().as_f32()),
-        (NodeDefinition::Delay(d), "/high_cut_position") => {
-            Some(d.high_cut_position.as_normalized().as_f32())
-        }
-        (NodeDefinition::SpectralBlur(s), "/freeze") => Some(if s.freeze { 1.0 } else { 0.0 }),
-        (NodeDefinition::GranularFx(g), "/freeze") => Some(if g.freeze { 1.0 } else { 0.0 }),
         (NodeDefinition::Script(s), p) => {
             let id: u16 = p.strip_prefix("/parameters/")?.parse().ok()?;
             s.parameter_state()
@@ -41,7 +11,7 @@ fn read_node_field(node: &GraphNode, path: &str) -> Option<f32> {
                 .find(|entry| entry.id.as_u16() == id)
                 .map(|entry| entry.value.as_f32())
         }
-        _ => None,
+        _ => live_parameters::static_live_value(&node.definition, path).map(|v| v.as_f32()),
     }
 }
 
@@ -71,26 +41,22 @@ pub(in crate::app::playback) fn read_target_value(
 ) -> Option<ParameterValue> {
     let data = snapshot.document().data();
     let raw = match target {
-        LiveParameterTarget::NodeField { node, path } => data
-            .instruments
-            .iter()
-            .flat_map(|i| {
-                i.patch
-                    .graph
-                    .nodes
-                    .iter()
-                    .chain(i.channel.inserts.nodes.iter())
-            })
-            .chain(data.returns.iter().flat_map(|b| b.effects.nodes.iter()))
-            .chain(data.master.effects.nodes.iter())
-            .find(|n| n.id == *node)
-            .and_then(|n| {
+        LiveParameterTarget::FilterCutoff(node) => {
+            let n = data.dsp_nodes().find(|n| n.id == *node)?;
+            if !matches!(n.definition, NodeDefinition::Filter(_)) {
+                return None;
+            }
+            return live_parameters::static_live_value(&n.definition, "/cutoff");
+        }
+        LiveParameterTarget::NodeField { node, path } => {
+            data.dsp_nodes().find(|n| n.id == *node).and_then(|n| {
                 read_node_field(n, path).or_else(|| {
                     matches!(n.definition, NodeDefinition::Script(_))
                         .then(|| script_field_value(snapshot, *node, path).map(|(v, _)| v))
                         .flatten()
                 })
-            })?,
+            })?
+        }
         LiveParameterTarget::TrackMix { track, parameter } => {
             data.tracks.iter().find_map(|t| match t {
                 Track::Instrument(inst) if inst.id == *track => Some(match parameter {

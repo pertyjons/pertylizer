@@ -49,12 +49,14 @@ pub(in crate::views::module) fn control(
         let initial = f32::decode(&field.value)?;
         let spec = dial_spec(label, travel, initial, f32::decode(&field.reset)?)?;
         let preview = if suffix.is_empty() {
-            let live_target =
-                synth_native_render::owned_patch::jobs::LiveParameterTarget::NodeField {
-                    node: target.node,
-                    path: target.path.clone(),
-                };
-            let convert: fn(&f32) -> song::LiveGesture = if target.path == "/cutoff" {
+            let sink = target
+                .owner
+                .borrow()
+                .patch_preview(target.node, &target.path);
+            let convert: fn(&f32) -> song::LiveGesture = if sink
+                .as_ref()
+                .is_some_and(|(_, target)| target.cutoff_node().is_some())
+            {
                 |value| {
                     synth_core_v2::Hertz::new(*value)
                         .ok()
@@ -73,15 +75,7 @@ pub(in crate::views::module) fn control(
                         .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
                 }
             };
-            target
-                .owner
-                .borrow()
-                .patch_preview(target.node)
-                .map(|sink| Preview {
-                    sink,
-                    target: live_target,
-                    convert,
-                })
+            Some(Preview { sink, convert })
         } else {
             None
         };
@@ -103,23 +97,17 @@ pub(in crate::views::module) fn control(
         Kind::Switch => {
             let spec = ParameterSpec::boolean(label, bool::decode(&field.reset)?)?;
             let initial = bool::decode(&field.value)?;
-            let preview = target
-                .owner
-                .borrow()
-                .patch_preview(target.node)
-                .map(|sink| Preview {
-                    sink,
-                    target:
-                        synth_native_render::owned_patch::jobs::LiveParameterTarget::NodeField {
-                            node: target.node,
-                            path: target.path.clone(),
-                        },
-                    convert: |value: &bool| {
-                        let gate = if *value { 1.0 } else { 0.0 };
-                        synth_native_render::owned_patch::jobs::ParameterValue::new(gate)
-                            .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
-                    },
-                });
+            let preview = Some(Preview {
+                sink: target
+                    .owner
+                    .borrow()
+                    .patch_preview(target.node, &target.path),
+                convert: |value: &bool| {
+                    let gate = if *value { 1.0 } else { 0.0 };
+                    synth_native_render::owned_patch::jobs::ParameterValue::new(gate)
+                        .map_or(song::LiveGesture::Invalid, song::LiveGesture::Preview)
+                },
+            });
             Control::Switch(bind_with_preview(
                 ui, target, "", spec, initial, live, preview,
             )?)

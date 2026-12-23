@@ -225,7 +225,7 @@ fn row(
                 .style(TextStyle::Caption)
                 .color_role(ColorRole::Warning)
                 .key("text"),
-            "No module of this name and number is in the graph. Choose a target.",
+            "No matching output or readable parameter. Choose a target.",
         )
         .key("unbound"),
         (Some(_), Use::Unread, _) => Tooltip::new(

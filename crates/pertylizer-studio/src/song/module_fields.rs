@@ -70,14 +70,23 @@ impl Song {
         self.write_fields_json(expected, node, &[(path.to_owned(), encoded.to_owned())])
     }
 
-    pub(crate) fn patch_preview(&self, node: NodeId) -> Option<DialPreview> {
+    pub(crate) fn patch_preview(
+        &self,
+        node: NodeId,
+        path: &str,
+    ) -> Option<(
+        DialPreview,
+        synth_native_render::owned_patch::jobs::LiveParameterTarget,
+    )> {
+        use synth_native_render::owned_patch::jobs::{LiveParameterTarget, live_parameters};
         let preview = self.dial_preview.as_ref()?;
         let snapshot = self.core.snapshot();
-        snapshot
+        let node = snapshot
             .document()
             .data()
             .dsp_nodes()
-            .any(|n| n.id == node)
-            .then(|| preview.clone())
+            .find(|n| n.id == node)?;
+        live_parameters::is_live_candidate(&node.definition, path)
+            .then(|| (preview.clone(), LiveParameterTarget::node_field(node, path)))
     }
 }

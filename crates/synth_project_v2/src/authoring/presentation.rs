@@ -114,6 +114,9 @@ pub struct ModulePresentation {
     pub short_name: &'static str,
     pub description: &'static str,
     pub category: Category,
+    /// Destination for Add Module on an instrument. Grid entries have no
+    /// instrument destination. Existing graphs keep their authored placement.
+    pub instrument_graph: Option<super::operations::InstrumentGraph>,
     pub tags: &'static [&'static str],
     pub groups: &'static [Group],
 }

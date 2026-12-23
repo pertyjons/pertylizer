@@ -1,11 +1,13 @@
 //! Studio document editing and native file operations.
 mod connections;
+#[cfg(test)]
+use connections::check_cable;
 mod drafts;
 mod fields;
 mod followers;
 mod io;
 mod labs;
-pub(crate) use connections::{ConnectionCase, audio_cable, audio_pair, check_cable};
+pub(crate) use connections::{ConnectionCase, Connections, VOICE_PORTS_REQUIRED};
 use drafts::NoteDrafts;
 pub(crate) use followers::{FieldSync, follow_field, follow_node, restore};
 use followers::{Follower, Followers};
@@ -14,9 +16,7 @@ pub(crate) use io::{SaveOutcome, load, write_conversion_report};
 pub(crate) use labs::saw_project;
 mod module_fields;
 mod note_labs;
-mod routes;
 use crate::document::Error;
-pub(crate) use routes::apply_route;
 use serde_json::Value;
 use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc};
 use synth_native_files::io::atomic::{self, DurableWriteOutcome};
@@ -36,7 +36,7 @@ use synth_v1_import::conversion::{catalogue::Catalogue, project::*, report::*, s
 use synth_project_v2::{
     authoring::operations::{AtomicEdit, GraphConnection, GraphEdit, ProjectOperation},
     document::ProjectCandidate,
-    graph::{GraphDefinition, NodeDefinition},
+    graph::GraphDefinition,
 };
 
 /// Temporary control values go to the preview owner, never to document history.

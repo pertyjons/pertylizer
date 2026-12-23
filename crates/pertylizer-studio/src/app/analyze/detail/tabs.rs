@@ -116,14 +116,22 @@ impl Component for Scene {
 }
 
 impl Inspector {
-    pub(in crate::app::analyze) fn tabs(&self, overview: Element) -> Element {
-        let mut tabs = vec![Tab::new("overview", "Overview", overview).fixed()];
+    pub(in crate::app::analyze) fn tabs(
+        &self,
+        overview: Element,
+        icons: &crate::icons::Icons,
+    ) -> Element {
+        let mut tabs = vec![
+            Tab::new("overview", "Overview", overview)
+                .leading_icon(icons.analysis_overview.clone())
+                .fixed(),
+        ];
         let shared = SharedTime::default();
-        for (key, title) in [
-            ("time", "Time"),
-            ("spectrum", "Spectrum"),
-            ("spectrogram", "Spectrogram"),
-            ("stereo", "Stereo & Levels"),
+        for (key, title, icon) in [
+            ("time", "Time", icons.waveform_time.clone()),
+            ("spectrum", "Spectrum", icons.module("spectrum_analyzer")),
+            ("spectrogram", "Spectrogram", icons.spectrogram.clone()),
+            ("stereo", "Stereo & Levels", icons.goniometer.clone()),
         ] {
             let shared = shared.clone();
             let tab = Dynamic::new(self.report.read_only(), move |cx, report| {
@@ -139,7 +147,7 @@ impl Inspector {
                 }
             })
             .key(format!("analyze-{key}"));
-            tabs.push(Tab::new(key, title, tab).fixed());
+            tabs.push(Tab::new(key, title, tab).leading_icon(icon).fixed());
         }
         Tabs::new(tabs).selected("overview").key("analysis-tabs")
     }

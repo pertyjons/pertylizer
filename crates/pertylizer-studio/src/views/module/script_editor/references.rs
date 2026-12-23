@@ -10,20 +10,42 @@ pub(super) struct Offer {
 }
 
 /// The name match the editor proposes for a reference, only when the menus
-/// offer the same target: an output or a dial field. A choice, switch or
-/// reference field of the same name is not bindable.
+/// offer the same output or readable physical parameter.
 pub(super) fn offered(
     graph: &GraphDefinition,
     script: NodeId,
     selector: &ScriptModuleSelector,
     offers: &[Offer],
 ) -> Option<ScriptBindingTarget> {
-    script::proposal(graph, script, selector)
-        .filter(|target| offers.iter().any(|offer| offer.target == *target))
+    let instance = usize::try_from(selector.instance().as_u32()).ok()?;
+    let node = graph
+        .nodes
+        .iter()
+        .filter(|n| n.id != script)
+        .filter(|n| script::module_name(&n.definition) == Some(selector.module().as_str()))
+        .nth(instance.checked_sub(1)?)?;
+    // Offers list outputs first, preserving their precedence over fields.
+    offers
+        .iter()
+        .find(|offer| offer.member() == Some((node.id, selector.member().as_str())))
+        .map(|offer| offer.target.clone())
 }
 
-/// The outputs and dial fields of the Script's graph, by module. Other
-/// Scripts are not offered: their parameters have no lexical module name.
+impl Offer {
+    pub(super) fn member(&self) -> Option<(NodeId, &str)> {
+        match &self.target {
+            ScriptBindingTarget::Signal { node, port } => Some((*node, port.as_str())),
+            ScriptBindingTarget::Parameter {
+                address: ScriptParameterAddress::Native { node, parameter },
+                ..
+            } => Some((*node, parameter.as_str())),
+            _ => None,
+        }
+    }
+}
+
+/// Outputs and dials with readable physical base values, grouped by module.
+/// Other Scripts have no lexical module name and are omitted.
 pub(super) fn offers(
     graph: &GraphDefinition,
     script: NodeId,
@@ -47,12 +69,16 @@ pub(super) fn offers(
             });
         }
         for field in kind.continuous()? {
-            let key = field.key;
-            let leaf = field.label;
+            let key = ParameterKey::try_from(field.key.to_owned())?;
+            let Some(target) =
+                synth_native_render::owned_patch::script_parameter_binding(node, key)
+            else {
+                continue;
+            };
             offers.push(Offer {
                 group: group.clone(),
-                leaf,
-                target: script::parameter(node.id, ParameterKey::try_from(key.to_owned())?),
+                leaf: field.label,
+                target,
             });
         }
     }

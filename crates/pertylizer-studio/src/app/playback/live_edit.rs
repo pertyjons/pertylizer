@@ -19,7 +19,7 @@ use std::{
 };
 use synth_engine_v2::host::live::UpdateVersion;
 use synth_native_render::owned_patch::jobs::{
-    ArrangementPlayback, LiveParameterTarget, ParameterValue, SendParameter,
+    ArrangementPlayback, LiveParameterTarget, ParameterValue, SendParameter, live_parameters,
 };
 use synth_project_v2::{
     authoring::{

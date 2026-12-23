@@ -1,89 +1,118 @@
-//! Live fields of authored nodes.
+//! Cold-path field metadata, native value reads and revision comparisons.
 use super::*;
 
-/// Returns `(field_path, Core ParameterId, nyquist_guarded)` pairs for a native node.
-fn node_live_fields(node: &GraphNode) -> Vec<(String, ParameterId, bool)> {
-    match &node.definition {
-        NodeDefinition::Filter(_) => vec![
-            ("/cutoff".to_owned(), parameters::FILTER_CUTOFF, true),
-            ("/resonance".to_owned(), parameters::FILTER_RESONANCE, false),
-        ],
-        NodeDefinition::Oscillator(_) => {
-            vec![("/level".to_owned(), parameters::OSCILLATOR_LEVEL, false)]
+// The field identifier is also the canonical path segment. Keep the typed
+// transfer next to the read so unsupported differences survive classification.
+macro_rules! live_fields {
+    ($($kind:ident { $($field:ident => $parameter:ident, $v:ident => $read:expr;)+ })+) => {
+        pub(super) fn bindings(def: &NodeDefinition) -> &'static [(&'static str, ParameterId)] {
+            match def {
+                $(NodeDefinition::$kind(_) => &[
+                    $((concat!("/", stringify!($field)), parameters::$parameter),)+
+                ],)+
+                _ => &[],
+            }
         }
-        NodeDefinition::Amplifier(_) => vec![
-            (
-                "/level".to_owned(),
-                parameters::VOICE_AMPLIFIER_LEVEL,
-                false,
-            ),
-            ("/pan".to_owned(), parameters::VOICE_AMPLIFIER_PAN, false),
-        ],
-        NodeDefinition::Lfo(_) => vec![
-            ("/rate".to_owned(), parameters::LFO_RATE, false),
-            ("/depth".to_owned(), parameters::LFO_DEPTH, false),
-        ],
-        NodeDefinition::Envelope(_) => vec![
-            ("/attack".to_owned(), parameters::ENVELOPE_ATTACK, false),
-            ("/decay".to_owned(), parameters::ENVELOPE_DECAY, false),
-            ("/sustain".to_owned(), parameters::ENVELOPE_SUSTAIN, false),
-            ("/release".to_owned(), parameters::ENVELOPE_RELEASE, false),
-            (
-                "/velocity_sensitivity".to_owned(),
-                parameters::ENVELOPE_VELOCITY_SENSITIVITY,
-                false,
-            ),
-        ],
-        NodeDefinition::Sampler(_) => vec![
-            ("/level".to_owned(), parameters::SAMPLER_LEVEL, false),
-            (
-                "/velocity_sensitivity".to_owned(),
-                parameters::SAMPLER_VELOCITY_SENSITIVITY,
-                false,
-            ),
-        ],
-        NodeDefinition::Distortion(_) => vec![
-            ("/drive".to_owned(), parameters::DISTORTION_DRIVE, false),
-            ("/tone".to_owned(), parameters::DISTORTION_TONE, false),
-            ("/mix".to_owned(), parameters::DISTORTION_MIX, false),
-        ],
-        NodeDefinition::Delay(_) => vec![
-            ("/time_left".to_owned(), parameters::DELAY_TIME_LEFT, false),
-            (
-                "/time_right".to_owned(),
-                parameters::DELAY_TIME_RIGHT,
-                false,
-            ),
-            ("/feedback".to_owned(), parameters::DELAY_FEEDBACK, false),
-            ("/mix".to_owned(), parameters::DELAY_MIX, false),
-            (
-                "/high_cut_position".to_owned(),
-                parameters::DELAY_TONE,
-                false,
-            ),
-        ],
-        NodeDefinition::SpectralBlur(_) => vec![(
-            "/freeze".to_owned(),
-            parameters::SPECTRAL_BLUR_FREEZE,
-            false,
-        )],
-        NodeDefinition::GranularFx(_) => {
-            vec![("/freeze".to_owned(), parameters::GRANULAR_FX_FREEZE, false)]
+
+        /// Physical value of a static live field, before plan-specific checks.
+        /// Dynamic Script values and defaults belong to their declaration.
+        #[must_use]
+        pub fn static_live_value(def: &NodeDefinition, path: &str) -> Option<ParameterValue> {
+            match (def, path) {
+                $($( (NodeDefinition::$kind(node), concat!("/", stringify!($field))) => {
+                    let $v = node.$field;
+                    ParameterValue::new($read).ok()
+                }, )+)+
+                _ => None,
+            }
         }
-        NodeDefinition::Script(script) => script
+
+        /// Copy only changed static live fields into a comparison candidate.
+        /// Callers must still compare the complete candidate and check the plan.
+        pub fn take_static_live_changes(
+            candidate: &mut GraphNode,
+            next: &GraphNode,
+            mut emit: impl FnMut(LiveParameterTarget, ParameterValue),
+        ) {
+            if candidate.id != next.id {
+                return;
+            }
+            match (&mut candidate.definition, &next.definition) {
+                $((NodeDefinition::$kind(left), NodeDefinition::$kind(right)) => {
+                    $(
+                        let path = concat!("/", stringify!($field));
+                        if left.$field != right.$field
+                            && let Some(value) = static_live_value(&next.definition, path)
+                        {
+                            left.$field = right.$field;
+                            emit(LiveParameterTarget::node_field(next, path), value);
+                        }
+                    )+
+                },)+
+                _ => {}
+            }
+        }
+    };
+}
+
+live_fields! {
+    Filter {
+        cutoff => FILTER_CUTOFF, v => v.as_hertz().as_f32();
+        resonance => FILTER_RESONANCE, v => v.as_normalized().as_f32();
+    }
+    Oscillator {
+        level => OSCILLATOR_LEVEL, v => v.as_gain().as_f32();
+    }
+    Amplifier {
+        level => VOICE_AMPLIFIER_LEVEL, v => v.as_gain().as_f32();
+        pan => VOICE_AMPLIFIER_PAN, v => v.as_f32();
+    }
+    Lfo {
+        rate => LFO_RATE, v => v.as_hertz().as_f32();
+        depth => LFO_DEPTH, v => v.as_normalized().as_f32();
+    }
+    Envelope {
+        attack => ENVELOPE_ATTACK, v => v.as_seconds().as_f32();
+        decay => ENVELOPE_DECAY, v => v.as_seconds().as_f32();
+        sustain => ENVELOPE_SUSTAIN, v => v.as_normalized().as_f32();
+        release => ENVELOPE_RELEASE, v => v.as_seconds().as_f32();
+        velocity_sensitivity => ENVELOPE_VELOCITY_SENSITIVITY, v => v.as_normalized().as_f32();
+    }
+    Sampler {
+        level => SAMPLER_LEVEL, v => v.as_gain().as_f32();
+        velocity_sensitivity => SAMPLER_VELOCITY_SENSITIVITY, v => v.as_normalized().as_f32();
+    }
+    Distortion {
+        drive => DISTORTION_DRIVE, v => v.as_normalized().as_f32();
+        tone => DISTORTION_TONE, v => v.as_normalized().as_f32();
+        mix => DISTORTION_MIX, v => v.as_normalized().as_f32();
+    }
+    Delay {
+        time_left => DELAY_TIME_LEFT, v => v.as_seconds().as_f32();
+        time_right => DELAY_TIME_RIGHT, v => v.as_seconds().as_f32();
+        feedback => DELAY_FEEDBACK, v => v.as_normalized().as_f32();
+        mix => DELAY_MIX, v => v.as_normalized().as_f32();
+        high_cut_position => DELAY_TONE, v => v.as_normalized().as_f32();
+    }
+    SpectralBlur {
+        freeze => SPECTRAL_BLUR_FREEZE, v => if v { 1.0 } else { 0.0 };
+    }
+    GranularFx {
+        freeze => GRANULAR_FX_FREEZE, v => if v { 1.0 } else { 0.0 };
+    }
+}
+
+/// A candidate address alone does not establish an active plan slot.
+#[must_use]
+pub fn is_live_candidate(def: &NodeDefinition, path: &str) -> bool {
+    if let NodeDefinition::Script(script) = def {
+        return script
             .parameters()
             .entries()
             .iter()
-            .map(|entry| {
-                (
-                    format!("/parameters/{}", entry.id.as_u16()),
-                    ParameterId::new(entry.id.as_u16()),
-                    false,
-                )
-            })
-            .collect(),
-        _ => Vec::new(),
+            .any(|entry| path == format!("/parameters/{}", entry.id.as_u16()));
     }
+    bindings(def).iter().any(|(key, _)| *key == path)
 }
 
 impl LiveParameterTable {
@@ -122,19 +151,22 @@ impl LiveParameterTable {
         let Some(&core_node) = authored.get(&node.id) else {
             return;
         };
-        for (path, param_id, nyquist_guarded) in node_live_fields(node) {
+        let mut bind = |path: &str, param_id| {
             if let Some(slot) = plan.resolve_parameter(core_node, param_id)
                 && let Some(unit) = is_live_eligible(plan, slot)
             {
-                self.insert_single(
-                    LiveParameterTarget::NodeField {
-                        node: node.id,
-                        path,
-                    },
-                    slot,
-                    unit,
-                    nyquist_guarded,
-                );
+                let target = LiveParameterTarget::node_field(node, path);
+                let guarded = target.cutoff_node().is_some();
+                self.insert_single(target, slot, unit, guarded);
+            }
+        };
+        for &(path, parameter) in bindings(&node.definition) {
+            bind(path, parameter);
+        }
+        if let NodeDefinition::Script(script) = &node.definition {
+            for entry in script.parameters().entries() {
+                let id = entry.id.as_u16();
+                bind(&format!("/parameters/{id}"), ParameterId::new(id));
             }
         }
     }

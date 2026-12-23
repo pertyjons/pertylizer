@@ -1,27 +1,11 @@
-//! Modulation routes made on the canvas. A control output dropped on an input
-//! that modulates a field, where the owned-patch path takes no direct cable,
-//! becomes a route in the patch's Mod Matrix, which is added when the patch
-//! has none with a free slot.
+//! Keep canvas marks in sync with explicitly authored Mod Matrix slots.
 use crate::document::Error;
-use synth_project_v2::authoring::presentation::{PortDirection, PortType};
 use synth_project_v2::{
-    authoring::{operations::GraphConnection, parameter_fields::ParameterOwner, presentation},
     graph::{GraphDefinition, NodeDefinition},
-    identity::{GraphId, NodeId},
+    identity::NodeId,
     mod_matrix::{ModMatrixPosition, ModulationParameter, ModulationSource},
     parameter_reference::ParameterSelector,
-    values::ParameterKey,
 };
-
-/// Where a route goes and what it connects.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct RoutePlan {
-    pub graph: GraphId,
-    /// The matrix and slot that take the route; none adds a matrix first.
-    pub slot: Option<(NodeId, ModMatrixPosition)>,
-    pub source: ModulationSource,
-    pub destination: ModulationParameter,
-}
 
 /// A slot that holds a route or half of one, for marks outside the matrix's
 /// card.
@@ -146,84 +130,6 @@ pub(crate) fn follow(
     let rank = |id: NodeId| order.iter().position(|o| *o == id);
     list.sort_by_key(|r| (rank(r.matrix), r.slot));
     Ok(())
-}
-
-/// Why a cable proposal is no route.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum NoRoute {
-    /// Its ends are not a control output and an input that modulates a field.
-    Ineligible,
-    /// It is a route the patch cannot take.
-    Refused(&'static str),
-}
-
-/// The route a cable proposal stands for, or why it is none.
-pub(crate) fn plan(graph: &GraphDefinition, cable: &GraphConnection) -> Result<RoutePlan, NoRoute> {
-    let field = eligible(graph, cable).map_err(|()| NoRoute::Ineligible)?;
-    // Whether a module may modulate itself is the document's rule, as it is
-    // for the card's pickers.
-    let source = ModulationSource::Signal {
-        node: cable.from.node,
-        port: cable.from.port.clone(),
-    };
-    let destination = ModulationParameter {
-        node: cable.to.node,
-        parameter: ParameterSelector::Native(field),
-    };
-    let mut slot = None;
-    for node in &graph.nodes {
-        let NodeDefinition::ModMatrix(matrix) = &node.definition else {
-            continue;
-        };
-        for entry in matrix.slots() {
-            if entry.source.as_ref() == Some(&source)
-                && entry.destination.as_ref() == Some(&destination)
-            {
-                return Err(NoRoute::Refused("This route already exists"));
-            }
-            let free =
-                entry.source.is_none() && entry.destination.is_none() && entry.script.is_none();
-            if free && slot.is_none() {
-                slot = Some((node.id, entry.position));
-            }
-        }
-    }
-    Ok(RoutePlan {
-        graph: graph.id,
-        slot,
-        source,
-        destination,
-    })
-}
-
-/// The field a cable's input modulates, when its output is a control signal
-/// of the same voice patch.
-fn eligible(graph: &GraphDefinition, cable: &GraphConnection) -> Result<ParameterKey, ()> {
-    if cable.graph != graph.id {
-        return Err(());
-    }
-    let node = |id| graph.nodes.iter().find(|n| n.id == id).ok_or(());
-    let (from, to) = (node(cable.from.node)?, node(cable.to.node)?);
-    let variant = |definition| ParameterOwner::Native(definition).variant().ok();
-    variant(&from.definition)
-        .and_then(|v| {
-            presentation::ports(&v)
-                .iter()
-                .find(|p| p.direction == PortDirection::Output && p.key == cable.from.port.as_str())
-        })
-        .filter(|p| p.signal == PortType::Control)
-        .ok_or(())?;
-    let field = variant(&to.definition)
-        .and_then(|v| {
-            presentation::ports(&v)
-                .iter()
-                .find(|p| p.direction == PortDirection::Input && p.key == cable.to.port.as_str())
-        })
-        .and_then(|p| p.parameter)
-        .map(|path| path.trim_start_matches('/'))
-        .filter(|key| !key.contains('/'))
-        .ok_or(())?;
-    ParameterKey::try_from(field.to_owned()).map_err(|_| ())
 }
 
 #[cfg(test)]

@@ -125,7 +125,7 @@ rerun the check. The checker never updates references. Matching images
 can preserve known defects. The current window references include
 joined tabs, a flexible patch heading and a bottom tool stripe above the
 status and zoom controls. Card and window references use Pertylizer Font
-1.418 and the current pert-ui control spacing.
+1.428 and the current pert-ui control spacing.
 
 At 640 × 480 and 125% zoom, use the transport overflow for navigation,
 meter, position and audio. Action feedback shares the heading with the instrument.
@@ -147,6 +147,12 @@ zoom, saved module positions and any pinned Inspector selection.
 
 Right-click empty canvas space and choose **New → category → module**.
 The card appears at the pointer. **Add module** still searches all categories.
+
+In **Add module**, search for “Analysis” to see each meter's destination
+in its description. The right-click menu shows only module names and icons.
+Wire **Signal monitor** into the voice patch with audio cables. **Oscilloscope**,
+**Spectrum analyzer** and **Level meter** each go at the end of the channel's
+insert chain. They receive the channel signal in order without manual wiring.
 
 The upper-right controls zoom the active patch around the center of the
 view. **1:1** returns to 100% patch zoom. **Home** also resets the pan.
@@ -1025,9 +1031,8 @@ as "LFO 1 › Out". Choose a source and a destination there to add a route. The
 status beside each route says whether the owned-patch path plays it, and its
 tooltip says why not. Run `cargo run --locked -- --connection-lab`, add an LFO
 and drag its output onto the Filter's **Cutoff CV** to connect a direct control
-cable, or onto the Amplifier's **Pan CV** where the owned-patch path takes no
-direct cable so the drop adds a route to the patch's matrix instead, adding a
-matrix when the patch has none with a free slot. A route marks its
+cable. The Amplifier's **Pan CV** refuses a direct cable. A drag never creates
+a modulation route. Use the matrix card to assign one explicitly. A route marks its
 source socket with a square and its destination dial with a small grid. The
 eye button on a route selects the matrix and outlines the cards the route
 joins.

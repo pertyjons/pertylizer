@@ -143,7 +143,7 @@ fn drag_between_free_sockets_creates_a_project_connection() -> TestResult {
         let message = Driver::new(&mut ui).semantics(&status)?.name;
         assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n==expected)), "{message:?}");
         assert!(message.unwrap_or_default().contains(if expected == "3" {
-            "Unverified"
+            "No direct cable"
         } else {
             "Connected"
         }));
@@ -161,12 +161,8 @@ fn drag_between_free_sockets_creates_a_project_connection() -> TestResult {
     Ok(())
 }
 
-/// An LFO dropped on Filter Cutoff CV now connects directly under Stage 8,
-/// while an LFO dropped on Amplifier Pan CV, which takes no direct cable on
-/// the owned-patch path, becomes a route in a matrix added for it. The same
-/// drop again is refused without an edit; another source shares the matrix.
 #[test]
-fn dragging_a_modulator_onto_a_cv_input_adds_a_matrix_route() -> TestResult {
+fn dragging_a_modulator_only_creates_direct_cables() -> TestResult {
     let song = crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
     let case = &song.case.as_ref().ok_or("fixture")?.cable;
     let filter = format!("node-{}", case.to.node.as_u64());
@@ -234,53 +230,72 @@ fn dragging_a_modulator_onto_a_cv_input_adds_a_matrix_route() -> TestResult {
     );
     assert_eq!(status(&mut ui)?, "Connected");
 
-    // Amplifier Pan CV takes no direct cable, so the drop adds a Mod Matrix route.
-    let drag = |ui: &mut Runtime, from: &str| drag_to(ui, from, amplifier, "in-pan_cv");
-    assert_eq!(
-        drag(&mut ui, &lfo)?.as_deref(),
-        Some("Release to add a Mod matrix route")
-    );
-    assert_eq!(status(&mut ui)?, "Added a Mod matrix route");
-    let matrix = selected(&ui).ok_or("matrix selected")?;
-    let card = ui.find_descendant(&root, &matrix)?.ok_or("matrix card")?;
-    let route = ui.find_descendant(&card, "route-0")?.ok_or("route")?;
-    let heading = ui.find_descendant(&route, "heading")?.ok_or("heading")?;
-    let text = ui.find_descendant(&heading, "text")?.ok_or("text")?;
-    assert_eq!(
-        Driver::new(&mut ui).semantics(&text)?.name.as_deref(),
-        Some("Route 1")
-    );
-    let route_status = ui.find_descendant(&route, "status")?.ok_or("status")?;
-    let text = ui.find_descendant(&route_status, "text")?.ok_or("text")?;
-    assert_eq!(
-        Driver::new(&mut ui).semantics(&text)?.name.as_deref(),
-        Some("Zero amount")
-    );
+    let refused = drag_to(&mut ui, &lfo, amplifier, "in-pan_cv")?.ok_or("missing refusal")?;
+    assert!(refused.contains("direct cable"), "{refused}");
+    assert_eq!(status(&mut ui)?, refused);
+    assert_eq!(selected(&ui).as_deref(), Some(lfo.as_str()));
+    assert!(ui.find_descendant(&root, "route-0")?.is_none());
 
-    // The same route again is refused before release and makes no edit.
+    // The picker distinguishes a second input on the same pair of modules.
+    let action = ui
+        .find_descendant(&root, "connections")?
+        .ok_or("connections")?;
+    let mut driver = Driver::new(&mut ui);
+    driver.click(&action)?;
+    driver.type_text("Connect LFO 1 · Out → Filter 1 · Res CV")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
     assert_eq!(
-        drag(&mut ui, &lfo)?.as_deref(),
-        Some("This route already exists")
+        drag_to(&mut ui, &lfo, &filter, "in-res_cv")?.as_deref(),
+        Some("This cable already exists.")
     );
-    assert_eq!(status(&mut ui)?, "This route already exists");
+    Ok(())
+}
 
-    // Another source takes the next slot of the same matrix.
-    let envelope = "node-44";
-    assert!(ui.find_descendant(&root, envelope)?.is_some());
-    assert_eq!(
-        drag(&mut ui, envelope)?.as_deref(),
-        Some("Release to add a Mod matrix route")
-    );
-    assert_eq!(status(&mut ui)?, "Added a Mod matrix route");
-    assert_eq!(selected(&ui).as_deref(), Some(matrix.as_str()));
-    let card = ui.find_descendant(&root, &matrix)?.ok_or("matrix card")?;
-    let route = ui.find_descendant(&card, "route-1")?.ok_or("route")?;
-    let heading = ui.find_descendant(&route, "heading")?.ok_or("heading")?;
-    let text = ui.find_descendant(&heading, "text")?.ok_or("text")?;
-    assert_eq!(
-        Driver::new(&mut ui).semantics(&text)?.name.as_deref(),
-        Some("Route 2")
-    );
+#[test]
+fn existing_matrix_routes_keep_their_marks_and_actions() -> TestResult {
+    use crate::song::Song;
+    use serde_json::json;
+    let build = || -> Result<Song, crate::document::Error> {
+        let mut project = Song::fixture()?;
+        let nodes = project["instruments"][0]["patch"]["graph"]["nodes"]
+            .as_array_mut()
+            .ok_or("nodes")?;
+        let lfo = synth_project_v2::authoring::presentation::lfo::creation_preset()?;
+        nodes.push(json!({"id":"60","description":"","definition":{"lfo":lfo}}));
+        let slots = (0..16)
+            .map(|position| {
+                let mut slot = json!({"position":position,"source":null,"destination":null,
+                "amount":0,"enabled":true,"script":null});
+                if position < 2 {
+                    let source = if position == 0 { "60" } else { "44" };
+                    slot["source"] = json!({"signal":{"node":source,"port":"out"}});
+                    slot["destination"] = json!({"node":"45","parameter":{"native":"pan"}});
+                }
+                slot
+            })
+            .collect::<Vec<_>>();
+        nodes.push(
+            json!({"id":"61","description":"","definition":{"mod_matrix":{
+            "grid_size":"Grid2x2","slots":slots}}}),
+        );
+        project["allocation"]["high_water"] = json!("100");
+        Song::of(serde_json::from_str(&project.to_string())?)
+    };
+    let song = build().map_err(|e| e as Box<dyn std::error::Error>)?;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(2200., 1600., 1.)?)?;
+    let root = mount_workspace(&mut ui, song)?;
+    Driver::new(&mut ui).settle()?;
+    let (lfo, envelope, amplifier, matrix) = ("node-60", "node-44", "node-45", "node-61");
+    let selected = |ui: &Runtime| {
+        ui.inspect().components.into_iter().find_map(|c| {
+            match c.details.properties.get("selected_module") {
+                Some(pert_ui::InspectValue::Text(s)) if !s.is_empty() => Some(s.clone()),
+                _ => None,
+            }
+        })
+    };
     // Both sources' sockets and the destination's dial carry the matrix mark.
     let property = |ui: &Runtime,
                     widget: &WidgetId,
@@ -309,13 +324,13 @@ fn dragging_a_modulator_onto_a_cv_input_adds_a_matrix_route() -> TestResult {
         let cell = within(ui, &card, "pan", "cell")?.ok_or("pan cell")?;
         property(ui, &cell, "marks")
     };
-    assert_eq!(outputs(&ui, &lfo)?, "out-out");
+    assert_eq!(outputs(&ui, lfo)?, "out-out");
     assert_eq!(outputs(&ui, envelope)?, "out-out");
     assert!(pan(&ui)?.contains("matrix"));
 
     // Showing a route outlines the cards it joins.
     let action = |ui: &mut Runtime, slot: usize, part: &str| -> TestResult {
-        let card = ui.find_descendant(&root, &matrix)?.ok_or("matrix card")?;
+        let card = ui.find_descendant(&root, matrix)?.ok_or("matrix card")?;
         let route = ui
             .find_descendant(&card, &format!("route-{slot}"))?
             .ok_or("route")?;
@@ -337,13 +352,13 @@ fn dragging_a_modulator_onto_a_cv_input_adds_a_matrix_route() -> TestResult {
             })
     };
     action(&mut ui, 0, "show")?;
-    assert_eq!(selected(&ui).as_deref(), Some(matrix.as_str()));
+    assert_eq!(selected(&ui).as_deref(), Some(matrix));
     assert_eq!(outlined(&ui), Some(format!("{lfo} {amplifier}")));
 
     // Removing a route takes its marks at once; the dial keeps the
     // envelope route's mark until that route goes too.
     action(&mut ui, 0, "remove")?;
-    assert_eq!(outputs(&ui, &lfo)?, "");
+    assert_eq!(outputs(&ui, lfo)?, "");
     assert_eq!(outlined(&ui).as_deref(), Some(""));
     assert!(pan(&ui)?.contains("matrix"));
     action(&mut ui, 1, "remove")?;

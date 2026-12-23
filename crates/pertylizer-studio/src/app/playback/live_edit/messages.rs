@@ -8,10 +8,10 @@ pub(in crate::app::playback) fn format_applied(edit: &Edit) -> String {
         Phase::Restored => "restored",
     };
     let val = edit.value.as_f32();
-    if let Some(node) = edit.target.cutoff_node() {
-        return format!("Cutoff {val} Hz {phase} · Filter {}", node.as_u64());
-    }
     match &edit.target {
+        LiveParameterTarget::FilterCutoff(node) => {
+            format!("Cutoff {val} Hz {phase} · Filter {}", node.as_u64())
+        }
         LiveParameterTarget::NodeField { node, path } => {
             format!(
                 "{} {val} {phase} · Node {}",
@@ -63,13 +63,11 @@ pub(in crate::app::playback) fn format_rejection(
     target: &LiveParameterTarget,
     reason: &str,
 ) -> String {
-    if let Some(node) = target.cutoff_node() {
-        return format!(
+    match target {
+        LiveParameterTarget::FilterCutoff(node) => format!(
             "Filter {} · Cutoff preview skipped · {reason}",
             node.as_u64()
-        );
-    }
-    match target {
+        ),
         LiveParameterTarget::NodeField { node, path } => {
             format!(
                 "Node {} {} · Live preview skipped · {reason}",

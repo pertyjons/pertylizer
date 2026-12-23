@@ -277,24 +277,6 @@ impl Choices {
     }
 }
 
-pub(super) fn is_control_modulation_source(def: &NodeDefinition) -> bool {
-    matches!(
-        def,
-        NodeDefinition::Lfo(_)
-            | NodeDefinition::Envelope(_)
-            | NodeDefinition::Mseg(_)
-            | NodeDefinition::KineticModulator(_)
-            | NodeDefinition::EnvelopeFollower(_)
-            | NodeDefinition::DriftGenerator(_)
-            | NodeDefinition::ChaoticOsc(_)
-            | NodeDefinition::Euclidean(_)
-            | NodeDefinition::RandomGates(_)
-            | NodeDefinition::TuringMachine(_)
-            | NodeDefinition::BeatDetector(_)
-            | NodeDefinition::PitchTracker(_)
-    ) || matches!(def, NodeDefinition::Script(script) if script.domain() == ScriptDomain::Control)
-}
-
 fn supports_modulation_outlet(def: &NodeDefinition, port: &str) -> bool {
     if !is_control_modulation_source(def) {
         return false;

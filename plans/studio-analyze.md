@@ -1,6 +1,6 @@
 # Studio Analyze
 
-**Status:** Live keyboard analysis in progress. Planning baseline `973d45a4`, 2026-12-23. Studio initially showed an
+**Status:** A1–A4 have implementations. A5 is under investigation. Planning baseline `973d45a4`, 2026-12-23. Studio initially showed an
 illustrative Analyze view. A1–A5 below describe delivery within the
 [Studio view priorities](v2/ROADMAP.md#view-priorities). The
 [workspace specification](../crates/pertylizer-studio/workspace-spec.md)
@@ -147,3 +147,72 @@ Inventory existing voice outputs, channel taps and authored monitors first.
 Investigate arbitrary cable probes as a separate engine design. Verify cost,
 signal identity and unchanged sound before promising support. Opening Analyze
 must never silently insert a monitor into a project.
+
+### A5 discussion draft · 2026-12-23 · baseline 07c97e56
+
+No GUI choice or engine extension is approved yet. Review the interaction
+with Per before implementing GUI changes. A5 investigates feasibility.
+Standalone windows and module resizing are deferred for A5.
+The following delivery order is proposed only.
+
+1. **Existing taps.** Inventory the active ObservationMap for audition and
+   transport. Start with one selected voice output or authored audio monitor.
+   Resolve aliases to one physical reader. Keep project, graph, node/port,
+   voice instance and plan generation distinct. Handle mono and stereo and
+   use the tap rate for analysis, duration and playout. Reject unsupported
+   shapes explicitly. Invalidate lost or rewired sources and retain the
+   original identity on held or frozen data.
+2. **Patch and Analyze.** Show a live graph inside a movable, fixed-size
+   monitor card with Freeze, display choice and Open in Analyze.
+   List monitors in Sources. Share collected data and the 2D painter between
+   views. Aim for simultaneous monitors with bounded storage and explicit
+   capacity feedback.
+3. **Permanent monitor.** Offer V1's Insert Signal Monitor on a compatible
+   cable and manual wiring from the module library. Explore inline
+   pass-through and parallel branches. Preserve sound, support undo and
+   persist only supported authored state. Opening Analyze never edits a
+   patch. A module family with presets and a universal card are alternatives.
+4. **Temporary probe.** Explore right-click on a cable or module output
+   with a small canvas graph and an Analyze action.
+   Keep the project unchanged. Investigate arbitrary probes separately
+   against ADR-0027 and SOUND-INV-022. Never read arbitrary scratch buffers.
+   Investigate explicit conversion to a permanent monitor where supported.
+5. **Signal-specific views.** Choose by resolved signal, units and layout,
+   with compatible overrides. Audio uses scope, spectrum, spectrogram or
+   levels, with stereo correlation and vectorscope for stereo. Controls use
+   signed or unsigned traces and values, pitch uses its declared units and
+   Hz only with a reference. Gates show transitions, triggers show events.
+   Notes could use a piano roll, velocity and event list. Hide irrelevant
+   tools. Non-audio capture needs separate feasibility work.
+6. **Later comparison.** Compare two points before and after a processor
+   using synchronized freeze and zoom, overlaid waveforms, spectral level
+   difference and latency where measurable. Distinguish simultaneous
+   streams from a pinned A captured earlier.
+
+Exploratory local checks at 48 kHz, 256 frames per render, test profile,
+first instrument, note 69, no GUI or device: one voice subscription in
+Echoing and subtractive-voice preserved output bits with prompt and stalled
+reads. A parallel oscillator SignalMonitor in a separate subtractive-voice
+fixture increased declared taps from 10 to 18. Median block render times
+were about 90 µs without the branch and 97 µs with the branch and reader.
+These temporary experiments do not establish inline equivalence, cost on
+dense patches, multi-reader capacity or arbitrary probe safety.
+
+Open choices for Per include a universal card or separate presets and
+inline or branch placement. Identify any engine,
+identity, persistence, performance or UX constraints before deciding.
+
+### A5 review notes
+
+Investigate the port catalog and graph-dependent signal types first.
+A mixer fed by control sources can produce control despite an audio label.
+An existing voice output, then a mono monitor, would exercise the capture
+path before work on cards. Check pitch, duration and playout at 1×, 2× and
+4×, voice stealing and retriggers, and independent Freeze and Hold identity.
+Distinguish a fixed voice slot from following the latest note.
+
+Test declared tap limits separately from reader capacity. Check the same
+patch in audition and transport. For an explicit edit, test compilation
+failure, undo, and output bits with multiple inputs, both inline and on a
+branch. Opening and freezing a view should leave the project digest unchanged.
+ADR-0027 rules out compiling a different plan just to open a temporary probe.

@@ -1,8 +1,7 @@
 //! Sweep registered travel, closed choices, and bit-for-bit audio counterfactuals
 //! in executable native graphs.
 use super::*;
-#[path = "../../../synth_project_v2/tests/support/native_configurations.rs"]
-mod native_configurations;
+use crate::module_cases::native_configurations;
 use converted_sampler_graph::captured_dsp_source;
 use std::collections::BTreeSet;
 use synth_core::params::ModuleType;

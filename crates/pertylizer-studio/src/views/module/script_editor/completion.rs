@@ -1,5 +1,5 @@
 //! Bridge between the Script draft, graph binding choices and YAMS suggestions.
-use super::{Error, GraphDefinition, Offer, ScriptBindingTarget, ScriptParameterAddress, script};
+use super::{Error, GraphDefinition, Offer, script};
 use pert_ui::{DescribeContext, ReadSignal, Signal, TextArea, TextStyle, prelude::*};
 use pert_ui_extras::document::{CompletionTrigger, Document, DocumentCompletion, TextDocument};
 use std::{
@@ -13,7 +13,7 @@ use synth_script_v2::{
 };
 
 /// Count *all* nodes with a given script prefix in graph order, including
-/// nodes without offers, just as script::proposal does. Only menu entries
+/// nodes without offers, just as offered does. Only menu entries
 /// that can be spelled in a src binding are completion candidates.
 pub(super) fn addresses(
     graph: &GraphDefinition,
@@ -33,17 +33,12 @@ pub(super) fn addresses(
     }
     let mut addresses = Vec::new();
     for offer in offers {
-        let (id, member) = match &offer.target {
-            ScriptBindingTarget::Signal { node, port } => (node, port.as_str()),
-            ScriptBindingTarget::Parameter {
-                address: ScriptParameterAddress::Native { node, parameter },
-                ..
-            } => (node, parameter.as_str()),
-            _ => continue,
+        let Some((id, member)) = offer.member() else {
+            continue;
         };
         // A menu target may be valid but impossible to spell in YAMS,
         // such as the "out" keyword used as a stereo module prefix.
-        if let Some(&(prefix, instance)) = modules.get(id)
+        if let Some(&(prefix, instance)) = modules.get(&id)
             && let Ok(address) = ModuleMember::new(prefix, instance, member)
         {
             addresses.push(address);

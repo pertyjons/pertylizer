@@ -320,10 +320,7 @@ fn submit_arrangement_ignores_out_of_band_restore_and_clears_override()
     let mut playback =
         ArrangementPlayback::prepare(&snap, synth_core_v2::DeviceSampleRate::DVD_QUALITY)?;
     let lane = Lane::default();
-    let target = LiveParameterTarget::NodeField {
-        node: filter,
-        path: "/cutoff".to_owned(),
-    };
+    let target = LiveParameterTarget::filter_cutoff(filter);
     let mut overrides = BTreeMap::new();
     let mut in_flight = Vec::new();
     // Valid preview populates preview_overrides.
@@ -373,10 +370,7 @@ fn submit_arrangement_ignores_out_of_band_restore_and_clears_override()
     );
     assert!(!overrides.contains_key(&target));
     // A preview for an unavailable/removed target must not be cached in preview_overrides.
-    let missing_target = LiveParameterTarget::NodeField {
-        node: NodeId::try_from(999_999)?,
-        path: "/cutoff".to_owned(),
-    };
+    let missing_target = LiveParameterTarget::filter_cutoff(NodeId::try_from(999_999)?);
     lane.publish(Edit {
         phase: Phase::Preview,
         revision: snap.revision(),

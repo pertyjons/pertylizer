@@ -6,6 +6,7 @@ pub use presets::creation_presets;
 pub(crate) use presets::reset;
 
 pub static MODULES: &[ModulePresentation] = modules! {
+    Grid;
     "module" Utility "Hosted module" / "Module"
     "Runs a DSP module in a modulation grid." ["control"] {
         Advanced "Grid" {

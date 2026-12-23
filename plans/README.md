@@ -20,6 +20,7 @@ its current specifications before it is designed twice.
 
 - [Studio UI tooling](ui-tooling/README.md) covers the oscillator pilot, diagnostics and framework handoff.
 - [Studio Analyze](studio-analyze.md) covers live observation, Hold last note and rendered A/B comparison.
+- [Studio signal audit](studio-signal-audit.md) records patch cable and shared editing rule findings.
 - [Studio code structure](studio-code-structure.md) is completed. It keeps the layout rules for Studio and the V2 crates.
 - [V2 MCP](mcp/README.md) coordinates development tools and future headless music and analysis workflows.
 

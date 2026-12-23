@@ -1,4 +1,4 @@
-//! Runtime-local glyphs from Pertylizer Font 1.418.
+//! Runtime-local glyphs from Pertylizer Font 1.428.
 //! Codepoints follow assets/icons/codepoints.json in the font repository.
 use pert_ui::{FontData, Icon, IconGlyph, Runtime, RuntimeError};
 use std::rc::Rc;
@@ -35,6 +35,17 @@ pub(crate) struct Icons {
     pub(crate) note_fx: IconGlyph,
     pub(crate) mod_graph: IconGlyph,
     pub(crate) sampler: IconGlyph,
+    pub(crate) sample_import: IconGlyph,
+    pub(crate) sample_map: IconGlyph,
+    pub(crate) inspector: IconGlyph,
+    pub(crate) waveform_time: IconGlyph,
+    pub(crate) signal_source: IconGlyph,
+    pub(crate) mixer_tap: IconGlyph,
+    pub(crate) render_note: IconGlyph,
+    pub(crate) analysis_overview: IconGlyph,
+    pub(crate) audio_capture: IconGlyph,
+    pub(crate) spectrogram: IconGlyph,
+    pub(crate) goniometer: IconGlyph,
     pub(crate) audio_analyze: IconGlyph,
     pub(crate) project: IconGlyph,
     pub(crate) file: IconGlyph,
@@ -128,6 +139,17 @@ impl Icons {
             note_fx: glyph('\u{E125}')?,
             mod_graph: glyph('\u{E0D7}')?,
             sampler: glyph('\u{E006}')?,
+            sample_import: glyph('\u{E0E2}')?,
+            sample_map: glyph('\u{E1A7}')?,
+            inspector: glyph('\u{E1A8}')?,
+            waveform_time: glyph('\u{E1A5}')?,
+            signal_source: glyph('\u{E0BA}')?,
+            mixer_tap: glyph('\u{E1A3}')?,
+            render_note: glyph('\u{E1A2}')?,
+            analysis_overview: glyph('\u{E1A4}')?,
+            audio_capture: glyph('\u{E1A6}')?,
+            spectrogram: glyph('\u{E15A}')?,
+            goniometer: glyph('\u{E07F}')?,
             audio_analyze: glyph('\u{E0C0}')?,
             project: glyph('\u{E08C}')?,
             file: glyph('\u{E193}')?,

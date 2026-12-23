@@ -1,4 +1,5 @@
 use super::*;
+use synth_project_v2::graph::NodeDefinition;
 
 /// Dropped controls are swept as the list grows, and live ones stay.
 #[test]

@@ -1,5 +1,4 @@
 use super::*;
-use crate::song::Song;
 
 /// A slot field's new value updates, adds or drops its route, and the
 /// list stays in matrix and slot order.
@@ -60,57 +59,5 @@ fn following_a_slot_field_keeps_the_list_in_order() -> Result<(), Error> {
         .is_err()
     );
     assert_eq!(slots(&list), [(first, p4), (second, p0)]);
-    Ok(())
-}
-
-/// Only a control output on an input that modulates a field is a route;
-/// an audio output stays a cable question.
-#[test]
-fn only_control_outputs_on_modulating_inputs_plan_routes() -> Result<(), Error> {
-    let song = Song::connection_lab()?;
-    let snapshot = song.core.snapshot();
-    let graph = &snapshot.document().data().instruments[0].patch.graph;
-    let find = |wanted: fn(&NodeDefinition) -> bool| {
-        graph
-            .nodes
-            .iter()
-            .find(|n| wanted(&n.definition))
-            .map(|n| n.id)
-            .ok_or("node")
-    };
-    let oscillator = find(|d| matches!(d, NodeDefinition::Oscillator(_)))?;
-    let envelope = find(|d| matches!(d, NodeDefinition::Envelope(_)))?;
-    let filter = find(|d| matches!(d, NodeDefinition::Filter(_)))?;
-    let cable = |from: NodeId, to: NodeId, port: &str| -> Result<GraphConnection, Error> {
-        Ok(GraphConnection {
-            graph: graph.id,
-            from: synth_project_v2::graph::GraphEndpoint {
-                node: from,
-                port: "out".to_owned().try_into()?,
-            },
-            to: synth_project_v2::graph::GraphEndpoint {
-                node: to,
-                port: port.to_owned().try_into()?,
-            },
-        })
-    };
-    assert_eq!(
-        plan(graph, &cable(oscillator, filter, "cutoff_cv")?),
-        Err(NoRoute::Ineligible)
-    );
-    assert_eq!(
-        plan(graph, &cable(envelope, filter, "in")?),
-        Err(NoRoute::Ineligible)
-    );
-    let route =
-        plan(graph, &cable(envelope, filter, "cutoff_cv")?).map_err(|e| format!("{e:?}"))?;
-    assert_eq!(route.slot, None);
-    assert_eq!(
-        route.destination,
-        ModulationParameter {
-            node: filter,
-            parameter: ParameterSelector::Native(ParameterKey::try_from("cutoff".to_owned())?),
-        }
-    );
     Ok(())
 }

@@ -63,3 +63,54 @@ fn for_audition_reports_cap_excluded_filter_cutoffs() -> Result<(), Box<dyn std:
     assert_eq!(missing_capped, vec![filter_id]);
     Ok(())
 }
+
+#[test]
+fn static_live_fields_agree_with_native_edits_and_reads() {
+    use crate::module_cases;
+    use synth_project_v2::authoring::{parameter_domains, parameter_fields::FieldChange};
+    let (data, _) = crate::owned_patch_cases::fixture();
+    let mut before = data.instruments[0].patch.graph.nodes[0].clone();
+    let mut covered = BTreeSet::new();
+    for (kind, saved) in module_cases::serialized_cases() {
+        let variant = saved.as_object().unwrap().keys().next().unwrap();
+        before.definition = module_cases::defaulted(&kind, &saved);
+        for field in parameter_domains::fields(variant) {
+            let path = field.path;
+            let initial = static_live_value(&before.definition, path);
+            assert_eq!(
+                initial.is_some(),
+                is_live_candidate(&before.definition, path)
+            );
+            let Some(initial) = initial else { continue };
+            let (token, expected) = match path {
+                "/freeze" if initial.as_f32() == 0. => ("true", 1.0),
+                "/freeze" => ("false", 0.0),
+                "/cutoff" => ("1735", 1735.0),
+                _ if initial.as_f32() == 0.375 => ("0.625", 0.625),
+                _ => ("0.375", 0.375),
+            };
+            let mut next = before.clone();
+            FieldChange::new(path, token)
+                .unwrap()
+                .apply(&mut next.definition)
+                .unwrap();
+            let mut candidate = before.clone();
+            let mut edits = Vec::new();
+            take_static_live_changes(&mut candidate, &next, |target, value| {
+                edits.push((target, value.as_f32()))
+            });
+            let target = LiveParameterTarget::node_field(&next, path);
+            assert_eq!(
+                target.cutoff_node().is_some(),
+                variant == "filter" && path == "/cutoff"
+            );
+            assert_eq!(edits, [(target, expected)], "{variant}{path}");
+            assert_eq!(candidate, next);
+            assert!(covered.insert((variant.clone(), path)));
+        }
+        for &(path, _) in nodes::bindings(&before.definition) {
+            assert!(covered.contains(&(variant.clone(), path)));
+        }
+    }
+    assert_eq!(covered.len(), 24);
+}

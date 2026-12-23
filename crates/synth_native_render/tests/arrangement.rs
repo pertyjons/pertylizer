@@ -327,10 +327,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     // Unknown node target refuses cleanly without faulting playback.
     assert!(
         live.set_parameter(
-            &LiveParameterTarget::NodeField {
-                node: NodeId::try_from(999_999)?,
-                path: "/cutoff".to_owned(),
-            },
+            &LiveParameterTarget::filter_cutoff(NodeId::try_from(999_999)?),
             ParameterValue::new(1000.0)?,
         )
         .is_err()
@@ -481,10 +478,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     let mut seed_overrides = BTreeMap::new();
     seed_overrides.insert(master_target.clone(), ParameterValue::new(0.6)?);
     seed_overrides.insert(
-        LiveParameterTarget::NodeField {
-            node: NodeId::try_from(999_999)?,
-            path: "/cutoff".to_owned(),
-        },
+        LiveParameterTarget::filter_cutoff(NodeId::try_from(999_999)?),
         ParameterValue::new(1000.0)?,
     );
     assert_eq!(

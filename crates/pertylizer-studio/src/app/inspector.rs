@@ -176,8 +176,9 @@ fn module(
         .insert_order
         .iter()
         .filter_map(|key| inserts.nodes.iter().find(|n| n.id == *key));
-    let names = PatchNames::new(voice.nodes.iter().chain(ordered))?;
-    let spec = crate::views::module::ModuleSpec::read(node)?;
+    let names = PatchNames::for_patch(voice, ordered)?;
+    let mut spec = crate::views::module::ModuleSpec::read(node)?;
+    spec.kind = names.kind(id).ok_or("Missing module type")?.clone();
     let outline = editor.modules.borrow();
     let mut cables = Vec::new();
     let instrument_key = Instruments::key(instrument);

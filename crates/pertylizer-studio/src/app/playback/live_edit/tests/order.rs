@@ -159,10 +159,9 @@ fn targets(edits: &[Edit]) -> Vec<LiveParameterTarget> {
 }
 
 fn filter(index: usize) -> Result<LiveParameterTarget, Error> {
-    Ok(LiveParameterTarget::NodeField {
-        node: NodeId::try_from(FILTERS[index])?,
-        path: "/cutoff".into(),
-    })
+    Ok(LiveParameterTarget::filter_cutoff(NodeId::try_from(
+        FILTERS[index],
+    )?))
 }
 
 fn instrument_targets(data: &ProjectCandidate) -> Result<Vec<LiveParameterTarget>, Error> {

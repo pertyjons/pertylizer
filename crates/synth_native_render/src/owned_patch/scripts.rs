@@ -31,6 +31,28 @@ use synth_project_v2::{
 };
 use synth_script_v2::{AudioInputChannel, compile::SourceInput, symbols};
 
+/// A new native Script reference. Graph activation and slot availability
+/// are checked when the graph compiles. Stored bindings use their own layer
+/// and representation.
+#[must_use]
+pub fn script_parameter_binding(
+    node: &synth_project_v2::graph::GraphNode,
+    parameter: ParameterKey,
+) -> Option<ScriptBindingTarget> {
+    use synth_project_v2::{
+        mod_matrix::ModulationParameterLayer, script_bindings::ScriptParameterAddress,
+    };
+    let _field = modulation::physical_field(&node.definition, parameter.as_str())?;
+    Some(ScriptBindingTarget::Parameter {
+        address: ScriptParameterAddress::Native {
+            node: node.id,
+            parameter,
+        },
+        layer: ModulationParameterLayer::Base,
+        representation: ScriptParameterRepresentation::Physical,
+    })
+}
+
 pub(super) fn prepare_source(
     script_id: NodeId,
     def: &ScriptDefinition,

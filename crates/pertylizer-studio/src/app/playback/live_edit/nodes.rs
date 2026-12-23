@@ -1,10 +1,6 @@
 //! Compares the parameters of one graph node.
 use super::*;
-use synth_project_v2::{
-    identity::NodeId,
-    native::{DelayDefinition, EnvelopeDefinition},
-    scripts::ScriptDefinition,
-};
+use synth_project_v2::{identity::NodeId, scripts::ScriptDefinition};
 
 pub(super) fn pv(value: f32) -> Option<ParameterValue> {
     ParameterValue::new(value).ok()
@@ -31,13 +27,6 @@ pub(super) fn push_if_changed<T: PartialEq + Copy>(
     }
 }
 
-fn field(node: NodeId, path: &str) -> LiveParameterTarget {
-    LiveParameterTarget::NodeField {
-        node,
-        path: path.to_owned(),
-    }
-}
-
 /// Moves live differences from the new nodes to the old ones as edits. Any other
 /// difference stays, so that the caller's comparison finds it.
 pub(super) fn collect_node_edits(
@@ -51,250 +40,21 @@ pub(super) fn collect_node_edits(
         if old.id != new.id || old == new {
             continue;
         }
-        let node = old.id;
-        match (&mut old.definition, &new.definition) {
-            (NodeDefinition::Filter(l), NodeDefinition::Filter(r)) => {
-                push_if_changed(
-                    edits,
+        if let (NodeDefinition::Script(l), NodeDefinition::Script(r)) =
+            (&mut old.definition, &new.definition)
+        {
+            script(edits, after, old.id, l, r);
+        } else {
+            live_parameters::take_static_live_changes(old, new, |target, value| {
+                edits.push(Edit {
+                    phase: Phase::Committed,
                     revision,
-                    field(node, "/cutoff"),
-                    &mut l.cutoff,
-                    r.cutoff,
-                    |v| v.as_hertz().as_f32(),
-                );
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/resonance"),
-                    &mut l.resonance,
-                    r.resonance,
-                    |v| v.as_normalized().as_f32(),
-                );
-            }
-            (NodeDefinition::Oscillator(l), NodeDefinition::Oscillator(r)) => {
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/level"),
-                    &mut l.level,
-                    r.level,
-                    |v| v.as_gain().as_f32(),
-                );
-            }
-            (NodeDefinition::Amplifier(l), NodeDefinition::Amplifier(r)) => {
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/level"),
-                    &mut l.level,
-                    r.level,
-                    |v| v.as_gain().as_f32(),
-                );
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/pan"),
-                    &mut l.pan,
-                    r.pan,
-                    |v| v.as_f32(),
-                );
-            }
-            (NodeDefinition::Lfo(l), NodeDefinition::Lfo(r)) => {
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/rate"),
-                    &mut l.rate,
-                    r.rate,
-                    |v| v.as_hertz().as_f32(),
-                );
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/depth"),
-                    &mut l.depth,
-                    r.depth,
-                    |v| v.as_normalized().as_f32(),
-                );
-            }
-            (NodeDefinition::Envelope(l), NodeDefinition::Envelope(r)) => {
-                envelope(edits, revision, node, l, r)
-            }
-            (NodeDefinition::Sampler(l), NodeDefinition::Sampler(r)) => {
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/level"),
-                    &mut l.level,
-                    r.level,
-                    |v| v.as_gain().as_f32(),
-                );
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/velocity_sensitivity"),
-                    &mut l.velocity_sensitivity,
-                    r.velocity_sensitivity,
-                    |v| v.as_normalized().as_f32(),
-                );
-            }
-            (NodeDefinition::Distortion(l), NodeDefinition::Distortion(r)) => {
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/drive"),
-                    &mut l.drive,
-                    r.drive,
-                    |v| v.as_normalized().as_f32(),
-                );
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/tone"),
-                    &mut l.tone,
-                    r.tone,
-                    |v| v.as_normalized().as_f32(),
-                );
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/mix"),
-                    &mut l.mix,
-                    r.mix,
-                    |v| v.as_normalized().as_f32(),
-                );
-            }
-            (NodeDefinition::Delay(l), NodeDefinition::Delay(r)) => {
-                delay(edits, revision, node, l, r)
-            }
-            (NodeDefinition::SpectralBlur(l), NodeDefinition::SpectralBlur(r)) => {
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/freeze"),
-                    &mut l.freeze,
-                    r.freeze,
-                    |v| {
-                        if v { 1.0 } else { 0.0 }
-                    },
-                );
-            }
-            (NodeDefinition::GranularFx(l), NodeDefinition::GranularFx(r)) => {
-                push_if_changed(
-                    edits,
-                    revision,
-                    field(node, "/freeze"),
-                    &mut l.freeze,
-                    r.freeze,
-                    |v| {
-                        if v { 1.0 } else { 0.0 }
-                    },
-                );
-            }
-            (NodeDefinition::Script(l), NodeDefinition::Script(r)) => {
-                script(edits, after, node, l, r)
-            }
-            _ => {}
+                    target,
+                    value,
+                });
+            });
         }
     }
-}
-
-fn envelope(
-    edits: &mut Vec<Edit>,
-    revision: ProjectRevision,
-    node: NodeId,
-    l: &mut EnvelopeDefinition,
-    r: &EnvelopeDefinition,
-) {
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/attack"),
-        &mut l.attack,
-        r.attack,
-        |v| v.as_seconds().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/decay"),
-        &mut l.decay,
-        r.decay,
-        |v| v.as_seconds().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/sustain"),
-        &mut l.sustain,
-        r.sustain,
-        |v| v.as_normalized().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/release"),
-        &mut l.release,
-        r.release,
-        |v| v.as_seconds().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/velocity_sensitivity"),
-        &mut l.velocity_sensitivity,
-        r.velocity_sensitivity,
-        |v| v.as_normalized().as_f32(),
-    );
-}
-
-fn delay(
-    edits: &mut Vec<Edit>,
-    revision: ProjectRevision,
-    node: NodeId,
-    l: &mut DelayDefinition,
-    r: &DelayDefinition,
-) {
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/time_left"),
-        &mut l.time_left,
-        r.time_left,
-        |v| v.as_seconds().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/time_right"),
-        &mut l.time_right,
-        r.time_right,
-        |v| v.as_seconds().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/feedback"),
-        &mut l.feedback,
-        r.feedback,
-        |v| v.as_normalized().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/mix"),
-        &mut l.mix,
-        r.mix,
-        |v| v.as_normalized().as_f32(),
-    );
-    push_if_changed(
-        edits,
-        revision,
-        field(node, "/high_cut_position"),
-        &mut l.high_cut_position,
-        r.high_cut_position,
-        |v| v.as_normalized().as_f32(),
-    );
 }
 
 /// Takes over every changed Script value or none of them.

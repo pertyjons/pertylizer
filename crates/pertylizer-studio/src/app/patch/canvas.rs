@@ -21,8 +21,8 @@ use synth_project_v2::{
     authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
     authoring::{
         operations::{
-            EditorEdit, GraphEdit, GraphTarget, NodeDraft, NodeTarget, OperationPosition,
-            ProjectOperation,
+            EditorEdit, GraphEdit, GraphTarget, InstrumentGraph, NodeDraft, NodeTarget,
+            OperationPosition, ProjectOperation,
         },
         presentation,
     },
@@ -100,9 +100,19 @@ pub(in crate::app) fn map_choices(data: &ProjectCandidate) -> MapChoices {
 fn catalogue(maps: &[(synth_project_v2::identity::SampleMapId, String)]) -> Vec<PickItem> {
     let mut items = Vec::new();
     for module in presentation::modules() {
-        let item = PickItem::new(module.variant, module.name)
+        let Some(graph) = module.instrument_graph else {
+            continue;
+        };
+        let mut item = PickItem::new(module.variant, module.name)
             .detail(module.description)
             .kind(module.category.name());
+        if module.category == presentation::Category::Analysis {
+            let placement = match graph {
+                InstrumentGraph::Patch => "Voice patch",
+                InstrumentGraph::Channel => "End of channel insert chain",
+            };
+            item = item.detail(format!("{placement} · {}", module.description));
+        }
         if module.variant != "sampler" {
             items.push(item);
         } else if maps.is_empty() {

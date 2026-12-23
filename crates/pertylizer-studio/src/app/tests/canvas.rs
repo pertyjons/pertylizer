@@ -1,22 +1,20 @@
 use super::*;
 
-#[test]
-fn background_menu_adds_an_effect_at_the_pointer() -> TestResult {
-    let mut ui = crate::test_runtime();
-    let root = lab(&mut ui)?;
+fn add_from_context_menu(
+    ui: &mut Runtime,
+    root: &WidgetId,
+    category: &str,
+    label: &str,
+) -> Result<(WidgetId, Point), Box<dyn std::error::Error>> {
     let menu = ui
-        .find_descendant(&root, "module-context")?
+        .find_descendant(root, "module-context")?
         .ok_or("context")?;
     let canvas = ui.find_descendant(&menu, "canvas")?.ok_or("canvas")?;
     let bounds = ui.bounds(&canvas)?.ok_or("canvas bounds")?;
     let point = Point::new(bounds.x() + 10., bounds.y() + 10.)?;
-    pointer(&mut ui, point, PointerKind::Press(PointerButton::Secondary))?;
-    pointer(
-        &mut ui,
-        point,
-        PointerKind::Release(PointerButton::Secondary),
-    )?;
-    let mut driver = Driver::new(&mut ui);
+    pointer(ui, point, PointerKind::Press(PointerButton::Secondary))?;
+    pointer(ui, point, PointerKind::Release(PointerButton::Secondary))?;
+    let mut driver = Driver::new(ui);
     let top = driver.exposed_part(&menu, "items")?;
     let first = driver.semantics(&top)?.items;
     assert_eq!(first.len(), 1);
@@ -31,19 +29,34 @@ fn background_menu_adds_an_effect_at_the_pointer() -> TestResult {
     );
     let index = items
         .iter()
-        .position(|i| i.name.as_deref() == Some("Effect"))
-        .ok_or("Effects group")?;
+        .position(|i| i.name.as_deref() == Some(category))
+        .ok_or("category")?;
+    if items[index].bounds.is_none() {
+        driver.key(KeyCode::Home)?;
+        for _ in 0..index {
+            driver.key(KeyCode::ArrowDown)?;
+        }
+        driver.settle()?;
+    }
     driver.click_item(&groups, index)?;
-    let effects = driver.exposed_part(&new, "submenu/Effect")?;
+    let effects = driver.exposed_part(&new, &format!("submenu/{category}"))?;
     let list = driver.exposed_part(&effects, "items")?;
     let index = driver
         .semantics(&list)?
         .items
         .iter()
-        .position(|i| i.name.as_deref() == Some("BBD delay"))
-        .ok_or("BBD delay")?;
+        .position(|i| i.name.as_deref() == Some(label))
+        .ok_or("module")?;
     driver.click_item(&list, index)?;
     driver.settle()?;
+    Ok((canvas, point))
+}
+
+#[test]
+fn background_menu_adds_an_effect_at_the_pointer() -> TestResult {
+    let mut ui = crate::test_runtime();
+    let root = lab(&mut ui)?;
+    let (canvas, point) = add_from_context_menu(&mut ui, &root, "Effect", "BBD delay")?;
     let selected = ui
         .inspect()
         .components
@@ -460,5 +473,156 @@ fn module_content_and_menu_do_not_drag_the_title() -> TestResult {
     driver.click_item(&items, 0)?;
     assert!(visible(driver.runtime())?);
     assert!(driver.runtime().validation_report().issues.is_empty());
+    Ok(())
+}
+
+fn add_analysis_modules(owner: &SongOwner) -> TestResult {
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(1800., 1100., 1.)?)?;
+    let commands = commands::Commands::new(&mut ui)?;
+
+    let root = mount_with_commands(
+        &mut ui,
+        owner.clone(),
+        None,
+        None,
+        "test".into(),
+        commands,
+        None,
+    )?;
+    Driver::new(&mut ui).settle()?;
+    let mut order = owner.borrow().core.snapshot().document().data().instruments[0]
+        .channel
+        .insert_order
+        .clone();
+    for query in [
+        "Oscilloscope",
+        "Signal monitor",
+        "Spectrum analyzer",
+        "Level meter",
+    ] {
+        if query == "Oscilloscope" {
+            add_from_context_menu(&mut ui, &root, "Analysis", query)?;
+        } else {
+            let add = ui.find_descendant(&root, "add-module")?.ok_or("add")?;
+            let mut driver = Driver::new(&mut ui);
+            driver.click(&add)?;
+            driver.type_text(query)?;
+            driver.key(KeyCode::Enter)?;
+            driver.settle()?;
+        }
+        let current = owner.borrow().core.snapshot();
+        let instance = &current.document().data().instruments[0];
+        let channel = &instance.channel;
+        if query != "Signal monitor" {
+            let node = channel
+                .inserts
+                .nodes
+                .iter()
+                .find(|node| !order.contains(&node.id))
+                .ok_or("new insert")?;
+            let module = synth_project_v2::authoring::presentation::module_type(&node.definition)?
+                .ok_or("module")?;
+            assert_eq!(module.name, query);
+            order.push(node.id);
+        }
+        assert_eq!(channel.insert_order, order);
+        assert!(channel.inserts.edges.is_empty());
+    }
+    let last = format!("node-{}", order.last().ok_or("meter")?.as_u64());
+    for (chord, expected, visible) in [
+        (
+            pert_ui::KeyChord::primary('z'),
+            &order[..order.len() - 1],
+            false,
+        ),
+        (pert_ui::KeyChord::primary('z').shifted(), &order[..], true),
+    ] {
+        let mut driver = Driver::new(&mut ui);
+        driver.chord(chord, KeyCode::KeyZ)?;
+        driver.settle()?;
+        assert_eq!(ui.find_descendant(&root, &last)?.is_some(), visible);
+        assert_eq!(
+            owner.borrow().core.snapshot().document().data().instruments[0]
+                .channel
+                .insert_order,
+            expected
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn analysis_modules_follow_the_signal_path_and_preserve_audio() -> TestResult {
+    use synth_core_v2::{DeviceSampleRate, MidiNote};
+    use synth_native_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    use synth_project_v2::{
+        authoring::operations::{GraphEdit, ProjectOperation},
+        graph::{GraphEndpoint, NodeDefinition},
+    };
+    let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+    let cable = song.case.take().ok_or("cable")?.cable;
+    song.connect(cable.clone())
+        .map_err(crate::document::app_error)?;
+    let before = song.core.snapshot();
+    let instrument = &before.document().data().instruments[0];
+    let prepare = |snapshot| {
+        Audition::prepare(
+            snapshot,
+            instrument.id,
+            MidiNote::A4,
+            DeviceSampleRate::DVD_QUALITY,
+            CutoffControls::Available,
+        )
+    };
+    let mut reference = prepare(&before)?;
+    let owner = Rc::new(std::cell::RefCell::new(song));
+    add_analysis_modules(&owner)?;
+    let mut song = owner.borrow_mut();
+    let snapshot = song.core.snapshot();
+    let voice = &snapshot.document().data().instruments[0].patch.graph;
+    assert_eq!(voice.nodes.len(), instrument.patch.graph.nodes.len() + 1);
+    let monitor = voice
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::SignalMonitor(_)))
+        .ok_or("monitor")?
+        .id;
+    let edge = voice
+        .edges
+        .iter()
+        .find(|e| e.from == cable.from && e.to == cable.to)
+        .ok_or("original")?;
+    song.apply(ProjectOperation::Graph(GraphEdit::Disconnect {
+        graph: voice.id,
+        edge: edge.id,
+    }))
+    .map_err(crate::document::app_error)?;
+    let mut input = cable.clone();
+    input.to = GraphEndpoint {
+        node: monitor,
+        port: "in".to_owned().try_into()?,
+    };
+    let mut output = cable;
+    output.from = GraphEndpoint {
+        node: monitor,
+        port: "out".to_owned().try_into()?,
+    };
+    for proposal in [input, output] {
+        song.connect(proposal).map_err(crate::document::app_error)?;
+    }
+    let mut monitored = prepare(&song.core.snapshot())?;
+    reference.press()?;
+    monitored.press()?;
+    let mut audible = false;
+    for _ in 0..16 {
+        let mut a = [0.; 512];
+        let mut b = [0.; 512];
+        reference.render(&mut a)?;
+        monitored.render(&mut b)?;
+        audible |= a.iter().any(|sample| *sample != 0.);
+        assert_eq!(a.map(f32::to_bits), b.map(f32::to_bits));
+    }
+    assert!(audible);
     Ok(())
 }

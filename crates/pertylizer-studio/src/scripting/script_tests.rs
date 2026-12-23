@@ -183,7 +183,23 @@ impl Project {
 fn master_effect_dials_keep_live_preview() -> Result<(), Error> {
     let mut project = Project::new()?;
     project.song.dial_preview = Some(std::rc::Rc::new(|_, _, _| {}));
-    assert!(project.song.patch_preview(project.filter).is_some());
+    assert!(
+        project
+            .song
+            .patch_preview(project.filter, "/cutoff")
+            .is_some()
+    );
+    let id = project
+        .script(project.script)?
+        .parameters()
+        .get(&key("depth")?)
+        .ok_or("depth")?
+        .as_u16();
+    let preview = |path: &str| project.song.patch_preview(project.script, path).is_some();
+    assert!(preview(&format!("/parameters/{id}")));
+    assert!(!preview(&format!("/parameters/0{id}")));
+    assert!(!preview("/parameters/65535"));
+    assert!(!preview("/cutoff"));
     Ok(())
 }
 

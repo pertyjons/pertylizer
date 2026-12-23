@@ -2,6 +2,7 @@
 use super::{ModulePresentation, table::modules};
 
 pub(super) static MODULES: &[ModulePresentation] = modules! {
+    Patch;
     "envelope" Envelope "Envelope" / "Envelope"
     "Shapes a note over time with attack, decay, sustain and release."
     ["envelope", "adsr"] {

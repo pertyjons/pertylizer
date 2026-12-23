@@ -214,10 +214,8 @@ hold a route and the first free one, each with source and destination
 dropdowns over its graph (pert-ui grouped choices: a heading per module, plus
 Macros, in the card and the tree rows alike), an amount dial, an On switch, a remove button and a status that
 says whether the owned-patch path plays the route. The slot fields keep their
-tree rows. A control output dropped on an input that modulates a field, where
-the owned-patch path takes no cable, becomes a matrix route (`src/matrix.rs`).
-A matrix is added when none has a free slot, and is deleted again if the
-document refuses the route. A new route starts at amount 0, as in V1. Routes
+tree rows. Cable drags and **Connections** create direct cables only. Use
+the card to assign a matrix route explicitly. Routes
 mark their source sockets and destination dials through a signal that the
 matrices' slot fields update, so the marks follow every edit. A route's eye
 button selects its matrix and outlines the cards it joins.

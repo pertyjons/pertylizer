@@ -1,8 +1,7 @@
 //! Counts scripts, macros and their edges.
 use super::*;
 
-/// Conservative storage upper bounds for Stage 8 derived macro nodes and Scripts.
-/// All fields are zero for patches without macros or Scripts, preserving existing exact quotes.
+/// Conservative storage upper bounds for Stage 8 macros, Scripts and fan-in sums.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[must_use]
 pub(in super::super) struct GraphStage8Counts {
@@ -68,8 +67,23 @@ pub(in super::super) fn counts(graph: &GraphDefinition) -> Result<GraphStage8Cou
             .iter()
             .any(|later| later.to == edge.to)
         {
+            // Lowering groups sums by engine port and domain. A dual-domain
+            // socket may require both sums even for just two authored edges.
+            // Quote before mixer promotion without allocating graph scratch.
+            let dual = graph
+                .nodes
+                .iter()
+                .find(|node| node.id == edge.to.node)
+                .and_then(|node| {
+                    oscillator_audio_modulation_port(
+                        &node.definition,
+                        edge.to.port.as_str(),
+                        SignalDomain::Audio,
+                    )
+                })
+                .is_some();
             fan_in_nodes = fan_in_nodes
-                .checked_add(1)
+                .checked_add(if dual { 2 } else { 1 })
                 .ok_or(source_storage::SourceStorageError::Layout("fan-in nodes"))?;
         }
     }

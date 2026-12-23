@@ -8,6 +8,7 @@ pub use presets::creation_presets;
 
 /// All Note Grid types in palette order. These are never DSP factory entries.
 pub static MODULES: &[ModulePresentation] = modules! {
+    Grid;
     "scale_quantize" Utility "Scale Quantize" / "Scale Quantize"
     "Moves each incoming note to the nearest enabled pitch." ["pitch", "scale"] {
         Primary "" {

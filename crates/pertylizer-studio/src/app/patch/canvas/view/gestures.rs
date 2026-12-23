@@ -20,18 +20,10 @@ impl Palette {
             let instrument_key = key.clone();
             instrument.memory.on_connect(move |ui, cable| {
                 let owner = owner.upgrade().ok_or(RuntimeError::Unmounted)?;
-                // A cable the patch does not take is made as a matrix route.
-                let routed = match (&cable, owner.instruments.get(&instrument_key)) {
-                    (Ok(cable), Some(editor)) => {
-                        editor.song.borrow().check_connection(cable).is_err()
-                    }
-                    _ => false,
-                };
                 let result = cable.map_err(Error::from).and_then(|cable| {
                     owner.apply_action(ui, &instrument_key, "connect", None, Some(cable))
                 });
                 owner.action_status.set(match result {
-                    Ok(()) if routed => "Added a Mod matrix route".to_owned(),
                     Ok(()) => "Connected".to_owned(),
                     Err(e) => e.to_string(),
                 })

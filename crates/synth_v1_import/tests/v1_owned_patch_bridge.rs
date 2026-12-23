@@ -10,6 +10,8 @@ mod conversion_limits;
 mod denormal;
 #[path = "../../synth_project_v2/tests/support/history_owner_conformance.rs"]
 mod history_owner_conformance;
+#[path = "../../synth_project_v2/tests/support/module_cases.rs"]
+mod module_cases;
 #[path = "../../synth_project_v2/tests/support/native_template_runtime_controls.rs"]
 mod native_template_runtime_controls;
 #[path = "../../synth_project_v2/tests/support/native_template_runtime_host.rs"]

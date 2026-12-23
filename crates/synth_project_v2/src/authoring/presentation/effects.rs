@@ -2,6 +2,7 @@
 use super::{ModulePresentation, table::modules};
 
 pub(super) static MODULES: &[ModulePresentation] = modules! {
+    Channel;
     "delay" Effect "Delay" / "Delay"
     "Repeats the signal, with a time for each channel."
     ["delay", "echo", "time"] {

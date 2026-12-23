@@ -68,10 +68,7 @@ fn swap() -> Result<Swap, Error> {
         before,
         next: write(&mut song, filter, "/cutoff", "1000")?,
         later: waveform(&mut song, "Square")?,
-        target: LiveParameterTarget::NodeField {
-            node: filter,
-            path: "/cutoff".into(),
-        },
+        target: LiveParameterTarget::filter_cutoff(filter),
         lane: Lane::default(),
     })
 }
@@ -171,7 +168,7 @@ fn an_older_restore_takes_the_value_of_the_new_plan() -> TestResult {
 #[test]
 fn a_restore_without_a_value_in_the_new_project_is_dismissed() -> TestResult {
     let mut swap = swap()?;
-    let LiveParameterTarget::NodeField { node, .. } = swap.target else {
+    let LiveParameterTarget::FilterCutoff(node) = swap.target else {
         return Err("target".into());
     };
     swap.target = LiveParameterTarget::NodeField {

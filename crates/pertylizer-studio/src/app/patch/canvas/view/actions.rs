@@ -40,30 +40,30 @@ impl Palette {
             let names = crate::views::patch::PatchNames::new(&graph.nodes)
                 .map_err(pert_ui::ApplicationError::from)?;
             let mut items = Vec::new();
-            for source in &graph.nodes {
-                for target in graph
-                    .nodes
-                    .iter()
-                    .filter(|t| crate::song::audio_pair(&source.definition, &t.definition))
-                {
-                    let cable = crate::song::audio_cable(graph, source.id, target.id)
-                        .map_err(pert_ui::ApplicationError::from)?;
-                    if crate::song::check_cable(graph, &cable).is_err() {
-                        continue;
-                    }
-                    let label = names
-                        .connection(&cable.from, &cable.to)
-                        .map_err(pert_ui::ApplicationError::from)?;
-                    items.push(PickItem::new(
-                        format!("connect/{}/{}", source.id.as_u64(), target.id.as_u64()),
-                        format!("Connect {label}"),
-                    ));
-                }
+            let choices = crate::song::Connections::new(graph)
+                .map_err(Error::from)
+                .and_then(|connections| connections.choices())
+                .map_err(pert_ui::ApplicationError::from)?;
+            for cable in choices {
+                let label = names
+                    .connection(&cable.from, &cable.to)
+                    .map_err(pert_ui::ApplicationError::from)?;
+                items.push(PickItem::new(
+                    format!(
+                        "connect/{}/{}/{}/{}/{}",
+                        graph.id.as_u64(),
+                        cable.from.node.as_u64(),
+                        cable.from.port.as_str(),
+                        cable.to.node.as_u64(),
+                        cable.to.port.as_str()
+                    ),
+                    format!("Connect {label}"),
+                ));
             }
             if items.is_empty() {
                 items.push(
-                    PickItem::new("no-connect", "No free compatible audio input")
-                        .detail("Add an Oscillator and Filter or disconnect an occupied input.")
+                    PickItem::new("no-connect", "No compatible direct cable")
+                        .detail("Add compatible modules or disconnect an occupied input.")
                         .disabled(true),
                 );
             }

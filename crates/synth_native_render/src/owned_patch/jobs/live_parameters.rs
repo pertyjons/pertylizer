@@ -2,6 +2,7 @@
 //! audition (`LiveInputStream`) and streaming arrangement playback (`SessionAudio`).
 mod mix;
 mod nodes;
+pub use nodes::{is_live_candidate, static_live_value, take_static_live_changes};
 mod target;
 pub use target::{LiveParameterTarget, SendParameter};
 
@@ -161,37 +162,26 @@ impl LiveParameterTable {
         let authored = &graph.authored;
         let derived = &graph.derived;
 
-        // First collect filter cutoffs so we can accurately report any missing or
-        // cap-excluded filter cutoffs and always prioritize them ahead of other controls.
+        // Slot capping prioritizes cutoffs in rebuild_flat_slots.
         for node in &instance.patch.graph.nodes {
-            if !matches!(node.definition, NodeDefinition::Filter(_))
-                || matches!(required_cutoff, Some(id) if id != node.id)
+            if matches!(node.definition, NodeDefinition::Filter(_))
+                && required_cutoff.is_none_or(|id| id == node.id)
             {
-                continue;
+                expected_cutoffs.push(node.id);
             }
-            expected_cutoffs.push(node.id);
-            let slot = authored
-                .get(&node.id)
-                .and_then(|id| plan.resolve_parameter(*id, parameters::FILTER_CUTOFF))
-                .and_then(|slot| is_live_eligible(plan, slot).map(|unit| (slot, unit)));
-            if let Some((slot, unit)) = slot {
-                table.insert_single(
-                    LiveParameterTarget::filter_cutoff(node.id),
-                    slot,
-                    unit,
-                    true,
-                );
+            if required_cutoff.is_none()
+                || (required_cutoff == Some(node.id)
+                    && matches!(node.definition, NodeDefinition::Filter(_)))
+            {
+                table.collect_node(plan, authored, node);
             }
         }
 
-        if required_cutoff.is_none() {
-            for node in instance
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .chain(instance.channel.inserts.nodes.iter())
-            {
+        if let Some(id) = required_cutoff {
+            let required = LiveParameterTarget::filter_cutoff(id);
+            table.entries.retain(|target, _| *target == required);
+        } else {
+            for node in &instance.channel.inserts.nodes {
                 table.collect_node(plan, authored, node);
             }
             for node in &snapshot.document().data().master.effects.nodes {

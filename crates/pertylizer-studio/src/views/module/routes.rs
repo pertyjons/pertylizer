@@ -15,7 +15,6 @@ use super::{
 };
 use crate::{document::Error, views::patch::PatchNames};
 pub(super) use choices::Choices;
-use choices::is_control_modulation_source;
 use list::Route;
 pub(super) use list::list;
 use pert_ui::{
@@ -26,6 +25,7 @@ use serde_json::Value;
 use slots::{Slot, audible, slot_field};
 use std::{collections::BTreeMap, rc::Rc};
 use synth_project_v2::choices::MacroSource;
+use synth_project_v2::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
 use synth_project_v2::{
     authoring::{parameter_domains::ChoiceOption, parameter_fields::ParameterOwner},
     graph::{GraphDefinition, NodeDefinition},

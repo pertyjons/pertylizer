@@ -1,5 +1,26 @@
 //! Lowers one instrument graph.
 use super::*;
+use synth_project_v2::voice_signals::{ControlMixers, resolve_control_mixers};
+
+struct VoiceKinds(NativeBindings<NodeId, Option<IrNodeKind>>);
+
+impl ControlMixers for VoiceKinds {
+    type Error = Fault;
+
+    fn contains_control_mixer(&self, id: NodeId) -> bool {
+        matches!(self.0.get(&id), Some(Some(IrNodeKind::ControlMixer { .. })))
+    }
+
+    fn promote(&mut self, id: NodeId) -> Result<()> {
+        let Some(Some(IrNodeKind::Mixer { settings })) = self.0.get(&id).copied() else {
+            return Err(unsupported(id, "mixer binding"));
+        };
+        let _previous = self
+            .0
+            .insert(id, Some(IrNodeKind::ControlMixer { settings }))?;
+        Ok(())
+    }
+}
 
 pub(super) fn active_nodes(
     graph: &GraphDefinition,
@@ -360,68 +381,37 @@ pub(super) fn lower_graph_ir<'a>(
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
     }
-    // Promote active `Mixer` nodes whose active inputs all come from control-domain sources
-    // (including upstream control mixers) to `IrNodeKind::ControlMixer`. Polynomial fixed-point
-    // pass (at most `nodes.len()` passes) with zero extra heap allocation; cycles are never promoted.
-    for _ in 0..nodes.len() {
-        let mut promoted = false;
-        for node in &nodes {
-            let Some(Some(IrNodeKind::Mixer { settings })) = simple.get(&node.id).copied() else {
-                continue;
-            };
-            let mut saw_incoming = false;
-            let mut all_control = true;
-            for edge in graph
+    let mut simple = VoiceKinds(simple);
+    let active_nodes = &active;
+    resolve_control_mixers(
+        nodes.iter().copied(),
+        |id| {
+            graph
                 .edges
                 .iter()
-                .filter(|edge| edge.to.node == node.id && active.contains(&edge.from.node))
-            {
-                saw_incoming = true;
-                let Ok(src_idx) = nodes.binary_search_by_key(&edge.from.node, |n| n.id) else {
-                    all_control = false;
-                    break;
-                };
-                let src = nodes[src_idx];
-                let src_is_control = modulation::is_control_modulation_source(&src.definition)
-                    || matches!(
-                        simple.get(&src.id),
-                        Some(Some(IrNodeKind::ControlMixer { .. }))
-                    );
-                if !src_is_control {
-                    all_control = false;
-                    break;
-                }
-            }
-            if saw_incoming && all_control {
-                let _previous =
-                    simple.insert(node.id, Some(IrNodeKind::ControlMixer { settings }))?;
-                promoted = true;
-            }
-        }
-        if !promoted {
-            break;
-        }
-    }
+                .filter(move |edge| edge.to.node == id && active_nodes.contains(&edge.from.node))
+                .map(|edge| {
+                    nodes
+                        .binary_search_by_key(&edge.from.node, |n| n.id)
+                        .ok()
+                        .and_then(|index| nodes.get(index).copied())
+                })
+        },
+        &mut simple,
+    )?;
     // Refuse mixing mono (`in`) and stereo (`in_l`/`in_r`) inputs on the same Amplifier so
     // an authored `in` cable is never silently dropped by stereo-input precedence.
     for node in &nodes {
         if !matches!(node.definition, NodeDefinition::Amplifier(_)) {
             continue;
         }
-        let mut has_mono = false;
-        let mut has_stereo = false;
-        for edge in graph
-            .edges
-            .iter()
-            .filter(|edge| edge.to.node == node.id && active.contains(&edge.from.node))
-        {
-            match edge.to.port.as_str() {
-                "in" => has_mono = true,
-                "in_l" | "in_r" => has_stereo = true,
-                _ => {}
-            }
-        }
-        if has_mono && has_stereo {
+        if cables::mixed_amplifier_inputs(
+            graph
+                .edges
+                .iter()
+                .filter(|edge| edge.to.node == node.id && active.contains(&edge.from.node))
+                .map(|edge| edge.to.port.as_str()),
+        ) {
             return Err(unsupported(
                 node.id,
                 "mixed mono and stereo amplifier inputs",
@@ -489,6 +479,7 @@ pub(super) fn lower_graph_ir<'a>(
                 kind
             }
             _ => simple
+                .0
                 .get(&node.id)
                 .copied()
                 .flatten()
@@ -631,15 +622,7 @@ pub(super) fn lower_graph_ir<'a>(
         if matches!(source.definition, NodeDefinition::StereoOutput(_)) {
             return Err(unsupported(edge.id, "terminating output source"));
         }
-        let domain = if modulation::is_control_modulation_source(&source.definition)
-            || matches!(
-                simple.get(&source.id),
-                Some(Some(IrNodeKind::ControlMixer { .. }))
-            ) {
-            SignalDomain::Control
-        } else {
-            SignalDomain::Audio
-        };
+        let domain = cables::transport(source, &simple);
         if let NodeDefinition::Script(script_def) = &target.definition {
             if !scripts::validate_script_input_port(script_def, edge.to.port.as_str(), domain) {
                 return Err(unsupported(edge.id, "target port/domain"));
@@ -681,156 +664,8 @@ pub(super) fn lower_graph_ir<'a>(
             // Standalone Script single input cables (or fan-in sums) are bound inside `builder.script`.
             continue;
         }
-        let port = match (&target.definition, edge.to.port.as_str(), domain) {
-            (NodeDefinition::Amplifier(_), "cv", SignalDomain::Control) => {
-                synth_engine_v2::node::AMPLIFIER_CONTROL
-            }
-            (NodeDefinition::Amplifier(_), "in_l", SignalDomain::Audio) => {
-                synth_engine_v2::node::AMPLIFIER_IN_L
-            }
-            (NodeDefinition::Amplifier(_), "in_r", SignalDomain::Audio) => {
-                synth_engine_v2::node::AMPLIFIER_IN_R
-            }
-            (
-                NodeDefinition::PadSynth(_)
-                | NodeDefinition::SubOscillator(_)
-                | NodeDefinition::AmFormant(_),
-                "pitch_cv",
-                SignalDomain::Control,
-            ) => PortId::new(0),
-            (
-                NodeDefinition::SubOscillator(_) | NodeDefinition::MechanicalNoise(_),
-                "level_cv",
-                SignalDomain::Control,
-            ) => PortId::new(1),
-            (NodeDefinition::WavetableOscillator(_), "fm", SignalDomain::Control) => PortId::FIRST,
-            (NodeDefinition::WavetableOscillator(_), "pos_cv", SignalDomain::Control) => {
-                PortId::new(1)
-            }
-            (NodeDefinition::Mseg(_), "gate", SignalDomain::Control) => PortId::FIRST,
-            (NodeDefinition::Mseg(_), "trigger", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::Noise(_), "level_cv", SignalDomain::Control) => PortId::FIRST,
-            (NodeDefinition::Mixer(_), "in1", SignalDomain::Audio) => PortId::new(0),
-            (NodeDefinition::Mixer(_), "in2", SignalDomain::Audio) => PortId::new(1),
-            (NodeDefinition::Mixer(_), "in3", SignalDomain::Audio) => PortId::new(2),
-            (NodeDefinition::Mixer(_), "in4", SignalDomain::Audio) => PortId::new(3),
-            (NodeDefinition::Mixer(_), "in5", SignalDomain::Audio) => PortId::new(4),
-            (NodeDefinition::Mixer(_), "in6", SignalDomain::Audio) => PortId::new(5),
-            (NodeDefinition::Mixer(_), "in7", SignalDomain::Audio) => PortId::new(6),
-            (NodeDefinition::Mixer(_), "in8", SignalDomain::Audio) => PortId::new(7),
-            (NodeDefinition::AdditiveOsc(_), "freq_cv", SignalDomain::Control) => PortId::new(0),
-            (
-                NodeDefinition::AmFormant(_) | NodeDefinition::FormantFilter(_),
-                "vowel_cv",
-                SignalDomain::Control,
-            ) => PortId::new(1),
-            (NodeDefinition::MechanicalNoise(_), "trigger", SignalDomain::Control) => {
-                PortId::new(0)
-            }
-            (
-                NodeDefinition::RingMod(_)
-                | NodeDefinition::LadderFilter(_)
-                | NodeDefinition::FormantFilter(_)
-                | NodeDefinition::BodyResonance(_)
-                | NodeDefinition::EnvelopeFollower(_)
-                | NodeDefinition::Filter(_)
-                | NodeDefinition::Amplifier(_)
-                | NodeDefinition::StereoOutput(_),
-                "in",
-                SignalDomain::Audio,
-            ) => PortId::new(0),
-            (NodeDefinition::StereoOutput(_), "in_l", SignalDomain::Audio) => PortId::new(1),
-            (NodeDefinition::StereoOutput(_), "in_r", SignalDomain::Audio) => PortId::new(2),
-            (NodeDefinition::RingMod(_), "freq_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::VectorMixer(_), "in_a", SignalDomain::Audio) => PortId::new(0),
-            (NodeDefinition::VectorMixer(_), "in_b", SignalDomain::Audio) => PortId::new(1),
-            (NodeDefinition::VectorMixer(_), "in_c", SignalDomain::Audio) => PortId::new(2),
-            (NodeDefinition::VectorMixer(_), "in_d", SignalDomain::Audio) => PortId::new(3),
-            (NodeDefinition::VectorMixer(_), "x_cv", SignalDomain::Control) => PortId::new(4),
-            (NodeDefinition::VectorMixer(_), "y_cv", SignalDomain::Control) => PortId::new(5),
-            (
-                NodeDefinition::LadderFilter(_) | NodeDefinition::Filter(_),
-                "cutoff_cv",
-                SignalDomain::Control,
-            ) => PortId::new(1),
-            (NodeDefinition::Filter(_), "res_cv", SignalDomain::Control) => PortId::new(2),
-            (
-                NodeDefinition::Fooglers(_) | NodeDefinition::LaSynth(_),
-                "in",
-                SignalDomain::Audio,
-            ) => PortId::FIRST,
-            (NodeDefinition::KineticModulator(_), "trigger", SignalDomain::Control) => {
-                PortId::FIRST
-            }
-            (NodeDefinition::KineticModulator(_), "duration_cv", SignalDomain::Control) => {
-                PortId::new(1)
-            }
-            (NodeDefinition::ChaoticOsc(_), "reset", SignalDomain::Control) => PortId::FIRST,
-            (NodeDefinition::ChaoticOsc(_), "rate_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::MathOscillator(_), "fm", SignalDomain::Control) => PortId::FIRST,
-            (NodeDefinition::MathOscillator(_), "param_a", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::MathOscillator(_), "param_b", SignalDomain::Control) => PortId::new(2),
-            (
-                NodeDefinition::BeatDetector(_) | NodeDefinition::PitchTracker(_),
-                "in",
-                SignalDomain::Audio,
-            ) => PortId::FIRST,
-            (NodeDefinition::KeyboardPanner(_), "in", SignalDomain::Audio) => PortId::FIRST,
-            (NodeDefinition::FractalOsc(_), "freq_cv", SignalDomain::Control) => PortId::FIRST,
-            (
-                NodeDefinition::Euclidean(_)
-                | NodeDefinition::RandomGates(_)
-                | NodeDefinition::TuringMachine(_),
-                "clock",
-                SignalDomain::Control,
-            ) => PortId::FIRST,
-            (NodeDefinition::GranularOsc(_), "pitch_cv", SignalDomain::Control) => PortId::FIRST,
-            (NodeDefinition::GranularOsc(_), "pos_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::GranularOsc(_), "density_cv", SignalDomain::Control) => PortId::new(2),
-            (NodeDefinition::VocalTract(_), "tongue_cv", SignalDomain::Control) => PortId::new(0),
-            (NodeDefinition::VocalTract(_), "lips_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::VocalTract(_), "nasality_cv", SignalDomain::Control) => PortId::new(2),
-            (NodeDefinition::SpatialPanner(_), "in", SignalDomain::Audio) => PortId::new(0),
-            (NodeDefinition::SpatialPanner(_), "x_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::SpatialPanner(_), "y_cv", SignalDomain::Control) => PortId::new(2),
-            (NodeDefinition::SpatialPanner(_), "z_cv", SignalDomain::Control) => PortId::new(3),
-            (NodeDefinition::SpatialPanner(_), "distance_cv", SignalDomain::Control) => {
-                PortId::new(4)
-            }
-            (NodeDefinition::Fof(_), "pitch_cv", SignalDomain::Control) => PortId::new(0),
-            (NodeDefinition::Fof(_), "vowel_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::Fof(_), "breath_cv", SignalDomain::Control) => PortId::new(2),
-            (NodeDefinition::VoiceSynth(_), "pitch_cv", SignalDomain::Control) => PortId::new(0),
-            (NodeDefinition::VoiceSynth(_), "vowel_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::VoiceSynth(_), "breath_cv", SignalDomain::Control) => PortId::new(2),
-            (NodeDefinition::SidOscillator(_), "fm", SignalDomain::Control) => PortId::new(0),
-            (NodeDefinition::SidOscillator(_), "pwm", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::SidOscillator(_), "sync", SignalDomain::Audio) => PortId::new(2),
-            (NodeDefinition::SidOscillator(_), "ring", SignalDomain::Audio) => PortId::new(3),
-            (NodeDefinition::SidOscillator(_), "test", SignalDomain::Control) => PortId::new(4),
-            (NodeDefinition::Oscillator(_), "fm", SignalDomain::Control) => PortId::new(0),
-            (NodeDefinition::Oscillator(_), "pm", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::Oscillator(_), "pwm", SignalDomain::Control) => PortId::new(2),
-            (NodeDefinition::Oscillator(_), "cross_mod", SignalDomain::Control) => PortId::new(3),
-            (NodeDefinition::Oscillator(_), "sync", SignalDomain::Audio) => PortId::new(4),
-            (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
-            (NodeDefinition::Lfo(_), "retrigger", SignalDomain::Control) => PortId::new(0),
-            (NodeDefinition::Lfo(_), "rate_cv", SignalDomain::Control) => PortId::new(1),
-            (NodeDefinition::SignalMonitor(_), "in", SignalDomain::Audio) => PortId::FIRST,
-            _ => {
-                oscillator_audio_modulation_port(&target.definition, edge.to.port.as_str(), domain)
-                    .or_else(|| {
-                        control_mixer_input_port(
-                            &target.definition,
-                            target.id,
-                            edge.to.port.as_str(),
-                            domain,
-                            &simple,
-                        )
-                    })
-                    .ok_or_else(|| unsupported(edge.id, "target port/domain"))?
-            }
-        };
+        let port = cables::input(target, edge.to.port.as_str(), domain, &simple)
+            .ok_or_else(|| unsupported(edge.id, "target port/domain"))?;
         let target_core = core(edge.to.node)?;
         let fan_in = graph
             .edges
@@ -1014,11 +849,7 @@ pub(super) fn lower_graph_ir<'a>(
         .nodes
         .iter()
         .find(|node| node.id == endpoint.node)
-        .is_some_and(|node| modulation::is_control_modulation_source(&node.definition))
-        || matches!(
-            simple.get(&endpoint.node),
-            Some(Some(IrNodeKind::ControlMixer { .. }))
-        );
+        .is_some_and(|node| simple.drives_control(node));
     if endpoint_is_control {
         return Err(unsupported(graph.id, "control output is not audio"));
     }

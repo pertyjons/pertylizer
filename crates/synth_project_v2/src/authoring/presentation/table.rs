@@ -1,6 +1,9 @@
 //! The notation the presentation tables are written in.
 macro_rules! modules {
-    ($($variant:literal $category:ident $name:literal / $short:literal $description:literal
+    (@graph $default:ident $override:ident) => { modules!(@graph $override) };
+    (@graph Grid) => { None };
+    (@graph $graph:ident) => { Some(crate::authoring::operations::InstrumentGraph::$graph) };
+    ($default:ident; $($(@$placement:ident)? $variant:literal $category:ident $name:literal / $short:literal $description:literal
         [$($tag:literal),*] {
             $($tier:ident $title:literal {
                 $($key:literal $label:literal / $caption:literal $help:literal;)*
@@ -9,6 +12,7 @@ macro_rules! modules {
     )*) => {
         &[$(crate::authoring::presentation::ModulePresentation {
             variant: $variant,
+            instrument_graph: modules!(@graph $default $($placement)?),
             name: $name,
             short_name: $short,
             description: $description,

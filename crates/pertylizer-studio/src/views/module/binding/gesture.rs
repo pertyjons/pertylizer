@@ -35,8 +35,10 @@ impl<T: Scalar> Gesture<T> {
 }
 
 pub(super) struct Preview<T> {
-    pub(super) sink: song::DialPreview,
-    pub(super) target: synth_native_render::owned_patch::jobs::LiveParameterTarget,
+    pub(super) sink: Option<(
+        song::DialPreview,
+        synth_native_render::owned_patch::jobs::LiveParameterTarget,
+    )>,
     pub(super) convert: fn(&T) -> song::LiveGesture,
 }
 
@@ -107,7 +109,6 @@ pub(super) fn bind_with_preview<T: Scalar>(
     if let Some(preview) = preview {
         let active = gesture.clone();
         let finish = preview.sink.clone();
-        let finish_target = preview.target.clone();
         let monitor = host.local_host().on_outcome(move |event| {
             if active
                 .borrow()
@@ -115,14 +116,15 @@ pub(super) fn bind_with_preview<T: Scalar>(
                 .is_some_and(|edit| edit.token == event.token)
             {
                 active.take();
-                finish(&finish_target, &event.token, song::LiveGesture::End);
+                if let Some((finish, finish_target)) = &finish {
+                    finish(finish_target, &event.token, song::LiveGesture::End);
+                }
             }
             Ok(())
         })?;
         live.keep(monitor);
         let active = gesture.clone();
         let at = target.clone();
-        let preview_target = preview.target;
         host.local_host().on_preview(move |event| {
             let mut active = active.borrow_mut();
             let edit = active.get_or_insert_with(|| Gesture {
@@ -131,9 +133,13 @@ pub(super) fn bind_with_preview<T: Scalar>(
                 checked: None,
                 superseded: false,
             });
-            if edit.token == event.token && edit.expected(&at).is_some() {
-                (preview.sink)(
-                    &preview_target,
+            // Even a silent gesture must reject a superseded base on commit.
+            if edit.token == event.token
+                && edit.expected(&at).is_some()
+                && let Some((sink, preview_target)) = &preview.sink
+            {
+                sink(
+                    preview_target,
                     &event.token,
                     (preview.convert)(&event.value),
                 );

@@ -1,120 +1,143 @@
-//! Checks and creates cables and modulation routes.
+//! Checks direct voice cables before preview and commit.
 use super::*;
+
+use std::collections::BTreeMap;
+use synth_native_render::owned_patch::VoiceCables;
+use synth_project_v2::authoring::parameter_fields::ParameterOwner;
+use synth_project_v2::{
+    authoring::presentation::{self, PortDirection, PortPresentation},
+    graph::{GraphEndpoint, NodeDefinition},
+};
+
+pub(crate) const VOICE_PORTS_REQUIRED: &str = "Choose ports in the current instrument voice patch";
+
+const SCRIPT_PORTS_UNVERIFIED: &str =
+    "Cannot connect. Studio cannot yet verify dynamic Script ports.";
 
 pub(crate) struct ConnectionCase {
     pub cable: GraphConnection,
 }
 
-pub(crate) fn audio_pair(source: &NodeDefinition, target: &NodeDefinition) -> bool {
-    matches!(
-        (source, target),
-        (NodeDefinition::Oscillator(_), NodeDefinition::Filter(_))
-            | (NodeDefinition::Filter(_), NodeDefinition::Amplifier(_))
-    )
+/// Shared by hover, release and keyboard selection. The editor keeps its
+/// single-audio-input policy even though native graphs can contain sums.
+pub(crate) struct Connections<'a> {
+    graph: &'a GraphDefinition,
+    native: VoiceCables<'a>,
+    ports: BTreeMap<NodeId, &'static [PortPresentation]>,
 }
 
-fn direct_control_cable(
-    source: &NodeDefinition,
-    from_port: &str,
-    target: &NodeDefinition,
-    to_port: &str,
-) -> bool {
-    matches!(
-        (source, from_port, target, to_port),
-        (
-            NodeDefinition::Lfo(_) | NodeDefinition::Envelope(_),
-            "out",
-            NodeDefinition::Filter(_),
-            "cutoff_cv" | "res_cv"
-        ) | (
-            NodeDefinition::Lfo(_) | NodeDefinition::Envelope(_),
-            "out",
-            NodeDefinition::Amplifier(_),
-            "cv"
-        ) | (
-            NodeDefinition::Lfo(_) | NodeDefinition::Envelope(_),
-            "out",
-            NodeDefinition::Lfo(_),
-            "retrigger" | "rate_cv"
-        )
-    )
-}
+impl<'a> Connections<'a> {
+    pub fn new(graph: &'a GraphDefinition) -> Result<Self, &'static str> {
+        let mut ports = BTreeMap::new();
+        for node in &graph.nodes {
+            let variant = ParameterOwner::Native(&node.definition)
+                .variant()
+                .map_err(|_| "Cannot read module ports")?;
+            ports.insert(node.id, presentation::ports(&variant));
+        }
+        Ok(Self {
+            graph,
+            native: VoiceCables::new(graph),
+            ports,
+        })
+    }
 
-pub(crate) fn audio_cable(
-    graph: &GraphDefinition,
-    from: synth_project_v2::identity::NodeId,
-    to: synth_project_v2::identity::NodeId,
-) -> Result<GraphConnection, Error> {
-    use synth_project_v2::graph::GraphEndpoint;
-    Ok(GraphConnection {
-        graph: graph.id,
-        from: GraphEndpoint {
-            node: from,
-            port: "out".to_owned().try_into()?,
-        },
-        to: GraphEndpoint {
-            node: to,
-            port: "in".to_owned().try_into()?,
-        },
-    })
+    pub fn choices(&self) -> Result<Vec<GraphConnection>, Error> {
+        let mut outputs = Vec::new();
+        let mut inputs = Vec::new();
+        for (&node, ports) in &self.ports {
+            for port in *ports {
+                let endpoint = GraphEndpoint {
+                    node,
+                    port: port.key.to_owned().try_into()?,
+                };
+                match port.direction {
+                    PortDirection::Output => outputs.push(endpoint),
+                    PortDirection::Input => inputs.push(endpoint),
+                }
+            }
+        }
+        let mut choices = Vec::new();
+        for from in &outputs {
+            for to in &inputs {
+                if self.check_ports(from, to).is_ok() {
+                    choices.push(GraphConnection {
+                        graph: self.graph.id,
+                        from: from.clone(),
+                        to: to.clone(),
+                    });
+                }
+            }
+        }
+        Ok(choices)
+    }
+
+    fn check(&self, cable: &GraphConnection) -> Result<(), &'static str> {
+        if self.graph.id != cable.graph {
+            return Err("Choose ports in the same graph");
+        }
+        for (endpoint, side) in [
+            (&cable.from, PortDirection::Output),
+            (&cable.to, PortDirection::Input),
+        ] {
+            let ports = self.ports.get(&endpoint.node).ok_or("Missing module")?;
+            if !ports
+                .iter()
+                .any(|p| p.direction == side && p.key == endpoint.port.as_str())
+            {
+                if self.graph.nodes.iter().any(|node| {
+                    node.id == endpoint.node && matches!(node.definition, NodeDefinition::Script(_))
+                }) {
+                    return Err(SCRIPT_PORTS_UNVERIFIED);
+                }
+                return Err("Unverified socket. Choose a declared output and input.");
+            }
+        }
+        self.check_ports(&cable.from, &cable.to)
+    }
+
+    fn check_ports(&self, from: &GraphEndpoint, to: &GraphEndpoint) -> Result<(), &'static str> {
+        let graph = self.graph;
+        if !self.native.compatible(from, to) {
+            return Err("No direct cable supports these ports and signal types.");
+        }
+        let is_audio = !self.native.drives_control(from.node);
+        if is_audio
+            && graph
+                .edges
+                .iter()
+                .any(|e| e.to == *to && !self.native.drives_control(e.from.node))
+        {
+            return Err("Audio input already connected. Disconnect its cable first.");
+        }
+        if graph.edges.iter().any(|e| e.from == *from && e.to == *to) {
+            return Err("This cable already exists.");
+        }
+        let mut pending = vec![to.node];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(node) = pending.pop() {
+            if node == from.node {
+                return Err("This cable would create a cycle");
+            }
+            if seen.insert(node) {
+                pending.extend(
+                    graph
+                        .edges
+                        .iter()
+                        .filter(|e| e.from.node == node)
+                        .map(|e| e.to.node),
+                );
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn check_cable(
     graph: &GraphDefinition,
     cable: &GraphConnection,
 ) -> Result<(), &'static str> {
-    let source = graph
-        .nodes
-        .iter()
-        .find(|n| n.id == cable.from.node)
-        .ok_or("Missing source")?;
-    let target = graph
-        .nodes
-        .iter()
-        .find(|n| n.id == cable.to.node)
-        .ok_or("Missing target")?;
-    let is_audio = cable.from.port.as_str() == "out"
-        && cable.to.port.as_str() == "in"
-        && audio_pair(&source.definition, &target.definition);
-    let is_control = direct_control_cable(
-        &source.definition,
-        cable.from.port.as_str(),
-        &target.definition,
-        cable.to.port.as_str(),
-    );
-    if !is_audio && !is_control {
-        return Err(
-            "Unverified route. Choose Oscillator out → Filter in, Filter out → Amplifier in, \
-             or a supported control cable.",
-        );
-    }
-    if is_audio && graph.edges.iter().any(|e| e.to == cable.to) {
-        return Err("Audio input already connected. Disconnect its cable first.");
-    }
-    if graph
-        .edges
-        .iter()
-        .any(|e| e.from == cable.from && e.to == cable.to)
-    {
-        return Err("This cable already exists.");
-    }
-    let mut pending = vec![target.id];
-    let mut seen = std::collections::BTreeSet::new();
-    while let Some(node) = pending.pop() {
-        if node == source.id {
-            return Err("This cable would create a cycle");
-        }
-        if seen.insert(node) {
-            pending.extend(
-                graph
-                    .edges
-                    .iter()
-                    .filter(|e| e.from.node == node)
-                    .map(|e| e.to.node),
-            );
-        }
-    }
-    Ok(())
+    Connections::new(graph)?.check(cable)
 }
 
 impl Song {
@@ -127,39 +150,13 @@ impl Song {
             .iter()
             .map(|i| &i.patch.graph)
             .find(|g| g.id == cable.graph)
-            .ok_or("Choose ports in the instrument voice patch")?;
+            .ok_or(VOICE_PORTS_REQUIRED)?;
         check_cable(graph, cable)
     }
 
-    /// The route a cable proposal stands for in its instrument's voice patch.
-    pub fn route_plan(
-        &self,
-        cable: &GraphConnection,
-    ) -> Result<crate::scripting::matrix::RoutePlan, crate::scripting::matrix::NoRoute> {
-        let snapshot = self.core.snapshot();
-        let graph = snapshot
-            .document()
-            .data()
-            .instruments
-            .iter()
-            .map(|i| &i.patch.graph)
-            .find(|g| g.id == cable.graph)
-            .ok_or(crate::scripting::matrix::NoRoute::Ineligible)?;
-        crate::scripting::matrix::plan(graph, cable)
-    }
-
-    /// What releasing a cable proposal would do, or why it would do nothing.
-    /// A cable the patch does not take may still be a matrix route.
     pub fn cable_hint(&self, cable: &GraphConnection) -> Result<&'static str, &'static str> {
-        use crate::scripting::matrix::NoRoute;
-        match self.check_connection(cable) {
-            Ok(()) => Ok("Release to connect"),
-            Err(reason) => match self.route_plan(cable) {
-                Ok(_) => Ok("Release to add a Mod matrix route"),
-                Err(NoRoute::Refused(why)) => Err(why),
-                Err(NoRoute::Ineligible) => Err(reason),
-            },
-        }
+        self.check_connection(cable)?;
+        Ok("Release to connect")
     }
 
     pub fn connect(&mut self, cable: GraphConnection) -> Result<(), Error> {
@@ -174,3 +171,6 @@ impl Song {
         )))
     }
 }
+
+#[cfg(test)]
+mod tests;

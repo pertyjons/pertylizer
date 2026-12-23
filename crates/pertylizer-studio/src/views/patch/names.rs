@@ -3,7 +3,7 @@ use crate::{document::Error, views::module::ModuleType};
 use std::collections::BTreeMap;
 use synth_project_v2::{
     authoring::presentation::PortDirection,
-    graph::{GraphEndpoint, GraphNode},
+    graph::{GraphDefinition, GraphEndpoint, GraphNode},
     identity::NodeId,
 };
 fn title(key: &str) -> String {
@@ -32,7 +32,26 @@ impl PatchNames {
         }
         Ok(Self(names))
     }
-    pub(in crate::views) fn kind(&self, id: NodeId) -> Option<&ModuleType> {
+    /// Resolve the display metadata shared by the canvas and Inspector.
+    /// Script and matrix source eligibility still use their own contracts.
+    pub fn for_patch<'a>(
+        voice: &'a GraphDefinition,
+        inserts: impl IntoIterator<Item = &'a GraphNode>,
+    ) -> Result<Self, Error> {
+        let mut names = Self::new(voice.nodes.iter().chain(inserts))?;
+        for mixer in synth_project_v2::voice_signals::control_mixers(voice) {
+            let (_, kind) = names.0.get_mut(&mixer).ok_or("Missing mixer")?;
+            for port in &mut kind.ports {
+                port.signal = crate::views::ports::Signal::Control;
+                port.domain = "control";
+                if port.direction == PortDirection::Output {
+                    port.name = "Control output";
+                }
+            }
+        }
+        Ok(names)
+    }
+    pub fn kind(&self, id: NodeId) -> Option<&ModuleType> {
         self.0.get(&id).map(|(_, kind)| kind)
     }
     pub fn module(&self, id: NodeId) -> Result<&str, Error> {

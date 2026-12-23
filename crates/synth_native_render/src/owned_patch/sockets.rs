@@ -1,5 +1,6 @@
 //! Maps authored sockets to engine ports.
 use super::*;
+use synth_project_v2::voice_signals::ControlMixers;
 
 pub(super) fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
     match (def, name) {
@@ -62,14 +63,11 @@ pub(super) fn control_mixer_input_port(
     target_id: NodeId,
     port: &str,
     domain: SignalDomain,
-    simple: &NativeBindings<NodeId, Option<IrNodeKind>>,
+    simple: &impl ControlMixers,
 ) -> Option<PortId> {
     if !matches!(target, NodeDefinition::Mixer(_))
         || domain != SignalDomain::Control
-        || !matches!(
-            simple.get(&target_id),
-            Some(Some(IrNodeKind::ControlMixer { .. }))
-        )
+        || !simple.contains_control_mixer(target_id)
     {
         return None;
     }

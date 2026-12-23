@@ -2,6 +2,7 @@
 use super::{ModulePresentation, table::modules};
 
 pub(super) static MODULES: &[ModulePresentation] = modules! {
+    Patch;
     "oscillator" Oscillator "Oscillator" / "Oscillator"
     "Generates a pitched waveform with unison, frequency modulation and glide."
     ["oscillator", "source", "unison", "fm"] {

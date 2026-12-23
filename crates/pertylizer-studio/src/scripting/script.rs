@@ -1,5 +1,4 @@
-//! A Script's source as its editor checks it, the references it makes, the
-//! bindings Studio proposes for them and the edit that applies a draft.
+//! Script source checks, lexical module references and draft application.
 //!
 //! A reference such as `flt-1.cutoff` names a module lexically. Only the
 //! Script's binding table says which node it reads: a name match is offered as
@@ -9,19 +8,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use synth_project_v2::{
     authoring::{
         operations::{GraphTarget, NodeTarget, ProjectOperation},
-        parameter_domains,
         parameter_fields::ParameterOwner,
         presentation,
     },
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
-    mod_matrix::ModulationParameterLayer,
     script_bindings::{
         ScriptBinding, ScriptBindingTable, ScriptBindingTarget, ScriptModuleInstance,
-        ScriptModuleSelector, ScriptParameterAddress, ScriptParameterRepresentation,
+        ScriptModuleSelector,
     },
     scripts::{ScriptDefinition, ScriptDomain},
-    values::{ParameterKey, PortKey},
+    values::ParameterKey,
 };
 
 /// The source of a new control Script.
@@ -188,50 +185,6 @@ pub(crate) fn module_name(definition: &NodeDefinition) -> Option<&'static str> {
 /// The lexical module name of a native type name.
 fn module_name_of(variant: &str) -> Option<&'static str> {
     presentation::script_module_prefix(variant)
-}
-
-/// The target a reference reads when its module name and instance are taken
-/// to count nodes of that type in graph order, as V1 numbered them: an output
-/// of that name, or else a field. None when nothing matches.
-pub(crate) fn proposal(
-    graph: &GraphDefinition,
-    script: NodeId,
-    selector: &ScriptModuleSelector,
-) -> Option<ScriptBindingTarget> {
-    let instance = usize::try_from(selector.instance().as_u32()).ok()?;
-    let node = graph
-        .nodes
-        .iter()
-        .filter(|n| n.id != script)
-        .filter(|n| module_name(&n.definition) == Some(selector.module().as_str()))
-        .nth(instance.checked_sub(1)?)?;
-    let variant = ParameterOwner::Native(&node.definition).variant().ok()?;
-    let member = selector.member().as_str();
-    let output = presentation::ports(&variant)
-        .iter()
-        .any(|p| p.direction == presentation::PortDirection::Output && p.key == member);
-    if output {
-        return Some(ScriptBindingTarget::Signal {
-            node: node.id,
-            port: PortKey::try_from(member.to_owned()).ok()?,
-        });
-    }
-    parameter_domains::fields(&variant)
-        .any(|domain| domain.path.trim_start_matches('/') == member)
-        .then(|| parameter(node.id, selector.member().clone()))
-}
-
-/// A native field as a binding reads it, normalized as conversion binds V1
-/// references.
-pub(crate) fn parameter(node: NodeId, key: ParameterKey) -> ScriptBindingTarget {
-    ScriptBindingTarget::Parameter {
-        address: ScriptParameterAddress::Native {
-            node,
-            parameter: key,
-        },
-        layer: ModulationParameterLayer::Base,
-        representation: ScriptParameterRepresentation::NormalizedDescriptor,
-    }
 }
 
 /// The operations that make a Script hold a draft and its bindings: the
