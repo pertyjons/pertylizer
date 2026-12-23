@@ -1,6 +1,6 @@
 [package]
 name = "synth_script_v2"
-version = "0.1.0"
+version = "0.1.3"
 edition.workspace = true
 rust-version.workspace = true
 description = "YAMS control-script compiler and real-time bytecode VM for Core V2 (ADR-0104)"

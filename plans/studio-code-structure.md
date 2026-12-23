@@ -2,8 +2,8 @@
 
 **Status:** Active. Slices 1–5 of stage 1 and `synth_native_render` in stage 2 are
 implemented and verified by the maintainer. `synth_core_v2`,
-`synth_native_files` and `synth_project_v2` are implemented and approved by the
-maintainer.
+`synth_native_files`, `synth_project_v2` and `synth_script_v2` are implemented
+and approved by the maintainer.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
@@ -111,6 +111,23 @@ quotes stay together in `snapshot_storage/`.
 Support files that other crates include by path stay in place. Splitting the long
 functions `apply_operation`, `preview_loop_commit` and `run_transforms` needs a
 separate decision.
+
+### `synth_script_v2`
+
+Module paths, public names and the YAMS language stay the same. The version
+starts at 0.1.0 and its patch number rises for each slice.
+
+1. **Layout.** Give the unit tests their own files and move the compiler, parser
+   and lexer companions below their modules.
+2. **Compiler.** Split `compile.rs` and its tests by responsibility.
+3. **Front end and verifier.** Split the parser, verifier, formatter and
+   completion, and the largest remaining test files.
+
+The virtual machine in `eval.rs` and `bytecode.rs` stays in place. The engine's
+real-time purity test scans those files, and moving hot code between modules
+needs performance measurements first. Splitting the long functions
+`lower_to_reg_into` and `verify_reg_code` needs a separate decision. The frozen
+`original.rs` comparisons stay whole.
 
 V1 crates, `synth_v1_import`, the engine's frozen `*_original.rs` comparisons and
 historical reviews stay as they are.

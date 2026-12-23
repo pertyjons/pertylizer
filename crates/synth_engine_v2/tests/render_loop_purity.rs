@@ -172,6 +172,9 @@ fn production_before_terminal_tests(source: &str) -> &str {
         return source;
     };
     let tests = strip_comments(suffix);
+    if tests.trim() == "mod tests;" {
+        return production;
+    }
     let body = tests
         .trim()
         .strip_prefix("mod tests {")
@@ -202,6 +205,20 @@ fn test_module_exclusion_cannot_hide_a_production_suffix() {
         std::panic::catch_unwind(|| {
             production_before_terminal_tests(&format!(
                 "{source}\nfn hidden() {{ std::fs::read(\"x\"); }}"
+            ));
+        })
+        .is_err()
+    );
+
+    let external = "fn before() {}\n#[cfg(test)]\nmod tests;\n";
+    assert_eq!(
+        production_before_terminal_tests(external),
+        "fn before() {}\n"
+    );
+    assert!(
+        std::panic::catch_unwind(|| {
+            production_before_terminal_tests(&format!(
+                "{external}fn hidden() {{ std::fs::read(\"x\"); }}"
             ));
         })
         .is_err()
