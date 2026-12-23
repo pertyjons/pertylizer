@@ -196,5 +196,4 @@ impl<'a> PreparedScript<'a> {
 }
 
 #[cfg(test)]
-#[path = "note_script_storage_tests.rs"]
 mod storage_tests;

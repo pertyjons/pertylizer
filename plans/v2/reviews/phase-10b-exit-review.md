@@ -54,8 +54,8 @@ and provides no accessor that returns it. This review does not choose
 
 | Required work | Implementation and executable evidence |
 |---|---|
-| One canonical mutation owner, domain-intent vocabulary, truthful results and atomic publication | [Application service](../../../crates/synth_project_v2/src/authoring/application.rs), [operations](../../../crates/synth_project_v2/src/authoring/operations.rs) and [editing intents](../../../crates/synth_project_v2/src/authoring/operations/edits.rs); [operations tests](../../../crates/synth_project_v2/tests/operations.rs), including compound edits, stale/foreign bases, rollback, identity exhaustion and net-zero edits |
-| Graph, parameter, placement, automation, routing, asset and fork intents | Typed operation/factory/edit modules; [sample operations](../../../crates/synth_project_v2/tests/operation_samples.rs), [recorded-audio operations](../../../crates/synth_project_v2/tests/operation_recorded_audio.rs) and [editing cases](../../../crates/synth_project_v2/tests/support/operation_edit_cases.rs) |
+| One canonical mutation owner, domain-intent vocabulary, truthful results and atomic publication | [Application service](../../../crates/synth_project_v2/src/authoring/application.rs), [operations](../../../crates/synth_project_v2/src/authoring/operations.rs) and [editing intents](../../../crates/synth_project_v2/src/authoring/operations/edits.rs); [operations tests](../../../crates/synth_project_v2/tests/operations/main.rs), including compound edits, stale/foreign bases, rollback, identity exhaustion and net-zero edits |
+| Graph, parameter, placement, automation, routing, asset and fork intents | Typed operation/factory/edit modules; [sample operations](../../../crates/synth_project_v2/tests/operation_samples.rs), [recorded-audio operations](../../../crates/synth_project_v2/tests/operation_recorded_audio.rs) and [editing cases](../../../crates/synth_project_v2/tests/operations/edit_cases.rs) |
 | Compile coalescing and independent authoring/audible revisions | [Coordinator tests](../../../crates/synth_project_v2/tests/compilation_coordinator.rs), plus actual owning-session PCM tests in [Native runtime](../../../crates/synth_project_v2/tests/support/owned_patch_runtime_tests.rs) |
 | Immutable reads and adapter equivalence | `ApplicationRead` carries snapshot and separately identified runtime observation; [real DTO/import adapters](../../../crates/pertylizer/tests/support/application_operation_adapters.rs) compare normalized operations, documents, diagnostics, IDs and stale results |
 | Narrow V1 coexistence below the application API | [V1 adapter](../../../crates/pertylizer/tests/support/application_v2_coexistence.rs) applies committed canonical gain/pan to actual V1 audio and saved state; unsupported intent and setter clamping refuse without replacing incumbent audio |
@@ -125,7 +125,7 @@ The final complete gate includes those implementations.
 `patch_replacement_preserves_owner_identities_and_refuses_dangling_references_atomically`,
 `song_replacement_publishes_new_arrangement_and_clears_old_bus_chains_as_one_revision`
 and `song_replacement_invalid_final_placement_rolls_back_reset_factories_and_identity_allocation`
-in [editing cases](../../../crates/synth_project_v2/tests/support/operation_edit_cases.rs)
+in [editing cases](../../../crates/synth_project_v2/tests/operations/edit_cases.rs)
 prove the replacement boundaries. The real compiler/owning-session test
 `patch_and_song_replacement_use_real_running_session_retirement_and_successor_pcm`
 in [application runtime evidence](../../../crates/synth_project_v2/tests/support/owned_patch_application.rs)

@@ -6,7 +6,6 @@ use crate::{
     identity::{GraphId, NodeId, NoteId, PatternId},
 };
 use std::{cmp::Reverse, num::NonZeroU32};
-#[path = "analysis_storage.rs"]
 mod storage;
 use storage::{Link, NodeIndex, Workspace, push, reserve, virtual_read};
 pub use storage::{NoteGridStorageBytes, NoteGridStorageQuote, PatternNoteGridStorageQuote};
@@ -504,11 +503,9 @@ impl Workspace<'_> {
 }
 
 #[cfg(test)]
-#[path = "analysis_original.rs"]
 mod original;
 
 #[cfg(test)]
-#[path = "analysis_tests.rs"]
 mod tests;
 
 /// Check a proposed connection against the same rules as a captured graph.

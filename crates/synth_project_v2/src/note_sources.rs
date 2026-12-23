@@ -1,7 +1,6 @@
 //! Off-thread authored source preparation, before graph execution or window selection.
 //! Hidden notes and negative lead-ins remain available to note-scope processing.
 
-#[path = "note_source_storage.rs"]
 mod storage;
 pub(crate) use storage::SelectedNoteIds;
 pub use storage::{NoteSourceStorageBytes, NoteSourceStorageQuote};
@@ -496,9 +495,7 @@ fn grace_pitch(source: MidiNote, ornament: &Ornament) -> Option<MidiNote> {
 }
 
 #[cfg(test)]
-#[path = "note_sources_original.rs"]
 mod original;
 
 #[cfg(test)]
-#[path = "note_source_tests.rs"]
 mod tests;

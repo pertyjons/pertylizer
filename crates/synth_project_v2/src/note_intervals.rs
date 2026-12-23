@@ -2,10 +2,8 @@
 //! Onset selection never moves a start; a separate boundary limits releases.
 
 #[cfg(test)]
-#[path = "note_intervals_pipeline_original.rs"]
 mod pipeline_parent;
 
-#[path = "note_interval_storage.rs"]
 pub(crate) mod storage;
 pub use storage::{
     NoteIntervalStorageBytes, NoteIntervalStorageError, NoteIntervalStorageQuote,
@@ -548,19 +546,4 @@ fn resolve_interval(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unselected_endpoint_overflow_refuses_instead_of_wrapping_or_filtering() {
-        let scope = NoteIntervalScope::new(
-            NoteOnsetSelection::new(LocalNoteTick::new(0), LocalNoteTick::new(1)).unwrap(),
-            LocalNoteTick::new(1),
-        )
-        .unwrap();
-        assert!(
-            resolve_interval(LocalNoteTick::new(i128::MAX), Some(TickSpan::new(1)), scope)
-                .is_none()
-        );
-    }
-}
+mod tests;

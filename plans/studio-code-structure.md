@@ -1,8 +1,9 @@
 # Studio and V2 code structure
 
 **Status:** Active. Slices 1–5 of stage 1 and `synth_native_render` in stage 2 are
-implemented and verified by the maintainer. `synth_core_v2` and
-`synth_native_files` are implemented and approved for merge.
+implemented and verified by the maintainer. `synth_core_v2`,
+`synth_native_files` and `synth_project_v2` are implemented and approved by the
+maintainer.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
@@ -90,6 +91,26 @@ and join the placement check.
    the file service and the archive adapter by responsibility.
 
 Both slices are implemented and approved for merge by the maintainer.
+
+### `synth_project_v2`
+
+Module paths and public names stay the same, and so do serialized formats. The
+version starts at 0.1.0 and its patch number rises for each slice. The backing
+quotes stay together in `snapshot_storage/`.
+
+1. **Layout.** Move modules that are declared with `#[path]` to their natural
+   place, such as `note_transforms/`, and give the unit tests their own files.
+2. **Authoring.** Split operations, jobs, compilation, revisions, factories and
+   recording by responsibility.
+3. **Domain types.** Split choices, note transforms, documents, sampling, assets,
+   native definitions and occurrences.
+4. **Tests.** Split the largest unit and integration test files by topic.
+   `tests/document.rs` and `tests/operations.rs` become directories with the same
+   test target names.
+
+Support files that other crates include by path stay in place. Splitting the long
+functions `apply_operation`, `preview_loop_commit` and `run_transforms` needs a
+separate decision.
 
 V1 crates, `synth_v1_import`, the engine's frozen `*_original.rs` comparisons and
 historical reviews stay as they are.

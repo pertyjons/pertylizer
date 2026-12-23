@@ -450,5 +450,4 @@ impl ApplicationSchedulingOutcome {
 }
 
 #[cfg(test)]
-#[path = "application_tests.rs"]
 mod tests;

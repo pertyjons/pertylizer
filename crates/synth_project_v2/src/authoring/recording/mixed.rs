@@ -215,5 +215,4 @@ fn audio_projection_overhead<E>() -> Result<u64, RecordingError> {
 }
 
 #[cfg(test)]
-#[path = "mixed_tests.rs"]
 mod tests;

@@ -1,7 +1,6 @@
 //! Post-graph note-shape scalars, with input intent separate from effective data.
 
 #[cfg(test)]
-#[path = "note_shaping_pipeline_original.rs"]
 mod pipeline_parent;
 
 use synth_core_v2::MidiNote;

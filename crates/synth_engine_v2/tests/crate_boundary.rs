@@ -37,7 +37,6 @@ const PROJECT_CONFORMANCE_CONSUMER: &str = "synth_project_v2";
 const V1_IMPORT_CONSUMER: &str = "synth_v1_import";
 const PROJECT_CONFORMANCE_DECLARATION: &str =
     r#"synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }"#;
-const PROJECT_CONFORMANCE_SOURCE: &str = "tests/document.rs";
 const PROJECT_MIXED_CONFORMANCE_FEATURE: &str = "mixed-source-rehearsal";
 
 /// The **exact** line the measurement exception is permitted to be.
@@ -405,7 +404,20 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
     assert_eq!(
         named_sources,
         vec![
-            PROJECT_CONFORMANCE_SOURCE.to_owned(),
+            "tests/document/exact_conformance.rs".to_owned(),
+            "tests/document/frame_projection.rs".to_owned(),
+            "tests/document/mod_matrix_conformance.rs".to_owned(),
+            "tests/document/project_clock.rs".to_owned(),
+            "tests/document/revision_conformance.rs".to_owned(),
+            "tests/document/saved_logical_parameter_sources.rs".to_owned(),
+            "tests/document/saved_script_graph.rs".to_owned(),
+            "tests/document/saved_script_graph/admission.rs".to_owned(),
+            "tests/document/saved_script_graph/fixtures.rs".to_owned(),
+            "tests/document/saved_script_graph/native_lfo.rs".to_owned(),
+            "tests/document/saved_script_graph/refusals.rs".to_owned(),
+            "tests/document/saved_scripts.rs".to_owned(),
+            "tests/document/script_binding_constant_conformance.rs".to_owned(),
+            "tests/document/script_parameter_values_conformance.rs".to_owned(),
             "tests/observation_digest.rs".to_owned(),
             "tests/recording_exact.rs".to_owned(),
             "tests/sampler_runtime_bridge.rs".to_owned(),

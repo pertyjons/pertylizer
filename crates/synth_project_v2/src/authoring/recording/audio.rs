@@ -527,5 +527,4 @@ fn candidate_bound(
 }
 
 #[cfg(test)]
-#[path = "audio_tests.rs"]
 mod tests;

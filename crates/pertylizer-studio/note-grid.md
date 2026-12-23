@@ -125,7 +125,7 @@ nor fidelity to V1. Relevant regression tests include the following.
 - [Rack tests](../synth_project_v2/tests/note_rack.rs) verify that Chord then
   Quantize gives pitch 60, and reversing them gives 61 in the test fixture.
   The first order survives saving, reloading and reordering node storage.
-- [Document tests](../synth_project_v2/tests/document.rs) cover layout ownership,
+- [Document tests](../synth_project_v2/tests/document/main.rs) cover layout ownership,
   explicit output, topology refusals, sequences, seeded gates, controls, Script,
   generator behavior, timing and nested note and pattern scopes.
 

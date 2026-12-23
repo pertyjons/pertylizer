@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PACKAGES = ("pertylizer-studio", "synth_core_v2", "synth_native_files", "synth_native_render")
+PACKAGES = ("pertylizer-studio", "synth_core_v2", "synth_native_files", "synth_native_render", "synth_project_v2")
 
 RULES = r"""
 id: test-function

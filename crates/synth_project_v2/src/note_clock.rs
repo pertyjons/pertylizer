@@ -5,7 +5,6 @@ use crate::{
     document::ProjectDocument,
     transport::{TempoBpm, TempoShape},
 };
-#[path = "note_clock_storage.rs"]
 mod storage;
 pub use storage::{
     NoteClockObservationCount, NoteClockObservationStorageQuote, NoteClockStorageBytes,
@@ -366,8 +365,6 @@ fn signed_f64(value: i64) -> f64 {
 }
 
 #[cfg(test)]
-#[path = "note_clock_original.rs"]
 pub(crate) mod original;
 #[cfg(test)]
-#[path = "note_clock_tests.rs"]
 mod storage_tests;
