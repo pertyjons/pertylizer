@@ -6,13 +6,10 @@
 //! fade as a linear ramp over V1's 512 frames. A tolerance would hide the rounding the
 //! record says is a defect.
 
-#[path = "sampler/loop_bound.rs"]
 mod loop_bound;
 
-#[path = "sampler/pitch_state.rs"]
 mod pitch_state;
 
-#[path = "sampler/control_run.rs"]
 mod control_run;
 
 use crate::compile::{RenderConfig, compile};
@@ -342,7 +339,7 @@ fn drive(
         let mut samples = vec![0.0_f32; this];
         let output =
             AudioBlockMut::new(&mut samples, this, ChannelLayout::Mono).expect("a shaped block");
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             scheduler
                 .render(renderer, arbiter, output)
                 .expect("the stream renders");
@@ -780,7 +777,7 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
         plan.magnitude_value(&mismatched, key(60), velocity)
             .is_none()
     );
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         assert!(plan.magnitude_value(trigger, key(60), velocity).is_some());
         assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
     });
@@ -1179,11 +1176,8 @@ fn the_rate_is_the_scopes_tunings_ratio_under_a_non_twelve_tone_scale() {
     }
 }
 
-#[path = "sampler/first_match.rs"]
 mod first_match;
 
-#[path = "sampler/selection_budget.rs"]
 mod selection_budget;
 
-#[path = "sampler/note_sampler.rs"]
 mod note_sampler;

@@ -135,7 +135,7 @@ fn every_exact_array_and_identity_reservation_fault_cleans_up_and_preserves_issu
         };
         for after in 0..allocations {
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     let error = arrays::faults::after(after, || {
                         AdmittedExactCompiledStream::admit(&plan, &issuer, &input)
                     })
@@ -153,7 +153,7 @@ fn every_exact_array_and_identity_reservation_fault_cleans_up_and_preserves_issu
         }
         for after in 0..2 {
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     let error = crate::identity::fail_storage_after(after, || {
                         AdmittedExactCompiledStream::admit(&plan, &issuer, &input)
                     })
@@ -183,7 +183,7 @@ fn every_exact_array_and_identity_reservation_fault_cleans_up_and_preserves_issu
             ExactAdmissionStorageQuote::for_plan(&plan, ScheduleEventCount::new(input.len()))
                 .unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 let _quote = ExactAdmissionStorageQuote::for_plan(
                     &plan,
                     ScheduleEventCount::new(input.len()),
@@ -228,7 +228,7 @@ fn admitted_exact_copy_preserves_all_authority_and_refuses_allocation_without_mu
         let input = events(&plan, &mut issuer, pairs);
         let original = AdmittedExactCompiledStream::admit(&plan, &issuer, &input).unwrap();
         let mut copy = None;
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             copy = Some(original.try_copy().unwrap());
         });
         assert_eq!(allocations, u64::from(pairs != 0));
@@ -242,7 +242,7 @@ fn admitted_exact_copy_preserves_all_authority_and_refuses_allocation_without_mu
         );
         if pairs != 0 {
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     assert!(matches!(
                         arrays::faults::after(0, || original.try_copy()),
                         Err(ScheduleStorageError::Allocation("exact stream copy"))

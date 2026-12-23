@@ -59,7 +59,7 @@ fn compiled_script_metadata_preserves_domains_and_installed_initial_values_witho
         let old = program.descriptor_original();
         compare(program.descriptor(), &old);
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 let new = program.descriptor();
                 assert!(new.ports.iter().eq(old.ports.iter().copied()));
                 assert!(new.controls.iter().eq(old.controls.iter().copied()));
@@ -100,7 +100,7 @@ fn metadata_only_generated_inputs_keep_filtered_numbering_and_linear_iteration()
         compare(program.descriptor(), &old);
         assert_eq!(old.ports.len(), 1 + count * 2);
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert!(
                     program
                         .descriptor()
@@ -180,7 +180,7 @@ fn actual_compiled_binding_validation_reads_port_metadata_without_allocation() {
             .unwrap();
         let program = &graph.scripts()[0];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 program
                     .validate_bindings(&graph, ChannelLayout::Mono)
                     .unwrap();

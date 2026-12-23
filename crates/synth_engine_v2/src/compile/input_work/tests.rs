@@ -8,7 +8,7 @@ use crate::{
     },
     ir::IrNodeKind,
     plan::PlanId,
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
     time::PlanPosition,
 };
 use std::collections::HashMap;

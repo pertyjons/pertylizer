@@ -2,8 +2,8 @@
 
 **Status:** Active. Slices 1–5 of stage 1 and `synth_native_render` in stage 2 are
 implemented and verified by the maintainer. `synth_core_v2`,
-`synth_native_files`, `synth_project_v2` and `synth_script_v2` are implemented
-and approved by the maintainer.
+`synth_native_files`, `synth_project_v2`, `synth_script_v2` and the test moves
+in `synth_engine_v2` are implemented and approved by the maintainer.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
@@ -128,6 +128,21 @@ real-time purity test scans those files, and moving hot code between modules
 needs performance measurements first. Splitting the long functions
 `lower_to_reg_into` and `verify_reg_code` needs a separate decision. The frozen
 `original.rs` comparisons stay whole.
+
+### `synth_engine_v2`
+
+Only tests move, so production code, module paths and public names stay the same.
+The version starts at 0.1.0 and its patch number rises for each slice.
+
+1. **Layout.** Give the unit tests their own files at their natural places. The
+   source scans recognize `*_tests` directories as test code.
+2. **Unit tests.** Split the largest unit test files by topic.
+3. **Integration tests.** Split the largest integration test files by topic. They
+   become directories with the same test target names.
+
+`crate_boundary.rs` stays whole because CI and other checks name it. Single tests
+longer than a thousand lines also stay whole. Splitting production files such as
+`node.rs` and `kernels.rs` still needs the separate decision above.
 
 V1 crates, `synth_v1_import`, the engine's frozen `*_original.rs` comparisons and
 historical reviews stay as they are.

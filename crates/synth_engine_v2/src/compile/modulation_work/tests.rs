@@ -14,7 +14,7 @@ use crate::{
         Amplitude, EventCount, HeldNoteCount, Hertz, NormalizedValue, PhaseOffset, Seconds,
         VoiceCount,
     },
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
     time::{FrameCount, PlanPosition},
     tuning::PreparedTuning,
 };

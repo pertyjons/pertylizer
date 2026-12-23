@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     compile::{lookup_original, post_lowering_tests},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 fn analyzed(ir: &GraphIr) -> (Validated, crate::latency::PathLatencies) {
     let profile = post_lowering_tests::profile();

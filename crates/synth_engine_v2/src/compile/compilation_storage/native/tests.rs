@@ -7,7 +7,7 @@ use crate::{
     },
     ir::{ExecutionScope, IrStorageEntries},
     quantities::VoiceCount,
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 fn shape(ir: &GraphIr) -> NativeCompilationStorageShape {
     let e = IrStorageEntries::new;

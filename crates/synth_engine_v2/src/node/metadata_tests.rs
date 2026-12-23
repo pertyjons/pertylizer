@@ -15,7 +15,7 @@ fn every_native_descriptor_and_inserted_operation_preserves_parent_values_withou
             (Some(new), Some(old)) => {
                 compare(new.clone(), &old);
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| {
+                    crate::tests::render_allocation::count_allocs(|| {
                         let copy = new.clone();
                         assert_eq!(copy.ports.iter().count(), old.ports.len());
                         assert_eq!(copy.controls.iter().count(), old.controls.len());
@@ -31,7 +31,7 @@ fn every_native_descriptor_and_inserted_operation_preserves_parent_values_withou
             let old = metadata_original::ports_original(kind, stream);
             assert_eq!(ports(kind, stream), old);
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     let values = port_specs(kind, stream);
                     assert!(values.into_iter().eq(old.iter().copied()));
                 }),
@@ -56,7 +56,7 @@ fn every_native_descriptor_and_inserted_operation_preserves_parent_values_withou
         compare(new, &old);
     }
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             let _copy = copy_descriptor();
             let _sum = accumulate_descriptor();
             let _line = latency_descriptor();

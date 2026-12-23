@@ -120,7 +120,7 @@ fn resolver_checks_plan_map_zone_and_pcm_owner_before_returning_a_zone() {
             .resolve_zone(map, first)
             .is_none()
     );
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         assert!(resources.resolve_zone(map, first).is_some());
         assert!(resources.resolve_zone(map, second).is_some());
         assert!(resources.resolve_zone(map, bad_cursor).is_none());
@@ -149,7 +149,7 @@ fn the_same_fixed_player_reads_either_zone_without_allocating() {
         };
         *cursor = selected;
         let mut output = [0.0; QUANTUM_FRAMES as usize];
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             kernels::sampler(
                 &prepared,
                 &mut state,
@@ -188,7 +188,7 @@ fn the_same_fixed_player_reads_either_zone_without_allocating() {
             kernels::ControlIndex::RESET,
             ParameterValue::ZERO,
         )];
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             kernels::sampler(
                 &prepared,
                 &mut state,
@@ -256,7 +256,7 @@ fn unavailable_resources_silence_output_without_consuming_controls_or_changing_s
     for (resources, samples) in cases {
         let mut actual = state;
         let mut output = [1.0; QUANTUM_FRAMES as usize];
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             kernels::sampler(
                 &prepared,
                 &mut actual,
@@ -337,5 +337,4 @@ fn additional_layout_subtracts_only_its_own_legacy_sample_address() {
     }
 }
 
-#[path = "context_matrix.rs"]
 mod context_matrix;

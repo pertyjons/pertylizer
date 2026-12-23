@@ -3,8 +3,8 @@ use crate::{
     compile::{RenderConfig, compile, resource_original as counters},
     profile::HostProfile,
     quantities::{ChannelLayout, MidiNote, NormalizedValue},
-    render_allocation::measure_allocations,
     sample::{PlaybackRegion, SampleFrame, SampleRef, SampleZone},
+    tests::render_allocation::measure_allocations,
 };
 const ANALYSIS_ROLES: [&str; 13] = [
     "resource identities",

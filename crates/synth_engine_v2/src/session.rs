@@ -190,5 +190,4 @@ impl SessionScheduler {
 }
 
 #[cfg(test)]
-#[path = "tests/session.rs"]
 mod tests;

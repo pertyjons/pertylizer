@@ -106,7 +106,7 @@ fn profile(minimum: u32, maximum: u32) -> HostProfile {
 }
 #[test]
 fn zero_group_and_grant_refuse_before_allocating_or_entering_an_ir() {
-    let count = crate::render_allocation::count_allocs(|| {
+    let count = crate::tests::render_allocation::count_allocs(|| {
         assert_eq!(
             VoiceGroup::new(instrument(1), VoiceCount::NONE),
             Err(VoiceGroupError::ZeroMaximum {
@@ -303,7 +303,7 @@ fn malformed_groups_and_producer_partitions_never_validate() {
         let ir = graph(d);
         let mut observed = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| observed = Some(validate(&ir))),
+            crate::tests::render_allocation::count_allocs(|| observed = Some(validate(&ir))),
             0
         );
         assert_eq!(observed.unwrap(), Err(expected));
@@ -365,7 +365,7 @@ fn declaration_quote_covers_actual_reserved_array_construction_and_retention() {
         )
         .unwrap();
         let (mut groups, mut grants) = (Vec::new(), Vec::new());
-        let info = crate::render_allocation::measure_allocations(|| {
+        let info = crate::tests::render_allocation::measure_allocations(|| {
             groups.try_reserve_exact(group_count).unwrap();
             grants.try_reserve_exact(grant_count).unwrap();
             assert_eq!(groups.capacity(), group_count);
@@ -680,7 +680,7 @@ fn grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_f
         for chunk in out.chunks_mut(128 * 2) {
             let chunk_frames = chunk.len() / 2;
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     owner
                         .render(
                             AudioBlockMut::new(chunk, chunk_frames, ChannelLayout::Stereo).unwrap(),

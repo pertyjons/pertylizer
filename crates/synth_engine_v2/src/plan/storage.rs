@@ -74,50 +74,7 @@ impl CompiledPlan {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn grouped_plan_view_charges_full_grants_and_step_boxes_without_allocating() {
-        for plan in [
-            crate::identity::grouped_plan_for_tests(),
-            crate::identity::grouped_mixed_groups_plan(),
-        ] {
-            let mut held = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
-                held = Some(std::sync::Arc::new(plan.clone()))
-            });
-            let held = held.unwrap();
-            let mut bytes = None;
-            assert_eq!(
-                crate::render_allocation::count_allocs(
-                    || bytes = Some(held.retained_view_backing_bytes().unwrap())
-                ),
-                0
-            );
-            assert_eq!(
-                i128::from(measured.bytes_current),
-                i128::from(bytes.unwrap().get())
-            );
-        }
-    }
-}
+mod tests;
 
 #[cfg(test)]
-mod capacity_tests {
-    #[test]
-    fn retained_view_counts_spare_capacity_in_grant_table() {
-        let mut plan = crate::identity::grouped_mixed_groups_plan();
-        let before = plan.retained_view_backing_bytes().unwrap();
-        let additional = plan.voice_group_grants.capacity() + 7;
-        let measured = crate::render_allocation::measure_allocations(|| {
-            plan.voice_group_grants
-                .try_reserve_exact(additional)
-                .unwrap()
-        });
-        let after = plan.retained_view_backing_bytes().unwrap();
-        assert_eq!(
-            i128::from(measured.bytes_current),
-            i128::from(after.get()) - i128::from(before.get())
-        );
-        assert!(plan.voice_group_grants.capacity() > plan.voice_group_grants.len());
-    }
-}
+mod capacity_tests;

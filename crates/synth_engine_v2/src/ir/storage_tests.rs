@@ -236,7 +236,7 @@ fn every_nonempty_workspace_reservation_refuses_and_destroys_partial_owners() {
     };
     for after in 0..9 {
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert!(matches!(
                     storage::faults::after(after, || storage::Workspace::new(q)),
                     Err(IrStorageError::Allocation(_))
@@ -257,7 +257,7 @@ fn every_nonempty_workspace_reservation_refuses_and_destroys_partial_owners() {
     };
     for after in 0..7 {
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert!(matches!(
                     storage::faults::after(after, || GraphIr::builder_with_storage(q)),
                     Err(IrStorageError::Allocation(_))
@@ -269,7 +269,7 @@ fn every_nonempty_workspace_reservation_refuses_and_destroys_partial_owners() {
     for after in 0..9 {
         let builder = GraphIr::builder_with_storage(q).unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert!(matches!(
                     storage::faults::after(after, || builder.build()),
                     Err(IrError::Storage(IrStorageError::Allocation(_)))
@@ -334,14 +334,14 @@ fn real_reservation_guard_rejects_excess_nonempty_allocator_and_full_results() {
         Err(IrStorageError::Allocation("allocation"))
     ));
     assert_eq!(
-        crate::render_allocation::count_allocs(|| assert!(matches!(
+        crate::tests::render_allocation::count_allocs(|| assert!(matches!(
             storage::reserve_with::<u64>(1, "excess", |out, n| out.try_reserve_exact(n + 1)),
             Err(IrStorageError::Capacity("excess"))
         ))),
         2
     );
     assert_eq!(
-        crate::render_allocation::count_allocs(|| assert!(matches!(
+        crate::tests::render_allocation::count_allocs(|| assert!(matches!(
             storage::reserve_with::<u64>(1, "nonempty", |out, n| {
                 out.try_reserve_exact(n)?;
                 out.push(7);
@@ -354,7 +354,7 @@ fn real_reservation_guard_rejects_excess_nonempty_allocator_and_full_results() {
     let mut out = storage::reserve(1, "fill").unwrap();
     storage::push(&mut out, 1u64, "fill").unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| assert_eq!(
+        crate::tests::render_allocation::count_allocs(|| assert_eq!(
             storage::push(&mut out, 2, "fill"),
             Err(IrStorageError::Capacity("fill"))
         )),

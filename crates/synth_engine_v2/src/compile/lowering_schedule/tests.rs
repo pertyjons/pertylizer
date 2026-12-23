@@ -7,7 +7,7 @@ use crate::{
     },
     ir::{LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit, parameters},
     quantities::{Amplitude, Hertz, PhaseOffset},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 pub(crate) fn feedback() -> GraphIr {
     let mut b = GraphIr::builder().declaring(PlanDeclarations {

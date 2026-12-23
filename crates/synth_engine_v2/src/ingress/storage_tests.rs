@@ -47,14 +47,14 @@ fn quoted_ingress_matches_frozen_initial_state_and_physical_five_buffer_storage(
         let (_control, renderer) = open(plan.clone());
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || quote = Some(IngressStorageQuote::for_plan(&profile, &plan, producer).unwrap())
             ),
             0
         );
         let quote = quote.unwrap();
         let mut result = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             result = Some(
                 faults::after(PreparationStage::Ingress, 5, || {
                     PerformanceIngress::prepare_with_id(
@@ -114,7 +114,7 @@ fn every_ingress_allocation_refusal_consumes_no_id_and_preserves_live_control_re
     for after in 0..5 {
         let mut issued = 0;
         let mut result = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             result = Some(faults::after(PreparationStage::Ingress, after, || {
                 PerformanceIngress::prepare_with_id(
                     &profile,
@@ -179,7 +179,7 @@ fn exhausted_issuer_runs_only_after_buffers_and_frees_them_all() {
     let (_control, renderer) = open(plan.clone());
     let counter = std::sync::atomic::AtomicU64::new(u64::MAX);
     let mut result = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         result = Some(PerformanceIngress::prepare_with_id(
             &profile,
             &plan,
@@ -214,7 +214,7 @@ fn unchanged_semantic_checks_precede_storage_and_identity_and_match_original_fir
         let mut calls = 0;
         let mut result = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| result =
+            crate::tests::render_allocation::count_allocs(|| result =
                 Some(faults::after(PreparationStage::Ingress, 0, || {
                     PerformanceIngress::prepare_with_id(
                         &profile,
@@ -247,7 +247,7 @@ fn unchanged_semantic_checks_precede_storage_and_identity_and_match_original_fir
 #[test]
 fn static_ingress_shapes_reject_layout_overflow_without_any_allocation_or_identity() {
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             let entry = PreparationEntries::new;
             for (d, s, h) in [(usize::MAX, 0, 0), (0, usize::MAX, 0), (0, 0, usize::MAX)] {
                 assert_eq!(
@@ -294,7 +294,7 @@ fn actual_capacity_fee_tracks_each_buffer_even_when_its_logical_length_is_unchan
             PerformanceIngress::prepare(&profile, &plan, ProducerId::new(0), &renderer).unwrap();
         let before = store.retained_backing_bytes().unwrap();
         let logical_before = snapshot(&store);
-        let measured = crate::render_allocation::measure_allocations(|| match buffer {
+        let measured = crate::tests::render_allocation::measure_allocations(|| match buffer {
             0 => store.entries.try_reserve_exact(1).unwrap(),
             1 => store.pending.try_reserve_exact(1).unwrap(),
             2 => store.delayed_expressions.try_reserve_exact(1).unwrap(),

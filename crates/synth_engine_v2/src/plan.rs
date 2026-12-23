@@ -3032,7 +3032,6 @@ mod sampler_storage_tests;
 mod sampler_hot;
 
 #[cfg(test)]
-#[path = "plan/producer_proof_tests.rs"]
 mod producer_proof_tests;
 
 #[cfg(test)]

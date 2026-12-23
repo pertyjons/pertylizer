@@ -494,7 +494,7 @@ fn direct_selected_sampler_survives_live_handoff_and_owns_retired_pcm_until_cold
     let mut faded = pcm;
     let mut retired = None;
     let mut outcome = None;
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         live.render(
             AudioBlockMut::new(&mut pcm, QUANTUM_FRAMES as usize, ChannelLayout::Mono).unwrap(),
         )

@@ -41,8 +41,8 @@ use super::{
 use crate::{
     quantities::{ChannelLayout, EventCount, Velocity},
     render::AudioBlockMut,
-    render_allocation::count_allocs,
     schedule::PlanEvent,
+    tests::render_allocation::count_allocs,
     time::{PlanPosition, QUANTUM_FRAMES, SampleTime},
     transport::ActivationSequence,
 };
@@ -1257,5 +1257,4 @@ fn reset_release_queue_peak_is_retained_after_the_discarded_quantum_drains_it() 
     assert_eq!(joined.custody(), MixedTransferCustody::Complete);
 }
 
-#[path = "running_tests.rs"]
 mod running_tests;

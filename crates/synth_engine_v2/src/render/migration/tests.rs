@@ -138,7 +138,7 @@ fn render(audio: &mut SessionAudio, frames: usize, partition: &[usize]) -> Vec<u
         )
         .unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| audio.render(block).unwrap()),
+            crate::tests::render_allocation::count_allocs(|| audio.render(block).unwrap()),
             0
         );
         index += 1;
@@ -198,7 +198,7 @@ fn run(hz: f32, policy: Option<bool>, partition: &[usize]) -> Vec<u32> {
     if let Some(candidate) = candidate {
         let mut returned = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 returned = Some(audio.install_replacement(candidate).unwrap());
             }),
             0
@@ -587,7 +587,7 @@ fn an_override_layer_follows_its_stable_parameter_after_rows_move() {
     );
     let migration = PreparedGlobalMigration::prepare(old.plan(), new.plan(), budget()).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| migration
+        crate::tests::render_allocation::count_allocs(|| migration
             .transfer_into(&mut old, &mut new)
             .unwrap()),
         0
@@ -748,7 +748,7 @@ fn authored_non_voice_scopes_preserve_state_and_history_after_slots_move() {
         let expected = old.history.clone();
         let pointers: Vec<_> = old.history.iter().map(|buffer| buffer.as_ptr()).collect();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| mapping
+            crate::tests::render_allocation::count_allocs(|| mapping
                 .transfer_into(&mut old, &mut new)
                 .unwrap()),
             0
@@ -828,7 +828,7 @@ fn duplicate_source_or_destination_refuses_before_any_history_owner_moves() {
         let parameters = new.parameter_slots.clone();
         let mut result = Ok(());
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || result = map.transfer_into(&mut old, &mut new)
             ),
             0
@@ -974,7 +974,7 @@ fn voice_amplifier_level_and_voice_output_dither_migrate_across_slot_relocation(
 
     let migration = PreparedGlobalMigration::prepare(old.plan(), new.plan(), budget()).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| migration
+        crate::tests::render_allocation::count_allocs(|| migration
             .transfer_into(&mut old, &mut new)
             .unwrap()),
         0
@@ -995,7 +995,7 @@ fn voice_amplifier_level_and_voice_output_dither_migrate_across_slot_relocation(
     let migration_toggle =
         PreparedGlobalMigration::prepare(old.plan(), toggled.plan(), budget()).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| migration_toggle
+        crate::tests::render_allocation::count_allocs(|| migration_toggle
             .transfer_into(&mut old, &mut toggled)
             .unwrap()),
         0
@@ -1009,7 +1009,7 @@ fn voice_amplifier_level_and_voice_output_dither_migrate_across_slot_relocation(
     let migration_clean =
         PreparedGlobalMigration::prepare(old_clean.plan(), new_clean.plan(), budget()).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| migration_clean
+        crate::tests::render_allocation::count_allocs(|| migration_clean
             .transfer_into(&mut old_clean, &mut new_clean)
             .unwrap()),
         0
@@ -1163,7 +1163,7 @@ fn lfo_random_and_tempo_sync_state_migrates_across_slot_relocation() {
     );
     let migration = PreparedGlobalMigration::prepare(old.plan(), new.plan(), budget()).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| migration
+        crate::tests::render_allocation::count_allocs(|| migration
             .transfer_into(&mut old, &mut new)
             .unwrap()),
         0
@@ -1183,7 +1183,7 @@ fn lfo_random_and_tempo_sync_state_migrates_across_slot_relocation() {
         let initial = changed.node_states[new_slot.index()];
         let map = PreparedGlobalMigration::prepare(old.plan(), changed.plan(), budget()).unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| map
+            crate::tests::render_allocation::count_allocs(|| map
                 .transfer_into(&mut old, &mut changed)
                 .unwrap()),
             0

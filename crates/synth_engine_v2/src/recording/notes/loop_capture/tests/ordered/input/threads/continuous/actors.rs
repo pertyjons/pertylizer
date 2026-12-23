@@ -111,7 +111,7 @@ impl AudioActor {
                 // Capture/admit one bounded prefix. New worker pushes after this cut
                 // stay queued until the next period, including across short partitions.
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| callback.admit()),
+                    crate::tests::render_allocation::count_allocs(|| callback.admit()),
                     0
                 );
                 cut.send(()).unwrap(); // Fixture coordination, outside callback work.
@@ -120,7 +120,7 @@ impl AudioActor {
                 let mut calls = 0;
                 let mut closed = false;
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| {
+                    crate::tests::render_allocation::count_allocs(|| {
                         while offset < PERIOD {
                             let count = partitions[part % partitions.len()].min(PERIOD - offset);
                             closed |= callback

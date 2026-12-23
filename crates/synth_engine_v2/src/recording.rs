@@ -417,5 +417,4 @@ impl<T: Copy> CaptureResult<'_, T> {
 }
 
 #[cfg(test)]
-#[path = "recording/tests.rs"]
 mod tests;

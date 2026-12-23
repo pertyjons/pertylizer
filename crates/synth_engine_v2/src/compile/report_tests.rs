@@ -4,8 +4,8 @@ use crate::{
     ir::{ExecutionScope, SignalDomain},
     latency::{CompensationPolicy, LatencyStorageShape},
     quantities::{Amplitude, CostRatio, CutoffFrequency, Resonance, SampleRate},
-    render_allocation::measure_allocations,
     report::{LatencyAccounting, LatencyContributor, ReportStorageQuote},
+    tests::render_allocation::measure_allocations,
 };
 fn profile(layout: ChannelLayout, hz: f32, advisory: bool) -> HostProfile {
     let p =

@@ -198,7 +198,7 @@ fn render_partitioned(audio: &mut MixedOneShotAudio, pattern: &[usize], frames: 
         index += 1;
         let block = AudioBlockMut::new(&mut samples[start..start + len], len, ChannelLayout::Mono)
             .expect("mono block");
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             audio.render_private(block).expect("private render");
         });
         assert_eq!(allocations, 0, "callback allocated or deallocated");

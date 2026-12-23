@@ -367,7 +367,7 @@ fn all_fifteen_reservations_release_backing_and_typed_failure_keeps_compiler_rep
     same(&ir, ChannelLayout::Mono);
     assert!(validate(&ir, ChannelLayout::Mono).is_ok());
     for after in 0..15 {
-        let events = crate::render_allocation::count_allocs(|| {
+        let events = crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 storage::faults::after(after, || validate(&ir, ChannelLayout::Mono)),
                 Err(CompileError::ValidationStorage(
@@ -377,7 +377,7 @@ fn all_fifteen_reservations_release_backing_and_typed_failure_keeps_compiler_rep
         });
         assert_eq!(events, u64::try_from(after * 2).unwrap(), "failure {after}");
     }
-    let events = crate::render_allocation::count_allocs(|| {
+    let events = crate::tests::render_allocation::count_allocs(|| {
         let _validated = storage::faults::after(15, || validate(&ir, ChannelLayout::Mono)).unwrap();
     });
     assert_eq!(events, 30);
@@ -402,7 +402,7 @@ fn all_fifteen_reservations_release_backing_and_typed_failure_keeps_compiler_rep
 fn quote_and_fixed_array_guards_are_nonallocating_and_do_not_accept_wrong_grants() {
     let ir = rich();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             let _quote = ValidationStorageQuote::for_graph(&ir).unwrap();
         }),
         0
@@ -415,7 +415,7 @@ fn quote_and_fixed_array_guards_are_nonallocating_and_do_not_accept_wrong_grants
         .is_err()
     );
     for nonempty in [false, true] {
-        let events = crate::render_allocation::count_allocs(|| {
+        let events = crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 storage::reserve_with::<u64>(1, "grant", |out, n| {
                     out.try_reserve_exact(n + 1)?;
@@ -432,7 +432,7 @@ fn quote_and_fixed_array_guards_are_nonallocating_and_do_not_accept_wrong_grants
     let mut full = storage::reserve(1, "full").unwrap();
     storage::push(&mut full, 1_u64, "full").unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 storage::push(&mut full, 2, "full"),
                 Err(ValidationStorageError::Capacity("full"))

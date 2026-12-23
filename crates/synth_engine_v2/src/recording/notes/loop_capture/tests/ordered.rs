@@ -97,7 +97,7 @@ fn audio(owner: &mut LoopRecordingSession, total: usize, partitions: &[usize]) -
     let mut offset = 0;
     let mut partition = 0;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             while offset < total {
                 let count = partitions[partition % partitions.len()].min(total - offset);
                 owner
@@ -286,7 +286,7 @@ fn stalled_source_cannot_delay_stop_and_can_finish_without_another_callback() {
     let clock = owner.acknowledged();
     queue_fence(&mut owner, sources[1], 512);
     assert_eq!(
-        crate::render_allocation::count_allocs(|| owner.drain_stopped_sources().unwrap()),
+        crate::tests::render_allocation::count_allocs(|| owner.drain_stopped_sources().unwrap()),
         0
     );
     owner.finalize().unwrap();
@@ -361,7 +361,7 @@ fn loss_keeps_identified_outcomes_and_freezes_capture_without_another_callback()
         let acknowledged = owner.acknowledged();
         assert_eq!(acknowledged.clock, SampleTime::new(128));
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 if via_source {
                     owner.source_lost(sources[0]).unwrap();
                 } else {
@@ -506,7 +506,7 @@ fn output_refusal_preserves_commands_and_terminal_fault_retains_results() {
     let before_fault = owner.acknowledged();
     let mut oversized = [9.0; 2049];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(
                 owner
                     .render(AudioBlockMut::new(&mut oversized, 2049, ChannelLayout::Mono).unwrap())

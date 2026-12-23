@@ -8,8 +8,8 @@ use crate::{
     },
     profile::HostProfile,
     quantities::{Amplitude, HeldNoteCount, Hertz, NormalizedValue, Seconds, VoiceCount},
-    render_allocation::measure_allocations,
     schedule::{CompiledPayload, PlanEvent},
+    tests::render_allocation::measure_allocations,
     time::PlanPosition,
 };
 use std::{collections::BTreeSet, sync::Arc};

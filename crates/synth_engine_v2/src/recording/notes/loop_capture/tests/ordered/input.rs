@@ -131,7 +131,7 @@ fn transport(owner: &mut InputCaptureSession, stop: u64) {
 fn render_input(owner: &mut InputCaptureSession, total: usize, partitions: &[usize]) -> Vec<f32> {
     let mut samples = vec![9.0; total];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             let mut offset = 0;
             let mut index = 0;
             while offset < total {
@@ -376,7 +376,9 @@ fn input_loss_without_final_callback_retains_take_and_reconnect_stays_ready() {
     let _audio = render_input(&mut owner, 192, &[192]);
     let before = owner.acknowledged();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| owner.device_lost(generations[0]).unwrap()),
+        crate::tests::render_allocation::count_allocs(|| owner
+            .device_lost(generations[0])
+            .unwrap()),
         0
     );
     assert!(owner.finalize().is_err());
@@ -455,7 +457,7 @@ fn protected_input_storage_keeps_accepted_cells_first_refusal_and_silences_next_
         input: Midi1Input::from_bytes([0x90, 62, 1]).unwrap(),
     };
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 owner.offer_message(
                     generations[0],
@@ -839,7 +841,7 @@ fn input_callback_first_use_mapping_and_receipt_collection_allocate_and_free_not
     let (mut owner, generations) = linked(8, 32);
     let note = Midi1Input::from_bytes([0x90, 60, 100]).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             let _id = owner
                 .offer_message(generations[0], tick(0, 10), SampleTime::new(20), note)
                 .unwrap();
@@ -852,7 +854,7 @@ fn input_callback_first_use_mapping_and_receipt_collection_allocate_and_free_not
     let _audio = render_input(&mut owner, 192, &[192]);
     assert!(owner.finalize().is_err());
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             for generation in generations {
                 while owner.collect_input(generation).unwrap().is_some() {}
             }
@@ -872,7 +874,7 @@ fn late_input_after_sealing_keeps_quality_custody_until_source_retirement() {
     let prior_quality = owner.result().unwrap().quality();
     let note = Midi1Input::from_bytes([0x90, 60, 100]).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(
                 owner
                     .offer_message(generations[0], tick(0, 20), SampleTime::new(200), note)
@@ -964,7 +966,7 @@ fn uncertain_input_after_sealing_cannot_leave_an_unqualified_complete_take() {
         let prior_quality = owner.result().unwrap().quality();
         let note = Midi1Input::from_bytes([0x90, 60, 100]).unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert!(
                     matches!(owner.offer_message(generation,InputTick::new(tick),SampleTime::new(200),note),
                 Err(InputCaptureError::Input(error)) if error == refusal)

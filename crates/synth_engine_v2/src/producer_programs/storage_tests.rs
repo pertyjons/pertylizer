@@ -7,7 +7,7 @@ use crate::{
     },
     ir::{NodeId, RuntimeParameterEntry, RuntimeProgramId, parameters},
     quantities::ParameterValue,
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
     time::FrameCount,
 };
 fn program(

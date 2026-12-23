@@ -4072,7 +4072,10 @@ fn no_file_loading_reaches_v2() {
                 .replace('\\', "/");
             // Test sources are the exception, and they have to be: the survey that establishes
             // `P04-R002` loads every pinned corpus project from disk.
-            if relative.contains("/tests/") || relative.ends_with("tests.rs") {
+            if relative.contains("/tests/")
+                || relative.contains("_tests/")
+                || relative.ends_with("tests.rs")
+            {
                 continue;
             }
             scanned += 1;

@@ -3,7 +3,7 @@ use crate::{
     compile::storage::{PreparationStage, PreparationStorageError, faults},
     ir::{ExecutionScope, NoteProducerDeclaration, SignalDomain},
     quantities::{Amplitude, Hertz, VoiceCount},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 fn summed(voice: bool) -> GraphIr {
     let mut builder = GraphIr::builder();

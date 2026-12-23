@@ -14,7 +14,7 @@ use crate::{
     plan::CompiledPlan,
     quantities::{Amplitude, ChannelLayout, RecordCount, SampleRate},
     render::AudioBlockMut,
-    render_allocation::count_allocs,
+    tests::render_allocation::count_allocs,
 };
 
 const TAP: NodeId = NodeId::new(8);

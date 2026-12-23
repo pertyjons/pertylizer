@@ -48,14 +48,14 @@ fn partition_quote_is_pure_and_covers_actual_construction_and_full_view_getter()
     let plan = crate::identity::grouped_mixed_groups_plan();
     let mut quote = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             quote = Some(MixedPartitionStorageQuote::for_plan(&plan).unwrap());
         }),
         0
     );
     let quote = quote.unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(
                 MixedPartitionStorageQuote::for_shape(
                     crate::compile::storage::PreparationEntries::new(usize::MAX),
@@ -68,7 +68,7 @@ fn partition_quote_is_pure_and_covers_actual_construction_and_full_view_getter()
         0
     );
     let mut held = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         held = Some(Arc::new(
             build_partition(
                 &plan,
@@ -107,7 +107,7 @@ fn every_partition_array_allocation_failure_releases_new_backing() {
     let plan = crate::identity::grouped_mixed_groups_plan();
     let before = plan.clone();
     let mut held = None;
-    let baseline = crate::render_allocation::measure_allocations(|| {
+    let baseline = crate::tests::render_allocation::measure_allocations(|| {
         held = Some(
             build_partition(
                 &plan,
@@ -122,7 +122,7 @@ fn every_partition_array_allocation_failure_releases_new_backing() {
     assert_eq!(baseline.count_total, 12);
     drop(held);
     for after in 0..usize::try_from(baseline.count_total).unwrap() {
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             let result = crate::compile::storage::faults::after(
                 crate::compile::storage::PreparationStage::MixedTargetBinding,
                 after,

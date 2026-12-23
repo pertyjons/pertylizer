@@ -177,5 +177,4 @@ impl StampSource for PlacedInputEvent {
 }
 
 #[cfg(test)]
-#[path = "input_placement_original.rs"]
 mod placement_original;

@@ -130,7 +130,7 @@ fn audio_raw_take_and_receipts_are_partition_invariant_without_callback_allocati
         host.start(generation).unwrap();
         let mut output = [9.0; 320];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| render(
+            crate::tests::render_allocation::count_allocs(|| render(
                 &mut host,
                 generation,
                 &mut output,

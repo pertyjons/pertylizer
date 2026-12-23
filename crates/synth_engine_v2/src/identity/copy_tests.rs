@@ -51,14 +51,14 @@ fn working_copies_preserve_complete_parent_state_with_exact_additional_backing()
         let capacities = (source.slots.capacity(), source.ranges.capacity());
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 quote = Some(source.working_copy_backing_bound().unwrap());
             }),
             0
         );
         let mut copied = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 copied = Some(source.working_copy().unwrap());
             }),
             u64::from(!source.slots.is_empty()) + u64::from(!source.ranges.is_empty())
@@ -87,7 +87,7 @@ fn failed_working_copy_releases_partial_storage_and_preserves_live_obligations()
             usize::from(!source.slots.is_empty()) + usize::from(!source.ranges.is_empty());
         for after in 0..allocations {
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     assert!(matches!(
                         storage::faults::after(after, || source.working_copy()),
                         Err(IdentityStorageError::Allocation(_))
@@ -154,7 +154,7 @@ fn split_counts_inherited_capacity_and_returns_original_on_storage_refusal() {
     let retained = storage::add(storage::bytes::<Slot>(source_capacity).unwrap(), extra).unwrap();
     let mut refused = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             refused = Some(storage::faults::after(0, || source.split_fresh_two()).unwrap_err());
         }),
         0
@@ -170,7 +170,7 @@ fn split_counts_inherited_capacity_and_returns_original_on_storage_refusal() {
     let mut parts = None;
     // One new suffix allocation and destruction of the old span array.
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             parts = Some(source.split_fresh_two().unwrap());
         }),
         2
@@ -238,7 +238,7 @@ fn invalid_split_geometry_and_freshness_match_parent_before_reservation() {
         let old = copy_original::split(copy_original::copy(&source)).unwrap_err();
         let mut refused = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 refused = Some(storage::faults::after(0, || source.split_fresh_two()).unwrap_err());
             }),
             0

@@ -76,7 +76,7 @@ fn extreme_compiled_pitch_wraps_and_recovers_without_allocating() {
         for chunk in output.chunks_mut(BLOCK) {
             let count = chunk.len();
             let block = AudioBlockMut::new(chunk, count, ChannelLayout::Mono).unwrap();
-            let allocations = crate::render_allocation::count_allocs(|| {
+            let allocations = crate::tests::render_allocation::count_allocs(|| {
                 scheduler
                     .render(&mut renderer, &mut arbiter, block)
                     .unwrap();

@@ -1031,7 +1031,7 @@ returns `Full` with none outstanding; another audio service and collection
 leave it selected ahead of its lift. The serial session delivers receipts for
 all six messages and completes capture. This falsifies a capacity rule that
 splits only onsets after a quiescent `Full`.
-The [private bridge fixture](../../../crates/synth_engine_v2/src/stream/mixed/stage_bend_tests.rs)
+The [private bridge fixture](../../../crates/synth_engine_v2/src/stream/mixed/stage_tests/bend.rs)
 now gives that down a selected-head sound-path split without a mixed command.
 A source/channel/raw latch consumes staged repeats and its protected lift;
 another source's same-channel pedal remains independent. Teardown names the

@@ -31,7 +31,6 @@
 //! released note.
 
 mod groups;
-#[path = "identity/storage.rs"]
 mod storage;
 pub use groups::IdentityGroupStorageQuote;
 pub use storage::{
@@ -508,7 +507,6 @@ pub struct LiveNotes {
     pub(super) ranges: Vec<Range>,
 }
 
-#[path = "identity/table.rs"]
 mod table;
 
 /// The audio-thread half: resolving and releasing.
@@ -517,25 +515,19 @@ mod table;
 /// mixed hot/preparation file — `table.rs` allocates in its constructor, so the two cannot
 /// share one. Minting stays there: `HOST-INV-009` puts the atomic slot-hold-identity
 /// acquisition at the live boundary, which is off the audio thread.
-#[path = "identity/hot.rs"]
 mod hot;
 
 #[cfg(test)]
-#[path = "tests/identity.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "identity/storage_original.rs"]
 mod storage_original;
 #[cfg(test)]
-#[path = "identity/storage_tests.rs"]
 mod storage_tests;
 
 #[cfg(test)]
-#[path = "identity/copy_original.rs"]
 mod copy_original;
 #[cfg(test)]
-#[path = "identity/copy_tests.rs"]
 mod copy_tests;
 
 #[cfg(test)]

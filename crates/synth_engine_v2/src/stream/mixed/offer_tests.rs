@@ -101,7 +101,7 @@ fn offer(
     offer: MixedCandidateOffer,
 ) -> Result<(), (MixedOfferRefused, MixedCandidateOffer)> {
     let mut result = None;
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         result = Some(audio.offer_candidate(offer));
     });
     assert_eq!(allocations, 0, "the offer allocated or deallocated");
@@ -110,7 +110,7 @@ fn offer(
 
 fn take_retired(audio: &mut MixedOneShotAudio) -> Option<MixedRetiredOffer> {
     let mut retired = None;
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         retired = Some(audio.take_retired_offer());
     });
     assert_eq!(
@@ -136,7 +136,7 @@ fn render_owner(audio: &mut MixedOneShotAudio, partition: &[usize], frames: usiz
             ChannelLayout::Mono,
         )
         .expect("mono block");
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             audio.render_private(output).expect("private render");
         });
         assert_eq!(allocations, 0, "callback allocated or deallocated");

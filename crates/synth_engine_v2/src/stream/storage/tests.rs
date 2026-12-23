@@ -83,7 +83,7 @@ fn activation_storage_matches_complete_parent_for_history_loops_and_policies() {
                         )
                         .unwrap();
                         assert_eq!(
-                            crate::render_allocation::count_allocs(|| {
+                            crate::tests::render_allocation::count_allocs(|| {
                                 let _quote = TransportActivationStorageQuote::for_plan(
                                     current.plan(),
                                     ScheduleEventCount::new(stream.events().len()),
@@ -93,7 +93,7 @@ fn activation_storage_matches_complete_parent_for_history_loops_and_policies() {
                             0
                         );
                         let mut result = None;
-                        let info = crate::render_allocation::measure_allocations(|| {
+                        let info = crate::tests::render_allocation::measure_allocations(|| {
                             result = Some(current.plan_activation(&stream, request));
                         });
                         assert!(info.bytes_max <= quote.construction_backing_bound().get());
@@ -137,7 +137,7 @@ fn activation_storage_refusals_preserve_source_and_drop_every_partial_buffer() {
         loop_interval: None,
     };
     let mut successful = fork(&source);
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         let _candidate = successful.plan_activation(&stream, request).unwrap();
     });
     let mut refusals = 0;
@@ -146,7 +146,7 @@ fn activation_storage_refusals_preserve_source_and_drop_every_partial_buffer() {
         let mut current = fork(&source);
         let before = format!("{current:?}");
         let mut result = None;
-        let info = crate::render_allocation::measure_allocations(|| {
+        let info = crate::tests::render_allocation::measure_allocations(|| {
             result = Some(arrays::faults::after(rank, || {
                 current.plan_activation(&stream, request)
             }));
@@ -175,7 +175,7 @@ fn activation_storage_refusals_preserve_source_and_drop_every_partial_buffer() {
     }
     assert!(succeeded);
     assert!(refusals > 0);
-    let info = crate::render_allocation::measure_allocations(|| {
+    let info = crate::tests::render_allocation::measure_allocations(|| {
         assert!(matches!(
             TransportActivationStorageQuote::for_plan(
                 source.plan(),
@@ -227,7 +227,7 @@ fn ordinary_events_do_not_reserve_crossing_expansion_and_logical_mode_uses_its_o
         let mut current = fork(&source);
         let mut original = fork(&source);
         let mut result = None;
-        let info = crate::render_allocation::measure_allocations(|| {
+        let info = crate::tests::render_allocation::measure_allocations(|| {
             result = Some(current.plan_activation_crossing(
                 &stream,
                 request,

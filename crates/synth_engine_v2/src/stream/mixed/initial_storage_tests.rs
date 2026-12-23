@@ -215,14 +215,14 @@ fn initial_quote_is_pure_and_bounds_actual_keyed_exact_peak_and_full_retained_ow
             + owner.audio.retained_backing_bytes().unwrap().get();
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || quote = Some(MixedInitialStorageQuote::for_owner(&owner).unwrap())
             ),
             0
         );
         let quote = quote.unwrap();
         let mut held = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             held = Some(arrays::faults::after(6, || owner.prepare_initial()).unwrap());
         });
         let prepared = held.unwrap();
@@ -248,7 +248,7 @@ fn every_initial_allocation_failure_returns_unchanged_usable_owner_and_only_refu
             let before = format!("{owner:?}");
             let quote = MixedInitialStorageQuote::for_owner(&owner).unwrap();
             let mut refused = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
+            let measured = crate::tests::render_allocation::measure_allocations(|| {
                 refused =
                     Some(arrays::faults::after(after, || owner.prepare_initial()).unwrap_err())
             });
@@ -289,7 +289,7 @@ fn bounded_placement_preserves_parent_timing_errors_for_both_input_families() {
         }
     }
     assert_eq!(
-        crate::render_allocation::count_allocs(|| assert!(
+        crate::tests::render_allocation::count_allocs(|| assert!(
             MixedInitialStorageQuote::for_shape(
                 ScheduleEventCount::new(usize::MAX),
                 HeldNoteCount::measured(2)

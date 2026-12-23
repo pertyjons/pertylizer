@@ -229,7 +229,7 @@ pub(super) fn test_reservations() {
         reserve_with::<u64>(1, "allocator", |_, _| Err(failure)),
         Err(IdentityStorageError::Allocation("allocator"))
     );
-    let events = crate::render_allocation::count_allocs(|| {
+    let events = crate::tests::render_allocation::count_allocs(|| {
         assert_eq!(
             reserve_with::<u64>(1, "grant", |out, n| out.try_reserve_exact(n + 1)),
             Err(IdentityStorageError::Capacity("grant"))

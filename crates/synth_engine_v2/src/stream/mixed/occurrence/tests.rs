@@ -250,7 +250,7 @@ fn service_without_allocation(audio: MixedOneShotAudio) -> MixedOneShotAudio {
     std::thread::spawn(move || {
         let mut audio = audio;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| audio.service_test_ingress_queue()),
+            crate::tests::render_allocation::count_allocs(|| audio.service_test_ingress_queue()),
             0,
             "live command service allocated"
         );

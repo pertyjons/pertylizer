@@ -52,7 +52,7 @@ fn a_range_miss_cannot_replay_a_stale_trigger_from_the_previous_quantum() {
     let mut output = vec![0.0; 4 * Q as usize];
     let frames = output.len();
     let block = AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap();
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         scheduler
             .render(&mut renderer, &mut arbiter, block)
             .unwrap();

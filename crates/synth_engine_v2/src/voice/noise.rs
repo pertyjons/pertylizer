@@ -123,5 +123,4 @@ impl ColorNoiseState {
 }
 
 #[cfg(test)]
-#[path = "noise_tests.rs"]
 mod tests;

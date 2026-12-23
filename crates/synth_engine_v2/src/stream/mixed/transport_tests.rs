@@ -160,7 +160,7 @@ impl Session {
             )
             .expect("mono block");
             let audio = &mut self.audio;
-            let allocations = crate::render_allocation::count_allocs(|| {
+            let allocations = crate::tests::render_allocation::count_allocs(|| {
                 audio.render_private(block).expect("private render");
             });
             assert_eq!(allocations, 0, "callback allocated or deallocated");
@@ -171,7 +171,7 @@ impl Session {
     fn stop(&mut self, at: SampleTime) -> Result<MixedStopAccepted, MixedStopRefused> {
         let mut result = None;
         let audio = &mut self.audio;
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             result = Some(audio.schedule_compiled_stop(at));
         });
         assert_eq!(allocations, 0, "scheduling a Stop allocated or deallocated");
@@ -202,7 +202,7 @@ impl Session {
             .expect("restoration count");
         let mut result = None;
         let audio = &mut self.audio;
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             result = Some(audio.offer_candidate(offer));
         });
         assert_eq!(allocations, 0, "the offer allocated or deallocated");
@@ -217,7 +217,7 @@ impl Session {
     fn collect(&mut self) -> MixedOfferReceipt {
         let mut retired = None;
         let audio = &mut self.audio;
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             retired = Some(audio.take_retired_offer());
         });
         assert_eq!(

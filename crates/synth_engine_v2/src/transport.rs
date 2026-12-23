@@ -506,5 +506,4 @@ impl Exchange {
 }
 
 #[cfg(test)]
-#[path = "tests/transport.rs"]
 mod tests;

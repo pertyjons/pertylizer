@@ -252,7 +252,7 @@ fn stage_quotes_are_pure_and_cover_physical_peaks_and_all_retained_candidate_arr
         let (control, _audio) = control(crate::identity::grouped_mixed_groups_plan(), exact);
         let mut hquote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| hquote = Some(
+            crate::tests::render_allocation::count_allocs(|| hquote = Some(
                 MixedHistoryStorageQuote::for_control(&control, PlanPosition::new(15)).unwrap()
             )),
             0
@@ -260,7 +260,7 @@ fn stage_quotes_are_pure_and_cover_physical_peaks_and_all_retained_candidate_arr
         let hquote = hquote.unwrap();
         let mut h = None;
         let measured =
-            crate::render_allocation::measure_allocations(|| h = Some(history(&control)));
+            crate::tests::render_allocation::measure_allocations(|| h = Some(history(&control)));
         assert!(measured.bytes_max <= hquote.construction_backing_bound().get());
         let h = h.unwrap();
         assert_eq!(
@@ -274,14 +274,14 @@ fn stage_quotes_are_pure_and_cover_physical_peaks_and_all_retained_candidate_arr
         let base = h.retained_backing_bytes().unwrap();
         let mut squote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || squote = Some(MixedSuffixStorageQuote::for_candidate(&control, &h).unwrap())
             ),
             0
         );
         let squote = squote.unwrap();
         let mut suffix = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             suffix = Some(arrays::faults::after(3, || control.prepare_suffix(h)).unwrap())
         });
         assert_eq!(measured.count_total, 3);
@@ -299,14 +299,14 @@ fn stage_quotes_are_pure_and_cover_physical_peaks_and_all_retained_candidate_arr
         let freed = arrays::bytes::<TimedEvent>(suffix.history.restoration.capacity()).unwrap();
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || quote = Some(MixedStampStorageQuote::for_suffix(&control, &suffix).unwrap())
             ),
             0
         );
         let quote = quote.unwrap();
         let mut stamped = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             stamped = Some(
                 arrays::faults::after(7, || {
                     control.stamp_suffix(suffix, ActivationSequence::INITIAL)
@@ -334,11 +334,12 @@ fn every_history_allocation_failure_leaves_control_unchanged_and_frees_all_new_b
     let (control, _audio) = control(crate::identity::grouped_mixed_groups_plan(), true);
     let before = format!("{control:?}");
     let mut held = None;
-    let baseline = crate::render_allocation::measure_allocations(|| held = Some(history(&control)));
+    let baseline =
+        crate::tests::render_allocation::measure_allocations(|| held = Some(history(&control)));
     drop(held);
     for after in 0..usize::try_from(baseline.count_total).unwrap() {
         let mut result = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             result = Some(arrays::faults::after(after, || {
                 control.prepare_history(SampleTime::new(64), PlanPosition::new(15))
             }))
@@ -362,7 +363,7 @@ fn every_suffix_and_stamp_allocation_failure_preserves_consumed_candidate_custod
             let before = snapshot(&h);
             let quote = MixedSuffixStorageQuote::for_candidate(&control, &h).unwrap();
             let mut result = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
+            let measured = crate::tests::render_allocation::measure_allocations(|| {
                 result = Some(
                     arrays::faults::after(after, || control.prepare_suffix(h))
                         .err()
@@ -388,7 +389,7 @@ fn every_suffix_and_stamp_allocation_failure_preserves_consumed_candidate_custod
             let before = suffix_snapshot(&suffix);
             let quote = MixedStampStorageQuote::for_suffix(&control, &suffix).unwrap();
             let mut result = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
+            let measured = crate::tests::render_allocation::measure_allocations(|| {
                 result = Some(
                     arrays::faults::after(after, || {
                         control.stamp_suffix(suffix, ActivationSequence::INITIAL)
@@ -421,7 +422,7 @@ fn every_suffix_and_stamp_allocation_failure_preserves_consumed_candidate_custod
 
 pub(super) fn assert_gate_fee(plan: &CompiledPlan) {
     let mut rows = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         rows = Some(super::super::gate_rows(plan).unwrap());
     });
     let rows = rows.unwrap();
@@ -451,7 +452,7 @@ fn pure_gate_price_matches_independently_measured_rows_and_shape_overflows_alloc
     }
     let plan = storage_controller_plan();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert_eq!(
                 MixedHistoryStorageQuote::for_plan(
                     &plan,
@@ -521,7 +522,7 @@ fn semantic_suffix_refusal_prices_live_working_arrays_and_returns_original_histo
     let before = snapshot(&h);
     let quote = MixedSuffixStorageQuote::for_candidate(&control, &h).unwrap();
     let mut refused = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         refused = Some(control.prepare_suffix(h).err().unwrap());
     });
     let refused = refused.unwrap();

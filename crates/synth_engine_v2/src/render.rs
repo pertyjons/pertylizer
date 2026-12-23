@@ -1826,7 +1826,6 @@ impl PreparedRenderer {
 }
 
 #[cfg(test)]
-#[path = "tests/mixed_restoration.rs"]
 mod mixed_restoration_tests;
 
 /// The hot path: everything that runs on the audio thread.
@@ -1836,29 +1835,22 @@ mod mixed_restoration_tests;
 /// call, a logging macro, a panicking accessor, or an allocating construct — none of
 /// which the counting-allocator test can see for the three that do not allocate.
 #[cfg(feature = "simulated-ingress")]
-#[path = "render/continuation.rs"]
 mod continuation;
-#[path = "render/hot.rs"]
 mod hot;
 
 /// The parameter slot, inside the scanned region for the reason its header gives.
-#[path = "render/slot.rs"]
 pub(crate) mod slot;
 
 #[cfg(test)]
-#[path = "tests/render_scratch.rs"]
 mod scratch_tests;
 
 #[cfg(test)]
-#[path = "tests/parameter_slot.rs"]
 mod parameter_slot_tests;
 
 #[cfg(test)]
-#[path = "tests/taps.rs"]
 mod tap_tests;
 
 #[cfg(test)]
-#[path = "render/idle_tests.rs"]
 mod idle_tests;
 
 #[cfg(feature = "mixed-transfer-rehearsal")]
@@ -1874,5 +1866,4 @@ impl PreparedRenderer {
 mod producer_hot;
 
 #[cfg(test)]
-#[path = "render/producer_tests.rs"]
 mod producer_tests;

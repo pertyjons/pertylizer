@@ -97,14 +97,14 @@ fn complete_first_arm_quote_is_pure_covers_peak_and_full_shared_view_retention()
                 .unwrap();
             let mut quote = None;
             assert_eq!(
-                crate::render_allocation::count_allocs(|| quote = Some(
+                crate::tests::render_allocation::count_allocs(|| quote = Some(
                     MixedArmStorageQuote::for_prepared(&owner, &candidate, &profile).unwrap()
                 )),
                 0
             );
             let quote = quote.unwrap();
             let mut pair = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
+            let measured = crate::tests::render_allocation::measure_allocations(|| {
                 pair = Some(owner.arm_one_shot(candidate, &profile).unwrap())
             });
             let (control, mut audio) = pair.unwrap();
@@ -157,7 +157,7 @@ fn each_local_allocation_failure_returns_full_original_inputs_and_only_refusal_b
             let before_owner = format!("{owner:?}");
             let before_candidate = candidate_snapshot(&candidate);
             let mut refused = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
+            let measured = crate::tests::render_allocation::measure_allocations(|| {
                 refused = Some(
                     faults::after(PreparationStage::MixedArm, after, || {
                         owner.arm_one_shot(candidate, &history_tests::mixed_profile())
@@ -212,7 +212,7 @@ fn local_lists_keep_old_counts_and_contents_and_exact_checked_reservation_shape(
     )
     .unwrap();
     let mut result = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         result = Some(faults::after(PreparationStage::MixedArm, 4, || quote.prepare()).unwrap())
     });
     let result = result.unwrap();
@@ -237,7 +237,7 @@ fn shared_ring_and_atomic_view_prices_match_physical_allocations_and_two_view_li
     for places in [1, 3, 65] {
         let expected = ring_view::<MixedIngressCommand>(places).unwrap();
         let mut halves = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             halves = Some(HeapRb::<MixedIngressCommand>::new(places).split())
         });
         assert_eq!(measured.bytes_max, expected.get());
@@ -247,17 +247,18 @@ fn shared_ring_and_atomic_view_prices_match_physical_allocations_and_two_view_li
         );
         let (producer, consumer) = halves.unwrap();
         assert_eq!(
-            crate::render_allocation::measure_allocations(|| drop(producer)).bytes_current,
+            crate::tests::render_allocation::measure_allocations(|| drop(producer)).bytes_current,
             0
         );
         assert_eq!(
-            crate::render_allocation::measure_allocations(|| drop(consumer)).bytes_current,
+            crate::tests::render_allocation::measure_allocations(|| drop(consumer)).bytes_current,
             -i64::try_from(expected.get()).unwrap()
         );
     }
     let mut body = None;
-    let measured =
-        crate::render_allocation::measure_allocations(|| body = Some(Arc::new(AtomicU64::new(0))));
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
+        body = Some(Arc::new(AtomicU64::new(0)))
+    });
     assert_eq!(
         u64::try_from(measured.bytes_current).unwrap(),
         shared_body::<AtomicU64>().unwrap().get()
@@ -265,11 +266,11 @@ fn shared_ring_and_atomic_view_prices_match_physical_allocations_and_two_view_li
     let body = body.unwrap();
     let alias = Arc::clone(&body);
     assert_eq!(
-        crate::render_allocation::measure_allocations(|| drop(body)).bytes_current,
+        crate::tests::render_allocation::measure_allocations(|| drop(body)).bytes_current,
         0
     );
     assert_eq!(
-        crate::render_allocation::measure_allocations(|| drop(alias)).bytes_current,
+        crate::tests::render_allocation::measure_allocations(|| drop(alias)).bytes_current,
         -i64::try_from(shared_body::<AtomicU64>().unwrap().get()).unwrap()
     );
 }
@@ -278,12 +279,12 @@ fn publication_one_quantum_shape_and_overflow_quotes_allocate_nothing() {
     let profile = history_tests::mixed_profile();
     let mut bound = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| bound =
+        crate::tests::render_allocation::count_allocs(|| bound =
             Some(PublicationArbiter::preparation_one_quantum_backing_bound(&profile).unwrap())),
         0
     );
     let mut arbiter = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         arbiter = Some(PublicationArbiter::prepare_one_quantum(&profile).unwrap())
     });
     assert_eq!(
@@ -295,7 +296,7 @@ fn publication_one_quantum_shape_and_overflow_quotes_allocate_nothing() {
         bound.unwrap()
     );
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(
                 MixedArmStorageQuote::for_producers(
                     &profile,
@@ -313,111 +314,4 @@ fn publication_one_quantum_shape_and_overflow_quotes_allocate_nothing() {
 }
 
 #[cfg(feature = "mixed-transfer-rehearsal")]
-mod transfer {
-    use super::*;
-    use crate::stream::mixed::transfer::{
-        MixedTransferArmed, MixedTransferCommand, MixedTransferConsumer, MixedTransferPlaces,
-        MixedTransferProducer, MixedTransferQueue, MixedTransferResult,
-    };
-    use ringbuf::{
-        HeapCons, HeapProd,
-        traits::{Consumer, Observer, Producer},
-    };
-    struct Queue<T>(Arc<HeapRb<T>>);
-    struct Sender<T>(HeapProd<T>);
-    struct Receiver<T>(HeapCons<T>);
-    impl<T> MixedTransferQueue<T> for Queue<T> {
-        type Producer = Sender<T>;
-        type Consumer = Receiver<T>;
-        fn capacity(&self) -> MixedTransferPlaces {
-            MixedTransferPlaces::new(self.0.capacity().get())
-        }
-        fn occupied(&self) -> MixedTransferPlaces {
-            MixedTransferPlaces::new(self.0.occupied_len())
-        }
-        fn split(self) -> (Self::Producer, Self::Consumer) {
-            let (p, c) = self.0.split();
-            (Sender(p), Receiver(c))
-        }
-    }
-    impl<T> MixedTransferProducer<T> for Sender<T> {
-        fn try_push(&mut self, p: T) -> Result<(), T> {
-            self.0.try_push(p)
-        }
-    }
-    impl<T> MixedTransferConsumer<T> for Receiver<T> {
-        fn try_pop(&mut self) -> Option<T> {
-            self.0.try_pop()
-        }
-    }
-    type Rig = MixedTransferArmed<Queue<MixedTransferCommand>, Queue<MixedTransferResult>>;
-    #[test]
-    fn initial_transfer_getter_prices_extra_views_and_refuses_after_actual_callback() {
-        let (owner, candidate) = fixture(true, true);
-        let profile = history_tests::mixed_profile();
-        let depth = profile
-            .limits()
-            .events()
-            .queues()
-            .performance_ingress_capacity()
-            .as_usize()
-            .unwrap();
-        // Host queue allocations precede measurement and are outside the engine fee.
-        let commands = Queue(Arc::new(HeapRb::new(depth)));
-        let results = Queue(Arc::new(HeapRb::new(depth)));
-        let before = STORAGE
-            .add(
-                owner.retained_backing_bytes().unwrap(),
-                candidate.retained_backing_bytes().unwrap(),
-            )
-            .unwrap();
-        let mut rig = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
-            rig = Some(
-                owner
-                    .arm_transfer_rehearsal(candidate, &profile, commands, results)
-                    .unwrap(),
-            )
-        });
-        let mut rig: Rig = rig.unwrap();
-        let extras = STORAGE
-            .add(
-                STORAGE
-                    .add(
-                        scalar_shared_views().unwrap(),
-                        embedded_ring_views(depth + 1).unwrap(),
-                    )
-                    .unwrap(),
-                shared_body::<AtomicUsize>().unwrap(),
-            )
-            .unwrap();
-        assert_eq!(
-            i128::from(rig.initial_engine_backing_bytes().unwrap().get()),
-            i128::from(before.get())
-                + i128::from(measured.bytes_current)
-                + i128::from(extras.get())
-        );
-        assert_eq!(
-            Rig::initial_shared_view_backing_bound().unwrap(),
-            STORAGE
-                .add(
-                    STORAGE
-                        .add(
-                            shared_body::<AtomicUsize>().unwrap(),
-                            shared_body::<AtomicUsize>().unwrap()
-                        )
-                        .unwrap(),
-                    shared_body::<AtomicU64>().unwrap()
-                )
-                .unwrap()
-        );
-        let mut samples = [0.0; 64];
-        rig.audio
-            .render(
-                &mut rig.audio_port,
-                AudioBlockMut::new(&mut samples, 64, ChannelLayout::Mono).unwrap(),
-            )
-            .unwrap();
-        assert!(rig.initial_engine_backing_bytes().is_err());
-    }
-}
+mod transfer;

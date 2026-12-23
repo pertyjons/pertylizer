@@ -371,5 +371,4 @@ fn legacy_multizone_refusal_precedes_any_zone_preparation() {
     assert!(probe.completed.is_empty());
 }
 
-#[path = "sampler_owner_matrix.rs"]
 mod owner_matrix;

@@ -153,7 +153,7 @@ fn split_born_mixed_source_group_denial_keeps_holds_bend_credits_and_other_group
     let entries = store.ring_len_for_test();
     for target in [a, aa] {
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert_eq!(
                     store.offer_mixed_note_on(
                         &mut audio.live_minter,
@@ -226,7 +226,7 @@ fn split_born_mixed_source_missing_grant_and_foreign_target_preserve_acceptance_
         ),
     ] {
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert_eq!(
                     store.offer_mixed_note_on(
                         &mut audio.live_minter,

@@ -2867,5 +2867,4 @@ impl MixedBendTables {
 }
 
 #[cfg(test)]
-#[path = "transfer_tests.rs"]
 mod tests;

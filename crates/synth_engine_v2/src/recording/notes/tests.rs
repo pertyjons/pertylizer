@@ -90,7 +90,7 @@ pub(super) fn publish(
 #[test]
 fn ordered_start_pairing_overflow_seal_and_late_fault_have_no_allocator_activity() {
     let (mut recorder, source, ticket) = setup();
-    let count = crate::render_allocation::count_allocs(|| {
+    let count = crate::tests::render_allocation::count_allocs(|| {
         fence(&mut recorder, source, 25);
         recorder.start(ticket).unwrap();
         assert!(publish(&mut recorder, source, 26, [0x90, 60, 100]).is_ok());

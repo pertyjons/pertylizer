@@ -70,7 +70,7 @@ fn real_reservation_faults_release_prior_arrays_without_reusing_table_ids() {
     ] {
         let quote = IdentityConstructionStorageQuote::for_ranges(&ranges).unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 let _ = IdentityConstructionStorageQuote::for_ranges(&ranges).unwrap();
             }),
             0
@@ -79,14 +79,14 @@ fn real_reservation_faults_release_prior_arrays_without_reusing_table_ids() {
             usize::from(quote.slots().get() > 0) + usize::from(quote.producers().get() > 0);
         let id = IdentityTable::from_admitted_ranges(&[]).unwrap().id();
         for after in 0..allocations {
-            let events = crate::render_allocation::count_allocs(|| {
+            let events = crate::tests::render_allocation::count_allocs(|| {
                 assert!(matches!(
                     storage::faults::after(after, || IdentityTable::from_admitted_ranges(&ranges)),
                     Err(IdentityError::Storage(IdentityStorageError::Allocation(_)))
                 ))
             });
             assert_eq!(events, u64::try_from(after * 2).unwrap());
-            let events = crate::render_allocation::count_allocs(|| {
+            let events = crate::tests::render_allocation::count_allocs(|| {
                 assert!(matches!(
                     storage::faults::after(after, || LiveNotes::for_ranges(id, &ranges)),
                     Err(IdentityError::Storage(IdentityStorageError::Allocation(_)))

@@ -80,10 +80,8 @@ use crate::plan::{CompiledPlan, PlanId};
 use crate::stream::StreamControl;
 use crate::time::{PlanPosition, SampleTime, StreamEpoch};
 
-#[path = "exact/notes.rs"]
 pub mod notes;
 
-#[path = "exact/storage.rs"]
 mod storage;
 use crate::schedule::{ScheduleEventCount, ScheduleStorageError, storage as arrays};
 pub use storage::ExactAdmissionStorageQuote;
@@ -839,7 +837,6 @@ impl CompiledEventScheduler {
 }
 
 #[cfg(test)]
-#[path = "exact_tests.rs"]
 mod tests;
 
 #[cfg(feature = "mixed-transfer-rehearsal")]
@@ -856,8 +853,6 @@ impl AdmittedExactCompiledStream {
 }
 
 #[cfg(test)]
-#[path = "exact/storage_original.rs"]
 mod storage_original;
 #[cfg(test)]
-#[path = "exact/storage_tests.rs"]
 mod storage_tests;

@@ -1550,7 +1550,7 @@ empty secondary custody. Unresolved or foreign custody refuses intact.
 
 Deterministic controls are in the
 [transfer continuation tests](../../../crates/synth_engine_v2/src/stream/mixed/transfer/continuation/tests.rs)
-and [two-source wrapper tests](../../../crates/synth_engine_v2/src/stream/mixed/transfer/bridge/continuation_tests.rs).
+and [two-source wrapper tests](../../../crates/synth_engine_v2/src/stream/mixed/transfer/bridge/tests/continuation.rs).
 This library result alone does not qualify production capacity, hardware timing
 or native quiescence. Application use follows the separately selected software
 mixed route below.

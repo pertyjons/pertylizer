@@ -4,7 +4,7 @@ use crate::{
     compile::{lookup_original, note_binding_original, post_lowering_tests},
     ir::{ExecutionScope, SignalDomain},
     quantities::{Amplitude, Hertz, NormalizedValue, Seconds, VoiceCount},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
     tuning::PreparedTuning,
 };
 fn graph(second: bool, distinct: bool, missing: bool) -> GraphIr {

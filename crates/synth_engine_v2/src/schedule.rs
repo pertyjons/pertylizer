@@ -26,7 +26,6 @@
 //! real-time purity test scans it alongside the renderer, the arbiter and node kernels.
 
 mod articulation;
-#[path = "schedule/storage.rs"]
 pub(crate) mod storage;
 
 /// Refusal while resolving physical keyed input to the plan's note allocation.
@@ -1001,10 +1000,8 @@ const fn payload_plan(payload: CompiledPayload) -> PlanId {
     }
 }
 
-#[path = "schedule/hot.rs"]
 mod hot;
 
-#[path = "schedule/exact.rs"]
 pub mod exact;
 
 /// Stamp a compiled list with this stream's epoch, minting an occurrence for every note-on.
@@ -2182,10 +2179,8 @@ impl AdmittedCompiledStream {
 }
 
 #[cfg(test)]
-#[path = "schedule/storage_original.rs"]
 mod storage_original;
 #[cfg(test)]
-#[path = "schedule/storage_tests.rs"]
 mod storage_tests;
 
 #[cfg(test)]

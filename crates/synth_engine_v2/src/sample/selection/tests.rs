@@ -170,7 +170,7 @@ fn refusal_without_allocation(
     expected: fn(&SelectionError) -> bool,
 ) {
     let mut failure = None;
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         failure = FirstMatchSelector::prepare(map, limits).err();
     });
     assert_eq!(allocations, 0);
@@ -240,7 +240,7 @@ fn choices_are_bound_to_selector_and_first_queries_allocate_nothing() {
     let map = SampleMap::new(vec![zone(0, 0, 63, 0.0, 1.0), zone(1, 64, 127, 0.0, 1.0)]);
     let selector = FirstMatchSelector::prepare(&map, limits(&map)).unwrap();
     let other = FirstMatchSelector::prepare(&map, limits(&map)).unwrap();
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         for key in 0..128 {
             for velocity in [0.0, -0.0, 0.5, 1.0] {
                 let choice = selector
@@ -435,7 +435,7 @@ fn shared_selector_storage_getter_matches_actual_body_and_array_capacities() {
         let map = SampleMap::first_match(zones);
         let limits = limits(&map);
         let mut held = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             held = Some(std::sync::Arc::new(
                 FirstMatchSelector::prepare(&map, limits).unwrap(),
             ));
@@ -443,7 +443,7 @@ fn shared_selector_storage_getter_matches_actual_body_and_array_capacities() {
         let held = held.unwrap();
         let mut bytes = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || bytes = Some(held.retained_view_backing_bytes().unwrap())
             ),
             0

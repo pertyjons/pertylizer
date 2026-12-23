@@ -201,7 +201,7 @@ fn a_global_structural_stage_preserves_actual_held_voices_and_later_releases() {
             );
             let mut installed = None;
             assert_eq!(
-                crate::render_allocation::count_allocs(
+                crate::tests::render_allocation::count_allocs(
                     || installed = Some(audio.begin_running_replacement(candidate).unwrap())
                 ),
                 0
@@ -214,7 +214,7 @@ fn a_global_structural_stage_preserves_actual_held_voices_and_later_releases() {
                 let count = partitions[part % partitions.len()].min(1280 - frame);
                 let mut output = vec![0.0; count * 2];
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| {
+                    crate::tests::render_allocation::count_allocs(|| {
                         let block =
                             AudioBlockMut::new(&mut output, count, ChannelLayout::Stereo).unwrap();
                         if candidate.outcome().is_none() {
@@ -304,7 +304,7 @@ fn repeated_structural_edits_keep_warm_delay_history_and_bounded_owning_custody(
         assert_eq!(candidate.kind(), PlanReplacementKind::RunningCompatible);
         let mut owner = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || owner = Some(audio.begin_running_replacement(candidate).unwrap())
             ),
             0
@@ -312,7 +312,7 @@ fn repeated_structural_edits_keep_warm_delay_history_and_bounded_owning_custody(
         let mut owner = owner.unwrap();
         let mut samples = [0.0; 128];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| audio
+            crate::tests::render_allocation::count_allocs(|| audio
                 .render_running_replacement(
                     &mut owner,
                     AudioBlockMut::new(&mut samples, 64, ChannelLayout::Stereo).unwrap()
@@ -613,7 +613,7 @@ fn start(
 fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
     let mut output = vec![0.0; frames * 2];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render(AudioBlockMut::new(&mut output, frames, ChannelLayout::Stereo).unwrap())
             .unwrap()),
         0
@@ -679,7 +679,7 @@ fn held_voice_recompile_matches_a_single_plans_sample_exact_trim_change() {
             assert_eq!(candidate.kind(), PlanReplacementKind::RunningCompatible);
             let mut installed = None;
             assert_eq!(
-                crate::render_allocation::count_allocs(
+                crate::tests::render_allocation::count_allocs(
                     || installed = Some(audio.begin_running_replacement(candidate).unwrap())
                 ),
                 0
@@ -696,7 +696,7 @@ fn held_voice_recompile_matches_a_single_plans_sample_exact_trim_change() {
                 let mut output = vec![0.0; n * 2];
                 if candidate.outcome().is_none() {
                     assert_eq!(
-                        crate::render_allocation::count_allocs(|| audio
+                        crate::tests::render_allocation::count_allocs(|| audio
                             .render_running_replacement(
                                 &mut candidate,
                                 AudioBlockMut::new(&mut output, n, ChannelLayout::Stereo).unwrap()
@@ -760,7 +760,7 @@ fn install_and_render(
     assert!(candidate.outcome().is_none());
     let mut output = [0.0; 128];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render_running_replacement(
                 &mut candidate,
                 AudioBlockMut::new(&mut output, 64, ChannelLayout::Stereo).unwrap()
@@ -919,7 +919,7 @@ fn an_empty_first_call_keeps_custody_and_waits_for_actual_audio() {
     let clock = audio.clock();
     let mut empty = [];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render_running_replacement(
                 &mut candidate,
                 AudioBlockMut::new(&mut empty, 0, ChannelLayout::Stereo).unwrap()
@@ -1166,7 +1166,7 @@ fn a_bend_and_an_in_progress_steal_continue_through_the_recompiled_plan() {
             let mut actual = vec![0.0; frames * 2];
             if candidate.outcome().is_none() {
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| audio
+                    crate::tests::render_allocation::count_allocs(|| audio
                         .render_running_replacement(
                             &mut candidate,
                             AudioBlockMut::new(&mut actual, frames, ChannelLayout::Stereo).unwrap()
@@ -1432,7 +1432,7 @@ fn observed_structural_continuation_keeps_held_voice_sound_and_later_releases() 
         candidate.attach_observation(Ok(handoff).into()).unwrap();
         let mut returned = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 returned = Some(
                     audio
                         .begin_running_replacement_observed(candidate, &mut store)
@@ -1449,7 +1449,7 @@ fn observed_structural_continuation_keeps_held_voice_sound_and_later_releases() 
             let frames = partition.min(1280 - start);
             let mut output = vec![0.0; frames * 2];
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     let block =
                         AudioBlockMut::new(&mut output, frames, ChannelLayout::Stereo).unwrap();
                     if candidate.outcome().is_none() {
@@ -1484,7 +1484,6 @@ fn observed_structural_continuation_keeps_held_voice_sound_and_later_releases() 
     }
 }
 
-#[path = "relocation_tests.rs"]
 mod relocation_tests;
 
 #[test]
@@ -1516,7 +1515,7 @@ fn pcm_continuation_interrupts_at_adoption_even_with_same_epoch_and_anchor() {
     assert_eq!(next.kind(), PlanReplacementKind::RunningCompatible);
     let mut result = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             result = Some(audio.begin_running_replacement(next).unwrap());
         }),
         0
@@ -1534,7 +1533,7 @@ fn pcm_continuation_interrupts_at_adoption_even_with_same_epoch_and_anchor() {
     );
     let mut samples = [0.0; 128];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render_running_replacement(
                 &mut next,
                 AudioBlockMut::new(&mut samples, 64, ChannelLayout::Stereo).unwrap()

@@ -70,7 +70,7 @@ fn registered_live_group_overclaim_preserves_other_group_room_and_release_reserv
     let before_queue = queue_state(&store);
     for target in [2, 22] {
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert_eq!(
                     control.offer_note_on(
                         &mut store,
@@ -132,7 +132,7 @@ fn registered_live_missing_grant_and_foreign_target_never_spend_source_storage()
     let before = queue_state(&store);
     let table = format!("{:?}", control.minter_mut());
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert_eq!(
                 control.offer_note_on(
                     &mut store,
@@ -197,7 +197,7 @@ fn registered_live_group_erosion_cannot_borrow_a_fresh_other_group_index() {
     let before_queue = queue_state(&store);
     let before_table = format!("{:?}", control.minter_mut());
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert_eq!(
                 control.offer_note_on(
                     &mut store,

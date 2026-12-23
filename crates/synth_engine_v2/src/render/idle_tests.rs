@@ -133,7 +133,7 @@ fn idle_clock_exhaustion_is_terminal_without_allocating_or_reclaiming() {
     subject.input_frames = subject.carry_frames;
     subject.carry_frames = 0;
     let mut output = [1.0; 64];
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         assert!(matches!(
             subject.render_idle(block(&mut output, ChannelLayout::Mono)),
             Err(crate::diagnostics::RenderError::ClockExhausted(_))
@@ -149,7 +149,7 @@ fn idle_clock_exhaustion_is_terminal_without_allocating_or_reclaiming() {
 fn idle_first_call_and_empty_calls_neither_allocate_nor_advance_dsp() {
     let mut subject = renderer(ChannelLayout::Stereo);
     let mut output = [1.0; 1024];
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         subject
             .render_idle(block(&mut [], ChannelLayout::Stereo))
             .unwrap();

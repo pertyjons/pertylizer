@@ -96,7 +96,7 @@ production qualification.
 
 The mixed reset control
 `running_mixed_reset_matches_ordinary_twins_across_fade_and_onset_edges` in
-[running_tests.rs](../../../crates/synth_engine_v2/src/stream/mixed/reset/running_tests.rs)
+[running_tests.rs](../../../crates/synth_engine_v2/src/stream/mixed/reset/transfer_tests/running_tests.rs)
 compares both ordinary owners through the fade and checks retirement. Its
 boundary-refusal twin requires unchanged old sound and transport. These tests
 passed in the final mixed engine library run at the structural delivery.

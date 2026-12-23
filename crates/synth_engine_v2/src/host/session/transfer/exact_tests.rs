@@ -44,7 +44,7 @@ fn setup_exact() -> (SessionControl, SessionAudio) {
 fn render(audio: &mut SessionAudio, samples: &mut [f32]) {
     let frames = samples.len();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render(AudioBlockMut::new(samples, frames, ChannelLayout::Mono).unwrap())
                 .unwrap();
@@ -130,7 +130,7 @@ fn exact_running_reset_uses_actual_fade_acknowledgement_and_cold_collection() {
     );
     let mut faded = [0.0; 64];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render_running_replacement(
                     &mut candidate,
@@ -191,7 +191,7 @@ fn exact_stopped_installation_returns_real_credit_and_plays_successor_references
         .unwrap();
     let mut returned = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             returned = Some(audio.install_replacement(candidate));
         }),
         0

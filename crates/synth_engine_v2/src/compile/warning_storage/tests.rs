@@ -10,9 +10,9 @@ use crate::{
     plan::PlanId,
     profile::{CostBudget, HostProfile, MemoryLimits, RenderLimits},
     quantities::{ChannelLayout, CostRatio, EventCount, HeldNoteCount, PreparedBytes},
-    render_allocation::measure_allocations,
     report::Fit,
     script::{ProjectSeed, ScriptIdentity, ScriptStateId},
+    tests::render_allocation::measure_allocations,
     time::{FrameCount, PlanPosition},
 };
 use std::cell::Cell;

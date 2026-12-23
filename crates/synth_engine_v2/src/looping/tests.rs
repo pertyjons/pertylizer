@@ -1,5 +1,4 @@
 //! Independent sample and boundary oracles for the exclusive loop owner.
-#[path = "journal/tests.rs"]
 mod journal_tests;
 use super::*;
 use crate::{
@@ -67,7 +66,7 @@ fn samples_and_pass_boundaries_match_the_oracle_across_host_partitions() {
                         let frames = chunk.len();
                         let mut result = Ok(());
                         assert_eq!(
-                            crate::render_allocation::count_allocs(|| {
+                            crate::tests::render_allocation::count_allocs(|| {
                                 result = owner.render(
                                     AudioBlockMut::new(chunk, frames, ChannelLayout::Mono).unwrap(),
                                 );
@@ -144,7 +143,7 @@ fn terminal_validation_and_pass_exhaustion_latch_and_silence_the_whole_callback(
     let mut output = [9.0; 512];
     let mut result = Ok(());
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             result =
                 owner.render(AudioBlockMut::new(&mut output, 512, ChannelLayout::Mono).unwrap());
         }),
@@ -300,7 +299,7 @@ fn held_notes_end_before_each_new_pass_and_fresh_generations_never_alias() {
             let frames = chunk.len();
             let mut result = Ok(());
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     result = owner
                         .render(AudioBlockMut::new(chunk, frames, ChannelLayout::Mono).unwrap());
                 }),
@@ -388,7 +387,7 @@ fn generation_exhaustion_is_terminal_even_after_successful_quanta_in_this_callba
     output.fill(9.0);
     let mut result = Ok(());
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             result =
                 owner.render(AudioBlockMut::new(&mut output, 512, ChannelLayout::Mono).unwrap());
         }),
@@ -570,7 +569,7 @@ fn output_shape_refusal_preserves_state_and_a_later_valid_call_can_proceed() {
 #[test]
 fn render_guard_detects_heap_reclamation_even_without_an_allocation() {
     let retained = Box::new([0_u8; 128]);
-    let events = crate::render_allocation::count_allocs(|| {
+    let events = crate::tests::render_allocation::count_allocs(|| {
         drop(std::hint::black_box(retained));
     });
     assert_eq!(events, 1, "the guard must count the one deallocation");
@@ -596,7 +595,7 @@ fn crossing_release_preserves_later_voice_through_reminted_loop_passes() {
             let frames = chunk.len();
             let mut result = Ok(());
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     result = owner
                         .render(AudioBlockMut::new(chunk, frames, ChannelLayout::Mono).unwrap());
                 }),
@@ -643,7 +642,7 @@ fn repeated_crossing_gates_follow_indices_after_generation_retirement() {
         let frames = chunk.len();
         let mut result = Ok(());
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 result =
                     owner.render(AudioBlockMut::new(chunk, frames, ChannelLayout::Mono).unwrap());
             }),
@@ -665,7 +664,6 @@ fn repeated_crossing_gates_follow_indices_after_generation_retirement() {
     assert_eq!(owner.renderer.diagnostics().orphan_note_events(), 0);
 }
 
-#[path = "exact_tests.rs"]
 mod exact_tests;
 
 #[test]

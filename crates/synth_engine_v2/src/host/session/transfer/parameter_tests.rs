@@ -90,7 +90,7 @@ fn exact_notes(plan: &CompiledPlan) -> AdmittedExactCompiledStream {
 fn render_zero_alloc(audio: &mut SessionAudio, samples: &mut [f32]) {
     let frames = samples.len();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render(AudioBlockMut::new(samples, frames, ChannelLayout::Mono).unwrap())
                 .unwrap();
@@ -102,7 +102,7 @@ fn render_zero_alloc(audio: &mut SessionAudio, samples: &mut [f32]) {
 fn render_zero_alloc_stereo(audio: &mut SessionAudio, samples: &mut [f32]) {
     let frames = samples.len() / 2;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render(AudioBlockMut::new(samples, frames, ChannelLayout::Stereo).unwrap())
                 .unwrap();
@@ -456,7 +456,7 @@ fn running_exact_replacement_cancels_outgoing_and_applies_seeded_successor_param
     let mut candidate = audio.begin_running_replacement(candidate).unwrap();
     let mut fade_and_after = [0.0; 128 * 2];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render_running_replacement(
                     &mut candidate,
@@ -698,7 +698,7 @@ fn seeded_parameter_applies_during_fade_even_when_catch_up_fills_session_share()
     // the seeded 0.5 value and confirm `Applied(seed_v)` immediately!
     let mut fade = [0.0; 64 * 2];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render_running_replacement(
                     &mut candidate,

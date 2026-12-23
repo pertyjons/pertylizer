@@ -83,7 +83,7 @@ fn impulse_visits_every_mapped_frame_including_multiple_turns_inside_a_quantum()
                 };
                 let mut state = NodeState::initial(&prepared);
                 let mut out = [9.0_f32; 64];
-                let allocator_events = crate::render_allocation::count_allocs(|| {
+                let allocator_events = crate::tests::render_allocation::count_allocs(|| {
                     crate::node::kernels::impulse(
                         &prepared,
                         &mut state,
@@ -866,7 +866,7 @@ fn a_latency_reset_invalidates_history_without_clearing_the_line() {
         ControlIndex::RESET,
         ParameterValue::ZERO,
     )];
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         latency(
             &prepared,
             &mut state,
@@ -972,7 +972,7 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
                     inputs[1] = InputBuffer::InPlace;
                 }
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| kernel(
+                    crate::tests::render_allocation::count_allocs(|| kernel(
                         &prepared,
                         &mut state,
                         &mut NodeIo {

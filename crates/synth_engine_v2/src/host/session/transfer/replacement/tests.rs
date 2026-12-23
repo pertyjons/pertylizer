@@ -19,7 +19,7 @@ fn candidate(control: &mut SessionControl) -> Box<PreparedPlanReplacement> {
 fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
     let mut output = vec![9.0; frames];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render(AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap())
                 .unwrap();
@@ -34,7 +34,7 @@ fn install(
 ) -> Box<PreparedPlanReplacement> {
     let mut returned = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             returned = Some(audio.install_replacement(packet).unwrap());
         }),
         0
@@ -525,7 +525,7 @@ fn live_registry_query_tracks_last_slot_orphans_and_mass_release_without_allocat
         .unwrap();
     let mut ended = [None; 2];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(!registry.has_live());
             registry.admit(last, slot, MidiNote::new(61).unwrap());
             assert!(registry.has_live());

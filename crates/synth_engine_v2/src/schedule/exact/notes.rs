@@ -1208,8 +1208,6 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
 }
 
 #[cfg(test)]
-#[path = "notes_original.rs"]
 mod original;
 #[cfg(test)]
-#[path = "notes_storage_tests.rs"]
 mod storage_tests;

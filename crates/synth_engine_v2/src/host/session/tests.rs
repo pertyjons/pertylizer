@@ -52,7 +52,7 @@ fn first_adoption_idle_cancellation_and_resume_neither_allocate_nor_reclaim() {
         let _stop = session.insert(serial, at, SessionCommand::Stop, None, None);
         let mut output = [1.0; 320];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 for chunk in output.chunks_mut(37) {
                     let frames = chunk.len();
                     session
@@ -72,7 +72,7 @@ fn first_adoption_idle_cancellation_and_resume_neither_allocate_nor_reclaim() {
             .offer_play(&mut control, renderer.clock(), renderer.clock(), None)
             .unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 session
                     .render(
                         &mut renderer,

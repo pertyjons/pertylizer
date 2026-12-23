@@ -6459,34 +6459,24 @@ impl MixedStreamAudio {
 }
 
 #[cfg(test)]
-#[path = "mixed/history_tests.rs"]
 mod history_tests;
 #[cfg(all(test, feature = "simulated-ingress"))]
-#[path = "mixed/ledger_tests.rs"]
 mod ledger_tests;
 #[cfg(all(test, feature = "simulated-ingress"))]
-#[path = "mixed/loop_tests.rs"]
 mod loop_tests;
 #[cfg(test)]
-#[path = "mixed/offer_tests.rs"]
 mod offer_tests;
 #[cfg(all(test, feature = "simulated-ingress"))]
-#[path = "mixed/panic_tests.rs"]
 mod panic_tests;
 #[cfg(all(test, feature = "simulated-ingress"))]
-#[path = "mixed/stage_tests.rs"]
 mod stage_tests;
 #[cfg(test)]
-#[path = "mixed/stop_tests.rs"]
 mod stop_tests;
 #[cfg(test)]
-#[path = "mixed/subsequent_tests.rs"]
 mod subsequent_tests;
 #[cfg(all(test, feature = "simulated-ingress"))]
-#[path = "mixed/timeline_tests.rs"]
 mod timeline_tests;
 #[cfg(test)]
-#[path = "mixed/transport_tests.rs"]
 mod transport_tests;
 
 #[cfg(test)]

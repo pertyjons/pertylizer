@@ -101,13 +101,13 @@ fn tempo_reservation_faults_release_scratch_and_preserve_validation_precedence()
                 })
                 .collect();
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     let _quote = TempoMapStorageQuote::for_changes(&changes).unwrap();
                 }),
                 0
             );
             for after in 0..2 {
-                let events = crate::render_allocation::count_allocs(|| {
+                let events = crate::tests::render_allocation::count_allocs(|| {
                     assert!(matches!(
                         storage::faults::after(after, || TempoMap::new(bpm, &changes, rate)),
                         Err(TempoError::Storage(TempoStorageError::Allocation(_)))

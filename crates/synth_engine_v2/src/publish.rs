@@ -537,11 +537,9 @@ fn fill_event() -> TimedEvent {
     )
 }
 
-#[path = "publish/hot.rs"]
 mod hot;
 
 #[cfg(test)]
-#[path = "tests/publication.rs"]
 mod tests;
 
 pub use hot::{Publication, SealedBatch};

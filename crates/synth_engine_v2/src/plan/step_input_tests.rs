@@ -4,7 +4,7 @@ use crate::{
     compile::storage::{
         NodeStepStorageQuote, PreparationEntries, PreparationStage, PreparationStorageError, faults,
     },
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 fn pair(
     inputs: [Option<BufferSlot>; MAX_INPUTS],

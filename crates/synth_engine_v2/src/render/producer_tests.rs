@@ -62,7 +62,9 @@ fn internal_controls_merge_by_offset_with_external_first_on_equal_offsets() {
     .into_boxed_slice();
     renderer.producer_runtime.length = 1;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| renderer.merge_internal_controls().unwrap()),
+        crate::tests::render_allocation::count_allocs(|| renderer
+            .merge_internal_controls()
+            .unwrap()),
         0
     );
     let controls = &renderer.timed_controls[..3];

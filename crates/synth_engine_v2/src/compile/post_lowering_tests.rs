@@ -12,7 +12,7 @@ use crate::{
     quantities::{
         Amplitude, DelayFeedback, DelayTime, NormalizedValue, ParameterValue, SampleRate,
     },
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 pub(crate) fn profile() -> HostProfile {
     HostProfile::harness(

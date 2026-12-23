@@ -7,7 +7,7 @@ use crate::{
     },
     ir::{NodeId, parameters},
     quantities::{ChannelLayout, ParameterValue},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 #[test]
 fn all_binding_forms_full_records_and_first_span_errors_match_parent() {

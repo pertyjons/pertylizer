@@ -70,7 +70,7 @@ fn grouped_activation_history_candidates_keep_original_identity_owner_through_wi
             )
             .unwrap();
             let mut candidate = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
+            let measured = crate::tests::render_allocation::measure_allocations(|| {
                 candidate = Some(control.plan_activation(&stream, request).unwrap());
             });
             assert!(measured.bytes_max <= quote.construction_backing_bound().get());
@@ -108,14 +108,14 @@ fn grouped_activation_adoption_retains_original_plan_policy_and_reusable_source(
     let next = candidate.sequence();
     assert_eq!(control.in_force, ActivationSequence::INITIAL);
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             scheduler.offer(&mut renderer, candidate).unwrap();
         }),
         0
     );
     let mut output = [0.0; 512];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             scheduler
                 .render(
                     &mut renderer,
@@ -129,7 +129,7 @@ fn grouped_activation_adoption_retains_original_plan_policy_and_reusable_source(
     assert!(output.iter().any(|value| value.abs() > 0.01));
     let mut retired = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             retired = scheduler.take_retired();
         }),
         0
@@ -170,7 +170,7 @@ fn render_loop(plan: &CompiledPlan, events: &[PlanEvent], partition: usize) -> V
     for chunk in output.chunks_mut(partition * 2) {
         let frames = chunk.len() / 2;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 owner
                     .render(AudioBlockMut::new(chunk, frames, ChannelLayout::Stereo).unwrap())
                     .unwrap();

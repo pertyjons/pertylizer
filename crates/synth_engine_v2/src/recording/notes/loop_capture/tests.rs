@@ -1,5 +1,4 @@
 use super::*;
-#[path = "tests/projection.rs"]
 mod loop_projection;
 pub(super) mod ordered;
 use crate::{
@@ -140,7 +139,7 @@ fn render(owner: &mut LoopCaptureSession, total: usize, partition: usize) -> Vec
     for chunk in samples.chunks_mut(partition) {
         let count = chunk.len();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 owner
                     .render(AudioBlockMut::new(chunk, count, ChannelLayout::Mono).unwrap())
                     .unwrap();
@@ -412,7 +411,7 @@ fn all_hot_operations_keep_storage_while_two_sources_finish_independently() {
     let b = owner.bind_source(ControllerSnapshot::neutral()).unwrap();
     let _ticket = owner.arm(input(), &[a, b]).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             fence(&mut owner, a, 0);
             assert!(owner.start().is_err());
             fence(&mut owner, b, 0);

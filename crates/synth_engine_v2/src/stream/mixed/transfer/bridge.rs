@@ -4111,7 +4111,6 @@ impl<CP, RC, CC, RP, B> MixedBridgeJoinRefusal<CP, RC, CC, RP, B> {
 }
 
 #[cfg(test)]
-#[path = "bridge_tests.rs"]
 mod tests;
 
 impl MixedBridgeControl {

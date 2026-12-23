@@ -40,7 +40,7 @@ fn quote_is_pure_and_covers_real_first_and_retained_takes_with_plain_or_projecte
                                 .unwrap();
                         let mut quote = None;
                         assert_eq!(
-                            crate::render_allocation::count_allocs(|| quote = Some(
+                            crate::tests::render_allocation::count_allocs(|| quote = Some(
                                 PcmCaptureStorageQuote::for_frames(
                                     request,
                                     FrameCount::new(source_frames),
@@ -58,22 +58,23 @@ fn quote_is_pure_and_covers_real_first_and_retained_takes_with_plain_or_projecte
                         let mut takes = Vec::with_capacity(2);
                         for number in 1..=2 {
                             let mut take = None;
-                            let allocation = crate::render_allocation::measure_allocations(|| {
-                                take = Some(if projected {
-                                    control
-                                        .prepare_projected_pcm_capture(
-                                            request,
-                                            &original,
-                                            PcmProjectionInput::new(tempo.clone(), interval),
-                                            limits,
-                                        )
-                                        .unwrap()
-                                } else {
-                                    control
-                                        .prepare_pcm_capture(request, &original, limits)
-                                        .unwrap()
+                            let allocation =
+                                crate::tests::render_allocation::measure_allocations(|| {
+                                    take = Some(if projected {
+                                        control
+                                            .prepare_projected_pcm_capture(
+                                                request,
+                                                &original,
+                                                PcmProjectionInput::new(tempo.clone(), interval),
+                                                limits,
+                                            )
+                                            .unwrap()
+                                    } else {
+                                        control
+                                            .prepare_pcm_capture(request, &original, limits)
+                                            .unwrap()
+                                    });
                                 });
-                            });
                             assert!(
                                 allocation.bytes_max <= quote.construction_backing_bound().get()
                             );
@@ -127,7 +128,7 @@ fn invalid_pcm_quotes_allocate_nothing_and_leave_the_actual_session_custody_unop
         }
         let mut result = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| result = Some(
+            crate::tests::render_allocation::count_allocs(|| result = Some(
                 PcmCaptureStorageQuote::for_frames(request, frames, None, limits)
             )),
             0
@@ -155,7 +156,7 @@ fn projection_rate_and_tick_ceiling_refusals_are_pure_before_copying_a_map() {
     let tempo = TempoMap::new(Bpm::new(120.0).unwrap(), &[], request.format.rate).unwrap();
     let mut result = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| result =
+        crate::tests::render_allocation::count_allocs(|| result =
             Some(PcmCaptureStorageQuote::for_frames(
                 request,
                 FrameCount::new(400),
@@ -174,7 +175,7 @@ fn projection_rate_and_tick_ceiling_refusals_are_pure_before_copying_a_map() {
     let tempo = TempoMap::new(Bpm::new(120.0).unwrap(), &[], wrong_rate).unwrap();
     let interval = ProjectionInterval::new(MusicalTick::ZERO, MusicalTick::new(20)).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| result =
+        crate::tests::render_allocation::count_allocs(|| result =
             Some(PcmCaptureStorageQuote::for_frames(
                 request,
                 FrameCount::new(400),
@@ -230,7 +231,7 @@ fn fresh_minimum_uses_actual_custody_cost_and_does_not_authorize_another_retaine
     let before = control.pcm_capture_usage().unwrap().unwrap();
     assert_eq!(before.bytes.get(), minimum);
     assert_eq!(
-        crate::render_allocation::count_allocs(|| assert!(matches!(
+        crate::tests::render_allocation::count_allocs(|| assert!(matches!(
             control.prepare_pcm_capture(request, &original, tight),
             Err(PcmCaptureError::Storage(CaptureError::ByteBudget { .. }))
         ))),

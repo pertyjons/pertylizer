@@ -5,7 +5,7 @@ use crate::{
     controller::BipolarValue,
     ir::SignalDomain,
     quantities::{Amplitude, NormalizedValue, Seconds},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 fn strip() -> IrNodeKind {
     IrNodeKind::Channel {

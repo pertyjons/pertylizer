@@ -60,7 +60,6 @@ impl ObservationGeneration {
 }
 
 #[cfg(test)]
-#[path = "tests/observation.rs"]
 mod tests;
 
 /// A store's identity, issued once per store from a process-wide counter.

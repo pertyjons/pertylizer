@@ -225,7 +225,7 @@ fn successful_nominal_quanta_survive_later_faults_in_same_or_different_callback(
             for _ in 0..512 {
                 let mut result = Ok(());
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| {
+                    crate::tests::render_allocation::count_allocs(|| {
                         result = audio.render(
                             AudioBlockMut::new(&mut output, partition, ChannelLayout::Mono)
                                 .unwrap(),
@@ -296,7 +296,7 @@ fn carry_only_calls_emit_nothing_and_geometry_fault_does_not_retract_complete_in
         let mut malformed = [1.0; 2];
         let mut result = Ok(());
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 result = audio
                     .render(AudioBlockMut::new(&mut malformed, 1, ChannelLayout::Stereo).unwrap());
             }),

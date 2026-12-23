@@ -593,7 +593,7 @@ fn publication_loss_silence_and_source_finalization_do_not_allocate_or_drop_stor
     let (mut host, generation, sources, epoch) = setup(16, 1);
     let ticket = arm_start(&mut host, generation, &sources, epoch, 1, 5);
     let mut samples = [9.0; 64];
-    let events = crate::render_allocation::count_allocs(|| {
+    let events = crate::tests::render_allocation::count_allocs(|| {
         publish(
             &mut host,
             generation,

@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     ir::{ExecutionScope, PlanDeclarations},
     quantities::{Amplitude, ChannelLayout},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
 };
 fn fork(first: u64, second: u64, reverse: bool) -> GraphIr {
     let mut nodes = vec![

@@ -85,7 +85,7 @@ fn run(
     controls: &[TimedControl],
 ) -> [f32; QUANTUM_FRAMES as usize] {
     let mut output = [0.0; QUANTUM_FRAMES as usize];
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         kernels::sampler(
             &fixture.prepared,
             state,

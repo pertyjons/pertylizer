@@ -336,7 +336,7 @@ fn every_reservation_refusal_cleans_up_before_minting_and_quotes_allocate_nothin
         ];
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 quote = Some(
                     ScheduleStorageQuote::for_plan(&plan, ScheduleEventCount::new(events.len()))
                         .unwrap(),
@@ -352,7 +352,7 @@ fn every_reservation_refusal_cleans_up_before_minting_and_quotes_allocate_nothin
             let mut minter = source.working_copy().unwrap();
             let before = format!("{minter:?}");
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     assert!(matches!(
                         storage::faults::after(after, || stamp_all(
                             &mut minter,
@@ -373,7 +373,7 @@ fn every_reservation_refusal_cleans_up_before_minting_and_quotes_allocate_nothin
             let mut minter = source.working_copy().unwrap();
             let before = format!("{minter:?}");
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     assert!(matches!(
                         storage::faults::after(after, || commit(
                             &mut minter,
@@ -424,7 +424,7 @@ fn stable_merge_matches_parent_sort_for_equal_times_and_adversarial_lengths_with
         expected.sort_by_key(|v| v.envelope().time());
         let mut scratch = storage::reserve(len, "test sort").unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| storage::stable_sort(
+            crate::tests::render_allocation::count_allocs(|| storage::stable_sort(
                 &mut values,
                 &mut scratch
             )
@@ -502,7 +502,7 @@ fn borrowed_linear_scan_is_allocation_free_and_matches_frozen_linear_and_loop_ve
             let share = EventCount::measured(share);
             let mut new = None;
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     new = Some(crate::admit::admit_linear(&positions, share));
                 }),
                 0

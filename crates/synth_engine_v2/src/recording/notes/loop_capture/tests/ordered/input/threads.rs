@@ -360,7 +360,7 @@ fn producers_merger_and_audio_match_serial_with_full_queues_and_stalled_receipt_
         let audio = std::thread::spawn(move || {
             while !prepared.load(Ordering::Acquire) {
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| callback.admit()),
+                    crate::tests::render_allocation::count_allocs(|| callback.admit()),
                     0
                 );
                 std::thread::yield_now();
@@ -371,7 +371,7 @@ fn producers_merger_and_audio_match_serial_with_full_queues_and_stalled_receipt_
             while offset < samples.len() {
                 let count = partitions[part % partitions.len()].min(samples.len() - offset);
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| callback
+                    crate::tests::render_allocation::count_allocs(|| callback
                         .render(&mut samples[offset..offset + count])
                         .unwrap()),
                     0
@@ -383,7 +383,7 @@ fn producers_merger_and_audio_match_serial_with_full_queues_and_stalled_receipt_
             audio_stalled.wait();
             while callback.returned < 10 {
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| callback.flush()),
+                    crate::tests::render_allocation::count_allocs(|| callback.flush()),
                     0
                 );
                 std::thread::yield_now();
@@ -466,7 +466,9 @@ fn independent_halt_stops_audio_with_worker_stalled_and_full_completion_queue() 
     let audio = std::thread::spawn(move || {
         let mut samples = [9.0; 192];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| callback.render(&mut samples).unwrap()),
+            crate::tests::render_allocation::count_allocs(|| callback
+                .render(&mut samples)
+                .unwrap()),
             0
         );
         let before = callback.audio.acknowledged();
@@ -474,7 +476,7 @@ fn independent_halt_stops_audio_with_worker_stalled_and_full_completion_queue() 
         ready.send(()).unwrap();
         audio_resume.wait();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| assert!(
+            crate::tests::render_allocation::count_allocs(|| assert!(
                 callback.render(&mut samples).is_err()
             )),
             0
@@ -485,7 +487,7 @@ fn independent_halt_stops_audio_with_worker_stalled_and_full_completion_queue() 
     });
     waiting.recv().unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| halt.request_stop()),
+        crate::tests::render_allocation::count_allocs(|| halt.request_stop()),
         0
     );
     resume.wait();
@@ -528,7 +530,9 @@ fn no_final_callback_loss_retains_outcomes_and_old_take_across_reconnect() {
     let mut callback = std::thread::spawn(move || {
         let mut samples = [0.0; 192];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| callback.render(&mut samples).unwrap()),
+            crate::tests::render_allocation::count_allocs(|| callback
+                .render(&mut samples)
+                .unwrap()),
             0
         );
         callback
@@ -633,13 +637,15 @@ fn audio_fault_publishes_closure_and_returns_queued_unadmitted_observations() {
     let mut callback = std::thread::spawn(move || {
         let mut initial = [0.0; 192];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| callback.render(&mut initial).unwrap()),
+            crate::tests::render_allocation::count_allocs(|| callback
+                .render(&mut initial)
+                .unwrap()),
             0
         );
         let before = callback.audio.acknowledged();
         let mut oversized = [9.0; 2049];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| assert!(
+            crate::tests::render_allocation::count_allocs(|| assert!(
                 callback.render(&mut oversized).is_err()
             )),
             0
@@ -695,7 +701,9 @@ fn source_stall_does_not_hold_ordered_stop_and_delayed_note_retains_its_refusal(
     let mut callback = std::thread::spawn(move || {
         let mut samples = [9.0; 512];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| callback.render(&mut samples).unwrap()),
+            crate::tests::render_allocation::count_allocs(|| callback
+                .render(&mut samples)
+                .unwrap()),
             0
         );
         assert!(samples[192..].iter().all(|sample| *sample == 0.0));
@@ -1164,7 +1172,7 @@ fn uncertainty_uses_frozen_selection_and_cannot_report_complete_after_fault() {
             let mut callback = std::thread::spawn(move || {
                 let mut samples = vec![0.0; if stopped { 512 } else { 192 }];
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| callback
+                    crate::tests::render_allocation::count_allocs(|| callback
                         .render(&mut samples)
                         .unwrap()),
                     0
@@ -1295,7 +1303,7 @@ fn halt_refuses_packet_custody_without_losing_credit_or_allocating() {
     let id = packet.id();
     let mut returned = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             halt.request_stop();
             halt.request_device_lost(); // First request wins; no reset or replacement.
             let (packet, error) = audio.enqueue(packet).unwrap_err();

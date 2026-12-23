@@ -7,12 +7,12 @@ use crate::{
     },
     ir::{ExecutionScope, SignalDomain},
     quantities::{MidiNote, NormalizedValue, SampleRate, Seconds},
-    render_allocation::measure_allocations,
     sample::{
         SampleMap,
         selection::{FirstMatchSelector, SelectionLimits, SelectionRequirements},
     },
     schedule::{CompiledPayload, PlanEvent},
+    tests::render_allocation::measure_allocations,
     time::{PlanPosition, SampleTime, StreamAnchor},
 };
 use std::sync::Arc;
@@ -656,7 +656,7 @@ fn full_plan_view_matches_actual_deep_clone_plus_each_shared_payload_view() {
         let held = held.unwrap();
         let mut full = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(
+            crate::tests::render_allocation::count_allocs(
                 || full = Some(held.retained_view_backing_bytes().unwrap())
             ),
             0
@@ -681,7 +681,7 @@ fn full_plan_view_matches_actual_deep_clone_plus_each_shared_payload_view() {
         );
         let mut alias = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| alias = Some(Arc::clone(&held))),
+            crate::tests::render_allocation::count_allocs(|| alias = Some(Arc::clone(&held))),
             0
         );
         assert_eq!(

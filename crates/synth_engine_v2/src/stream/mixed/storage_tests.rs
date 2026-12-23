@@ -47,7 +47,7 @@ fn composed_quote_is_pure_and_covers_actual_peak_and_all_retained_views() {
         let binding = binding(plan, routes);
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 quote = Some(MixedStreamStorageQuote::for_binding(&binding).unwrap());
             }),
             0
@@ -62,7 +62,7 @@ fn composed_quote_is_pure_and_covers_actual_peak_and_all_retained_views() {
             PreparedBytes::NONE
         };
         let mut pair = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             pair = Some(
                 faults::after(PreparationStage::MixedStream, 2, || {
                     MixedStreamControl::open(binding, anchor())
@@ -109,7 +109,7 @@ fn both_compiled_buffer_failures_return_the_original_binding_and_free_new_owners
         let before = format!("{original:?}");
         let quote = MixedStreamStorageQuote::for_binding(&original).unwrap();
         let mut refused = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             refused = Some(
                 faults::after(PreparationStage::MixedStream, after, || {
                     MixedStreamControl::open(original, anchor())
@@ -175,12 +175,12 @@ fn both_original_input_families_charge_actual_backing_and_two_complete_plan_view
         };
         let plan_view = binding.plan().retained_view_backing_bytes().unwrap();
         let mut copied_input = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             copied_input = Some(binding.stream().clone())
         });
         let mut input_bytes = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| input_bytes = Some(
+            crate::tests::render_allocation::count_allocs(|| input_bytes = Some(
                 copied_input
                     .as_ref()
                     .unwrap()

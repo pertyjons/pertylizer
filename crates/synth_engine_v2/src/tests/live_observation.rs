@@ -22,7 +22,7 @@ use crate::quantities::{
 };
 use crate::recording::notes::Midi1Input;
 use crate::render::AudioBlockMut;
-use crate::render_allocation::count_allocs;
+use crate::tests::render_allocation::count_allocs;
 use crate::time::{FrameCount, QUANTUM_FRAMES};
 use ringbuf::{
     HeapRb,

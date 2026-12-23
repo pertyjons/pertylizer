@@ -2,7 +2,6 @@ use super::*;
 use crate::sample::selection::{SelectionLimits, SelectionRequirements};
 
 #[cfg(feature = "simulated-ingress")]
-#[path = "first_match/retirement.rs"]
 mod retirement;
 
 fn fixture(mode: PlayMode) -> (GraphIr, HostProfile) {
@@ -228,7 +227,7 @@ fn actual_live_ingress_selects_the_second_pcm_without_per_note_allocation() {
         ChannelLayout::Mono,
     )
     .unwrap();
-    let count = crate::render_allocation::count_allocs(|| {
+    let count = crate::tests::render_allocation::count_allocs(|| {
         scheduler
             .render_with_ingress(&mut renderer, &mut arbiter, Some(&mut ingress), block)
             .unwrap()
@@ -250,7 +249,7 @@ fn actual_live_ingress_selects_the_second_pcm_without_per_note_allocation() {
     let mut after = [0.0; 2 * QUANTUM_FRAMES as usize];
     let block =
         AudioBlockMut::new(&mut after, 2 * QUANTUM_FRAMES as usize, ChannelLayout::Mono).unwrap();
-    let count = crate::render_allocation::count_allocs(|| {
+    let count = crate::tests::render_allocation::count_allocs(|| {
         scheduler
             .render_with_ingress(&mut renderer, &mut arbiter, Some(&mut ingress), block)
             .unwrap()
@@ -501,7 +500,7 @@ fn foreign_or_unknown_timed_context_silences_remainder_and_keeps_prior_valid_sta
         let mut actual = NodeState::initial(prepared);
         let mut output = [0.125; QUANTUM_FRAMES as usize];
         let allocations =
-            crate::render_allocation::count_allocs(|| run(&mut actual, &mut output, &timed));
+            crate::tests::render_allocation::count_allocs(|| run(&mut actual, &mut output, &timed));
         assert_eq!(allocations, 0);
         assert_eq!(&output[..3], &prefix);
         assert!(output[3..].iter().all(|sample| *sample == 0.0));

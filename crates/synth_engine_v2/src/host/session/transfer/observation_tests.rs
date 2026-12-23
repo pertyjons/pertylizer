@@ -6,7 +6,7 @@ use crate::{
     observe::ObservationSubscriptions,
     quantities::{Amplitude, ChannelLayout},
     render::AudioBlockMut,
-    render_allocation::count_allocs,
+    tests::render_allocation::count_allocs,
     time::FrameCount,
 };
 

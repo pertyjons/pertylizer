@@ -131,5 +131,4 @@ pub(super) fn book(
 }
 
 #[cfg(test)]
-#[path = "storage/tests.rs"]
 mod tests;

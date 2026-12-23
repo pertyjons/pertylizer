@@ -16,7 +16,7 @@ fn run_without_allocation(
 ) -> Vec<f32> {
     let mut output = vec![0.0; frames];
     let block = AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap();
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         scheduler.render(renderer, arbiter, block).unwrap();
     });
     assert_eq!(allocations, 0);

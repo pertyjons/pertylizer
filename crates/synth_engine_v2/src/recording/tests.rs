@@ -49,7 +49,7 @@ fn writing_overflow_finalization_and_late_quality_neither_allocate_nor_deallocat
     let window = CaptureWindow::new(epoch, SampleTime::ZERO, SampleTime::new(64)).unwrap();
     let first = store.reserve(window, &[source]).unwrap();
     let second = store.reserve(window, &[source]).unwrap();
-    let count = crate::render_allocation::count_allocs(|| {
+    let count = crate::tests::render_allocation::count_allocs(|| {
         store.push_fixture(first, [1; 16]).unwrap();
         store.push_fixture(first, [2; 16]).unwrap();
         assert_eq!(

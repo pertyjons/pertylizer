@@ -9,7 +9,7 @@ use crate::{
         SampleRate,
     },
     render::AudioBlockMut,
-    render_allocation::count_allocs,
+    tests::render_allocation::count_allocs,
     time::{FrameCount, SampleTime},
 };
 const TAP: NodeId = NodeId::new(8);

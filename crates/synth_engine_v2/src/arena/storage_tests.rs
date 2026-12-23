@@ -3,7 +3,7 @@ use crate::{
     compile::{RenderConfig, compile_with},
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
     quantities::{Amplitude, ChannelLayout, Gain, SampleRate},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
     time::FrameCount,
 };
 fn graph(links: u32, branched: bool) -> GraphIr {

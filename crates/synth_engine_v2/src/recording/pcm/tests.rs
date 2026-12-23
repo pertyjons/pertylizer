@@ -114,7 +114,7 @@ pub(crate) fn play(control: &mut SessionControl, audio: &mut SessionAudio, at: S
 pub(crate) fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
     let mut output = vec![0.0; frames];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render(AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap())
             .unwrap()),
         0

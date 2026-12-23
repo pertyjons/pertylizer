@@ -88,7 +88,7 @@ fn uncertainty_and_identity_exhaustion_keep_first_failure_and_accepted_prefix() 
             InputError::IdentityExhausted
         };
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert_eq!(
                     input.offer_message(generation, InputTick::new(10), SampleTime::new(10), note),
                     Err(expected)

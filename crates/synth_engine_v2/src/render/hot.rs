@@ -2887,5 +2887,4 @@ impl crate::render::DueEvent {
 }
 
 #[cfg(all(test, feature = "mixed-transfer-rehearsal"))]
-#[path = "rehearsal_tests.rs"]
 mod rehearsal_tests;

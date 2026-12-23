@@ -254,7 +254,7 @@ fn real_queues_and_three_threads_match_serial_audio_raw_passes_carry_and_outcome
                 while offset < total {
                     let count = partitions[part % partitions.len()].min(total - offset);
                     assert_eq!(
-                        crate::render_allocation::count_allocs(|| {
+                        crate::tests::render_allocation::count_allocs(|| {
                             callback.callback(&mut samples[offset..offset + count]);
                         }),
                         0
@@ -331,7 +331,7 @@ fn source_stall_can_finish_on_worker_after_audio_join_without_callback() {
     let mut audio = std::thread::spawn(move || {
         let mut samples = [0.0; 512];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 audio
                     .render(AudioBlockMut::new(&mut samples, 512, ChannelLayout::Mono).unwrap())
                     .unwrap();
@@ -408,13 +408,13 @@ fn all_credit_locations_survive_loss_and_queue_pressure_without_final_callback()
     let mut callback = std::thread::spawn(move || {
         let mut samples = [0.0; 128];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| callback.callback(&mut samples)),
+            crate::tests::render_allocation::count_allocs(|| callback.callback(&mut samples)),
             0
         );
         // Deliberately exercise the owning failed-return slot against the already full ring.
         let completion = callback.audio.take_completed().unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 callback.failed = Some(callback.output.try_push(completion).unwrap_err());
             }),
             0
@@ -472,7 +472,7 @@ fn publication_after_captured_prefix_waits_and_late_play_is_identified_refusal()
         received.recv().unwrap(); // outside callback guard
         let mut samples = [7.0; 128];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 callback.admit(prefix);
                 callback
                     .audio
@@ -485,7 +485,7 @@ fn publication_after_captured_prefix_waits_and_late_play_is_identified_refusal()
         assert!(samples.iter().all(|s| *s == 0.0));
         assert_eq!(callback.input.occupied_len(), 2);
         assert_eq!(
-            crate::render_allocation::count_allocs(|| callback.callback(&mut samples)),
+            crate::tests::render_allocation::count_allocs(|| callback.callback(&mut samples)),
             0
         );
         assert!(samples.iter().all(|s| *s == 0.0));
@@ -599,7 +599,7 @@ fn separate_source_credits_cannot_spend_stop_reserve_and_failed_sends_recover() 
     audio.enqueue(stop).unwrap();
     let mut samples = [7.0; 128];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render(AudioBlockMut::new(&mut samples, 128, ChannelLayout::Mono).unwrap())
                 .unwrap();
@@ -785,7 +785,7 @@ fn malformed_shape_is_retryable_but_terminal_render_failure_retains_outcomes_and
     }
     let mut stereo = [8.0; 256];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(
                 audio
                     .render(AudioBlockMut::new(&mut stereo, 128, ChannelLayout::Stereo).unwrap())
@@ -803,7 +803,7 @@ fn malformed_shape_is_retryable_but_terminal_render_failure_retains_outcomes_and
     let acknowledged = audio.acknowledged();
     let mut too_large = [8.0; 2049];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(
                 audio
                     .render(AudioBlockMut::new(&mut too_large, 2049, ChannelLayout::Mono).unwrap())

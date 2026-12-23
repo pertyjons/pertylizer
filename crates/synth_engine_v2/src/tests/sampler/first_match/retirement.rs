@@ -6,7 +6,7 @@ use crate::host::live::{
 use crate::host::{ConnectionGeneration, EndpointId};
 use crate::quantities::PreparedBytes;
 use crate::recording::notes::Midi1Input;
-use crate::render_allocation::count_allocs;
+use crate::tests::render_allocation::count_allocs;
 use std::sync::Arc;
 
 fn source() -> ConnectionGeneration {

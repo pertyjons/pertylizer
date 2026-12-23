@@ -460,7 +460,7 @@ fn first_and_repeated_authored_callbacks_allocate_nothing_at_the_admitted_maximu
         &[],
     );
     let mut samples = vec![0.0; FRAMES];
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         for _ in 0..3 {
             stream
                 .render(AudioBlockMut::new(&mut samples, FRAMES, ChannelLayout::Mono).unwrap())
@@ -533,7 +533,7 @@ fn evd_0020_authored_capacity() {
         }
         let mut stream = prepare(compiled, notes, &[]);
         let mut output = vec![0.0; FRAMES];
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             stream
                 .render(AudioBlockMut::new(&mut output, FRAMES, ChannelLayout::Mono).unwrap())
                 .unwrap()

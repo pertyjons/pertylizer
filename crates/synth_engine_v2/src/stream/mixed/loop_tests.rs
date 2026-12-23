@@ -266,7 +266,7 @@ impl Driver {
             )
             .expect("mono block");
             let audio = &mut self.audio;
-            let allocations = crate::render_allocation::count_allocs(|| {
+            let allocations = crate::tests::render_allocation::count_allocs(|| {
                 audio.render_private(block).expect("private render");
             });
             assert_eq!(allocations, 0, "callback allocated or deallocated");

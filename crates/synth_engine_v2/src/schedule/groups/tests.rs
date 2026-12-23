@@ -84,7 +84,7 @@ fn group_check_is_read_only_and_requires_the_actual_producers_grant() {
     );
     let before = book.entries.clone();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 check(&book, &plan, ProducerId::new(0), 1, a),
                 Err(IdentityError::GroupCapacity { .. })
@@ -227,7 +227,7 @@ fn keyed_admission_quote_covers_actual_peak_and_each_allocation_refusal_frees_sc
     ];
     let mut quote = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             quote = Some(
                 CompiledAdmissionStorageQuote::for_plan(
                     &plan,
@@ -240,7 +240,7 @@ fn keyed_admission_quote_covers_actual_peak_and_each_allocation_refusal_frees_sc
     );
     let quote = quote.unwrap();
     let mut retained = None;
-    let info = crate::render_allocation::measure_allocations(|| {
+    let info = crate::tests::render_allocation::measure_allocations(|| {
         retained = Some(AdmittedCompiledStream::admit(&plan, &input).unwrap());
     });
     assert!(info.bytes_max <= quote.construction_backing_bound().get());
@@ -250,7 +250,7 @@ fn keyed_admission_quote_covers_actual_peak_and_each_allocation_refusal_frees_sc
     );
     assert_eq!(info.count_total, 3);
     for after in 0..3 {
-        let info = crate::render_allocation::measure_allocations(|| {
+        let info = crate::tests::render_allocation::measure_allocations(|| {
             assert!(matches!(
                 storage::faults::after(after, || AdmittedCompiledStream::admit(&plan, &input)),
                 Err(CompiledStreamError::Storage(
@@ -272,7 +272,7 @@ fn grouped_stamp_refuses_an_unbound_or_foreign_table_before_copying() {
     ] {
         let before = format!("{table:?}");
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert_eq!(
                     stamp_into(&mut table, &plan, StreamEpoch::from_raw(0), &[]),
                     Err(SchedulePrepareError::GroupPlanBinding)
@@ -290,7 +290,7 @@ fn grouped_stamp_pure_bound_includes_the_complete_transaction_candidate() {
     let events = placed(&[edge(&plan, 2, 0, true), edge(&plan, 12, 1, true)]);
     let mut bound = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             bound = Some(
                 stamp_into_storage_bound(&table, &plan, ScheduleEventCount::new(events.len()))
                     .unwrap(),
@@ -306,7 +306,7 @@ fn grouped_stamp_pure_bound_includes_the_complete_transaction_candidate() {
                 .construction_backing_bound()
     );
     let mut result = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         result = Some(stamp_into(&mut table, &plan, StreamEpoch::from_raw(0), &events).unwrap());
     });
     assert!(measured.bytes_max <= bound.get());
@@ -320,7 +320,7 @@ fn grouped_stamp_copy_and_schedule_allocation_faults_leave_original_unchanged() 
     let events = placed(&[edge(&plan, 2, 0, true), edge(&plan, 12, 1, true)]);
     let before = format!("{table:?}");
     for after in 0..2 {
-        let info = crate::render_allocation::measure_allocations(|| {
+        let info = crate::tests::render_allocation::measure_allocations(|| {
             assert!(matches!(
                 crate::identity::fail_storage_after(after, || stamp_into(
                     &mut table,
@@ -335,7 +335,7 @@ fn grouped_stamp_copy_and_schedule_allocation_faults_leave_original_unchanged() 
         assert_eq!(format!("{table:?}"), before);
     }
     for after in 0..5 {
-        let info = crate::render_allocation::measure_allocations(|| {
+        let info = crate::tests::render_allocation::measure_allocations(|| {
             assert!(matches!(
                 storage::faults::after(after, || stamp_into(
                     &mut table,

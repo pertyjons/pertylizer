@@ -122,14 +122,14 @@ pub(super) fn test_reservation_faults(failure: std::collections::TryReserveError
         reserve_with::<u64>(1, "allocator", |_, _| Err(failure)),
         Err(TempoStorageError::Allocation("allocator"))
     );
-    let events = crate::render_allocation::count_allocs(|| {
+    let events = crate::tests::render_allocation::count_allocs(|| {
         assert_eq!(
             reserve_with::<u64>(1, "grant", |out, n| out.try_reserve_exact(n + 1)),
             Err(TempoStorageError::Capacity("grant"))
         );
     });
     assert_eq!(events, 2);
-    let events = crate::render_allocation::count_allocs(|| {
+    let events = crate::tests::render_allocation::count_allocs(|| {
         assert!(reserve::<u64>(0, "empty").unwrap().is_empty())
     });
     assert_eq!(events, 0);

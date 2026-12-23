@@ -63,7 +63,6 @@ use crate::time::{FrameCount, QUANTUM_FRAMES};
 use crate::validate::{Validated, validate};
 
 #[cfg(test)]
-#[path = "tests/plan_identity_exhaustion.rs"]
 mod plan_identity_exhaustion;
 
 /// The preparation input.

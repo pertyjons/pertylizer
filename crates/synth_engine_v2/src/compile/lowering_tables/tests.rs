@@ -4,7 +4,7 @@ use crate::{
     compile::{lookup_original, lowering_tables_original, post_lowering_tests},
     ir::{ExecutionScope, SignalDomain, StealingPolicy},
     quantities::{Amplitude, Hertz, NormalizedValue, Seconds, VoiceCount},
-    render_allocation::measure_allocations,
+    tests::render_allocation::measure_allocations,
     tuning::PreparedTuning,
 };
 pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> GraphIr {

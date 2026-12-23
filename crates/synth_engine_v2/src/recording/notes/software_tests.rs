@@ -447,7 +447,7 @@ fn raw_owner_software_stamp_requires_software_provenance_and_never_moves_publica
     let fixture = SimulatedNoteRecorder::prepare_fixture(epoch, recorder.limits).unwrap();
     let sequence = recorder.source_sequence(sources.sources().first()).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             let stamp = recorder
                 .software_stamp(SampleTime::new(25), CaptureInputOrigin::Performed)
                 .unwrap();

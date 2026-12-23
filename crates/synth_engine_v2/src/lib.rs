@@ -140,67 +140,10 @@ pub mod tuning;
 pub mod validate;
 pub mod voice;
 
-#[cfg(test)]
-#[path = "tests/render_allocation.rs"]
-mod render_allocation;
-
-#[cfg(all(test, feature = "simulated-ingress"))]
-#[path = "tests/live_allocation.rs"]
-mod live_allocation;
-
-#[cfg(all(test, feature = "simulated-ingress"))]
-#[path = "tests/live_observation.rs"]
-mod live_observation;
-
-#[cfg(test)]
-#[path = "tests/arena_reuse.rs"]
-mod arena_reuse;
-
-#[cfg(test)]
-#[path = "tests/voices.rs"]
-mod voice_tests;
-
-#[cfg(test)]
-#[path = "tests/kernels.rs"]
-mod kernel_tests;
-
-#[cfg(test)]
-#[path = "tests/oscillator.rs"]
-mod oscillator_tests;
-
-#[cfg(test)]
-#[path = "tests/glide.rs"]
-mod glide_tests;
-
-#[cfg(test)]
-#[path = "tests/filter.rs"]
-mod filter_tests;
-
-#[cfg(test)]
-#[path = "tests/envelope.rs"]
-mod envelope_tests;
-
-#[cfg(test)]
-#[path = "tests/tuning.rs"]
-mod tuning_tests;
-
-#[cfg(test)]
-#[path = "tests/sampler.rs"]
-mod sampler_tests;
-
-#[cfg(test)]
-#[path = "tests/modulation.rs"]
-mod modulation_tests;
-
-#[cfg(test)]
-#[path = "tests/inserts.rs"]
-mod insert_tests;
-
 pub mod authored;
 
 #[cfg(test)]
-#[path = "tests/feedback.rs"]
-mod feedback_tests;
+mod tests;
 
 #[cfg(test)]
 mod issuer_controls;

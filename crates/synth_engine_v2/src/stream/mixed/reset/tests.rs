@@ -143,7 +143,7 @@ fn render_pair(pair: &mut MixedResetPair, samples: &mut [f32], partition: &[usiz
     let mut offset = 0;
     for &frames in partition {
         let output = block(&mut samples[offset..offset + frames]);
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             pair.render_private(output).expect("pair callback");
         });
         assert_eq!(allocations, 0, "pair callback allocated or freed");
@@ -161,7 +161,7 @@ fn render_owner(audio: &mut MixedOneShotAudio, samples: &mut [f32]) {
 /// Offer `successor` at `B` without allocating, requiring acceptance.
 fn offer(pair: &mut MixedResetPair, successor: Box<MixedOneShotAudio>) {
     let mut offered = None;
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         offered = Some(pair.offer_reset(successor, B));
     });
     assert_eq!(allocations, 0, "offer allocated or freed");

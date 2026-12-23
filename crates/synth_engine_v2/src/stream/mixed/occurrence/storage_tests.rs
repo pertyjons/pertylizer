@@ -27,12 +27,12 @@ fn six_array_quote_is_pure_matches_original_state_and_measured_peak_and_retentio
     for (w, q, b) in [(0, 0, 0), (1, 1, 32), (11, 7, 64)] {
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| quote = Some(shape(w, q, b))),
+            crate::tests::render_allocation::count_allocs(|| quote = Some(shape(w, q, b))),
             0
         );
         let quote = quote.unwrap();
         let mut result = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             result = Some(quote.prepare().unwrap())
         });
         let result = result.unwrap();
@@ -60,7 +60,7 @@ fn every_checked_component_allocation_failure_frees_all_partial_arrays() {
     let quote = shape(11, 7, 64);
     for after in 0..6 {
         let mut result = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             result = Some(faults::after(
                 PreparationStage::MixedOccurrence,
                 after,
@@ -85,7 +85,7 @@ fn actual_component_fee_tracks_six_independent_capacity_changes() {
         let mut p = shape(11, 7, 64).prepare().unwrap();
         let before = actual(&p);
         let state = format!("{p:?}");
-        let measured = crate::render_allocation::measure_allocations(|| match buffer {
+        let measured = crate::tests::render_allocation::measure_allocations(|| match buffer {
             0 => p.0.cells.try_reserve_exact(1).unwrap(),
             1 => p.0.scopes.try_reserve_exact(1).unwrap(),
             2 => p.1.cells.try_reserve_exact(1).unwrap(),
@@ -105,7 +105,7 @@ fn actual_component_fee_tracks_six_independent_capacity_changes() {
 #[test]
 fn oversized_scope_layout_is_refused_before_allocating_any_component() {
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 MixedOccurrenceStorageQuote::for_shape(
                     MixedIngressQueueCount(1),

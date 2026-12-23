@@ -235,7 +235,7 @@ fn unused_credits_return_at_service_and_written_ones_only_at_the_drain_without_a
     let audio = std::thread::spawn(move || {
         let mut audio = audio;
         let mut samples = [0.0_f32; 256];
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             audio
                 .render_private(
                     AudioBlockMut::new(&mut samples, 256, ChannelLayout::Mono).expect("block"),

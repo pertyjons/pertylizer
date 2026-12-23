@@ -374,15 +374,12 @@ impl TempoMap {
 }
 
 #[cfg(test)]
-#[path = "tests/tempo.rs"]
 mod tests;
 
 mod hot;
 use hot::{beats_from, segment_seconds};
 
 #[cfg(test)]
-#[path = "tempo/original.rs"]
 mod original;
 #[cfg(test)]
-#[path = "tempo/storage_tests.rs"]
 mod storage_tests;

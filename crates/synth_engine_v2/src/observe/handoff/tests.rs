@@ -4,7 +4,7 @@ use crate::{
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
     profile::HostProfile,
     quantities::{ChannelLayout, SampleRate},
-    render_allocation::count_allocs,
+    tests::render_allocation::count_allocs,
     time::{FrameCount, QUANTUM_FRAMES},
 };
 

@@ -296,14 +296,14 @@ fn target_quote_is_pure_and_covers_new_construction_retention_and_moved_controll
         let moved_controller_bytes = routes.capacity() * size_of::<MixedControllerRoute>();
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 quote = Some(MixedTargetStorageQuote::for_input(&plan, &source, &routes).unwrap());
             }),
             0
         );
         let quote = quote.unwrap();
         let mut held = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             held = Some(MixedTargetAdmission::admit_input(plan, source, live, routes).unwrap());
         });
         let held = held.unwrap();
@@ -335,7 +335,7 @@ fn every_outer_and_partition_array_failure_recovers_original_inputs_without_new_
         let source = baseline_source.clone();
         let controllers = if routed { routes(&plan) } else { Vec::new() };
         let mut held = None;
-        let success = crate::render_allocation::measure_allocations(|| {
+        let success = crate::tests::render_allocation::measure_allocations(|| {
             held = Some(
                 crate::compile::storage::faults::after(
                     crate::compile::storage::PreparationStage::MixedTargetBinding,
@@ -357,7 +357,7 @@ fn every_outer_and_partition_array_failure_recovers_original_inputs_without_new_
             let controllers = if routed { routes(&plan) } else { Vec::new() };
             let moved_controller_bytes = controllers.capacity() * size_of::<MixedControllerRoute>();
             let mut refused = None;
-            let measured = crate::render_allocation::measure_allocations(|| {
+            let measured = crate::tests::render_allocation::measure_allocations(|| {
                 refused = Some(
                     crate::compile::storage::faults::after(
                         crate::compile::storage::PreparationStage::MixedTargetBinding,
@@ -433,7 +433,7 @@ fn impossible_target_shapes_refuse_before_any_allocation() {
     .unwrap();
     for (events, controllers) in [(usize::MAX, 0), (0, usize::MAX)] {
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 assert!(
                     MixedTargetStorageQuote::for_shape(
                         partition,

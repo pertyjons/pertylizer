@@ -99,7 +99,7 @@ fn a_crossed_same_epoch_renderer_refuses_before_render_or_adoption() {
     let mut rejected = None;
     let mut samples = [9.0; 128];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             rejected = Some(
                 first
                     .scheduler
@@ -156,7 +156,7 @@ fn a_foreign_same_epoch_candidate_returns_to_its_original_control() {
     let activation = candidate(&mut second);
     let mut rejected = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             rejected = Some(
                 first
                     .scheduler

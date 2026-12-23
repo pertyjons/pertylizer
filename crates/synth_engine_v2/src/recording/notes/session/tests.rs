@@ -270,7 +270,7 @@ fn queue_storage_is_charged_and_budget_refusal_is_transactional() {
 #[test]
 fn admitted_commands_wait_dispatch_wrap_and_cancel_without_allocator_activity() {
     let (mut recorder, source, ticket) = setup(2);
-    let count = crate::render_allocation::count_allocs(|| {
+    let count = crate::tests::render_allocation::count_allocs(|| {
         let start = offer(&mut recorder, 25, CaptureCommand::Start(ticket));
         assert_eq!(
             recorder.dispatch_boundary().unwrap().outcome,

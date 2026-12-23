@@ -18,7 +18,7 @@ fn missing_private_mapping_retains_the_serial_receipt_until_mapping_is_restored(
     let index = audio.pending.iter().position(Option::is_some).unwrap();
     let retained = audio.pending[index].take();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(audio.take_completed().is_none());
         }),
         0

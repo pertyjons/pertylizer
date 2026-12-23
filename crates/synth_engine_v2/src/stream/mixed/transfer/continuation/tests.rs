@@ -11,9 +11,9 @@ use crate::{
         Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, HeldNoteCount, Hertz,
         MidiNote, NormalizedValue, SampleRate, Seconds, Velocity,
     },
-    render_allocation::count_allocs,
     schedule::{AdmittedCompiledStream, CompiledPayload, PlanEvent},
     stream::{MixedJoinedPrepared, MixedJoinedStream, MixedSourceKeyUp},
+    tests::render_allocation::count_allocs,
     time::{FrameCount, PlanPosition, StreamAnchor},
 };
 

@@ -1,7 +1,5 @@
 use super::super::{PlanReplacementOutcome, PlanReplacementRefusal};
-#[path = "pcm_tests.rs"]
 mod pcm_tests;
-#[path = "quiescent_tests.rs"]
 mod quiescent_tests;
 use super::*;
 use crate::{
@@ -35,7 +33,7 @@ fn fresh_running_owner_is_adopted_without_advancing_dsp_or_clock() {
     assert!(audio.take_completed().is_none());
     let mut samples = [0.0; 64];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render(AudioBlockMut::new(&mut samples, 64, ChannelLayout::Mono).unwrap())
             .unwrap()),
         0
@@ -106,7 +104,7 @@ fn request(end: Option<PlanPosition>) -> RunningReplacementRequest {
 fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
     let mut output = vec![9.0; frames];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render(AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap())
             .unwrap()),
         0
@@ -145,7 +143,7 @@ fn exact_reset_preflight_is_pure_and_its_quote_covers_actual_native_construction
         control.replacement_credits,
     );
     let mut quote = None;
-    let allocation = crate::render_allocation::measure_allocations(|| {
+    let allocation = crate::tests::render_allocation::measure_allocations(|| {
         quote = Some(
             control
                 .preflight_running_exact_replacement(&plan, &stream, request(None), at)
@@ -163,7 +161,7 @@ fn exact_reset_preflight_is_pure_and_its_quote_covers_actual_native_construction
     );
     let quote = quote.unwrap();
     let mut packet = None;
-    let allocation = crate::render_allocation::measure_allocations(|| {
+    let allocation = crate::tests::render_allocation::measure_allocations(|| {
         packet = Some(
             control
                 .prepare_running_exact_replacement(
@@ -247,7 +245,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
         let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &events).unwrap();
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| quote = Some(
+            crate::tests::render_allocation::count_allocs(|| quote = Some(
                 control
                     .preflight_running_exact_replacement(&plan, &stream, request(None), at)
                     .unwrap()
@@ -256,7 +254,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
         );
         let quote = quote.unwrap();
         let mut packet = None;
-        let allocation = crate::render_allocation::measure_allocations(|| {
+        let allocation = crate::tests::render_allocation::measure_allocations(|| {
             packet = Some(
                 control
                     .prepare_running_exact_replacement(
@@ -311,14 +309,14 @@ fn incoming_external_note_ranges_refuse_before_native_build_or_credit_mutation()
     let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
     let at = audio.clock();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| assert!(matches!(
+        crate::tests::render_allocation::count_allocs(|| assert!(matches!(
             control.preflight_running_exact_replacement(&plan, &stream, request(None), at),
             Err(PlanReplacementError::NoteObligations)
         ))),
         0
     );
     assert_eq!(
-        crate::render_allocation::count_allocs(|| assert!(matches!(
+        crate::tests::render_allocation::count_allocs(|| assert!(matches!(
             control.prepare_running_exact_replacement(
                 std::sync::Arc::clone(&plan),
                 stream,
@@ -383,14 +381,14 @@ fn incoming_note_script_without_an_authored_source_refuses_before_any_native_all
         );
     };
     assert_eq!(
-        crate::render_allocation::count_allocs(|| expected(
+        crate::tests::render_allocation::count_allocs(|| expected(
             control.preflight_running_exact_replacement(&plan, &stream, request(None), at)
         )),
         0
     );
     let mut result = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| result =
+        crate::tests::render_allocation::count_allocs(|| result =
             Some(control.prepare_running_exact_replacement(
                 std::sync::Arc::clone(&plan),
                 stream,
@@ -447,7 +445,7 @@ fn exact_reset_static_limit_and_boundary_refusals_allocate_nothing_or_consume_cr
             control.publication_serial,
             control.replacement_credits,
         );
-        let allocation = crate::render_allocation::measure_allocations(|| {
+        let allocation = crate::tests::render_allocation::measure_allocations(|| {
             let error = control
                 .preflight_running_exact_replacement(&plan, &stream, request, boundary)
                 .unwrap_err();
@@ -487,7 +485,7 @@ fn exact_reset_static_limit_and_boundary_refusals_allocate_nothing_or_consume_cr
         )
         .unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 control.preflight_running_exact_replacement(&plan, &stream, request(None), at),
                 Err(PlanReplacementError::RunningTransport)
@@ -562,7 +560,7 @@ fn exact_reset_preflight_checks_the_incoming_play_cost_before_any_native_prepara
         control.replacement_credits,
     );
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(matches!(
                 control.preflight_running_exact_replacement(&plan, &stream, request, at),
                 Err(PlanReplacementError::Prepare(
@@ -613,7 +611,7 @@ fn begin(
 ) -> Box<PreparedPlanReplacement> {
     let mut returned = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(
+        crate::tests::render_allocation::count_allocs(
             || returned = Some(audio.begin_running_replacement(candidate).unwrap())
         ),
         0
@@ -627,7 +625,7 @@ fn fade(
 ) -> Vec<f32> {
     let mut output = vec![9.0; frames];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| audio
+        crate::tests::render_allocation::count_allocs(|| audio
             .render_running_replacement(
                 candidate,
                 AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap()
@@ -744,7 +742,7 @@ fn interrupted_fade_silences_the_outer_block_and_promotes_only_a_closed_origin()
     candidate.audio.fault = Some(crate::schedule::ScheduledRenderError::RunningReplacementState);
     let mut output = [9.0; 256];
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert!(
                 audio
                     .render_running_replacement(

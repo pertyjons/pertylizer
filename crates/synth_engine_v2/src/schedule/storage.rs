@@ -313,7 +313,7 @@ pub(super) fn test_reservations() {
         Err(ScheduleStorageError::Allocation("allocator"))
     );
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             assert_eq!(
                 reserve_with::<u64>(1, "grant", |out, n| out.try_reserve_exact(n + 1)),
                 Err(ScheduleStorageError::Capacity("grant"))

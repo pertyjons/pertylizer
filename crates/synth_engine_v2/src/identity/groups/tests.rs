@@ -1,4 +1,3 @@
-#[path = "index_tests.rs"]
 mod indexed;
 use super::*;
 use crate::{
@@ -176,7 +175,7 @@ fn actual_compiler_targets_and_grants_enforce_group_shares_before_mint() {
     let first = table.mint_keyed(ProducerId::new(0), a, key).unwrap();
     let before = format!("{table:?}");
     let mut refused = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         refused = Some(table.mint_keyed(ProducerId::new(0), a, key))
     });
     assert_eq!(measured.count_total, 0);
@@ -229,7 +228,7 @@ fn split_sources_keep_original_policy_and_cannot_spend_each_others_groups() {
     let mut live = crate::identity::LiveRangeMinter::from_partition(live);
     let key = MidiNote::new(60).unwrap();
     let (mut a0, mut a1) = (None, None);
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         a0 = Some(compiled.mint_keyed(a, key).unwrap());
         a1 = Some(live.mint_keyed(a, key).unwrap());
     });
@@ -256,7 +255,7 @@ fn construction_quote_covers_actual_policy_allocation_and_working_view() {
     let plan = grouped_plan();
     let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
     let mut table = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         table = Some(IdentityTable::from_admitted_plan(&plan).unwrap())
     });
     assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
@@ -310,7 +309,7 @@ fn group_preparation_and_split_failures_release_new_backing_and_return_original_
     let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
     for after in 0..5 {
         let mut refusal = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             refusal = Some(crate::identity::storage::faults::after(after, || {
                 IdentityTable::from_admitted_plan(&plan)
             }))
@@ -401,7 +400,7 @@ fn source_fixture_variants_build_and_price_the_actual_plan_bound_table() {
     for plan in [grouped_live_plan(), grouped_mixed_groups_plan()] {
         let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
         let mut table = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             table = Some(IdentityTable::from_admitted_plan(&plan).unwrap());
         });
         assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
@@ -417,14 +416,14 @@ fn split_quote_counts_full_capacity_and_every_policy_alias_without_allocating() 
     for plan in [grouped_plan(), grouped_mixed_groups_plan()] {
         let mut quote = None;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 quote = Some(super::super::IdentitySplitStorageQuote::for_plan(&plan).unwrap());
             }),
             0
         );
         let quote = quote.unwrap();
         let mut parts = None;
-        let measured = crate::render_allocation::measure_allocations(|| {
+        let measured = crate::tests::render_allocation::measure_allocations(|| {
             parts = Some(
                 IdentityTable::from_admitted_plan(&plan)
                     .unwrap()
@@ -477,7 +476,7 @@ fn legacy_split_quote_matches_actual_backing_and_bad_shapes_refuse_before_alloca
     let ranges = [HeldNoteCount::measured(2), HeldNoteCount::measured(3)];
     let quote = super::super::IdentitySplitStorageQuote::for_ranges(&ranges).unwrap();
     let mut parts = None;
-    let measured = crate::render_allocation::measure_allocations(|| {
+    let measured = crate::tests::render_allocation::measure_allocations(|| {
         parts = Some(
             IdentityTable::from_admitted_ranges(&ranges)
                 .unwrap()
@@ -494,7 +493,7 @@ fn legacy_split_quote_matches_actual_backing_and_bad_shapes_refuse_before_alloca
     assert!(first.slots.capacity() > first.slots.len());
     quote.check_retained(&first, &second).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             for ranges in [
                 &[][..],
                 &[HeldNoteCount::measured(2)][..],

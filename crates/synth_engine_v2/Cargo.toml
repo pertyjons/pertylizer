@@ -1,6 +1,6 @@
 [package]
 name = "synth_engine_v2"
-version = "0.1.0"
+version = "0.1.3"
 edition.workspace = true
 rust-version.workspace = true
 description = "Experimental Sound Core V2 render core for Pertylizer (Phase 1)"

@@ -221,7 +221,7 @@ fn feedback_and_compressor_allocate_nothing_from_the_first_callback() {
     )
     .expect("open");
     let mut buffer = [0.0; 512];
-    let allocations = crate::render_allocation::count_allocs(|| {
+    let allocations = crate::tests::render_allocation::count_allocs(|| {
         for _ in 0..20 {
             renderer
                 .render(

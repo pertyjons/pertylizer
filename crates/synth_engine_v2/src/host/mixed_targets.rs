@@ -1018,7 +1018,6 @@ impl MixedTargetAdmission {
     }
 }
 
-#[path = "mixed_targets/storage.rs"]
 mod storage;
 #[cfg(any(
     all(test, feature = "simulated-ingress"),
@@ -1027,17 +1026,13 @@ mod storage;
 pub(crate) use storage::controller_view_bytes as storage_controller_view_bytes;
 pub use storage::{MixedPartitionStorageQuote, MixedTargetStorageQuote};
 #[cfg(test)]
-#[path = "mixed_targets/partition_original.rs"]
 mod partition_original;
 #[cfg(test)]
-#[path = "mixed_targets/partition_storage_tests.rs"]
 mod partition_storage_tests;
 
 #[cfg(test)]
-#[path = "mixed_targets/admission_original.rs"]
 mod admission_original;
 #[cfg(test)]
-#[path = "mixed_targets/admission_storage_tests.rs"]
 mod admission_storage_tests;
 
 #[cfg(test)]

@@ -150,7 +150,7 @@ fn delayed_collection_preserves_stop_and_resume_under_every_partition() {
         let mut output = [9.0; 320];
         let mut completed = [None, None];
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 audio.enqueue(play).unwrap();
                 audio.enqueue(stop).unwrap();
                 render(&mut audio, &mut output, partition);
@@ -171,7 +171,7 @@ fn delayed_collection_preserves_stop_and_resume_under_every_partition() {
         assert!(!control.has_outstanding());
         let resume = control.prepare_play(SampleTime::new(256)).unwrap();
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 audio.enqueue(resume).unwrap();
                 render(&mut audio, &mut output[..64], partition);
             }),
@@ -220,7 +220,7 @@ fn a_late_command_is_retained_without_turning_other_audio_into_a_fault() {
     assert_eq!(audio.clock(), SampleTime::new(192));
     audio.enqueue(late_stop).unwrap();
     assert_eq!(
-        crate::render_allocation::count_allocs(|| render(&mut audio, &mut output, 37)),
+        crate::tests::render_allocation::count_allocs(|| render(&mut audio, &mut output, 37)),
         0
     );
     assert_eq!(output, [0.25; 256]);
@@ -248,7 +248,7 @@ fn a_late_play_returns_its_unoffered_activation_before_another_play_is_prepared(
     let observed = audio.clock();
     let mut completed = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             audio.enqueue(late_play).unwrap();
             render(&mut audio, &mut [0.0; 128], 37);
             completed = audio.take_completed();
@@ -377,7 +377,11 @@ fn actual_threads_prepare_and_render_with_disjoint_mutable_owners() {
         let worker = scope.spawn(move || {
             // Control prepares while this distinct thread owns renderer/registry.
             assert_eq!(
-                crate::render_allocation::count_allocs(|| render(audio, &mut output[..512], 37)),
+                crate::tests::render_allocation::count_allocs(|| render(
+                    audio,
+                    &mut output[..512],
+                    37
+                )),
                 0
             );
             // This test's synchronization is outside the guarded callback. The host
@@ -385,12 +389,14 @@ fn actual_threads_prepare_and_render_with_disjoint_mutable_owners() {
             for _ in 0..2 {
                 let packet = receive.recv().unwrap();
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| audio.enqueue(packet).unwrap()),
+                    crate::tests::render_allocation::count_allocs(|| audio
+                        .enqueue(packet)
+                        .unwrap()),
                     0
                 );
             }
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     render(audio, &mut output[512..], 37);
                     completed[0] = audio.take_completed();
                     completed[1] = audio.take_completed();
@@ -508,7 +514,7 @@ fn note_cut_and_resume_match_the_serial_owner_bit_for_bit() {
             }
             let range = pass * 320..(pass + 1) * 320;
             assert_eq!(
-                crate::render_allocation::count_allocs(|| render(
+                crate::tests::render_allocation::count_allocs(|| render(
                     &mut audio,
                     &mut actual[range.clone()],
                     partition
@@ -583,20 +589,26 @@ fn collection_and_next_preparation_can_overlap_later_audio_callbacks() {
         let output = &mut output;
         let worker = scope.spawn(move || {
             assert_eq!(
-                crate::render_allocation::count_allocs(|| render(audio, &mut output[..512], 37)),
+                crate::tests::render_allocation::count_allocs(|| render(
+                    audio,
+                    &mut output[..512],
+                    37
+                )),
                 0
             );
             for _ in 0..2 {
                 let command = receive.recv().unwrap();
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| audio.enqueue(command).unwrap()),
+                    crate::tests::render_allocation::count_allocs(|| audio
+                        .enqueue(command)
+                        .unwrap()),
                     0
                 );
             }
             for start in [512, 1024] {
                 let mut completed = None;
                 assert_eq!(
-                    crate::render_allocation::count_allocs(|| {
+                    crate::tests::render_allocation::count_allocs(|| {
                         render(audio, &mut output[start..start + 512], 37);
                         completed = audio.take_completed();
                     }),
@@ -606,7 +618,7 @@ fn collection_and_next_preparation_can_overlap_later_audio_callbacks() {
                 return_send.send(completed.unwrap()).unwrap();
             }
             assert_eq!(
-                crate::render_allocation::count_allocs(|| render(
+                crate::tests::render_allocation::count_allocs(|| render(
                     audio,
                     &mut output[1536..1664],
                     37
@@ -616,7 +628,7 @@ fn collection_and_next_preparation_can_overlap_later_audio_callbacks() {
             let resume = receive.recv().unwrap();
             let mut completed = None;
             assert_eq!(
-                crate::render_allocation::count_allocs(|| {
+                crate::tests::render_allocation::count_allocs(|| {
                     audio.enqueue(resume).unwrap();
                     render(audio, &mut output[1664..], 37);
                     completed = audio.take_completed();
@@ -674,7 +686,7 @@ fn table_identity_rejects_a_packet_even_when_generation_epoch_and_plan_match() {
     let packet = second.prepare_play(SampleTime::ZERO).unwrap();
     let mut rejected = None;
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             rejected = Some(audio.enqueue(packet).unwrap_err());
         }),
         0

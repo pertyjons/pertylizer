@@ -71,7 +71,7 @@ fn render(audio: &mut MixedOneShotAudio, frames: usize) -> Vec<f32> {
     for chunk in samples.chunks_mut(QUANTUM_FRAMES as usize) {
         let len = chunk.len();
         let output = AudioBlockMut::new(chunk, len, ChannelLayout::Mono).expect("mono block");
-        let allocations = crate::render_allocation::count_allocs(|| {
+        let allocations = crate::tests::render_allocation::count_allocs(|| {
             audio.render_private(output).expect("private render");
         });
         assert_eq!(allocations, 0, "callback allocated or deallocated");

@@ -44,7 +44,7 @@ fn pcm_constructor_preserves_values_digest_errors_and_report_semantics() {
     );
     assert!(PreparedSampleStorageQuote::for_values(SampleValueCount::new(usize::MAX)).is_err());
     assert_eq!(
-        crate::render_allocation::count_allocs(|| {
+        crate::tests::render_allocation::count_allocs(|| {
             let _quote =
                 PreparedSampleStorageQuote::for_values(SampleValueCount::new(1000)).unwrap();
         }),

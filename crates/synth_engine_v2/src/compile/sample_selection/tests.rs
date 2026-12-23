@@ -6,8 +6,8 @@ use crate::{
         sampler_map_tests as fixture,
     },
     ir::{ExecutionScope, NodeId, PortId, SignalDomain},
-    render_allocation::measure_allocations,
     sample::{SampleMap, SampleMapRef, SampleRef, SampleZone},
+    tests::render_allocation::measure_allocations,
 };
 
 // Complete selection block from parent 65f6397d. This oracle does not call the

@@ -69,7 +69,7 @@ fn retained_step_ramp_projection_matches_every_original_frame_under_render_parti
         let capture = audio.pcm_capture().unwrap();
         let mut checked = false;
         assert_eq!(
-            crate::render_allocation::count_allocs(|| {
+            crate::tests::render_allocation::count_allocs(|| {
                 let view = capture.projection().unwrap();
                 for frame in req.start.as_u64()..=req.end.as_u64() {
                     let expected = oracle

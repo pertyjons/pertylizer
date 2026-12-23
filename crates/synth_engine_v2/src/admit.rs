@@ -388,5 +388,4 @@ fn check_window<T: Copy>(
 }
 
 #[cfg(test)]
-#[path = "tests/admit.rs"]
 mod tests;
