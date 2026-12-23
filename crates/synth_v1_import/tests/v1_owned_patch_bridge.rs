@@ -14,8 +14,6 @@ mod history_owner_conformance;
 mod native_template_runtime_controls;
 #[path = "../../synth_project_v2/tests/support/native_template_runtime_host.rs"]
 mod native_template_runtime_host;
-#[path = "../../synth_native_render/src/owned_patch.rs"]
-mod owned_patch;
 #[path = "../../synth_project_v2/tests/support/owned_patch_cases.rs"]
 mod owned_patch_cases;
 #[cfg(feature = "mixed-source-rehearsal")]
@@ -25,8 +23,13 @@ mod runtime_imports;
 mod runtime_protocol;
 #[path = "../../synth_project_v2/tests/support/sample_map_fixture.rs"]
 mod sample_map_fixture;
-#[path = "../../synth_native_render/src/sampler_core_bridge.rs"]
-mod sampler_core_bridge;
+// The directory path keeps the renderer's own submodule lookup.
+#[path = "../../synth_native_render/src"]
+mod native_render {
+    pub mod owned_patch;
+    pub mod sampler_core_bridge;
+}
+use native_render::{owned_patch, sampler_core_bridge};
 #[path = "../../synth_project_v2/tests/support/standalone_runtime_probe.rs"]
 mod standalone_runtime_probe;
 #[path = "../../synth_project_v2/tests/support/standalone_template_runtime_probe.rs"]

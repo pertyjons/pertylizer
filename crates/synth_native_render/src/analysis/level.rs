@@ -1,5 +1,9 @@
 //! Stereo Peak, Peak-Hold, RMS, 4× True Peak (ITU-R BS.1770-4 Annex 2), and K-weighted
 //! Momentary / Short-Term / Integrated LUFS loudness metering.
+mod filters;
+mod loudness;
+use filters::{Biquad64, TruePeakDetector};
+use loudness::lufs_histogram_bin;
 
 use super::{AnalysisError, DecibelFloor, clean_sample, linear_to_db};
 use std::f64::consts::PI;
@@ -86,163 +90,9 @@ pub struct LevelReading {
     pub clip_count: [u64; 2],
 }
 
-/// Direct Form II transposed biquad filter in f64 for ITU-R BS.1770 K-weighting.
-#[derive(Debug, Clone, Copy)]
-struct Biquad64 {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-    z1: f64,
-    z2: f64,
-}
-
-impl Biquad64 {
-    /// Stage 1: ITU-R BS.1770 high-shelf pre-filter (+4 dB above ~1681.97 Hz) computed via
-    /// bilinear transform for any sample rate (exact match to BS.1770 table at 48 kHz).
-    fn k_weight_shelf(fs: f64) -> Self {
-        let db = 3.999_843_853_973_347;
-        let f0 = 1_681.974_450_955_533;
-        let q = 0.707_175_236_955_419_6;
-        let k = (PI * f0 / fs).tan();
-        let vh = 10.0_f64.powf(db / 20.0);
-        let vb = vh.powf(0.499_666_774_154_541_6);
-        let a0 = 1.0 + k / q + k * k;
-        let b0 = (vh + vb * k / q + k * k) / a0;
-        let b1 = 2.0 * (k * k - vh) / a0;
-        let b2 = (vh - vb * k / q + k * k) / a0;
-        let a1 = 2.0 * (k * k - 1.0) / a0;
-        let a2 = (1.0 - k / q + k * k) / a0;
-        Self {
-            b0,
-            b1,
-            b2,
-            a1,
-            a2,
-            z1: 0.0,
-            z2: 0.0,
-        }
-    }
-
-    /// Stage 2: ITU-R BS.1770 revised low-frequency B-weighting high-pass (~38.14 Hz).
-    ///
-    /// Uses the BS.1770-4 reference numerator `[1.0, -2.0, 1.0]` (unity high-frequency gain)
-    /// paired with the bilinear-transformed feedback poles so 1 kHz calibration matches the
-    /// standard table without a `-0.043 dB` `/a0` attenuation bias.
-    fn k_weight_highpass(fs: f64) -> Self {
-        let f0 = 38.135_470_876_024_44;
-        let q = 0.500_327_037_323_877_3;
-        let k = (PI * f0 / fs).tan();
-        let a0 = 1.0 + k / q + k * k;
-        let b0 = 1.0;
-        let b1 = -2.0;
-        let b2 = 1.0;
-        let a1 = 2.0 * (k * k - 1.0) / a0;
-        let a2 = (1.0 - k / q + k * k) / a0;
-        Self {
-            b0,
-            b1,
-            b2,
-            a1,
-            a2,
-            z1: 0.0,
-            z2: 0.0,
-        }
-    }
-
-    #[inline]
-    fn process(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.z1;
-        self.z1 = self.b1 * x - self.a1 * y + self.z2;
-        self.z2 = self.b2 * x - self.a2 * y;
-        y
-    }
-
-    fn reset(&mut self) {
-        self.z1 = 0.0;
-        self.z2 = 0.0;
-    }
-}
-
 /// 4× polyphase windowed-sinc FIR interpolator for ITU-R BS.1770-4 True Peak detection.
 /// 4 phases × 12 taps (48-tap prototype lowpass at Nyquist/4, Hann-windowed).
 const TRUE_PEAK_TAPS: usize = 12;
-
-#[derive(Debug, Clone)]
-struct TruePeakDetector {
-    phases: [[f32; TRUE_PEAK_TAPS]; 4],
-    history: [f32; TRUE_PEAK_TAPS],
-    pos: usize,
-}
-
-impl TruePeakDetector {
-    #[allow(clippy::cast_precision_loss)]
-    fn new() -> Self {
-        let mut phases = [[0.0_f32; TRUE_PEAK_TAPS]; 4];
-        let total = 4 * TRUE_PEAK_TAPS;
-        let center = (total as f64 - 1.0) * 0.5;
-        for (p, phase_taps) in phases.iter_mut().enumerate() {
-            let mut sum = 0.0_f64;
-            for (t, dst) in phase_taps.iter_mut().enumerate() {
-                let idx = t * 4 + p;
-                let n = idx as f64 - center;
-                // sinc(n / 4) with Hann window over 48 taps.
-                let sinc = if n.abs() < 1e-12 {
-                    1.0
-                } else {
-                    let arg = PI * n * 0.25;
-                    arg.sin() / arg
-                };
-                let win = 0.5 - 0.5 * (2.0 * PI * idx as f64 / (total as f64 - 1.0)).cos();
-                let coeff = sinc * win;
-                sum += coeff;
-                *dst = coeff as f32;
-            }
-            if sum.abs() > 1e-12 {
-                let inv = (1.0 / sum) as f32;
-                for c in phase_taps.iter_mut() {
-                    *c *= inv;
-                }
-            }
-        }
-        Self {
-            phases,
-            history: [0.0; TRUE_PEAK_TAPS],
-            pos: 0,
-        }
-    }
-
-    /// Feed one sample and return the maximum interpolated magnitude across all 4 sub-samples.
-    #[inline]
-    fn process(&mut self, sample: f32) -> f32 {
-        self.history[self.pos] = sample;
-        let mut max_abs = sample.abs();
-        for phase in &self.phases {
-            let mut acc = 0.0_f32;
-            let mut idx = self.pos;
-            for &coeff in phase {
-                acc += coeff * self.history[idx];
-                idx = if idx == 0 {
-                    TRUE_PEAK_TAPS - 1
-                } else {
-                    idx - 1
-                };
-            }
-            let mag = acc.abs();
-            if mag > max_abs {
-                max_abs = mag;
-            }
-        }
-        self.pos = (self.pos + 1) % TRUE_PEAK_TAPS;
-        max_abs
-    }
-
-    fn reset(&mut self) {
-        self.history = [0.0; TRUE_PEAK_TAPS];
-        self.pos = 0;
-    }
-}
 
 /// Streaming stereo level, true-peak, and BS.1770 LUFS loudness meter.
 #[derive(Debug, Clone)]
@@ -290,25 +140,6 @@ const ABSOLUTE_GATE_LUFS: f64 = -70.0;
 const LUFS_HISTOGRAM_MAX: f64 = 10.0;
 const LUFS_HISTOGRAM_STEP: f64 = 0.1;
 const LUFS_HISTOGRAM_BINS: usize = 800;
-
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn lufs_histogram_bin(block_lufs: f64) -> usize {
-    let clamped = block_lufs.clamp(ABSOLUTE_GATE_LUFS, LUFS_HISTOGRAM_MAX);
-    let idx = ((clamped - ABSOLUTE_GATE_LUFS) / LUFS_HISTOGRAM_STEP).floor() as usize;
-    idx.min(LUFS_HISTOGRAM_BINS - 1)
-}
-
-fn energy_to_lufs(mean_square: f64, floor: DecibelFloor) -> f32 {
-    if !mean_square.is_finite() || mean_square <= 0.0 {
-        return floor.as_f32();
-    }
-    let lufs = LUFS_OFFSET + 10.0 * mean_square.log10();
-    if !lufs.is_finite() {
-        floor.as_f32()
-    } else {
-        (lufs as f32).max(floor.as_f32())
-    }
-}
 
 impl LevelMeterAnalyzer {
     /// Prepare a stereo level/loudness meter for `config`.
@@ -531,96 +362,5 @@ impl LevelMeterAnalyzer {
                 }
             }
         }
-    }
-
-    #[allow(clippy::cast_precision_loss)]
-    fn finalize_block(&mut self) {
-        let floor = self.config.floor;
-
-        let mut peak_db = [floor.as_f32(); 2];
-        let mut peak_hold_db = [floor.as_f32(); 2];
-        let mut rms_db = [floor.as_f32(); 2];
-        let mut true_peak_db = [floor.as_f32(); 2];
-
-        for ch in 0..2 {
-            peak_db[ch] = linear_to_db(self.block_peak[ch], floor);
-            peak_hold_db[ch] = linear_to_db(self.peak_hold_linear[ch], floor);
-            true_peak_db[ch] = linear_to_db(self.block_true_peak[ch], floor);
-
-            let rms = if self.rms_filled > 0 {
-                (self.rms_sum[ch] / self.rms_filled as f64).sqrt() as f32
-            } else {
-                0.0
-            };
-            rms_db[ch] = linear_to_db(rms, floor);
-        }
-
-        // Momentary (400 ms = 4 hops).
-        let momentary_lufs = if self.lufs_blocks_seen >= 4 {
-            let mut sum = 0.0_f64;
-            for back in 1..=4 {
-                let idx = (self.lufs_block_pos + 30 - back) % 30;
-                sum += self.lufs_blocks_3s[idx];
-            }
-            energy_to_lufs(sum * 0.25, floor)
-        } else {
-            floor.as_f32()
-        };
-
-        // Short-term (3.0 s = 30 hops).
-        let short_term_lufs = if self.lufs_blocks_seen >= 30 {
-            let sum: f64 = self.lufs_blocks_3s.iter().sum();
-            energy_to_lufs(sum / 30.0, floor)
-        } else if self.lufs_blocks_seen >= 4 {
-            let count = self.lufs_blocks_seen.min(30);
-            let mut sum = 0.0_f64;
-            for back in 1..=count {
-                let idx = (self.lufs_block_pos + 30 - back) % 30;
-                sum += self.lufs_blocks_3s[idx];
-            }
-            energy_to_lufs(sum / count as f64, floor)
-        } else {
-            floor.as_f32()
-        };
-
-        // Integrated loudness: BS.1770-4 relative gate (-10 LU below ungated mean of blocks > -70 LKFS)
-        // evaluated in O(LUFS_HISTOGRAM_BINS) constant time over unbounded session duration.
-        let integrated_lufs = if self.gated_total_count == 0 {
-            floor.as_f32()
-        } else {
-            let ungated_mean = self.gated_total_energy / self.gated_total_count as f64;
-            let rel_threshold_energy = ungated_mean * 0.1; // -10 LU == factor of 0.1 in energy.
-            let mut rel_sum = 0.0_f64;
-            let mut rel_count = 0u64;
-            for bin in 0..LUFS_HISTOGRAM_BINS {
-                let count = self.gated_bin_counts[bin];
-                if count == 0 {
-                    continue;
-                }
-                let bin_mean = self.gated_bin_energies[bin] / count as f64;
-                if bin_mean > rel_threshold_energy {
-                    rel_sum += self.gated_bin_energies[bin];
-                    rel_count = rel_count.saturating_add(count);
-                }
-            }
-            if rel_count > 0 {
-                energy_to_lufs(rel_sum / rel_count as f64, floor)
-            } else {
-                floor.as_f32()
-            }
-        };
-
-        self.reading = LevelReading {
-            peak_linear: self.block_peak,
-            peak_db,
-            peak_hold_db,
-            rms_db,
-            true_peak_db,
-            momentary_lufs,
-            short_term_lufs,
-            integrated_lufs,
-            clipped: self.clipped,
-            clip_count: self.clip_count,
-        };
     }
 }

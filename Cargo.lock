@@ -5453,7 +5453,7 @@ dependencies = [
 
 [[package]]
 name = "synth_native_render"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "getrandom 0.4.4",
  "hound",

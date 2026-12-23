@@ -1,6 +1,6 @@
 # D1 — Play a patch
 
-D1.1 implements device-free audition in [the native renderer](../synth_native_render/src/audition.rs).
+D1.1 implements device-free audition in [the native renderer](../synth_native_render/src/owned_patch/jobs/audition.rs).
 The [Studio command](README.md#preview-an-instrument) supplies an explicit instrument ID.
 D1.2 adds keyboard control and D1.3 applies live filter cutoff edits. D1.4 adds Linux ALSA output. The
 [workspace checks](workspace-spec.md) and [workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)

@@ -33,7 +33,7 @@ All engine, V2, file format and dependency work stays outside this worktree.
 ## Engine integration status and remaining work
 
 Per-note `legato`, `glide`, and `vibrato` are now implemented end-to-end in
-`synth_engine_v2`, [NativeIntent::prepare](../synth_native_render/src/owned_patch_sources.rs),
+`synth_engine_v2`, [NativeIntent::prepare](../synth_native_render/src/owned_patch/sources.rs),
 and Studio Note Inspector (`71302519`), and auditioned natively in arrangement
 playback. Remaining open items:
 

@@ -143,7 +143,7 @@ every stereo sample at a fresh revision.
 A separate test pauses arrangement preview at a cancellation checkpoint
 while Studio inspects the frequency control, edits the project and inspects
 again. Cancellation must return no preview and preserve the edit. The
-[native job tests](../../crates/synth_native_render/src/owned_patch_jobs.rs)
+[native job tests](../../crates/synth_native_render/src/owned_patch/jobs.rs)
 cover queued and running cancellation. Run them separately with
 `cargo test --locked -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge owned_patch::jobs::tests::`.
 The [observation tests](../../crates/synth_project_v2/tests/observation_digest.rs)

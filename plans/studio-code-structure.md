@@ -1,6 +1,7 @@
 # Studio and V2 code structure
 
-**Status:** Active. Slices 1–5 of stage 1 are implemented and verified by the maintainer.
+**Status:** Active. Slices 1–5 of stage 1 and `synth_native_render` in stage 2 are
+implemented and verified by the maintainer.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
@@ -53,6 +54,29 @@ Take one crate at a time, each with its own short plan.
 4. `synth_script_v2`: test moves, then `compile.rs`.
 5. `synth_engine_v2`: test moves only. Splitting `node.rs` and `kernels.rs` needs
    a separate decision with performance measurements before and after.
+
+### `synth_native_render`
+
+Module paths and public names stay the same. The version starts at 0.1.0 and
+its patch number rises for each slice.
+
+1. **Layout.** Move the `owned_patch_*` files to `owned_patch/` and its jobs to
+   `owned_patch/jobs/`, drop the `#[path]` attributes between them and give the
+   unit tests their own files. The test crates that compile this source declare
+   it through its directory, so both builds find the same files.
+2. **Playback and jobs.** Split pattern loop, arrangement, recording,
+   observation, audition and job files by responsibility.
+3. **Compiler.** Split limits, faults, routes, sockets, lowering, automation,
+   effects, grids, modulation and storage.
+4. **Service, visualization and tests.** Split the request, report and view
+   files and the largest integration tests.
+
+All four slices are implemented and verified by the maintainer.
+
+The remaining source files above 500 lines hold long functions that need more
+than moves: `lower_graph_ir`, the project graph's `prepare`, `collect_events`,
+`execute_on_owner` and the effect and node `kind` mappings. They are left for a
+separate decision.
 
 V1 crates, `synth_v1_import`, the engine's frozen `*_original.rs` comparisons and
 historical reviews stay as they are.

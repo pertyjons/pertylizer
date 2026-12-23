@@ -67,7 +67,7 @@ The [test-only exact loop producer](../synth_native_render/tests/support/exact_l
 one neutral software source with zero lateness on a cold thread. It uses a
 separate compiled loop with an empty event schedule to observe boundaries.
 The producer fences input and retires before the application
-[projects the retained log](../synth_native_render/src/loop_take.rs). The [Studio tests](src/document/tests/loop_take.rs) cover ten passes
+[projects the retained log](../synth_native_render/src/owned_patch/jobs/loop_take.rs). The [Studio tests](src/document/tests/loop_take.rs) cover ten passes
 at 44.1 and 48 kHz, chords, repeated pitch, wrap release, continuation, pedal
 refusal, exhausted storage and missing fences. They also exercise overdub
 preview and handoff to the committed revision.
@@ -78,7 +78,7 @@ and source fences on its own consumed-frame clock, monitoring outcomes,
 count-in, transport controls, shared take display and explicit pass decisions.
 Verify physical input and timing before enabling live recording.
 
-The [loop tests](../synth_native_render/tests/pattern_loop.rs) cover an
+The [loop tests](../synth_native_render/tests/pattern_loop/overdub.rs) cover an
 audible release 200 frames before the next attack. At queue depths of 128 and
 200 frames the attack still fits. At 256 frames the worker reports a miss
 and plays the retained note on the following pass. This uses synthetic audio
