@@ -6,7 +6,7 @@ mod plots;
 mod render;
 pub(super) use render::Excerpt;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use capture::Feed;
 pub(super) use capture::{Clock, Replacement};

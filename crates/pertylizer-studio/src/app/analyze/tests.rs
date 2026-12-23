@@ -1,6 +1,25 @@
 use super::*;
 use synth_native_render::owned_patch::jobs::audition::CutoffControls;
 
+/// A short silent capture to play.
+pub(in crate::app) fn excerpt() -> Result<Excerpt, Error> {
+    let clip = Arc::new(Clip {
+        sample: None,
+        loop_range: None,
+        sample_revision: None,
+        mono: false,
+        receipt: None,
+        rate: DeviceSampleRate::DVD_QUALITY,
+        label: "Silence".into(),
+        samples: vec![[0.; 2]; 480],
+        state: Phase::Held,
+        source: None,
+        missed: FrameCount::ZERO,
+        truncated: false,
+    });
+    clip.excerpt("0", "")
+}
+
 #[test]
 fn observed_channel_keeps_audio_and_marks_overflow() -> Result<(), Error> {
     let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;

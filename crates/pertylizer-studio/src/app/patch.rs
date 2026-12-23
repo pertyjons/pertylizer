@@ -1,17 +1,19 @@
 //! Patch-specific tree, canvas and local tool layout.
+mod heading;
+mod instruments;
 mod toolbar;
 mod views;
+mod windows;
 use toolbar::patch_toolbar;
 use views::InstrumentViews;
 pub(super) mod canvas;
 use super::{SongOwner, context::Instruments, workspace::Navigation};
-use crate::components::panels::{Browser, editor};
 use crate::views::{outline, patch};
 use pert_ui::{
     ListSelection, RegionLayout, SelectionMode, ToolEdge, ToolWindow, Tree, TreeController,
     TreeSource, prelude::*,
 };
-use std::rc::Rc;
+use std::{collections::BTreeMap, rc::Rc};
 pub(super) const PATCH_HELP: [&str; 4] = [
     "Right-click the background and choose New to add a module",
     "Drag module titles to move modules",
@@ -47,9 +49,6 @@ pub(super) fn build(
     // The Script the Script editor shows, by instrument and node.
     let editing = ui.signal(None::<canvas::Editing>);
     let action_status = ui.signal(String::new());
-    let mut inventory = Vec::new();
-    let mut canvases = Vec::new();
-    let mut editors = std::collections::BTreeMap::new();
 
     let project_title = if song.case.is_some() {
         "Connection lab".to_owned()
@@ -71,75 +70,12 @@ pub(super) fn build(
         default,
     );
     let default = default.map(Instruments::key);
-    for instrument in &data.instruments {
-        let key = Instruments::key(instrument.id);
-        let layouts = crate::views::patch::saved_positions(data, instrument);
-        let edit: crate::views::module::EditScript = {
-            let (editing, panels, key) = (editing.clone(), panels.clone(), key.clone());
-            std::rc::Rc::new(move |node| {
-                // The Script already shown keeps its draft.
-                let current = editing.get()?;
-                if current
-                    .as_ref()
-                    .is_none_or(|shown| shown.instrument != key || shown.node != node)
-                {
-                    editing.set(Some(canvas::Editing {
-                        instrument: key.clone(),
-                        node,
-                        generation: current.map_or(0, |shown| shown.generation + 1),
-                    }))?;
-                }
-                panels.expand("script").map(|_| ())
-            })
-        };
-        let mut canvas = patch::instrument(
-            ui,
-            owner.clone(),
-            instrument,
-            &layouts,
-            crate::views::patch::Surroundings {
-                navigation: &navigation,
-                edit: Some(edit.clone()),
-                origin: crate::views::graph::Origin::of(&layouts),
-            },
-        )
-        .map_err(pert_ui::ApplicationError::from)?;
-        let actions = ui.signal(None);
-        canvas.patch_tools(actions.clone());
-        let modules = Rc::new(std::cell::RefCell::new(canvas.modules()));
-        editors.insert(
-            key.clone(),
-            canvas::InstrumentEditor {
-                song: owner.clone(),
-                id: instrument.id,
-                settings: super::inspector::instrument::Settings::new(
-                    ui,
-                    owner,
-                    &action_status,
-                    instrument,
-                )
-                .map_err(pert_ui::ApplicationError::from)?,
-                modules: modules.clone(),
-                memory: canvas.session(),
-                actions,
-                edit,
-            },
-        );
-        inventory.push(outline::BrowserInstrument {
-            key: key.clone(),
-            name: instrument.name.clone(),
-            category: instrument.category,
-            modules,
-        });
-        canvases.push(
-            pert_ui::Container::new(Element::new(key.clone(), canvas)).key(format!("slot-{key}")),
-        );
-    }
-    let patch_modules = inventory
-        .iter()
-        .find(|i| Some(&i.key) == default.as_ref())
-        .map(|item| pert_ui::ListSource::new(item.modules.borrow().clone()))
-        .unwrap_or_else(|| pert_ui::ListSource::new(outline::Modules::default()));
+    let instruments::Mounted {
+        inventory,
+        mut canvases,
+        editors,
+    } = instruments::mount(ui, owner, data, &navigation, &editing, &action_status)?;
+    let patch_modules = modules_of(&inventory, default.as_deref());
     let instrument_tree = outline::instruments(&nav.icons, &inventory);
     let groups = pert_ui::TreeItems::roots(&instrument_tree);
     let instruments = TreeController::new(
@@ -152,7 +88,6 @@ pub(super) fn build(
     }
     instrument_selection.set_active(default.clone())?;
     let modules = ui.signal(patch_modules);
-    let browser = modules.clone();
     let labels = context.clone();
     let fallback = if inventory.is_empty() {
         "No instruments"
@@ -169,7 +104,6 @@ pub(super) fn build(
                 .to_owned()
         },
     )?;
-    let inventory = Rc::new(std::cell::RefCell::new(inventory));
     let projection = Rc::new(canvas::Palette {
         icons: nav.icons.clone(),
         navigation: navigation.clone(),
@@ -178,175 +112,47 @@ pub(super) fn build(
         action_status,
         roster: canvas::Roster {
             context: context.clone(),
-            tree: instruments.clone(),
-            items: inventory.clone(),
+            tree: instruments,
+            items: Rc::new(std::cell::RefCell::new(inventory)),
             shown: std::cell::RefCell::new(instrument_tree),
         },
         maps: ui.signal(canvas::map_choices(data)),
         instruments: editors,
         root: nav.root.clone(),
         active: instrument_selection.active(),
-        selection: selection.clone(),
-        browser: modules.clone(),
+        selection,
+        browser: modules,
         panels: panels.clone(),
     });
-    let status = projection.action_status.clone();
     let palette = (!projection.instruments.is_empty())
         .then(|| projection.clone().element(ui))
         .transpose()?;
-    let script_editor = projection.clone().script_editor();
-    let choices = context.clone();
     let revision = ui.signal(snapshot.revision().ordinal());
     let (inspector, follow) =
         super::inspector::panel(ui, &projection, &context, revision.read_only())?;
     if !projection.instruments.is_empty() {
         canvases.push(patch_toolbar(&projection));
     }
-    let children = std::cell::RefCell::new(canvases);
-    let active = instrument_selection.active();
-    let canvas = move || {
-        Element::new(
-            "canvas",
-            InstrumentViews {
-                follow: follow.clone(),
-                children: children.take(),
-                active: active.clone(),
-                selected: default.clone(),
-            },
-        )
+    let views = InstrumentViews {
+        follow,
+        children: canvases,
+        active: instrument_selection.active(),
+        selected: default,
     };
-    let module_list = navigation.browser(modules.read_only())?;
-    let requests = projection.navigation.clone();
-    let instrument_tree = Tree::new(&instruments, MetricRole::ControlHeight)?.on_selection_change(
-        move |_, change| {
-            choices.choose(change.active.as_deref())?;
-            status.set(String::new())?;
-            selection.clear()?;
-            requests.trace.set(None)?;
-            requests.locate.set(None)?;
-            let source = inventory
-                .borrow()
-                .iter()
-                .find(|item| Some(item.key.as_str()) == change.active.as_deref())
-                .map(|item| pert_ui::ListSource::new(item.modules.borrow().clone()))
-                .unwrap_or_else(|| pert_ui::ListSource::new(outline::Modules::default()));
-            browser.set(source)
-        },
-    );
-    let canvas = if projection.instruments.is_empty() {
-        canvas()
-    } else {
-        let palette = projection.clone();
-        pert_ui::Dynamic::new(projection.maps.read_only(), move |cx, maps| {
-            palette
-                .context_menu(cx, maps, canvas())
-                .unwrap_or_else(|e| Label::new(e.to_string()).key("menu-error"))
-        })
-        .key("patch-menu-host")
-    };
-    let editor = editor(canvas, &panels)
-        .detachable(true)
-        .window(
-            Browser::Graph
-                .window(
-                    "instruments",
-                    "Instruments",
-                    instrument_tree.key("instrument-tree"),
-                    nav.icons.piano.clone(),
-                )
-                .expanded(true),
-        )
-        .window(
-            Browser::Graph
-                .window(
-                    "modules",
-                    "Modules",
-                    module_list.key("module-tree"),
-                    nav.icons.synth_module.clone(),
-                )
-                .group(pert_ui::StripeGroup::End)
-                .expanded(true),
-        )
-        .window(inspector)
-        .window(
-            ToolWindow::new("script", "Script", script_editor)
-                .edge(ToolEdge::Right)
-                .icon(nav.icons.module("script"))
-                .extent(Length::new(420.0)?),
-        );
+    let editor = windows::editor(&projection, views, inspector)?;
     let help = heading
         .map(move |name| format!("{project_title}  /  {name} · {}", PATCH_HELP.join(" · ")))?;
-    let share = pert_ui::Track::weighted(1.)?;
-    let summary = pert_ui::Dynamic::new(projection.action_status.read_only(), move |_, message| {
-        let title = pert_ui::Tooltip::new(
-            Label::new(heading.clone())
-                .overflow(pert_ui::TextOverflow::Ellipsis)
-                .key("instrument"),
-            help.clone(),
-        )
-        .key("patch-help");
-        if message.is_empty() {
-            return title;
-        }
-        let status = pert_ui::Tooltip::new(
-            Label::new(message.clone())
-                .overflow(pert_ui::TextOverflow::Ellipsis)
-                .key("cable-status"),
-            message.clone(),
-        )
-        .key("cable-help");
-        match pert_ui::Grid::new([share, share], [title, status]) {
-            Ok(grid) => grid.key("feedback"),
-            Err(error) => Label::new(error.to_string()).key("layout-error"),
-        }
-    });
-    let panel_label = "Hide or restore Instruments and Modules";
-    let toggle = Button::icon(nav.icons.sidebar_left.clone(), panel_label, move |_| {
-        let pair = [
-            ("instruments", pert_ui::StripeGroup::Start),
-            ("modules", pert_ui::StripeGroup::End),
-        ];
-        // Preserve the recovery path for moved, floating and detached panels.
-        let mut hide = true;
-        for (key, group) in pair {
-            let (edge, current, _) = panels.placement(key)?;
-            hide &= (edge, current) == (ToolEdge::Left, group)
-                && panels.mode(key)? == pert_ui::ToolWindowMode::Docked
-                && !panels.is_overlay(key)?
-                && panels.is_expanded(key)?;
-        }
-        for (key, group) in pair {
-            if hide {
-                panels.collapse(key)?;
-                continue;
-            }
-            panels.move_to(key, ToolEdge::Left, group)?;
-            panels.set_mode(key, pert_ui::ToolWindowMode::Docked)?;
-            panels.set_overlay(key, false)?;
-            panels.expand(key)?;
-        }
-        Ok(())
-    })
-    .frameless()
-    .key("toggle-patch-panels");
-    let header = pert_ui::Grid::new(
-        [pert_ui::Track::CONTENT, share, pert_ui::Track::CONTENT],
-        [
-            pert_ui::Tooltip::new(toggle, panel_label).key("panel-help"),
-            Container::new(
-                Column::new([summary.key("summary")])
-                    .justify(pert_ui::Justify::Center)
-                    .align(pert_ui::Align::Stretch)
-                    .key("title-row"),
-            )
-            .padding(5)
-            .key("inset"),
-            Row::new(palette).key("patch-actions"),
-        ],
+    let header = heading::heading(
+        &nav.icons,
+        panels,
+        projection.action_status.read_only(),
+        heading,
+        help,
+        palette,
     )?;
     let patch = RegionLayout::new()
         .fixed()
-        .top(header.key("patch-heading"))
+        .top(header)
         .center(editor.key("editor"));
 
     Ok(Patch {
@@ -355,4 +161,13 @@ pub(super) fn build(
         projection,
         instruments: context,
     })
+}
+
+/// The modules of one instrument, or none.
+fn modules_of(inventory: &[outline::BrowserInstrument], key: Option<&str>) -> pert_ui::ListSource {
+    inventory
+        .iter()
+        .find(|item| Some(item.key.as_str()) == key)
+        .map(|item| pert_ui::ListSource::new(item.modules.borrow().clone()))
+        .unwrap_or_else(|| pert_ui::ListSource::new(outline::Modules::default()))
 }

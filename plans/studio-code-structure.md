@@ -3,8 +3,8 @@
 **Status:** Active. Stage 1 and `synth_native_render` in stage 2 are implemented
 and verified by the maintainer. `synth_core_v2`, `synth_native_files`,
 `synth_project_v2`, `synth_script_v2` and the test moves in `synth_engine_v2` are
-implemented and approved by the maintainer. Three functions in slice 6 wait for
-the sample editors.
+implemented and approved by the maintainer. So is the split of the
+last three functions in slice 6. Splitting `node.rs` and `kernels.rs` remains undecided.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
@@ -86,8 +86,9 @@ Parts 2 and 4 use the core gate and an independent review before each commit. Th
 maintainer listens to playback on a real device before the merge, because tests
 without a device do not cover hardware timing.
 
-`patch::build`, the playback `receive` and `patch/canvas/view::element` wait until
-the sample editors have landed. Production functions under 200 lines stay whole.
+`patch::build`, the playback `receive` and `patch/canvas/view::element` waited for
+the sample editors and follow as their own slice. Tests of `receive` come first in
+their own commit. Production functions under 200 lines stay whole.
 
 ## Stage 2: V2 crates
 
