@@ -1,4 +1,5 @@
 //! The Studio application. Each editor and service has its own module here.
+mod analyze;
 mod arrangement;
 mod context;
 mod files;
@@ -12,6 +13,7 @@ mod phrase;
 mod playback;
 mod preview;
 mod roll;
+mod samples;
 mod session;
 mod shell;
 #[cfg(test)]

@@ -59,7 +59,7 @@ fn canvas_trace(ui: &Runtime) -> Result<(String, String), Box<dyn std::error::Er
         .inspect()
         .components
         .into_iter()
-        .find(|c| c.details.properties.contains_key("highlighted_cables"))
+        .find(|c| c.visible && c.details.properties.contains_key("highlighted_cables"))
         .ok_or("canvas details")?;
     let text = |key: &str| match info.details.properties.get(key) {
         Some(pert_ui::InspectValue::Text(text)) => Ok(text.clone()),

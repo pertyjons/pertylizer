@@ -182,7 +182,7 @@ pub(super) fn build(
             items: inventory.clone(),
             shown: std::cell::RefCell::new(instrument_tree),
         },
-        catalogue: canvas::catalogue(data.sampling.maps()),
+        maps: ui.signal(canvas::map_choices(data)),
         instruments: editors,
         root: nav.root.clone(),
         active: instrument_selection.active(),
@@ -202,11 +202,18 @@ pub(super) fn build(
     if !projection.instruments.is_empty() {
         canvases.push(patch_toolbar(&projection));
     }
-    let canvas = InstrumentViews {
-        follow,
-        children: canvases,
-        active: instrument_selection.active(),
-        selected: default,
+    let children = std::cell::RefCell::new(canvases);
+    let active = instrument_selection.active();
+    let canvas = move || {
+        Element::new(
+            "canvas",
+            InstrumentViews {
+                follow: follow.clone(),
+                children: children.take(),
+                active: active.clone(),
+                selected: default.clone(),
+            },
+        )
     };
     let module_list = navigation.browser(modules.read_only())?;
     let requests = projection.navigation.clone();
@@ -226,11 +233,16 @@ pub(super) fn build(
             browser.set(source)
         },
     );
-    let canvas = Element::new("canvas", canvas);
     let canvas = if projection.instruments.is_empty() {
-        canvas
+        canvas()
     } else {
-        projection.context_menu(ui, canvas)?
+        let palette = projection.clone();
+        pert_ui::Dynamic::new(projection.maps.read_only(), move |cx, maps| {
+            palette
+                .context_menu(cx, maps, canvas())
+                .unwrap_or_else(|e| Label::new(e.to_string()).key("menu-error"))
+        })
+        .key("patch-menu-host")
     };
     let editor = editor(canvas, &panels)
         .detachable(true)

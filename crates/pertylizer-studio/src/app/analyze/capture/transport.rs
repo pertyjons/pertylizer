@@ -1,0 +1,242 @@
+//! Observe only one physical output at a time. Mixer track aliases identify
+//! the instrument channel they actually share.
+use super::*;
+use synth_engine_v2::{observe::TelemetryConsumer, plan::CompiledPlan};
+use synth_native_render::owned_patch::jobs::{
+    ArrangementPlayback, ObservationMap, PatternLoopPlayback,
+};
+
+pub(in crate::app) trait Transport {
+    fn plan(&self) -> &CompiledPlan;
+    fn observation(&self) -> &ObservationMap;
+    fn arm(&mut self, slots: TapCount) -> Result<TelemetryConsumer, Error>;
+}
+macro_rules! transport {
+    ($player:ty) => {
+        impl Transport for $player {
+            fn plan(&self) -> &CompiledPlan {
+                self.plan()
+            }
+            fn observation(&self) -> &ObservationMap {
+                self.observation()
+            }
+            fn arm(&mut self, slots: TapCount) -> Result<TelemetryConsumer, Error> {
+                Ok(self.enable_telemetry(slots)?)
+            }
+        }
+    };
+}
+transport!(ArrangementPlayback);
+transport!(PatternLoopPlayback);
+
+pub(in crate::app) struct Replacement {
+    plan: CompiledPlan,
+    map: ObservationMap,
+}
+
+pub(super) struct Route {
+    plan: CompiledPlan,
+    kind: &'static str,
+}
+
+fn name(map: &ObservationMap, target: &ObservationTarget) -> Option<String> {
+    match target {
+        ObservationTarget::MasterBus { bus } => {
+            Some(format!("Master {} · post-fader", bus.as_u64()))
+        }
+        ObservationTarget::ReturnBus { bus } => {
+            Some(format!("Return {} · post-fader", bus.as_u64()))
+        }
+        ObservationTarget::InstrumentChannel { channel } => {
+            let slot = map.resolve(target)?;
+            let tracks = map
+                .targets()
+                .filter_map(|(t, s)| match t {
+                    ObservationTarget::TrackChannel { track } if s == slot => {
+                        Some(track.as_u64().to_string())
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            Some(format!(
+                "Channel {} · post-fader{}",
+                channel.as_u64(),
+                if tracks.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · tracks {}", tracks.join(", "))
+                }
+            ))
+        }
+        _ => None,
+    }
+}
+
+impl Input {
+    pub(in crate::app) fn transport(
+        &self,
+        player: &mut impl Transport,
+        rate: DeviceSampleRate,
+        kind: &'static str,
+    ) -> Option<Clock> {
+        if !self.enabled.load(Ordering::Acquire) {
+            return None;
+        }
+        let timing = Arc::new(Timing::default());
+        let next = (|| -> Result<Feed, Error> {
+            let consumer = player.arm(TapCount::limit(2)?)?;
+            let plan = player.plan();
+            let map = player.observation();
+            let target = map
+                .targets()
+                .find(|(t, _)| matches!(t, ObservationTarget::MasterBus { .. }))
+                .ok_or("Missing master")?
+                .0
+                .clone();
+            let mut hub = LiveObservationHub::new(
+                consumer,
+                plan,
+                map.clone(),
+                LevelMeterConfig::default_for(rate),
+            )?;
+            hub.subscribe(plan, target.clone(), Decimation::Raw)?;
+            Ok(Feed {
+                label: format!("{kind} · {}", name(map, &target).ok_or("Unknown bus")?),
+                rate,
+                hub,
+                target,
+                timing: timing.clone(),
+                key: None,
+                lost: None,
+                route: Some(Route {
+                    plan: plan.clone(),
+                    kind,
+                }),
+                received: FrameCount::ZERO,
+                capacity: FrameCount::new(u64::from(rate.as_u32()) * 4),
+                history: VecDeque::new(),
+                missed: FrameCount::ZERO,
+                silence: FrameCount::ZERO,
+                truncated: false,
+                scratch: vec![0.; 8192],
+            })
+        })()
+        .map_err(|e| format!("{kind} observation unavailable · {e}"));
+        self.install(timing, next, true)
+    }
+}
+
+impl Replacement {
+    pub(in crate::app) fn prepare(
+        program: &synth_native_render::owned_patch::jobs::PreparedArrangementProgram,
+    ) -> Box<Self> {
+        Box::new(Self {
+            plan: program.plan().clone(),
+            map: program.observation().clone(),
+        })
+    }
+}
+impl Clock {
+    pub(in crate::app) fn replacement(&self, pending: &mut Option<Box<Replacement>>) {
+        if pending.is_some()
+            && let Ok(mut slot) = self.0.successor.try_lock()
+        {
+            // The latest installed successor supersedes an unread intermediate plan.
+            *slot = pending.take();
+        }
+    }
+    pub(in crate::app) fn discontinuity(&self) {
+        self.0.reset.store(true, Ordering::Release);
+    }
+}
+
+impl Feed {
+    pub(in crate::app::analyze) fn targets(&self) -> Vec<(ObservationTarget, String)> {
+        if self.route.is_none() {
+            return Vec::new();
+        }
+        let map = self.hub.observation_map();
+        map.targets()
+            .filter_map(|(target, _)| name(map, target).map(|label| (target.clone(), label)))
+            .collect()
+    }
+    pub(in crate::app::analyze) fn select(
+        &mut self,
+        target: ObservationTarget,
+    ) -> Result<(), Error> {
+        let route = self
+            .route
+            .as_ref()
+            .ok_or("Start a pattern or arrangement")?;
+        let label = name(self.hub.observation_map(), &target).ok_or("Unavailable source")?;
+        if self.target != target || self.lost.is_some() {
+            self.hub
+                .subscribe(&route.plan, target.clone(), Decimation::Raw)?;
+            if !self.hub.unsubscribe(&self.target) {
+                return Err("Lost prior subscription".into());
+            }
+            self.target = target;
+            self.lost = None;
+            self.clear_interval();
+        }
+        self.label = format!(
+            "{} · {label}",
+            self.route.as_ref().ok_or("Missing plan")?.kind
+        );
+        Ok(())
+    }
+    fn clear_interval(&mut self) {
+        self.history.clear();
+        self.silence = FrameCount::ZERO;
+        self.received = FrameCount::new(self.timing.submitted.load(Ordering::Acquire));
+        self.missed = FrameCount::ZERO;
+        self.truncated = false;
+    }
+    pub(in crate::app::analyze) fn reconcile(&mut self) -> Result<bool, Error> {
+        let replacement = self
+            .timing
+            .successor
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        let reset = self.timing.reset.swap(false, Ordering::AcqRel);
+        if reset || replacement.is_some() {
+            self.clear_interval();
+            // The producer has already crossed the boundary. Drop the unread
+            // prefix as a unit so the next FFT cannot include the old timeline.
+            if let Some(read) = self
+                .hub
+                .poll_target_samples(&self.target, &mut self.scratch)
+            {
+                self.missed = read.dropped;
+            }
+        }
+        if let Some(next) = replacement {
+            let report = match self.hub.sync_plan(&next.plan, next.map, None) {
+                Ok(report) => report,
+                Err(
+                    synth_native_render::owned_patch::jobs::ObservationHubError::PlanMismatch {
+                        ..
+                    },
+                ) => {
+                    self.lost = Some("Waiting for the next mixer plan".into());
+                    return Ok(true);
+                }
+                Err(e) => return Err(e.into()),
+            };
+            let route = self.route.as_mut().ok_or("Missing observation plan")?;
+            route.plan = next.plan;
+            if !report.retained.contains(&self.target) {
+                self.lost = Some(format!(
+                    "Source unavailable · {} · choose another tap",
+                    self.label
+                ));
+                return Ok(true);
+            }
+            self.lost = None;
+            self.select(self.target.clone())?;
+            return Ok(true);
+        }
+        Ok(reset)
+    }
+}

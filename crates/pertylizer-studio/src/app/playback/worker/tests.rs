@@ -95,7 +95,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
                 }
                 assert!(sender.send(next).is_ok());
             });
-            render(&press, plan, None, &incoming, &reports.sender())
+            render(&press, plan, None, &incoming, &reports.sender(),None)
         })?
         .ok_or("missing tail")?;
         assert_eq!(tail.can_reuse(&next.press), end.is_some());
@@ -153,7 +153,14 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
     assert!(!device.playing());
     let (sender, incoming) = mpsc::channel();
     drop(sender);
-    render(&press, plan, Some(device), &incoming, &reports.sender())?;
+    render(
+        &press,
+        plan,
+        Some(device),
+        &incoming,
+        &reports.sender(),
+        None,
+    )?;
     Driver::new(&mut ui).settle()?;
     assert_eq!(signal.get(), Some(true));
     Ok(())

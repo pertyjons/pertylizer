@@ -291,7 +291,58 @@ renderer and the selected project.
 
 Patterns opens a Note FX binding when available. Mixer checks for track
 modulation in the same way. Follow the links back to the pattern or track.
-Analyze and Samples retain example panels.
+Open **Analyze** and play a key to monitor its channel. Release to hold the last note.
+Use **Freeze** to retain the current interval, **Live** to resume and **Pin A**
+to compare against another note. Use **B − A** for spectral differences.
+Open Analyze before starting a pattern or arrangement. **Mixer taps** lists
+available post-fader channels, returns and master. Shared track IDs identify
+one channel. Detach Scope, Spectrum or Levels to keep monitoring while editing.
+In **Render**, select the MIDI key, velocity, hold and tail for the current patch.
+**Render note** replaces B on success. Use **Pin A** before changing the patch.
+Play either capture over the same millisecond interval. Export writes the full
+capture to a new float WAV or JSON metrics file. **Live** resumes monitoring.
+**Analyze raw** in Samples reads up to 20 seconds of original PCM, before crop,
+gain or looping. **Analyze zone** follows the selected zone and audition key
+even when another zone would win a map lookup. Crossfaded loops require sampler
+playback. **Samples** in Analyze returns to the source by ID.
+
+Use **Inspect B range** in Render to freeze a millisecond interval. Time,
+Spectrum, Spectrogram and Stereo & Levels inspect a held or frozen interval
+on a separate worker. Waveform, RMS, RMS rise and spectrogram share a time window in seconds.
+Pitch uses the strongest 100 ms block. THD estimates H2–10 around a confident
+pitch and is unavailable for unresolved harmonics. Overview compares individual
+FFT windows. Spectrum averages power across the interval and shows peak hold.
+
+The [Analyze plan](../../plans/studio-analyze.md) tracks remaining sources and tools.
+
+### Samples and Sample Map Editor
+
+Open **Samples**. The two left panels work like the Patch Editor browsers.
+Choose a sample to open **Waveform** or a map to open **Sample Map Editor**.
+Switch between them with the center tabs. Click **+** in the Samples panel
+to open **Import** and enter a local WAV file path. **Import WAV**
+accepts 16-bit or 24-bit PCM and 32-bit float WAV files up to 16 MiB. Each
+import creates a project sample and a separate one-zone map. **Add test tone**
+creates a one-second A4 without a file. Neither action changes the instrument.
+
+In **Waveform**, select a sample and enter a MIDI root and source frame bounds.
+The end frame is exclusive. Apply the loop or choose the no-loop action.
+These defaults affect raw audition and new zones. Existing zones keep their
+own playback settings. Follow an **Open** link to see where a sample is used.
+
+Choose a sample, then a map in **Sample Maps**. **Add zone**
+appends a full-range zone. Select a zone to edit its inclusive MIDI key range,
+root, normalized velocity range and loop. Scroll down to **Apply zone**.
+**Use** replaces the source while preserving the zone settings and refuses
+a source that is too short. **Move to first** gives a zone priority in overlaps.
+**Open zone waveform** returns to the source. Apply edits before changing selection.
+
+Click the map to set the audition key and velocity or enter them directly.
+**Audition map** plays the first matching zone. **Audition** on the waveform
+plays the sample at its root. Enable audio output and use **Stop** to end a
+loop. Preview supports mono and stereo with no loop crossfade. It plays the
+source directly, bypassing instrument effects. The global keyboard still
+plays the selected instrument.
 
 ## Appearance and panels
 

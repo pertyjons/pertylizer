@@ -195,6 +195,12 @@ impl ArrangementPlayback {
         self.end_frame
     }
 
+    /// Output origin of the current contiguous musical interval. A seek or wrap
+    /// changes this when it takes effect, including seeks deferred during a swap.
+    pub const fn observation_origin(&self) -> FrameCount {
+        FrameCount::new(self.active_origin_output)
+    }
+
     /// Compiled Sound Core plan currently active on this arrangement playback session.
     ///
     /// While a running replacement crossfade is active, returns the incoming successor plan

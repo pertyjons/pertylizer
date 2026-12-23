@@ -6,13 +6,22 @@ struct Waiting {
     snapshot: ProjectSnapshot,
     program: Box<PreparedArrangementProgram>,
     retries: u8,
+    observation: Option<Box<AnalysisPlan>>,
+}
+
+struct Queued {
+    snapshot: ProjectSnapshot,
+    retries: u8,
+    observation: Option<Box<AnalysisPlan>>,
 }
 
 /// Which edits have been taken in, and how often the renderer refused each.
 pub(super) struct Replacement {
     waiting: Option<Waiting>,
     /// The project behind the plan the renderer is about to fade in.
-    queued: Option<(ProjectSnapshot, u8)>,
+    queued: Option<Queued>,
+    /// Retried on the next block if the analysis worker is reading the handoff.
+    pending: Option<Box<AnalysisPlan>>,
     /// The refused revision sent back to the compiler and its count so far.
     retry: Option<(u64, u8)>,
     highest_handled: u64,
@@ -31,6 +40,7 @@ impl Replacement {
         Self {
             waiting: None,
             queued: None,
+            pending: None,
             retry: None,
             highest_handled: ordinal(running),
         }
@@ -43,7 +53,11 @@ impl Replacement {
         candidate: CompiledCandidate,
         updates: &ArrangementUpdates,
     ) -> Option<String> {
-        let CompiledCandidate { snapshot, outcome } = candidate;
+        let CompiledCandidate {
+            snapshot,
+            outcome,
+            observation,
+        } = candidate;
         let ordinal = ordinal(&snapshot);
         if ordinal < self.highest_handled || ordinal < updates.latest_ordinal() {
             return None;
@@ -57,6 +71,7 @@ impl Replacement {
             Ok(program) => {
                 self.waiting = Some(Waiting {
                     snapshot,
+                    observation,
                     program,
                     retries,
                 });
@@ -85,6 +100,7 @@ impl Replacement {
         let Waiting {
             snapshot,
             program,
+            observation,
             retries,
         } = self.waiting.take()?;
         if ordinal(&snapshot) < updates.latest_ordinal() {
@@ -92,12 +108,17 @@ impl Replacement {
         }
         match replace(program) {
             Ok(ReplaceCompiledAttempt::Queued) => {
-                self.queued = Some((snapshot, retries));
+                self.queued = Some(Queued {
+                    snapshot,
+                    retries,
+                    observation,
+                });
                 None
             }
             Ok(ReplaceCompiledAttempt::Busy(program)) => {
                 self.waiting = Some(Waiting {
                     snapshot,
+                    observation,
                     program,
                     retries,
                 });
@@ -109,7 +130,12 @@ impl Replacement {
 
     /// The project whose plan has just been faded in.
     pub(super) fn installed(&mut self) -> Option<ProjectSnapshot> {
-        let (snapshot, _) = self.queued.take()?;
+        let Queued {
+            snapshot,
+            observation,
+            ..
+        } = self.queued.take()?;
+        self.pending = observation;
         if self
             .retry
             .is_some_and(|(refused, _)| refused == ordinal(&snapshot))
@@ -119,13 +145,20 @@ impl Replacement {
         Some(snapshot)
     }
 
+    pub(super) fn observe(&mut self, clock: &AnalysisClock) {
+        clock.replacement(&mut self.pending);
+    }
+
     /// Sends a refused project back to the compiler a bounded number of times,
     /// unless a newer one waits there. Returns a warning when it gives up.
     pub(super) fn refused(
         &mut self,
         updates: &ArrangementUpdates,
     ) -> Result<Option<String>, JobError> {
-        let Some((snapshot, retries)) = self.queued.take() else {
+        let Some(Queued {
+            snapshot, retries, ..
+        }) = self.queued.take()
+        else {
             return Ok(None);
         };
         if retries >= MAX_REFUSED_RETRIES {

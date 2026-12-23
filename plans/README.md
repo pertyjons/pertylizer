@@ -19,6 +19,7 @@ its current specifications before it is designed twice.
 ## Studio and service planning
 
 - [Studio UI tooling](ui-tooling/README.md) covers the oscillator pilot, diagnostics and framework handoff.
+- [Studio Analyze](studio-analyze.md) covers live observation, Hold last note and rendered A/B comparison.
 - [Studio code structure](studio-code-structure.md) splits Studio, then the V2 crates, into smaller files.
 - [V2 MCP](mcp/README.md) coordinates development tools and future headless music and analysis workflows.
 

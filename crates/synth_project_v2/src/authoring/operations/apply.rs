@@ -279,6 +279,15 @@ pub(super) fn apply_operation(
         ProjectOperation::ForkInstrument(_) => Err(EditError::Invalid(
             "instrument fork must be the sole atomic operation",
         )),
+        ProjectOperation::SetSampleDefaults { sample, defaults } => {
+            samples::defaults(candidate, base, sample, defaults)?;
+            touched.insert(EditedEntity::Sample(sample));
+            Ok(None)
+        }
+        ProjectOperation::EditSampleMap { map, action } => {
+            samples::edit_map(candidate, base, batch, map, action, created, touched)?;
+            Ok(None)
+        }
         ProjectOperation::ImportPcmSample(import) => {
             samples.import(candidate, batch, import, created, touched)?;
             Ok(None)

@@ -104,3 +104,20 @@ fn playback_without_a_device_hears_every_submitted_block() -> TestResult {
     assert!(start.elapsed() >= PERIOD * 3);
     Ok(())
 }
+
+#[test]
+fn analysis_queue_excludes_padding_during_device_drain() -> TestResult {
+    let mut clock = Clock::new(Instant::now(), PERIOD);
+    clock.submit(Some(SongTick::new(0)), &level(0.5))?;
+    assert_eq!(clock.queued_audio(clock.heard(9))?, FrameCount::new(9));
+    clock.end_with_next_block()?;
+    clock.submit(Some(SongTick::new(10)), &level(0.5))?;
+    clock.submit(None, &level(0.))?;
+    assert_eq!(
+        clock.queued_audio(clock.heard(BLOCK + 9))?,
+        FrameCount::new(9)
+    );
+    assert_eq!(clock.queued_audio(clock.heard(BLOCK))?, FrameCount::ZERO);
+    assert_eq!(clock.queued_audio(clock.heard(0))?, FrameCount::ZERO);
+    Ok(())
+}

@@ -49,6 +49,7 @@ use synth_project_v2::{
 };
 
 pub(super) struct Controller {
+    pub(super) analyze: super::analyze::Editor,
     stop_token: RefCell<Rc<()>>,
     state: Rc<State>,
     summary: ReadSignal<String>,
@@ -135,16 +136,18 @@ impl Controller {
             reset.finish_cancel(false)?;
             reset.show_rejections()
         })?;
+        let (analyze, input) = super::analyze::Editor::new(ui)?;
         let sender = reports.sender();
         let (requests, incoming) = mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("studio-audition".into())
-            .spawn(move || worker::run(incoming, sender))
+            .spawn(move || worker::run(incoming, sender, input))
             .map_err(pert_ui::ApplicationError::new)?;
         Ok(Rc::new(Self {
             state,
             summary,
             requests,
+            analyze,
             _reports: reports,
             resets,
             stop_token: RefCell::default(),

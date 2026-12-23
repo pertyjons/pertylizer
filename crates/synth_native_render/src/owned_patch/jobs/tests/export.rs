@@ -217,3 +217,23 @@ fn export_at_rate(rate: SourceSampleRate) {
     drop(wav);
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn preview_wav_preserves_float_headroom_and_rejects_nonfinite_samples()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    let rate = DeviceSampleRate::CD_QUALITY;
+    wav::write_preview(&mut buffer, rate, &[[1.25, -1.5]])?;
+    buffer.set_position(0);
+    let mut reader = hound::WavReader::new(buffer)?;
+    assert_eq!(reader.spec().sample_rate, rate.as_u32());
+    assert_eq!(reader.spec().channels, 2);
+    assert_eq!(
+        reader
+            .samples::<f32>()
+            .collect::<std::result::Result<Vec<_>, _>>()?,
+        [1.25, -1.5]
+    );
+    assert!(wav::write_preview(std::io::Cursor::new(Vec::new()), rate, &[[0., f32::NAN]]).is_err());
+    Ok(())
+}

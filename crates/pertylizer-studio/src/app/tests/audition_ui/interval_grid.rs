@@ -613,3 +613,297 @@ fn piano_corner_map_navigates_time_and_pitch_without_editing() -> TestResult {
     assert_eq!(high.pitch.as_u8(), 127);
     Ok(())
 }
+
+#[test]
+fn samples_edit_loops_map_and_reopen() -> TestResult {
+    let mut lab = Lab::mount(Song::phrase_lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Samples, "samples-host")?;
+    lab.click("add-tone")?;
+    assert_eq!(lab.snapshot().document().data().sampling.samples().len(), 1);
+    lab.click("apply-loop")?;
+    let looping = lab.snapshot();
+    assert!(
+        looping.document().data().sampling.samples()[0]
+            .defaults()
+            .loop_region()
+            .is_some()
+    );
+    let tabs = lab
+        .ui
+        .find_descendant(&lab.root, "sample-tabs-wave")?
+        .ok_or("sample tabs")?;
+    Driver::new(&mut lab.ui).click_item(&tabs, 1)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let plot = lab
+        .ui
+        .find_descendant(&lab.root, "zone-map")?
+        .ok_or("map plot")?;
+    let rect = lab.ui.bounds(&plot)?.ok_or("map bounds")?;
+    Driver::new(&mut lab.ui).click_at(Point::new(
+        rect.x() + rect.width() / 2.,
+        rect.y() + rect.height() / 2.,
+    )?)?;
+    assert_eq!(lab.snapshot().revision(), looping.revision());
+    lab.click("append")?;
+    let before = lab.snapshot();
+    assert_eq!(before.document().data().sampling.maps()[0].zones().len(), 2);
+    let id = lab.ui.find_descendant(&lab.root, "low")?.ok_or("low key")?;
+    Driver::new(&mut lab.ui).replace_text(&id, "61")?;
+    lab.click("apply-zone")?;
+    let after = lab.snapshot();
+    let zone = after.document().data().sampling.maps()[0].zones()[1];
+    assert_eq!(zone.settings().keys().low().as_u8(), 61);
+    assert!(zone.settings().loop_region().is_some());
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(lab.snapshot().document(), before.document());
+    lab.history(pert_ui::KeyChord::primary('z').shifted())?;
+    assert_eq!(lab.snapshot().document(), after.document());
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("samples.ptz.zip");
+    assert!(matches!(
+        lab.session
+            .owner
+            .borrow()
+            .save_native(&path)
+            .map_err(app_error)?,
+        crate::song::SaveOutcome::Durable
+    ));
+    let reopened = Song::open_native(&path).map_err(app_error)?;
+    assert_eq!(after.document(), reopened.core.snapshot().document());
+    lab.click("first")?;
+    assert_eq!(
+        lab.snapshot().document().data().sampling.maps()[0].zones()[0].id(),
+        zone.id()
+    );
+    lab.click("remove")?;
+    assert_eq!(
+        lab.snapshot().document().data().sampling.maps()[0]
+            .zones()
+            .len(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
+fn samples_echoing_browser() -> TestResult {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/examples/native-projects/echoing.ptz.zip");
+    let mut lab = Lab::mount(Song::open_native(&path).map_err(app_error)?)?;
+    open(&mut lab, Workspace::Samples, "samples-host")?;
+    let snap = lab.snapshot();
+    let data = &snap.document().data().sampling;
+    assert_eq!(data.samples().len(), 9);
+    for index in [2, 0, 3] {
+        let s = &data.samples()[index];
+        let list = lab
+            .ui
+            .find_descendant(&lab.root, "sample-list")?
+            .ok_or("sample browser")?;
+        Driver::new(&mut lab.ui).click_item(&list, index)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let wave = lab
+            .ui
+            .find_descendant(&lab.root, "waveform")?
+            .ok_or("wave")?;
+        assert!(
+            Driver::new(&mut lab.ui)
+                .semantics(&wave)?
+                .name
+                .ok_or("title")?
+                .starts_with(s.name())
+        );
+        assert_eq!(lab.revision(), snap.revision());
+    }
+    let tabs = lab
+        .ui
+        .find_descendant(&lab.root, "sample-tabs-wave")?
+        .ok_or("wave tabs")?;
+    Driver::new(&mut lab.ui).click_item(&tabs, 1)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let map = lab
+        .ui
+        .find_descendant(&lab.root, "zone-map")?
+        .ok_or("linked map")?;
+    assert!(
+        Driver::new(&mut lab.ui)
+            .semantics(&map)?
+            .name
+            .ok_or("map title")?
+            .starts_with("spliffclap2")
+    );
+    for index in [1, 2] {
+        let list = lab
+            .ui
+            .find_descendant(&lab.root, "map-list")?
+            .ok_or("map browser")?;
+        Driver::new(&mut lab.ui).click_item(&list, index)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let map = lab
+            .ui
+            .find_descendant(&lab.root, "zone-map")?
+            .ok_or("zone map")?;
+        assert!(
+            Driver::new(&mut lab.ui)
+                .semantics(&map)?
+                .name
+                .ok_or("map name")?
+                .starts_with(data.maps()[index].name())
+        );
+    }
+    let list = lab
+        .ui
+        .find_descendant(&lab.root, "sample-list")?
+        .ok_or("sample browser")?;
+    Driver::new(&mut lab.ui).click_item(&list, 2)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let wave = lab
+        .ui
+        .find_descendant(&lab.root, "waveform")?
+        .ok_or("waveform")?;
+    assert!(
+        Driver::new(&mut lab.ui)
+            .semantics(&wave)?
+            .name
+            .ok_or("wave title")?
+            .starts_with("drop2")
+    );
+    assert_eq!(lab.revision(), snap.revision());
+    Ok(())
+}
+
+#[test]
+fn samples_import_updates_both_patch_menus() -> TestResult {
+    use synth_project_v2::graph::NodeDefinition;
+    let mut lab = Lab::mount(Song::phrase_lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Samples, "samples-host")?;
+    lab.click("add-tone")?;
+    let map = lab.snapshot().document().data().sampling.maps()[0].id();
+    lab.session
+        .nav
+        .show(&mut lab.ui, Editor::Patch, Visit::Open)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let has_sampler = |lab: &Lab| {
+        lab.snapshot()
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .any(|i| {
+                i.patch
+                    .graph
+                    .nodes
+                    .iter()
+                    .any(|n| matches!(&n.definition,NodeDefinition::Sampler(s) if s.map==map))
+            })
+    };
+    lab.click("add-module")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.type_text("440 Hz")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    assert!(has_sampler(&lab));
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert!(lab.snapshot().document().data().sampling.maps().is_empty());
+    assert!(lab.session.projection.maps.get()?.is_empty());
+    lab.history(pert_ui::KeyChord::primary('z').shifted())?;
+    let ui = &mut lab.ui;
+    let menu = ui
+        .find_descendant(&lab.root, "module-context")?
+        .ok_or("context")?;
+    let canvas = ui.find_descendant(&menu, "canvas")?.ok_or("canvas")?;
+    let bounds = ui.bounds(&canvas)?.ok_or("canvas bounds")?;
+    let point = Point::new(bounds.x() + 10., bounds.y() + 10.)?;
+    pointer(ui, point, PointerKind::Press(PointerButton::Secondary))?;
+    pointer(ui, point, PointerKind::Release(PointerButton::Secondary))?;
+    let mut d = Driver::new(ui);
+    let top = d.exposed_part(&menu, "items")?;
+    d.click_item(&top, 0)?;
+    let new = d.exposed_part(&menu, "submenu/new")?;
+    let groups = d.exposed_part(&new, "items")?;
+    let index = d
+        .semantics(&groups)?
+        .items
+        .iter()
+        .position(|i| i.name.as_deref() == Some("Sampler"))
+        .ok_or("Sampler group")?;
+    d.click_item(&groups, index)?;
+    let sampler = d.exposed_part(&new, "submenu/Sampler")?;
+    let choices = d.exposed_part(&sampler, "items")?;
+    let index = d
+        .semantics(&choices)?
+        .items
+        .iter()
+        .position(|item| item.name.as_deref() == Some("Sampler · A4 · 440 Hz"))
+        .ok_or("restored sample map")?;
+    d.click_item(&choices, index)?;
+    d.settle()?;
+    assert!(has_sampler(&lab));
+    Ok(())
+}
+
+#[test]
+fn echoing_static_analysis_and_return_to_zone() -> TestResult {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/examples/native-projects/echoing.ptz.zip");
+    let mut lab = Lab::mount(Song::open_native(&path).map_err(app_error)?)?;
+    let revision = lab.revision();
+    open(&mut lab, Workspace::Samples, "samples-host")?;
+    for (source, expected) in [("Raw sample", "waveform"), ("Zone", "zone-map")] {
+        if source == "Zone" {
+            let tabs = lab
+                .ui
+                .find_descendant(&lab.root, "sample-tabs-wave")?
+                .ok_or("wave tabs")?;
+            Driver::new(&mut lab.ui).click_item(&tabs, 1)?;
+            Driver::new(&mut lab.ui).settle()?;
+        }
+        lab.click("inspect-sample-source")?;
+        lab.wait_for(source, |session, _| {
+            session
+                .audition
+                .analyze
+                .meter()
+                .and_then(|s| s.get())
+                .is_ok_and(|s| s.contains(source))
+        })?;
+        for (index, key) in [
+            (1, "interval-wave"),
+            (2, "mean-spectrum"),
+            (3, "waterfall"),
+            (4, "level-bars"),
+            (0, "comparison"),
+        ] {
+            let tabs = lab
+                .ui
+                .find_descendant(&lab.root, "analysis-tabs")?
+                .ok_or("analysis tabs")?;
+            Driver::new(&mut lab.ui).click_item(&tabs, index)?;
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                Driver::new(&mut lab.ui).settle()?;
+                if let Some(node) = lab.ui.find_descendant(&lab.root, key)?
+                    && lab.ui.bounds(&node)?.is_some()
+                {
+                    break;
+                }
+                if Instant::now() > deadline {
+                    return Err(format!("Missing {key}").into());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        let views = lab.ui.find_descendant(&lab.root, "views")?.ok_or("views")?;
+        let root = lab.ui.find(&views, &["analyze"])?.ok_or("analyze")?;
+        let link = lab
+            .ui
+            .find_descendant(&root, "open-samples")?
+            .ok_or("sample link")?;
+        Driver::new(&mut lab.ui).click(&link)?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert!(lab.ui.find_descendant(&lab.root, expected)?.is_some());
+        assert_eq!(lab.revision(), revision);
+    }
+    Ok(())
+}

@@ -3,6 +3,7 @@ use super::*;
 
 impl Controller {
     pub(in crate::app) fn changed(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
+        self.analyze.revision.set(Some(snapshot.revision()))?;
         let before = self.state.snapshot.replace(snapshot.clone());
         self.state.finish_cancel(false)?;
         let current = self.state.current.borrow().clone();
@@ -10,6 +11,9 @@ impl Controller {
             self.state.end_controls()?;
             return self.state.status.set(String::new());
         };
+        if matches!(press.source, Source::Capture(_)) {
+            return Ok(());
+        }
         // Moving a module or renaming an instrument leaves the sound playing.
         if sounds_the_same(&before, snapshot) {
             if let Source::Pattern(_, _, sequence) = &press.source

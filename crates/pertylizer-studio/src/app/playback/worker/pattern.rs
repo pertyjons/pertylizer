@@ -8,12 +8,14 @@ pub(super) fn pattern(
     mut plan: PatternLoopPlayback,
     mut device: Option<Device>,
     ui: &UiSender<Report>,
+    analysis: &crate::app::analyze::Input,
 ) -> Result<(), JobError> {
     use super::super::sequence::Cursor;
     use synth_engine_v2::time::FrameCount;
     let rate = device
         .as_ref()
         .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
+    let mut observation = analysis.transport(&mut plan, rate, "Pattern");
     let report = |event| Report {
         press: press.clone(),
         event,
@@ -43,6 +45,11 @@ pub(super) fn pattern(
             .controls
             .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
         cursor.render(sequence, &mut plan, &mut buffer)?;
+        if cursor.sought
+            && let Some(clock) = &observation
+        {
+            clock.discontinuity();
+        }
         if press.stopped() {
             break;
         }
@@ -52,6 +59,9 @@ pub(super) fn pattern(
         } else {
             FrameCount::ZERO
         };
+        if let Some(clock) = &mut observation {
+            clock.advance(super::super::device::BLOCK_FRAMES, queued, false);
+        }
         let at = Cursor::consumed(&mut plan, queued)?;
         let confirmed = live_edit::applied(|t| plan.applied_parameter(t), &batch)?;
         if let Some(committed) = confirmed.latest_committed {

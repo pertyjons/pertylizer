@@ -24,6 +24,7 @@ fn edited() -> Result<Edit, Error> {
 
 fn compiled(snapshot: &ProjectSnapshot) -> CompiledCandidate {
     CompiledCandidate {
+        observation: None,
         snapshot: snapshot.clone(),
         outcome: PreparedArrangementProgram::compile(snapshot, DeviceSampleRate::DVD_QUALITY)
             .map_err(|error| error.to_string()),
@@ -95,6 +96,7 @@ fn a_failed_plan_warns_and_replaces_the_one_that_waited() -> TestResult {
     let mut replacement = Replacement::new(&edit.before);
     replacement.arrive(compiled(&edit.first), &edit.updates);
     let failed = CompiledCandidate {
+        observation: None,
         snapshot: edit.second.clone(),
         outcome: Err("no route".into()),
     };

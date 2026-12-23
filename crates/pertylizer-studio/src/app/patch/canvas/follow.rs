@@ -4,7 +4,17 @@ use super::*;
 impl Palette {
     /// Brings instrument names and settings to the project's values.
     pub(in crate::app) fn follow(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
-        let instruments = &snapshot.document().data().instruments;
+        let data = snapshot.document().data();
+        let instruments = &data.instruments;
+        if !self
+            .maps
+            .get()?
+            .iter()
+            .map(|(id, name)| (*id, name.as_str()))
+            .eq(data.sampling.maps().iter().map(|m| (m.id(), m.name())))
+        {
+            self.maps.set(map_choices(data))?;
+        }
         self.roster
             .context
             .rename(instruments.iter().map(|i| (i.id, i.name.clone())).collect())?;

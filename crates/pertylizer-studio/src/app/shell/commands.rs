@@ -35,6 +35,18 @@ impl Session {
                        old: &synth_project_v2::authoring::revision::ProjectSnapshot|
          -> Result<(), Error> {
             self.projection.project_history(ui, &self.owner, old)?;
+            if old.document().data().sampling
+                != self
+                    .owner
+                    .borrow()
+                    .core
+                    .snapshot()
+                    .document()
+                    .data()
+                    .sampling
+            {
+                self.samples.refresh(ui)?;
+            }
             self.nav.grids.history(ui, old)
         };
         let old = step(direction)?;

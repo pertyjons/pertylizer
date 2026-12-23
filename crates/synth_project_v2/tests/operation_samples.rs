@@ -750,3 +750,128 @@ fn sampler_configuration_replacement_retains_all_fields_and_preserves_node_ident
         DiagnosticCode::InvalidOperation
     );
 }
+
+#[test]
+fn sampling_edits_reject_guessed_sample_map_zone_and_order_targets() {
+    use ProjectOperation::{EditSampleMap, ImportPcmSample, SetSampleDefaults};
+    use synth_project_v2::{
+        authoring::sample_map_editor::SampleMapAction as Action,
+        identity::{SampleId, SampleMapId, SampleZoneId},
+    };
+    let (candidate, assets) = sampling_fixture::fixture();
+    let original = &candidate.sampling.maps()[0];
+    let map = original.id();
+    let zone = original.zones()[0];
+    let settings = zone.settings();
+    let floor = candidate.allocation.high_water().as_u64();
+    let sample = SampleId::try_from(floor + 1).unwrap();
+    let new_map = SampleMapId::try_from(floor + 2).unwrap();
+    let new_zone = SampleZoneId::try_from(floor + 1).unwrap();
+    let import = ImportPcmSample(
+        PcmSampleImport::new(
+            pcm(0.75),
+            None,
+            metadata(),
+            Some(OneZoneMapDraft {
+                name: "New map".into(),
+                selection: original.selection(),
+                settings,
+            }),
+        )
+        .unwrap(),
+    );
+    let append = EditSampleMap {
+        map,
+        action: Action::Append {
+            sample: zone.sample(),
+            settings,
+        },
+    };
+    let mut core = open(candidate, assets, limits());
+    let before = core.snapshot();
+    for (first, second) in [
+        (
+            import.clone(),
+            SetSampleDefaults {
+                sample,
+                defaults: SampleDefaults::new(None, None, None).unwrap(),
+            },
+        ),
+        (
+            import.clone(),
+            EditSampleMap {
+                map: new_map,
+                action: Action::Append {
+                    sample: zone.sample(),
+                    settings,
+                },
+            },
+        ),
+        (
+            import.clone(),
+            EditSampleMap {
+                map,
+                action: Action::Append { sample, settings },
+            },
+        ),
+        (
+            import,
+            EditSampleMap {
+                map,
+                action: Action::SetZone {
+                    zone: zone.id(),
+                    sample,
+                    settings,
+                },
+            },
+        ),
+        (
+            append.clone(),
+            EditSampleMap {
+                map,
+                action: Action::SetZone {
+                    zone: new_zone,
+                    sample: zone.sample(),
+                    settings,
+                },
+            },
+        ),
+        (
+            append.clone(),
+            EditSampleMap {
+                map,
+                action: Action::Remove { zone: new_zone },
+            },
+        ),
+        (
+            append.clone(),
+            EditSampleMap {
+                map,
+                action: Action::MoveBefore {
+                    zone: new_zone,
+                    before: None,
+                },
+            },
+        ),
+        (
+            append,
+            EditSampleMap {
+                map,
+                action: Action::MoveBefore {
+                    zone: zone.id(),
+                    before: Some(new_zone),
+                },
+            },
+        ),
+    ] {
+        let denied = execute(&mut core, AtomicEdit::new(vec![first, second]));
+        assert_eq!(denied.effect(), OperationEffect::None);
+        assert_eq!(core.snapshot().revision(), before.revision());
+        assert_eq!(core.snapshot().document(), before.document());
+        assert_eq!(
+            core.snapshot().assets().iter().count(),
+            before.assets().iter().count()
+        );
+        assert_eq!(core.history().len(), 0);
+    }
+}

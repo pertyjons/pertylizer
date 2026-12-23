@@ -27,7 +27,7 @@ use synth_core_v2::DeviceSampleRate;
 use synth_engine_v2::{quantities::EventCount, time::FrameCount};
 use synth_project_v2::authoring::jobs::{JobError, JobStage};
 
-const BLOCK_FRAMES: FrameCount = FrameCount::new(256);
+pub(super) const BLOCK_FRAMES: FrameCount = FrameCount::new(256);
 pub(super) const BLOCK: usize = match BLOCK_FRAMES.as_usize() {
     Some(size) => size,
     None => 0,

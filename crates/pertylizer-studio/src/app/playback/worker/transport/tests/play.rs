@@ -88,6 +88,7 @@ fn press(snapshot: &ProjectSnapshot, repeat: bool, output: Option<Arc<Gate>>) ->
 }
 
 struct Stage {
+    analysis: crate::app::analyze::Editor,
     ui: Runtime,
     reports: Option<Mailbox<Report>>,
     seen: Rc<RefCell<Vec<Event>>>,
@@ -110,8 +111,11 @@ impl Stage {
             Ok(())
         })?;
         let (sender, snapshot, owner) = (reports.sender(), snapshot.clone(), press.clone());
-        let worker = std::thread::spawn(move || play(&owner, &snapshot, device, RATE, &sender));
+        let (analysis, input) = crate::app::analyze::Editor::monitoring(&ui)?;
+        let worker =
+            std::thread::spawn(move || play(&owner, &snapshot, device, RATE, &sender, &input));
         Ok(Self {
+            analysis,
             ui,
             reports: Some(reports),
             seen,
@@ -338,6 +342,13 @@ fn a_structural_edit_is_installed_and_a_superseded_one_is_not() -> TestResult {
     // Playback goes on from the new plan.
     stage.wait(installed, |event| position(event).is_some())?;
     assert!(!stage.seen.borrow().iter().any(updated_to(&superseded)));
+    let meter = stage.analysis.meter()?;
+    let until = Instant::now() + Duration::from_secs(5);
+    while meter.get()?.is_empty() {
+        stage.drain()?;
+        assert!(Instant::now() < until, "missing analysis after plan swap");
+        std::thread::sleep(Duration::from_millis(2));
+    }
     stage.stop()
 }
 

@@ -4,14 +4,15 @@ use super::*;
 impl Palette {
     pub fn context_menu(
         self: &Rc<Self>,
-        ui: &Runtime,
+        ui: &impl pert_ui::StateOwner,
+        maps: &[(synth_project_v2::identity::SampleMapId, String)],
         canvas: Element,
     ) -> Result<Element, RuntimeError> {
         let mut groups = Vec::new();
+        let modules = catalogue(maps);
         for category in presentation::Category::ALL {
             let mut items = Vec::new();
-            for entry in self
-                .catalogue
+            for entry in modules
                 .iter()
                 .filter(|e| e.kind.as_deref() == Some(category.name()))
             {
@@ -101,7 +102,7 @@ impl Palette {
         let source = palette.clone();
         let button = Button::new("Add module", move |_| {
             if active.get()?.is_some() {
-                open.open(source.catalogue.clone())?;
+                open.open(catalogue(&source.maps.get()?))?;
             }
             Ok(())
         })

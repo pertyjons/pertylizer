@@ -2,6 +2,7 @@
 use super::*;
 
 pub(super) struct CompiledCandidate {
+    pub(super) observation: Option<Box<AnalysisPlan>>,
     pub(super) snapshot: ProjectSnapshot,
     pub(super) outcome: Result<Box<PreparedArrangementProgram>, String>,
 }
@@ -25,6 +26,7 @@ pub(super) fn compile_updates(
     updates: &ArrangementUpdates,
     ready: &Mutex<Option<CompiledCandidate>>,
     rate: DeviceSampleRate,
+    observing: bool,
     stopped: impl Fn() -> bool,
 ) {
     while !stopped() {
@@ -40,9 +42,18 @@ pub(super) fn compile_updates(
             drop(outcome);
             continue;
         }
+        let observation = outcome
+            .as_ref()
+            .ok()
+            .filter(|_| observing)
+            .map(|p| AnalysisPlan::prepare(p));
         // Swap under the lock and drop any displaced candidate outside the critical section.
         let displaced = match ready.lock() {
-            Ok(mut slot) => slot.replace(CompiledCandidate { snapshot, outcome }),
+            Ok(mut slot) => slot.replace(CompiledCandidate {
+                snapshot,
+                outcome,
+                observation,
+            }),
             Err(_) => break,
         };
         drop(displaced);

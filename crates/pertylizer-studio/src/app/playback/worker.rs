@@ -54,7 +54,11 @@ impl Tail {
     }
 }
 
-pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
+pub(super) fn run(
+    incoming: Receiver<Request>,
+    ui: UiSender<Report>,
+    input: crate::app::analyze::Input,
+) {
     let mut generation = Some(Generation::FIRST);
     let mut next = None;
     let mut tail: Option<Tail> = None;
@@ -69,13 +73,13 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
         }
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let previous = tail.take();
-            let (prepared, device) = match previous {
+            let (mut prepared, device, fresh) = match previous {
                 Some(old) if old.can_reuse(&press) => {
                     let Tail {
                         mut plan, device, ..
                     } = old;
                     plan.press_key(press.source.patch().ok_or(JobError::State)?.1)?;
-                    (plan, device)
+                    (plan, device, false)
                 }
                 incompatible => {
                     if let Some(Tail { plan, device, .. }) = incompatible {
@@ -92,8 +96,45 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                     let rate = device
                         .as_ref()
                         .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
+                    let frames: Option<Box<dyn Iterator<Item = [f32; 2]> + '_>> =
+                        match &press.source {
+                            Source::Sample(preview) => {
+                                Some(Box::new(preview.frames(&request.snapshot, rate)?))
+                            }
+                            Source::Capture(clip) => Some(Box::new(clip.playback(rate))),
+                            _ => None,
+                        };
+                    if let Some(mut frames) = frames {
+                        let mut sink = device.ok_or(JobError::State)?;
+
+                        let mut padding = rate.as_u32() / 4;
+                        while !press.stopped() && padding > 0 {
+                            let mut block = [0.; super::device::BLOCK * 2];
+                            for out in block.as_chunks_mut::<2>().0 {
+                                if let Some(frame) = frames.next() {
+                                    *out = frame;
+                                } else {
+                                    padding = padding.saturating_sub(1);
+                                }
+                            }
+                            sink.publish(&block)?;
+                        }
+                        sink.finish()?;
+                        if !press.stopped()
+                            && !send(
+                                &ui,
+                                Report {
+                                    press: press.clone(),
+                                    event: Event::Finished,
+                                },
+                            )
+                        {
+                            return Err(JobError::State);
+                        }
+                        return Ok(None);
+                    }
                     let Some((instrument, note)) = press.source.patch() else {
-                        transport::play(&press, &request.snapshot, device, rate, &ui)?;
+                        transport::play(&press, &request.snapshot, device, rate, &ui, &input)?;
                         return Ok(None);
                     };
                     if let Source::Pattern(_, _, sequence) = &press.source {
@@ -103,7 +144,15 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                             instrument,
                             rate,
                         )?;
-                        pattern(&press, sequence, &request.snapshot, plan, device, &ui)?;
+                        pattern(
+                            &press,
+                            sequence,
+                            &request.snapshot,
+                            plan,
+                            device,
+                            &ui,
+                            &input,
+                        )?;
                         return Ok(None);
                     }
                     let mut plan = Audition::prepare(
@@ -119,10 +168,40 @@ pub(super) fn run(incoming: Receiver<Request>, ui: UiSender<Report>) {
                     if matches!(press.source, Source::Key(..)) {
                         plan.press()?;
                     }
-                    (plan, device)
+                    (plan, device, true)
                 }
             };
-            render(&press, prepared, device, &incoming, &ui)
+            let clock = press
+                .source
+                .patch()
+                .and_then(|(id, _)| {
+                    request
+                        .snapshot
+                        .document()
+                        .data()
+                        .instruments
+                        .iter()
+                        .find(|i| i.id == id)
+                })
+                .and_then(|i| {
+                    let rate = device
+                        .as_ref()
+                        .map_or(DeviceSampleRate::DVD_QUALITY, |s| s.rate);
+                    input.key(
+                        &mut prepared,
+                        rate,
+                        i.channel.id,
+                        press.source.patch()?.1,
+                        fresh,
+                        format!(
+                            "Instrument {} · channel {} · {}",
+                            i.id.as_u64(),
+                            i.channel.id.as_u64(),
+                            press.source.label()
+                        ),
+                    )
+                });
+            render(&press, prepared, device, &incoming, &ui, clock)
         }));
         match result {
             Ok(Ok(Some((command, tail_plan)))) => {
@@ -164,6 +243,7 @@ fn render(
     mut device: Option<Device>,
     incoming: &Receiver<Request>,
     ui: &UiSender<Report>,
+    mut clock: Option<crate::app::analyze::Clock>,
 ) -> Result<Option<(Request, Tail)>, JobError> {
     let report = |event| {
         send(
@@ -227,6 +307,14 @@ fn render(
         if let Some(sink) = &mut device {
             sink.publish(&buffer)?;
         }
+        if let Some(clock) = &mut clock {
+            let queued = if let Some(sink) = &device {
+                sink.queued()?
+            } else {
+                synth_engine_v2::time::FrameCount::ZERO
+            };
+            clock.advance(super::device::BLOCK_FRAMES, queued, released);
+        }
         let confirmed = live_edit::applied(|t| plan.applied_parameter(t), &batch)?;
         if let Some(committed) = confirmed.latest_committed {
             press.controls.record_committed(committed);
@@ -284,6 +372,9 @@ fn render(
                 if let Some(sink) = device {
                     sink.finish()?;
                 }
+                if let Some(clock) = &clock {
+                    clock.limit();
+                }
                 let _delivered = report(Event::TailLimit);
                 return Ok(None);
             }
@@ -296,6 +387,9 @@ fn render(
                 // A disconnected UI has no remaining gesture to clear.
                 if let Some(sink) = device {
                     sink.finish()?;
+                }
+                if let Some(clock) = &clock {
+                    clock.finish();
                 }
                 let _delivered = report(Event::Finished);
                 return Ok(None);

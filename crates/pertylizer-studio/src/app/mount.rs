@@ -102,6 +102,7 @@ pub(super) fn mount_with_commands(
     owner.borrow_mut().dial_preview = Some(audition.dial_preview());
     let patch = patch::build(ui, &owner, &nav)?;
     let session = Rc::new(Session {
+        samples: samples::Editor::new(ui, owner.clone(), nav.clone(), audition.clone()),
         pattern_tracker: ui.signal(false),
         mixer: mixer::Mixer::new(ui, &owner).map_err(crate::document::app_error)?,
         audition,

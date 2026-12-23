@@ -165,6 +165,14 @@ pub enum ProjectOperation {
     Automation(AutomationEdit),
     Delete(DeleteEntity),
     ImportPcmSample(PcmSampleImport),
+    SetSampleDefaults {
+        sample: crate::identity::SampleId,
+        defaults: crate::sampling::SampleDefaults,
+    },
+    EditSampleMap {
+        map: crate::identity::SampleMapId,
+        action: crate::authoring::sample_map_editor::SampleMapAction,
+    },
     ForkInstrument(ForkInstrument),
     BindSamplerMap {
         graph: GraphId,

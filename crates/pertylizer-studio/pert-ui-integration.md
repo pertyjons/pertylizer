@@ -380,3 +380,29 @@ The custom overlay projects both musical axes and the visible window from
 the same geometry used for note hit testing. Check
 `piano_corner_map_navigates_time_and_pitch_without_editing` with All keys
 and a pattern longer than one visible window.
+
+## Sample plots
+
+The pinned facade, extras, examples and gallery provide general painting,
+text entry and tool windows. Studio owns the PCM peak reduction and the
+first-match MIDI key and velocity coordinates in [the plots](src/app/samples/chart.rs).
+Open Samples, add a test tone, then open Sample Map Editor. Clicking the
+map changes the audition fields without editing the document. Applying
+a zone redraws its range and marks its root on the keyboard.
+
+## Analyze scenes
+
+The pinned controls offer chart series and general painting. Studio maps
+native audio VizScene primitives to the pert-ui painter so the scope and
+spectrum share the native analysis coordinates and reference data. Play
+a key, freeze the signal, pin A and compare another key. Check that the
+amplitude and dB labels remain visible and that the zero line crosses the
+middle of a signed spectral difference.
+
+## Analyze
+
+At `1aa24762` Studio also enables the `plot` feature of pert-ui-extras.
+[Analyze tabs](src/app/analyze/detail/tabs.rs) use PlotSeries, PlotAnnotation
+and PlotLink for the shared time window. Studio paints audio-specific
+VizScene primitives from synth_native_render with the facade Painter.
+The feature shares thiserror with document and adds no dependency edge.

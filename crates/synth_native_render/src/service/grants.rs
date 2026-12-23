@@ -160,6 +160,8 @@ impl ServiceGrants {
             // Binary PCM asset transfer & sample asset mutations are disabled until
             // separately qualified under `MCP-INV-003`.
             ProjectOperation::ImportPcmSample(_)
+            | ProjectOperation::SetSampleDefaults { .. }
+            | ProjectOperation::EditSampleMap { .. }
             | ProjectOperation::InsertRecordedSampler(_)
             | ProjectOperation::Delete(DeleteEntity::Sample(_)) => {
                 Err(ServiceError::UnsupportedOperation(

@@ -2,6 +2,8 @@
 use super::*;
 
 pub(super) enum Source {
+    Capture(crate::app::analyze::Excerpt),
+    Sample(crate::app::samples::Preview),
     Key(InstrumentId, MidiNote),
     Pattern(InstrumentId, MidiNote, sequence::Sequence),
     Arrangement {
@@ -15,7 +17,7 @@ impl Source {
     pub(super) fn patch(&self) -> Option<(InstrumentId, MidiNote)> {
         match self {
             Self::Key(id, note) | Self::Pattern(id, note, _) => Some((*id, *note)),
-            Self::Arrangement { .. } => None,
+            Self::Capture(_) | Self::Sample(_) | Self::Arrangement { .. } => None,
         }
     }
 
@@ -23,6 +25,8 @@ impl Source {
         match self {
             Self::Key(_, note) => super::super::keyboard::note_name(*note),
             Self::Pattern(_, _, sequence) => format!("Pattern {}", sequence.id().as_u64()),
+            Self::Capture(_) => "capture".into(),
+            Self::Sample(_) => "sample".into(),
             Self::Arrangement { .. } => "arrangement".into(),
         }
     }

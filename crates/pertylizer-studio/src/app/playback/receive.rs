@@ -13,6 +13,18 @@ impl State {
         {
             return Ok(());
         }
+        if matches!(press.source, Source::Sample(_) | Source::Capture(_)) {
+            let message = match report.event {
+                Event::Finished => format!("Finished {}", press.source.label()),
+                Event::Failed(reason) => {
+                    format!("Cannot preview {} · {reason}", press.source.label())
+                }
+                _ => return Ok(()),
+            };
+            self.current.take();
+            self.end_controls()?;
+            return self.status.set(press.diagnostic(message));
+        }
         if let Event::PatternPosition(id, at) = report.event {
             self.surface_live_underrun(press)?;
             return self.loop_at.set(Some((id, at)));

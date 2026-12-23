@@ -165,6 +165,9 @@ tuning, conversion reports and recording takes. The analysis tool inventory
 
 ### Instrument analysis and live observation
 
+Follow the [Analyze delivery plan](../../plans/studio-analyze.md) for A1–A5,
+starting with live instrument analysis, Freeze and Hold last note.
+
 Open Analyze from a patch and repeat from a mixer channel with an explicit
 instrument source. Try a full editor or independent window for the
 [V1 comparison workflow](../pertylizer/src/gui/analyze.rs). Keep small live
@@ -223,7 +226,7 @@ directory. Investigate additions or changes of meaning before extending ranges.
 | Write a phrase | Patterns edits and loops a native phrase. Note Grid and Mod Grid show examples. | Listen to [Phrase Lab](README.md#write-a-phrase) and check edits on the next pass. |
 | Arrange a song | Arrangement places native patterns on bound tracks. The embedded Piano Roll edits linked references together. Arrangement playback streams in real time. | Check [Arrangement Lab](README.md#arrange-a-song) with two linked bars, one independent copy and a second instrument. Listen across the loop boundary and stop during playback. |
 | Mix and export | Mixer supports track volume, pan, mute, solo, master gain and stereo master peaks. | Balance two parts and listen to the export. Inspect sends, taps and stale results before promising analysis. |
-| Specialist screens | Samples and Analyze show illustrative curves. Analyze can toggle a reference overlay. | Compare rendered A/B snapshots and raw sample audition with a real source before choosing their final presentation. |
+| Specialist screens | Samples shows project PCM and editable zone maps. Analyze observes keyboard audition and holds the last note. | Compare rendered A/B snapshots and raw sample audition with a real source before choosing their final presentation. |
 
 ### Additional V2 checks
 

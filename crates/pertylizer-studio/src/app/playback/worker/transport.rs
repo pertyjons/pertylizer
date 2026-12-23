@@ -16,6 +16,7 @@ use super::super::{
     ActiveUnderrun, ArrangementUpdates, Peaks, RenderBudgetTenths, UnderrunReport, device::BLOCK,
 };
 use super::{Device, Event, Press, Report, Source, live_edit, send};
+use crate::app::analyze::{Clock as AnalysisClock, Replacement as AnalysisPlan};
 use clock::Clock;
 use compiler::{CompiledCandidate, CompilerShutdown, compile_updates};
 use edits::Edits;
@@ -52,6 +53,7 @@ pub(super) fn play(
     mut device: Option<Device>,
     rate: DeviceSampleRate,
     ui: &UiSender<Report>,
+    analysis: &crate::app::analyze::Input,
 ) -> Result<(), JobError> {
     let Source::Arrangement {
         repeat,
@@ -66,6 +68,8 @@ pub(super) fn play(
         return Ok(());
     }
     let mut playback = ArrangementPlayback::prepare(snapshot, rate)?;
+    let observation = analysis.transport(&mut playback, rate, "Arrangement");
+    let observing = observation.is_some();
     let period = Duration::from_secs_f64(
         f64::from(u32::try_from(BLOCK).map_err(|_| JobError::State)?) / rate.as_f64(),
     );
@@ -75,7 +79,7 @@ pub(super) fn play(
 
     let result = std::thread::scope(|scope| -> Result<(), JobError> {
         let _compiler = scope.spawn(|| {
-            compile_updates(updates, &ready, rate, || {
+            compile_updates(updates, &ready, rate, observing, || {
                 stop_compiler.load(Ordering::Acquire) || stopped()
             });
         });
@@ -102,6 +106,7 @@ pub(super) fn play(
         }
         let now = Instant::now();
         Stream {
+            observation,
             press,
             ui,
             repeat,

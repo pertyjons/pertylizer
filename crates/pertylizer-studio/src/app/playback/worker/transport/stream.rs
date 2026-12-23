@@ -15,6 +15,7 @@ pub(super) struct Stream<'a> {
     pub(super) replacement: Replacement,
     pub(super) edits: Edits,
     pub(super) clock: Clock,
+    pub(super) observation: Option<AnalysisClock>,
     pub(super) underruns: UnderrunMonitor,
     pub(super) period: Duration,
 }
@@ -48,6 +49,15 @@ impl Stream<'_> {
             self.clock
                 .submit(rendered.map(|(position, _)| position), &block)?;
             let heard = self.output(&block, rendered.map(|(_, elapsed)| elapsed))?;
+            if let Some(clock) = &mut self.observation {
+                let observed = if rendered.is_some() {
+                    super::super::super::device::BLOCK_FRAMES
+                } else {
+                    FrameCount::ZERO
+                };
+                clock.advance(observed, self.clock.queued_audio(heard)?, false);
+                self.replacement.observe(clock);
+            }
             self.clock.advance(heard);
             if !self.notify() {
                 break;
@@ -120,6 +130,11 @@ impl Stream<'_> {
             && target < self.playback.end_tick()
         {
             self.playback.seek(target)?;
+            // A seek can take effect synchronously, even at the same output
+            // origin as a wrap. Deferred jumps also reset when render applies them.
+            if let Some(clock) = &self.observation {
+                clock.discontinuity();
+            }
             self.clock.report_soon(Instant::now());
         }
         Ok(())
@@ -128,11 +143,17 @@ impl Stream<'_> {
     /// Renders one block and settles what the renderer has confirmed. Returns the
     /// block's position and how long it took to render.
     fn render(&mut self, block: &mut [f32; BLOCK * 2]) -> Result<(SongTick, Duration), JobError> {
+        let origin = self.playback.observation_origin();
         let start = Instant::now();
         let progress = self
             .playback
             .render(block, self.repeat.load(Ordering::Acquire))?;
         let elapsed = start.elapsed();
+        if origin != self.playback.observation_origin()
+            && let Some(clock) = &self.observation
+        {
+            clock.discontinuity();
+        }
         self.underruns.record_render(elapsed);
         match progress.replacement {
             Some(ReplacementStatus::Installed) => self.install()?,
@@ -163,6 +184,10 @@ impl Stream<'_> {
         let Some(snapshot) = self.replacement.installed() else {
             return Ok(());
         };
+        // Publish before device backpressure. The block loop retries on contention.
+        if let Some(clock) = &self.observation {
+            self.replacement.observe(clock);
+        }
         if self
             .edits
             .install(&snapshot, &self.press.controls, self.playback)?
@@ -210,6 +235,9 @@ impl Stream<'_> {
         }
         if let Some(sink) = self.device.take() {
             sink.finish()?;
+        }
+        if let Some(clock) = &self.observation {
+            clock.finish();
         }
         if !self.stopped() {
             // A disconnected UI no longer needs the terminal report.

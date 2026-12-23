@@ -235,3 +235,118 @@ impl SampleState {
         Ok(())
     }
 }
+
+// Concrete references must predate the atomic edit. Only explicit symbolic
+// targets can refer to an identity allocated by an earlier operation.
+fn require_sample(data: &SamplingData, id: crate::identity::SampleId) -> Result<(), EditError> {
+    if data.samples().iter().any(|sample| sample.id() == id) {
+        Ok(())
+    } else {
+        Err(EditError::Missing(EntityIdentity::of(id)))
+    }
+}
+
+pub(super) fn defaults(
+    candidate: &mut ProjectCandidate,
+    base: &ProjectDocument,
+    id: crate::identity::SampleId,
+    defaults: SampleDefaults,
+) -> Result<(), EditError> {
+    require_sample(&base.data().sampling, id)?;
+    let mut samples = candidate.sampling.samples().to_vec();
+    let sample = samples
+        .iter_mut()
+        .find(|s| s.id() == id)
+        .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+    *sample = SampleAsset::new(
+        id,
+        sample.name().to_owned(),
+        sample.description().to_owned(),
+        sample.pcm(),
+        defaults,
+        sample.source().clone(),
+    );
+    candidate.sampling = SamplingData::new(samples, candidate.sampling.maps().to_vec())
+        .map_err(|_| EditError::Invalid("invalid sample defaults"))?;
+    Ok(())
+}
+
+pub(super) fn edit_map(
+    candidate: &mut ProjectCandidate,
+    base: &ProjectDocument,
+    batch: &mut AllocationBatch,
+    id: SampleMapId,
+    action: crate::authoring::sample_map_editor::SampleMapAction,
+    created: &mut Vec<EntityIdentity>,
+    touched: &mut BTreeSet<EditedEntity>,
+) -> Result<(), EditError> {
+    use crate::authoring::sample_map_editor::SampleMapAction;
+    let mut maps = candidate.sampling.maps().to_vec();
+    let map = maps
+        .iter_mut()
+        .find(|m| m.id() == id)
+        .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+    let mut zones = map.zones().to_vec();
+    let position = |zones: &[SampleZone], target| {
+        zones
+            .iter()
+            .position(|z| z.id() == target)
+            .ok_or(EditError::Missing(EntityIdentity::of(target)))
+    };
+    let original = &base.data().sampling;
+    let original_map = original
+        .maps()
+        .iter()
+        .find(|map| map.id() == id)
+        .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+    if let SampleMapAction::Append { sample, .. } | SampleMapAction::SetZone { sample, .. } = action
+    {
+        require_sample(original, sample)?;
+        require_sample(&candidate.sampling, sample)?;
+    }
+    let existing = |zones: &[SampleZone], target| {
+        position(original_map.zones(), target)?;
+        position(zones, target)
+    };
+    let changed = match action {
+        SampleMapAction::Append { sample, settings } => {
+            let zone = batch.allocate()?;
+            zones.push(SampleZone::new(zone, sample, settings));
+            created.push(EntityIdentity::of(zone));
+            zone
+        }
+        SampleMapAction::SetZone {
+            zone,
+            sample,
+            settings,
+        } => {
+            let index = existing(&zones, zone)?;
+            zones[index] = SampleZone::new(zone, sample, settings);
+            zone
+        }
+        SampleMapAction::Remove { zone } => {
+            let index = existing(&zones, zone)?;
+            let _removed = zones.remove(index);
+            zone
+        }
+        SampleMapAction::MoveBefore { zone, before } => {
+            let index = existing(&zones, zone)?;
+            let moved = zones.remove(index);
+            let dest = before
+                .map(|target| existing(&zones, target))
+                .transpose()?
+                .unwrap_or(zones.len());
+            zones.insert(dest, moved);
+            zone
+        }
+    };
+    *map = SampleMap::new(id, map.name().to_owned(), map.selection(), zones)
+        .map_err(|_| EditError::Invalid("invalid sample map"))?;
+    candidate.sampling = SamplingData::new(candidate.sampling.samples().to_vec(), maps)
+        .map_err(|_| EditError::Invalid("invalid sampling edit"))?;
+    touched.extend([
+        EditedEntity::SampleMap(id),
+        EditedEntity::SampleZone(changed),
+    ]);
+    Ok(())
+}

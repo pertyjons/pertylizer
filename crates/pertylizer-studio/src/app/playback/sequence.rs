@@ -160,6 +160,7 @@ impl Warnings {
 
 pub(super) struct Cursor {
     installed: ProjectSnapshot,
+    pub sought: bool,
     pub warnings: Warnings,
 }
 
@@ -167,6 +168,7 @@ impl Cursor {
     pub fn new(snapshot: &ProjectSnapshot) -> Self {
         Self {
             installed: snapshot.clone(),
+            sought: false,
             warnings: Warnings::default(),
         }
     }
@@ -212,8 +214,10 @@ impl Cursor {
                     .insert("Attack already rendered · scheduled for next pass");
             }
         }
+        self.sought = false;
         if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take() {
             plan.seek(tick)?;
+            self.sought = true;
         }
         let input = std::mem::take(&mut *source.monitor.lock().map_err(|_| JobError::Poisoned)?);
         if input.reset {

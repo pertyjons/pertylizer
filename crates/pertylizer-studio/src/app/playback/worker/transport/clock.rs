@@ -76,6 +76,14 @@ impl Clock {
         self.submitted.saturating_sub(queued)
     }
 
+    /// Only rendered frames have telemetry. Exclude silence sent to drain the device.
+    pub(super) fn queued_audio(&self, heard: usize) -> Result<FrameCount, JobError> {
+        let queued = self.end.unwrap_or(self.submitted).saturating_sub(heard);
+        Ok(FrameCount::new(
+            u64::try_from(queued).map_err(|_| JobError::State)?,
+        ))
+    }
+
     /// Waits out one block without a device. Everything submitted counts as heard.
     pub(super) fn pace(&mut self) -> usize {
         self.deadline += self.period;

@@ -257,7 +257,13 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
         let (key, name) = dest.destination();
         tools.push(Link::new(name, nav.open(Editor::Preview(dest))).key(format!("open-{key}")));
     }
-    let top = Row::new(tools).gap(12).key("mixer-tools");
+    let top = Column::new([
+        Row::new(tools).gap(12).key("mixer-tools"),
+        Label::new(session.audition.analyze.meter()?)
+            .style(TextStyle::Caption)
+            .key("monitor-readout"),
+    ])
+    .key("monitor-tools");
     let header = if let Some(strip) = nav.objects.strip(nav, Workspace::Mixer)? {
         Column::new([top, strip]).key("mixer-header")
     } else {

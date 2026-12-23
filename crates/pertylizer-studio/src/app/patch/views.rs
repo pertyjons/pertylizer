@@ -9,6 +9,11 @@ pub(super) struct InstrumentViews {
 }
 
 impl pert_ui::component::Component for InstrumentViews {
+    // A changed sample catalogue redescribes the surrounding menu only.
+    // The instrument slots belong to this mounted canvas for the whole session.
+    fn retain_initial_children(&self) -> bool {
+        true
+    }
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
     }

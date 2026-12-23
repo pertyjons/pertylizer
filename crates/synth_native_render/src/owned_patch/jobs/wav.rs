@@ -134,3 +134,29 @@ pub(super) fn publish(
     }
     Ok(WavArtifact { digest, bytes })
 }
+
+/// Write an already captured stereo preview to a caller-owned unpublished sink.
+/// Does not open, replace or publish files.
+pub fn write_preview<W: Write + Seek>(
+    sink: W,
+    rate: synth_core_v2::DeviceSampleRate,
+    frames: &[[f32; 2]],
+) -> Result<(), JobError> {
+    let mut writer = hound::WavWriter::new(
+        sink,
+        hound::WavSpec {
+            channels: 2,
+            sample_rate: rate.as_u32(),
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        },
+    )
+    .map_err(sink_error)?;
+    for &value in frames.as_flattened() {
+        if !value.is_finite() {
+            return Err(sink_error("Non-finite preview"));
+        }
+        writer.write_sample(value).map_err(sink_error)?;
+    }
+    writer.finalize().map_err(sink_error)
+}

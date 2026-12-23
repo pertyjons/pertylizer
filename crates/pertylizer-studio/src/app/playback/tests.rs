@@ -329,3 +329,61 @@ fn stale_failure_cannot_clear_a_new_latch() -> Result<(), Box<dyn std::error::Er
     assert!(active.stopped());
     Ok(())
 }
+
+#[test]
+fn samples_retrigger_with_a_fresh_output_only_after_enqueue()
+-> Result<(), Box<dyn std::error::Error>> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/examples/native-projects/echoing.ptz.zip");
+    let song = crate::song::Song::open_native(&path).map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let zone = data
+        .sampling
+        .maps()
+        .iter()
+        .flat_map(|m| m.zones())
+        .next()
+        .ok_or("zone")?;
+    let preview = || {
+        crate::app::samples::Preview::new(
+            zone.sample(),
+            zone.settings(),
+            zone.settings().root_key(),
+        )
+    };
+    let ui = crate::test_runtime();
+    let mut controller =
+        Controller::new(&ui, snapshot.clone(), &crate::console::Console::new(&ui))?;
+    // Hold requests in the test so no device opens and queue pressure is deterministic.
+    let (tx, rx) = mpsc::sync_channel(1);
+    Rc::get_mut(&mut controller)
+        .ok_or("shared controller")?
+        .requests = tx;
+    controller.audio().set(true)?;
+    assert!(controller.sample(preview())?);
+    assert!(!controller.sample(preview())?);
+    let first = rx.try_recv()?.press;
+    assert!(!first.stopped());
+    assert!(!first.output.as_ref().ok_or("first gate")?.cancelled());
+    assert!(controller.sample(preview())?);
+    let second = rx.try_recv()?.press;
+    assert!(first.stopped());
+    assert!(first.output.as_ref().ok_or("first gate")?.cancelled());
+    assert!(!second.same_output(&first));
+    assert!(!second.output.as_ref().ok_or("second gate")?.cancelled());
+    controller.state.receive(Report {
+        press: first,
+        event: Event::Finished,
+    })?;
+    assert!(controller.status().get()?.contains("Playing sample"));
+    let instrument = data.instruments.first().ok_or("instrument")?.id;
+    assert!(controller.press(instrument, MidiNote::A4)?);
+    let key = rx.try_recv()?.press;
+    assert!(second.stopped());
+    assert!(!key.same_output(&second));
+    assert_eq!(controller.held(), Some((instrument, MidiNote::A4)));
+    controller.stop()?;
+    assert!(key.stopped());
+    Ok(())
+}

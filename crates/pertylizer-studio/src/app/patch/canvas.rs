@@ -50,12 +50,14 @@ pub(in crate::app) struct Roster {
     pub shown: RefCell<crate::views::outline::Outline>,
 }
 
+pub(in crate::app) type MapChoices = Rc<[(synth_project_v2::identity::SampleMapId, String)]>;
+
 pub(crate) struct Palette {
     pub(in crate::app) icons: Rc<crate::icons::Icons>,
     pub navigation: crate::views::outline::ModuleNavigation,
     pub(in crate::app) roster: Roster,
     pub(in crate::app) action_status: Signal<String>,
-    pub(in crate::app) catalogue: Vec<PickItem>,
+    pub(in crate::app) maps: Signal<MapChoices>,
     pub(in crate::app) instruments: BTreeMap<String, InstrumentEditor>,
     pub root: Rc<RefCell<Option<WidgetId>>>,
     pub active: ReadSignal<Option<String>>,
@@ -87,7 +89,15 @@ type Feedback = Option<(Editing, String)>;
 
 mod creation;
 
-pub(in crate::app) fn catalogue(maps: &[synth_project_v2::sampling::SampleMap]) -> Vec<PickItem> {
+pub(in crate::app) fn map_choices(data: &ProjectCandidate) -> MapChoices {
+    data.sampling
+        .maps()
+        .iter()
+        .map(|map| (map.id(), map.name().to_owned()))
+        .collect()
+}
+
+fn catalogue(maps: &[(synth_project_v2::identity::SampleMapId, String)]) -> Vec<PickItem> {
     let mut items = Vec::new();
     for module in presentation::modules() {
         let item = PickItem::new(module.variant, module.name)
@@ -103,11 +113,11 @@ pub(in crate::app) fn catalogue(maps: &[synth_project_v2::sampling::SampleMap]) 
                     .disabled(true),
             );
         } else {
-            for map in maps {
+            for (id, name) in maps {
                 items.push(
                     PickItem::new(
-                        format!("sampler/{}", map.id().as_u64()),
-                        format!("Sampler · {}", map.name()),
+                        format!("sampler/{}", id.as_u64()),
+                        format!("Sampler · {name}"),
                     )
                     .detail(module.description)
                     .kind(module.category.name()),

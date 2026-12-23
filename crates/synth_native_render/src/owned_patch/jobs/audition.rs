@@ -123,3 +123,10 @@ impl Drop for Audition {
 
 #[cfg(test)]
 mod tests;
+
+impl Audition {
+    /// Mapped key and tuned fundamental of the prepared manual preview.
+    pub const fn expected_pitch(&self) -> (MidiNote, synth_core_v2::Hertz) {
+        (self.key, self.tuning.frequency_of(self.key))
+    }
+}
