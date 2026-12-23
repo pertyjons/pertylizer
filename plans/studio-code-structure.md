@@ -1,10 +1,9 @@
 # Studio and V2 code structure
 
-**Status:** Active. Stage 1 and `synth_native_render` in stage 2 are implemented
-and verified by the maintainer. `synth_core_v2`, `synth_native_files`,
-`synth_project_v2`, `synth_script_v2` and the test moves in `synth_engine_v2` are
-implemented and approved by the maintainer. So is the split of the
-last three functions in slice 6. Splitting `node.rs` and `kernels.rs` remains undecided.
+**Status:** Completed 2026-12-23. Stage 1 and the parts of stage 2 below are
+implemented and approved by the maintainer. The rules still apply to new code.
+The splits marked as needing a separate decision are outside this plan and are
+not scheduled.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
