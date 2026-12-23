@@ -1,7 +1,8 @@
 # Studio and V2 code structure
 
 **Status:** Active. Slices 1–5 of stage 1 and `synth_native_render` in stage 2 are
-implemented and verified by the maintainer.
+implemented and verified by the maintainer. `synth_core_v2` and
+`synth_native_files` are implemented and approved for merge.
 
 Make the source easier to navigate and review without changing behavior.
 The rules follow pert-ui's code structure plan. Approved 2026-12-22, including
@@ -77,6 +78,18 @@ The remaining source files above 500 lines hold long functions that need more
 than moves: `lower_graph_ir`, the project graph's `prepare`, `collect_events`,
 `execute_on_owner` and the effect and node `kind` mappings. They are left for a
 separate decision.
+
+### `synth_core_v2` and `synth_native_files`
+
+Module paths and public names stay the same. Both crates go from 0.1.0 to 0.1.1
+and join the placement check.
+
+1. **`synth_core_v2`.** Move the unit tests out of `lib.rs` and split them by unit
+   family.
+2. **`synth_native_files`.** Split the tests by topic. Split the recovery store,
+   the file service and the archive adapter by responsibility.
+
+Both slices are implemented and approved for merge by the maintainer.
 
 V1 crates, `synth_v1_import`, the engine's frozen `*_original.rs` comparisons and
 historical reviews stay as they are.

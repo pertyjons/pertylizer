@@ -2073,7 +2073,7 @@ fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge(
     );
     let library = repo_root().join("crates/synth_native_files");
     assert!(read(&library.join("src/lib.rs")).contains("#[cfg(test)]\nmod native_test_support;"));
-    assert!(read(&library.join("src/io/mod.rs")).contains(
+    assert!(read(&library.join("src/io.rs")).contains(
         "#[cfg(all(\n    target_os = \"linux\",\n    any(target_arch = \"x86_64\", target_arch = \"aarch64\")\n))]\npub(crate) mod native_recovery;"
     ));
     assert_eq!(

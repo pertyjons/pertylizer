@@ -5357,7 +5357,7 @@ dependencies = [
 
 [[package]]
 name = "synth_core_v2"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -5433,7 +5433,7 @@ dependencies = [
 
 [[package]]
 name = "synth_native_files"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.4.4",
  "hound",
