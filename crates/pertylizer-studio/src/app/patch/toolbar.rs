@@ -1,75 +1,121 @@
-//! Tools above the patch canvas.
+//! The Patch tab's own toolbar.
 use super::*;
+use crate::components::toolbar;
+use crate::views::graph::PatchAction;
 
-pub(super) fn patch_toolbar(palette: &Rc<canvas::Palette>) -> Element {
-    use crate::views::graph::PatchAction;
-    use pert_ui::{ColorRole, Tooltip};
-    let zoom = |action: PatchAction| {
-        let palette = palette.clone();
-        move |_: &mut pert_ui::EventContext| {
-            if let Some(key) = palette.active.get()?
-                && let Some(editor) = palette.instruments.get(&key)
-            {
-                editor.actions.set(Some(action.clone()))?;
-            }
-            Ok(())
-        }
-    };
+const PANELS: &str = "Hide or restore Instruments and Modules";
+
+pub(super) fn patch_toolbar(
+    ui: &Runtime,
+    palette: &Rc<canvas::Palette>,
+    instrument: ReadSignal<String>,
+    actions: Option<Element>,
+) -> Result<Element, RuntimeError> {
     let icons = &palette.icons;
-    let arrange = palette.clone();
-    let controls = Row::new([
-        Tooltip::new(
-            Button::icon(
-                icons.zoom_out.clone(),
-                "Zoom out",
-                zoom(PatchAction::ZoomOut),
-            )
-            .frameless()
-            .key("patch-zoom-out"),
-            "Zoom out",
-        )
-        .key("out-help"),
-        Tooltip::new(
-            Button::icon(icons.zoom_in.clone(), "Zoom in", zoom(PatchAction::ZoomIn))
-                .frameless()
-                .key("patch-zoom-in"),
-            "Zoom in",
-        )
-        .key("in-help"),
-        Tooltip::new(
-            Button::icon(
-                icons.zoom_actual_size.clone(),
-                "Reset patch zoom (1:1)",
-                zoom(PatchAction::ActualSize),
-            )
-            .frameless()
-            .key("patch-zoom-reset"),
-            "Reset patch zoom to 100%",
-        )
-        .key("reset-help"),
-        Tooltip::new(
-            Button::icon(icons.auto_arrange.clone(), "Auto arrange", move |_| {
-                if let Some(key) = arrange.active.get()?
-                    && let Some(editor) = arrange.instruments.get(&key)
+    let tools = toolbar::Tools::default().essential([
+        toggle_panels(icons.sidebar_left.clone(), palette.panels.clone()),
+        toolbar::caption("instrument", instrument)?,
+    ]);
+    let Some(actions) = actions else {
+        return tools.build(ui, "patch-tools");
+    };
+    let shown = palette.active.map(|key| {
+        key.as_ref()
+            .is_some_and(|key| key.starts_with("instrument-"))
+    })?;
+    let zoom =
+        |key: &str, icon: &pert_ui::IconGlyph, name: &str, help: &str, action: PatchAction| {
+            let palette = palette.clone();
+            toolbar::action(key, icon.clone(), name, help, shown.clone(), move |_| {
+                if let Some(key) = palette.active.get()?
+                    && let Some(editor) = palette.instruments.get(&key)
                 {
-                    let result = arrange.arrange(editor);
-                    arrange.action_status.set(match result {
-                        Ok(()) => String::new(),
-                        Err(error) => format!("Could not arrange modules. {error}"),
-                    })?;
+                    editor.actions.set(Some(action.clone()))?;
                 }
                 Ok(())
             })
-            .frameless()
-            .key("patch-auto-arrange"),
-            "Auto arrange modules",
-        )
-        .key("arrange-help"),
-    ])
-    .gap(0)
-    .key("controls");
-    pert_ui::Container::new(controls)
-        .background_role(ColorRole::SurfaceContainer)
-        .border_role(ColorRole::Outline)
-        .key("patch-tools")
+        };
+    let arrange = palette.clone();
+    let arrange = toolbar::action(
+        "patch-auto-arrange",
+        icons.auto_arrange.clone(),
+        "Auto arrange",
+        "Arrange the modules along the signal flow",
+        shown.clone(),
+        move |_| {
+            if let Some(key) = arrange.active.get()?
+                && let Some(editor) = arrange.instruments.get(&key)
+            {
+                let result = arrange.arrange(editor);
+                arrange.action_status.set(match result {
+                    Ok(()) => String::new(),
+                    Err(error) => format!("Could not arrange modules. {error}"),
+                })?;
+            }
+            Ok(())
+        },
+    );
+    tools
+        .essential([actions])
+        .group([
+            arrange,
+            zoom(
+                "patch-zoom-out",
+                &icons.zoom_out,
+                "Zoom out",
+                "Zoom out in the patch",
+                PatchAction::ZoomOut,
+            ),
+            zoom(
+                "patch-zoom-in",
+                &icons.zoom_in,
+                "Zoom in",
+                "Zoom in on the patch",
+                PatchAction::ZoomIn,
+            ),
+            zoom(
+                "patch-zoom-reset",
+                &icons.zoom_actual_size,
+                "Reset patch zoom (1:1)",
+                "Reset patch zoom to 100%",
+                PatchAction::ActualSize,
+            ),
+        ])
+        .build(ui, "patch-tools")
+}
+
+fn toggle_panels(icon: pert_ui::IconGlyph, panels: pert_ui::ToolWindowController) -> Element {
+    toolbar::action(
+        "toggle-patch-panels",
+        icon,
+        "Browser panels",
+        PANELS,
+        true,
+        move |_| {
+            let pair = [
+                ("instruments", pert_ui::StripeGroup::Start),
+                ("modules", pert_ui::StripeGroup::End),
+            ];
+            // Preserve the recovery path for moved, floating and detached panels.
+            let mut hide = true;
+            for (key, group) in pair {
+                let (edge, current, _) = panels.placement(key)?;
+                hide &= (edge, current) == (ToolEdge::Left, group)
+                    && panels.mode(key)? == pert_ui::ToolWindowMode::Docked
+                    && !panels.is_overlay(key)?
+                    && panels.is_expanded(key)?;
+            }
+            for (key, group) in pair {
+                if hide {
+                    panels.collapse(key)?;
+                    continue;
+                }
+                panels.move_to(key, ToolEdge::Left, group)?;
+                panels.set_mode(key, pert_ui::ToolWindowMode::Docked)?;
+                panels.set_overlay(key, false)?;
+                panels.expand(key)?;
+            }
+            Ok(())
+        },
+    )
 }

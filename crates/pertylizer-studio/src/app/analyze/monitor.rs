@@ -6,6 +6,7 @@ use crate::app::{
     preview::Workspace,
     workspace::{Editor as Destination, Navigation},
 };
+use crate::components::toolbar;
 use pert_ui::component::*;
 use std::rc::Rc;
 
@@ -143,18 +144,25 @@ impl Editor {
                 }
                 Err(_) => "Cannot freeze monitor".into(),
             })
-        })
-        .key("monitor-freeze");
+        });
         Ok(Column::new([
             Element::new("monitor-graph", scope),
             Row::new([
-                Button::new("Live", select(false)).key("monitor-live"),
-                freeze,
+                toolbar::explained(
+                    "monitor-live",
+                    Button::new("Live", select(false)),
+                    "Follow the signal at this monitor",
+                ),
+                toolbar::explained("monitor-freeze", freeze, "Hold the shown capture"),
                 pert_ui::InlineToggle::new(choice, "Spectrum").key("monitor-mode"),
             ])
             .gap(4)
             .key("monitor-tools"),
-            Button::new("Open in Analyze", select(true)).key("monitor-open"),
+            toolbar::explained(
+                "monitor-open",
+                Button::new("Open in Analyze", select(true)),
+                "Show this monitor's signal in the Analyze view",
+            ),
         ])
         .gap(4)
         .key("monitor"))

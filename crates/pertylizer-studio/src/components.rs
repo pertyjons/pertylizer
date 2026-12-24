@@ -2,6 +2,8 @@
 pub(crate) mod interval;
 pub(crate) mod panels;
 mod progressive;
+pub(crate) mod status;
+pub(crate) mod toolbar;
 
 pub(crate) use progressive::{LogScale, ProgressiveKnob};
 

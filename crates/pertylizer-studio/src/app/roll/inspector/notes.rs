@@ -4,6 +4,7 @@ mod parse;
 mod vibrato;
 use super::super::properties::{Field, NoteValue, changes};
 use super::*;
+use crate::components::toolbar;
 use expression::{articulation_edits, ensure_expression, ornament};
 pub(super) use parse::{length, parse_note, parse_position, position};
 use parse::{parse_glide_source, parse_note_time_ms, parse_vibrato_depth, parse_vibrato_rate};
@@ -175,15 +176,16 @@ impl Form {
             general.push(grid(rows));
         }
         let form = self.clone();
-        general.push(
+        general.push(toolbar::explained(
+            "parent-pattern",
             Button::new("Inspect pattern", move |_| {
                 if form.objects.select(Object::Pattern(id))?.is_none() {
                     return form.message.set("Pattern removed".into());
                 }
                 form.inspector.pattern(id)
-            })
-            .key("parent-pattern"),
-        );
+            }),
+            "Show the properties of the pattern these notes are in",
+        ));
         let tabs = Tabs::new([
             page("general", "General", general),
             page(

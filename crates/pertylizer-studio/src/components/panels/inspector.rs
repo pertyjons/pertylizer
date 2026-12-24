@@ -1,12 +1,17 @@
 //! Inspector window, selection mode and page furniture shared across editors.
-use pert_ui::{Dynamic, Icon, Menu, MenuItem, RegionLayout, Tab, ToolEdge, ToolWindow, prelude::*};
+use pert_ui::{Dynamic, Menu, MenuItem, RegionLayout, Tab, ToolEdge, ToolWindow, prelude::*};
 
-pub(crate) fn window(body: Element, actions: Element) -> ToolWindow {
+pub(crate) fn window(icons: &crate::icons::Icons, body: Element, actions: Element) -> ToolWindow {
     ToolWindow::new("inspector", "Inspector", body)
         .actions(actions)
         .edge(ToolEdge::Right)
-        .icon(Icon::Info)
+        .icon(icons.inspector.clone())
         .extent(348.into())
+}
+
+/// What a panel says while it has nothing to show.
+pub(crate) fn empty(text: &str) -> Element {
+    super::form(vec![Label::new(text.to_owned()).key("empty")])
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -165,7 +170,7 @@ pub(crate) fn page(key: &str, title: &str, items: Vec<Element>) -> Tab {
 pub(crate) fn titled(title: String, pages: Element, key: String) -> Element {
     RegionLayout::new()
         .fixed()
-        .top(
+        .top(super::form(vec![
             Tooltip::new(
                 Label::new(title.clone())
                     .overflow(pert_ui::TextOverflow::Ellipsis)
@@ -173,7 +178,7 @@ pub(crate) fn titled(title: String, pages: Element, key: String) -> Element {
                 title,
             )
             .key("inspect-caption"),
-        )
+        ]))
         .center(pages)
         .key(key)
 }

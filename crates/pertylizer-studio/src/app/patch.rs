@@ -1,5 +1,4 @@
 //! Patch-specific tree, canvas and local tool layout.
-mod heading;
 mod instruments;
 mod toolbar;
 mod views;
@@ -8,6 +7,7 @@ use toolbar::patch_toolbar;
 use views::InstrumentViews;
 pub(super) mod canvas;
 use super::{SongOwner, context::Instruments, workspace::Navigation};
+use crate::components::status;
 use crate::views::{outline, patch};
 use pert_ui::{
     ListSelection, RegionLayout, SelectionMode, ToolEdge, ToolWindow, Tree, TreeController,
@@ -51,11 +51,6 @@ pub(super) fn build(
     let editing = ui.signal(None::<canvas::Editing>);
     let action_status = ui.signal(String::new());
 
-    let project_title = if song.case.is_some() {
-        "Connection lab".to_owned()
-    } else {
-        data.metadata.name.clone()
-    };
     let default = data
         .instruments
         .iter()
@@ -73,7 +68,7 @@ pub(super) fn build(
     let default = default.map(Instruments::key);
     let instruments::Mounted {
         inventory,
-        mut canvases,
+        canvases,
         editors,
     } = instruments::mount(
         ui,
@@ -132,7 +127,7 @@ pub(super) fn build(
         active: instrument_selection.active(),
         selection,
         browser: modules,
-        panels: panels.clone(),
+        panels,
     });
     let palette = (!projection.instruments.is_empty())
         .then(|| projection.clone().element(ui))
@@ -140,9 +135,6 @@ pub(super) fn build(
     let revision = ui.signal(snapshot.revision().ordinal());
     let (inspector, follow) =
         super::inspector::panel(ui, &projection, &context, revision.read_only())?;
-    if !projection.instruments.is_empty() {
-        canvases.push(patch_toolbar(&projection));
-    }
     let views = InstrumentViews {
         follow,
         children: canvases,
@@ -150,20 +142,14 @@ pub(super) fn build(
         selected: default,
     };
     let editor = windows::editor(&projection, views, inspector)?;
-    let help = heading
-        .map(move |name| format!("{project_title}  /  {name} · {}", PATCH_HELP.join(" · ")))?;
-    let header = heading::heading(
-        &nav.icons,
-        panels,
-        projection.action_status.read_only(),
-        heading,
-        help,
-        palette,
-    )?;
+    let header = patch_toolbar(ui, &projection, heading, palette)?;
+    let hint = status::fixed(ui, &PATCH_HELP.join(" · "));
+    let message = projection.action_status.read_only();
     let patch = RegionLayout::new()
         .fixed()
         .top(header)
-        .center(editor.key("editor"));
+        .center(editor.key("editor"))
+        .bottom(status::line("cable-status", &message, &hint)?);
 
     Ok(Patch {
         revision,

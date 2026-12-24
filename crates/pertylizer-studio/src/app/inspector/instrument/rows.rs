@@ -1,5 +1,6 @@
 //! Property rows shared by the pages.
 use super::*;
+use crate::components::toolbar;
 
 pub(super) fn categories() -> [(InstrumentCategory, &'static str); 8] {
     use InstrumentCategory::{Arp, Bass, Drums, Fx, Keys, Lead, Pad, Uncategorized};
@@ -43,17 +44,27 @@ pub(super) fn area(row: &str, label: &str, setting: &Setting<String>) -> Propert
     Property::new(row, label.to_owned(), field.key("value"))
 }
 
-pub(super) fn switch(row: &str, label: &str, setting: &Setting<bool>) -> Property {
+pub(super) fn switch(
+    row: &str,
+    label: &str,
+    tip: &'static str,
+    setting: &Setting<bool>,
+) -> Property {
     let save = setting.clone();
     let toggle =
         Toggle::new(setting.value.clone(), String::new()).on_change(move |_, on| save.save(on));
-    Property::new(row, label.to_owned(), toggle.key("value"))
+    Property::new(
+        row,
+        label.to_owned(),
+        toolbar::explained("value", toggle, tip),
+    )
 }
 
 pub(super) fn choice<T: Clone + Eq + 'static, L: Into<String>>(
     ui: &impl StateOwner,
     row: &str,
     label: &str,
+    tip: &'static str,
     setting: &Setting<T>,
     options: impl IntoIterator<Item = (T, L)>,
 ) -> Result<Property, Error> {
@@ -66,5 +77,9 @@ pub(super) fn choice<T: Clone + Eq + 'static, L: Into<String>>(
             .map(|(value, label)| Choice::new(value, label)),
     )?
     .on_change(move |_, value| save.save(value.clone()));
-    Ok(Property::new(row, label.to_owned(), select.key("value")))
+    Ok(Property::new(
+        row,
+        label.to_owned(),
+        toolbar::explained("value", select, tip),
+    ))
 }

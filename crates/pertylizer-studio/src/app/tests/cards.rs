@@ -108,7 +108,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     Driver::new(&mut ui).settle()?;
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
     let apply = ui
-        .find(&session, &["editor", "actions", "apply"])?
+        .find(&session, &["editor", "actions", "apply-help", "apply"])?
         .ok_or("apply")?;
     Driver::new(&mut ui).click(&apply)?;
     Driver::new(&mut ui).settle()?;
@@ -149,7 +149,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     d.type_text("out1 = ")?;
     d.settle()?;
     let revert = ui
-        .find(&session, &["editor", "actions", "revert"])?
+        .find(&session, &["editor", "actions", "revert-help", "revert"])?
         .ok_or("revert")?;
     Driver::new(&mut ui).click(&revert)?;
     Driver::new(&mut ui).settle()?;
@@ -162,7 +162,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     d.type_text("out1 = ")?;
     d.settle()?;
     let apply = ui
-        .find(&session, &["editor", "actions", "apply"])?
+        .find(&session, &["editor", "actions", "apply-help", "apply"])?
         .ok_or("apply")?;
     Driver::new(&mut ui).click(&apply)?;
     Driver::new(&mut ui).settle()?;

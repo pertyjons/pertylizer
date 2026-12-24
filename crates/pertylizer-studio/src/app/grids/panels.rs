@@ -104,18 +104,18 @@ impl Editors {
                 &navigation.panels,
             )
             .window(
-                panels::Browser::Graph
-                    .window(
-                        "modules",
-                        "Modules",
-                        Label::new("No modules").key("empty"),
-                        self.icons.synth_module.clone(),
-                    )
-                    .expanded(true),
+                panels::browser(
+                    "modules",
+                    "Modules",
+                    inspector::empty("No modules"),
+                    self.icons.synth_module.clone(),
+                )
+                .expanded(true),
             )
             .window(
                 inspector::window(
-                    Label::new("Select a module.").key("empty"),
+                    &self.icons,
+                    inspector::empty("Select a module."),
                     Label::new("").key("actions"),
                 )
                 .expanded(false),
@@ -169,6 +169,7 @@ impl Editors {
         });
         self.memories.borrow_mut().insert(id, memory);
         let modules = canvas.modules();
+        let empty = pert_ui::ListItems::len(&modules) == 0;
         let list = navigation.browser(ui.signal(ListSource::new(modules.clone())).read_only())?;
         let owner = self.owner.clone();
         let shown = state.follow.shown()?;
@@ -181,7 +182,7 @@ impl Editors {
         )?;
         let body = Dynamic::new(source, move |cx, (selection, trace)| {
             let Some((node, _)) = selection else {
-                return Label::new("Select a module.").key("empty");
+                return inspector::empty("Select a module.");
             };
             let snapshot = owner.borrow().core.snapshot();
             super::inspect::module(
@@ -214,23 +215,28 @@ impl Editors {
             &navigation.panels,
         )
         .window(
-            panels::Browser::Graph
-                .window(
-                    "modules",
-                    "Modules",
-                    Container::new(list.key(format!("{}-module-tree", view.destination().0))).key(
-                        format!(
-                            "rows-{}-{}",
-                            id.as_u64(),
-                            snapshot.revision().ordinal().as_u64()
-                        ),
-                    ),
-                    self.icons.synth_module.clone(),
-                )
-                .expanded(true),
+            panels::browser(
+                "modules",
+                "Modules",
+                Container::new(if empty {
+                    inspector::empty(
+                        "No modules yet. Choose Add module, or right-click the canvas.",
+                    )
+                } else {
+                    list.key(format!("{}-module-tree", view.destination().0))
+                })
+                .key(format!(
+                    "rows-{}-{}",
+                    id.as_u64(),
+                    snapshot.revision().ordinal().as_u64()
+                )),
+                self.icons.synth_module.clone(),
+            )
+            .expanded(true),
         )
         .window(
             inspector::window(
+                &self.icons,
                 body.key(format!("{}-inspector-body", view.destination().0)),
                 actions,
             )

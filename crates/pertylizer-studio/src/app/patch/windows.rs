@@ -1,6 +1,6 @@
 //! The canvas between its tool windows.
 use super::*;
-use crate::components::panels::{self, Browser};
+use crate::components::panels;
 
 pub(super) fn editor(
     projection: &Rc<canvas::Palette>,
@@ -12,28 +12,26 @@ pub(super) fn editor(
         panels::editor(canvas(projection, views), &projection.panels)
             .detachable(true)
             .window(
-                Browser::Graph
-                    .window(
-                        "instruments",
-                        "Instruments",
-                        instrument_tree(projection)?.key("instrument-tree"),
-                        icons.piano.clone(),
-                    )
-                    .expanded(true),
+                panels::browser(
+                    "instruments",
+                    "Instruments",
+                    instrument_tree(projection)?.key("instrument-tree"),
+                    icons.piano.clone(),
+                )
+                .expanded(true),
             )
             .window(
-                Browser::Graph
-                    .window(
-                        "modules",
-                        "Modules",
-                        projection
-                            .navigation
-                            .browser(projection.browser.read_only())?
-                            .key("module-tree"),
-                        icons.synth_module.clone(),
-                    )
-                    .group(pert_ui::StripeGroup::End)
-                    .expanded(true),
+                panels::browser(
+                    "modules",
+                    "Modules",
+                    projection
+                        .navigation
+                        .browser(projection.browser.read_only())?
+                        .key("module-tree"),
+                    icons.synth_module.clone(),
+                )
+                .group(pert_ui::StripeGroup::End)
+                .expanded(true),
             )
             .window(inspector)
             .window(

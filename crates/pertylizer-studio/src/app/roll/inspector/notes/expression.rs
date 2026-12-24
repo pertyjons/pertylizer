@@ -75,14 +75,19 @@ impl Form {
             "Legato"
         };
         let legato_ids = ids.clone();
-        rows.push(
-            self.toggle(ui, "legato", legato_label, all_legato, move |s, enabled| {
+        rows.push(self.toggle(
+            ui,
+            "legato",
+            "Join the note to the one before without a new attack",
+            legato_label,
+            all_legato,
+            move |s, enabled| {
                 articulation_edits(s, pattern, &legato_ids, |draft| {
                     draft.legato = enabled;
                     Ok(())
                 })
-            }),
-        );
+            },
+        ));
 
         self.push_glide_rows(ui, pattern, ids, notes, &mut rows)?;
         self.push_vibrato_rows(ui, pattern, ids, notes, &mut rows)?;
@@ -124,7 +129,8 @@ fn readonly_expression_rows(notes: &[&Note]) -> [Property; 5] {
             "ghost",
             "Ghost",
             common(notes, |n| {
-                n.expression.as_ref().is_some_and(|e| e.ghost).to_string()
+                let ghost = n.expression.as_ref().is_some_and(|e| e.ghost);
+                if ghost { "Yes" } else { "No" }.into()
             }),
         ),
         info(

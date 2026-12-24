@@ -2,6 +2,7 @@
 mod rows;
 use super::super::properties::{Field, NoteValue};
 use super::*;
+use crate::components::toolbar;
 use pert_ui::{
     CellEdit, ChangeOrigin, CollectionFilter, IntegerInput, ListSelection, NumberFormat,
     NumberInputError, SelectionMode, Table, TableColumn, TableController, TableItems, TableSort,
@@ -343,7 +344,11 @@ impl Inspector {
             "Note List",
             Element::new("note-list-panel", panel),
         )
-        .actions(pert_ui::Toggle::new(filter, "Filter").key("toggle-filter"))
+        .actions(toolbar::explained(
+            "toggle-filter",
+            pert_ui::Toggle::new(filter, "Filter"),
+            "Show a filter row above the notes",
+        ))
         .edge(ToolEdge::Right)
         .group(pert_ui::StripeGroup::End)
         .icon(session.nav.icons.note_list.clone())

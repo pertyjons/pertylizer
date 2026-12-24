@@ -4,6 +4,7 @@ use crate::app::{
     objects::{Browser, Object},
     preview::Workspace,
 };
+use crate::components::toolbar;
 use pert_ui::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
@@ -39,9 +40,9 @@ impl Editor {
         }
     }
 
-    fn tab(self, icons: &crate::icons::Icons, content: Element) -> Tab {
-        let (key, title) = self.destination();
-        let icon = match self {
+    /// The same symbol marks an editor's tab, its links and its history.
+    pub(in crate::app) fn icon(self, icons: &crate::icons::Icons) -> pert_ui::IconGlyph {
+        match self {
             Self::Start => &icons.home,
             Self::Patch => &icons.patch_cable,
             Self::Report => &icons.file,
@@ -55,9 +56,14 @@ impl Editor {
                 Workspace::Samples => &icons.sampler,
                 Workspace::Analyze => &icons.audio_analyze,
             },
-            Self::Object(object) => return Self::Preview(object.workspace()).tab(icons, content),
-        };
-        let tab = Tab::new(key, title, content).leading_icon(icon.clone());
+            Self::Object(object) => return Self::Preview(object.workspace()).icon(icons),
+        }
+        .clone()
+    }
+
+    fn tab(self, icons: &crate::icons::Icons, content: Element) -> Tab {
+        let (key, title) = self.destination();
+        let tab = Tab::new(key, title, content).leading_icon(self.icon(icons));
         match self {
             Self::Start => tab.detachable(false),
             Self::Patch | Self::Preview(_) | Self::Object(_) => tab.fixed(),
@@ -74,9 +80,8 @@ pub(in crate::app) fn tabs(
     report: Option<Element>,
 ) -> Result<Tabs, RuntimeError> {
     let nav = &session.nav;
-    let welcome=Label::new("Pertylizer Studio\n\nV2 development workspace.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window and close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome");
     let mut tabs = vec![
-        Editor::Start.tab(&nav.icons, welcome),
+        Editor::Start.tab(&nav.icons, start(nav)?),
         Editor::Patch.tab(&nav.icons, patch),
     ];
     for view in Workspace::ALL {
@@ -99,6 +104,75 @@ pub(in crate::app) fn tabs(
             }
             Ok(())
         }))
+}
+
+/// The Start page: what each editor is for, and a way into it.
+fn start(nav: &Navigation) -> Result<Element, RuntimeError> {
+    let editors = [
+        (Editor::Patch, "Build an instrument from modules and cables"),
+        (
+            Editor::Preview(Workspace::Patterns),
+            "Write notes in a piano roll or tracker",
+        ),
+        (
+            Editor::Preview(Workspace::Arrangement),
+            "Place patterns on tracks to make a song",
+        ),
+        (
+            Editor::Preview(Workspace::Mixer),
+            "Balance the tracks and the master",
+        ),
+        (
+            Editor::Preview(Workspace::Notes),
+            "Process a pattern's notes with modules",
+        ),
+        (
+            Editor::Preview(Workspace::Modulation),
+            "Modulate the project with modules",
+        ),
+        (
+            Editor::Preview(Workspace::Samples),
+            "Import samples and map them to keys",
+        ),
+        (
+            Editor::Preview(Workspace::Analyze),
+            "Inspect waveform, spectrum and levels",
+        ),
+    ];
+    let rows = editors.into_iter().map(|(editor, purpose)| {
+        let (key, title) = editor.destination();
+        let open = Link::new(title, nav.open(editor)).leading_icon(editor.icon(&nav.icons));
+        [
+            Row::new([toolbar::explained(
+                &format!("start-{key}"),
+                open,
+                format!("Open {title}"),
+            )])
+            .key(format!("link-{key}")),
+            Label::new(purpose)
+                .color_role(pert_ui::ColorRole::Muted)
+                .key(format!("purpose-{key}")),
+        ]
+    });
+    let editors = pert_ui::Grid::new(
+        [pert_ui::Track::CONTENT, pert_ui::Track::CONTENT],
+        rows.flatten(),
+    )?
+    .gap(12);
+    let page = Column::new([
+        Label::new("Pertylizer Studio")
+            .style(pert_ui::TextStyle::Heading)
+            .key("title"),
+        editors.key("editors"),
+        Label::new(
+            "Open and save projects from the File menu.\nDrag a tab out to give it its own window. Close the window to put it back.",
+        )
+        .color_role(pert_ui::ColorRole::Muted)
+        .key("tips"),
+    ])
+    .gap(20)
+    .key("page");
+    Ok(pert_ui::ScrollArea::new(pert_ui::Container::page(page).key("inset")).key("welcome"))
 }
 
 pub(in crate::app) enum Visit {
@@ -131,23 +205,35 @@ impl Navigation {
     ) -> Result<Self, RuntimeError> {
         let objects = Browser::new(ui, owner);
         let root = Rc::new(RefCell::new(None));
-        let nav = Self {
-            grids: crate::app::grids::Editors::new(
-                owner.clone(),
-                objects.clone(),
-                root.clone(),
-                icons.clone(),
-            ),
-            icons,
-            defaults: crate::app::shell::layout::Defaults::new(),
-            requests: ui.signal(Vec::new()),
-            objects,
-            root,
-            status: ui.signal(String::new()),
-            window_status: ui.signal(String::new()),
-            history: NavigationHistory::new(ui)?,
-            shown: Default::default(),
+        let grids = crate::app::grids::Editors::new(
+            owner.clone(),
+            objects.clone(),
+            root.clone(),
+            icons.clone(),
+        );
+        let defaults = crate::app::shell::layout::Defaults::new();
+        let requests = ui.signal(Vec::new());
+        let status = ui.signal(String::new());
+        let window_status = ui.signal(String::new());
+        let history = NavigationHistory::new(ui)?;
+        let shown = Rc::default();
+        let around = move |grids| Self {
+            grids,
+            icons: icons.clone(),
+            defaults: defaults.clone(),
+            requests: requests.clone(),
+            objects: objects.clone(),
+            root: root.clone(),
+            status: status.clone(),
+            window_status: window_status.clone(),
+            history: history.clone(),
+            shown: Rc::clone(&shown),
         };
+        let nav = around(grids.clone());
+        // The grids rebuild their toolbars themselves. They must not own the
+        // navigation that owns them.
+        let weak = Rc::downgrade(&grids);
+        grids.navigate_with(move || weak.upgrade().map(&around));
         nav.visit(Editor::Patch)?;
         Ok(nav)
     }
@@ -159,7 +245,8 @@ impl Navigation {
         } else {
             editor.destination().1.to_owned()
         };
-        self.history.visit(editor, label)?;
+        self.history
+            .visit_with_icon(editor, label, editor.icon(&self.icons))?;
         self.remember()
     }
 
@@ -187,6 +274,19 @@ impl Navigation {
             cx.defer(move |ui| nav.show(ui, editor, Visit::Open))?;
             Ok(())
         }
+    }
+
+    /// A toolbar button that opens another editor.
+    pub(in crate::app) fn link(&self, editor: Editor) -> Element {
+        let (key, title) = editor.destination();
+        toolbar::action(
+            &format!("open-{key}"),
+            editor.icon(&self.icons),
+            title,
+            format!("Open {title}"),
+            true,
+            self.open(editor),
+        )
     }
 
     pub(in crate::app) fn show(

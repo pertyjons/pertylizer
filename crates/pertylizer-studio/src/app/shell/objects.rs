@@ -95,7 +95,7 @@ fn inventory(data: &ProjectCandidate, view: Workspace) -> Vec<Item> {
 impl Navigation {
     fn open_related(&self, ui: &mut Runtime, view: Workspace) -> Result<(), RuntimeError> {
         let Some(source) = self.objects.current(view)? else {
-            return self.status.set("Select a project object first.".into());
+            return self.show(ui, Editor::Preview(view.related()), Visit::Open);
         };
         if self.objects.select(source)?.is_none() {
             return self

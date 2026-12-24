@@ -193,10 +193,15 @@ impl Part {
             Control::Dial(_) | Control::Step(_) => self
                 .number(Place::Row)
                 .unwrap_or_else(|| Label::new(String::new()).key("value")),
-            Control::Switch(bound) => Toggle::for_parameter(bound.parameter.clone())
-                .label(caption.to_owned())
-                .key("toggle"),
-            Control::Choice { choice, .. } => select(&choice.parameter, caption),
+            Control::Switch(bound) => {
+                let toggle =
+                    Toggle::for_parameter(bound.parameter.clone()).label(caption.to_owned());
+                Tooltip::new(toggle.key("toggle"), self.help.clone()).key("toggle-help")
+            }
+            Control::Choice { choice, .. } => {
+                Tooltip::new(select(&choice.parameter, caption), self.help.clone())
+                    .key("choice-help")
+            }
             Control::Reference(token, kind) => editor::grid::row(*kind, token, &self.target, false),
         }
     }

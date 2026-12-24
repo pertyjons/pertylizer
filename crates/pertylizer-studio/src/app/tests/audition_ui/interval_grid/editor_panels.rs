@@ -23,7 +23,7 @@ fn stripe(lab: &mut Lab, layout: &str, key: &str) -> TestResult {
 }
 
 fn compact(lab: &mut Lab) -> TestResult {
-    lab.ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
+    lab.ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
     lab.ui.ui_settings().set_zoom(pert_ui::UiZoom::new(1.25)?)?;
     Driver::new(&mut lab.ui).settle()?;
     Ok(())
@@ -34,6 +34,7 @@ fn reveal(lab: &mut Lab, key: &str) -> Result<pert_ui::Rect, Box<dyn std::error:
         .ui
         .find_descendant(&lab.root, key)?
         .ok_or_else(|| format!("reveal target {key}"))?;
+    unfold(&mut lab.ui, &id)?;
     lab.ui.reveal(&id)?;
     Driver::new(&mut lab.ui).settle()?;
     let item = ui_pilot::inspect(&lab.ui, &id)?;
@@ -83,8 +84,11 @@ fn keep_selection_and_playback() -> TestResult {
             r.x() + roll::LEFT + (r.width() - roll::LEFT) * 0.5 / 16.,
             r.y() + roll::TOP + (r.height() - roll::TOP) * 12.5 / 13.,
         )?)?;
+        reveal(&mut lab, "embedded-roll-bar")?;
         reveal(&mut lab, "embedded-roll-inspect")?;
         lab.click("embedded-roll-inspect")?;
+        Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+        Driver::new(&mut lab.ui).settle()?;
         reveal(&mut lab, "embedded-roll-note-pitch")?;
         stripe(&mut lab, layout, "stripe-bottom")?;
         let grid = open(&mut lab, Workspace::Patterns, "note-editor")?;
@@ -141,8 +145,16 @@ fn compact_grids_and_side_panels_remain_reachable() -> TestResult {
         expanded
     );
     assert!(timeline.height() >= arrangement::TOP + 36.);
-    for key in ["embedded-roll-extend", "clip-louder", "remove-placement"] {
-        reveal(&mut lab, key)?;
+    for keys in [
+        ["embedded-roll-bar", "embedded-roll-extend"],
+        ["remove-placement", "clip-louder"],
+    ] {
+        for key in keys {
+            reveal(&mut lab, key)?;
+        }
+        // Closes the toolbar's overflow menu.
+        Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+        Driver::new(&mut lab.ui).settle()?;
     }
     for (view, prefix, key, grid) in [
         (
@@ -178,8 +190,11 @@ fn compact_grids_and_side_panels_remain_reachable() -> TestResult {
         let viewport = format!("{grid}-viewport");
         assert!(reveal(&mut lab, &viewport)?.height() > roll::TOP + 48.);
         let toggle = format!("{grid}-velocities");
+        reveal(&mut lab, &format!("{grid}-bar"))?;
         reveal(&mut lab, &toggle)?;
         lab.click(&toggle)?;
+        Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+        Driver::new(&mut lab.ui).settle()?;
         let visible = reveal(&mut lab, &viewport)?;
         assert!(visible.height() > roll::TOP + 48., "{grid} {visible:?}");
         // Scroll to the bottom and edit velocity through the visible lane.
@@ -931,7 +946,17 @@ fn scrolled_instruments_button_stays_under_pointer_until_release() -> TestResult
                 .ok_or("missing Instruments button".into())
         };
     for expanded in [false, true] {
-        reveal(&mut lab, "placement-status")?;
+        // The button is at the end of the stripe, below the visible part. The
+        // editor scrolls first and then the view around it.
+        for _ in 0..2 {
+            let over = reveal(&mut lab, "timeline")?.center();
+            pointer(
+                &mut lab.ui,
+                over,
+                PointerKind::Scroll(Point::new(0., 1000.)?),
+            )?;
+            Driver::new(&mut lab.ui).settle()?;
+        }
         let before = button(&mut lab)?;
         assert_eq!(before.expanded, Some(expanded));
         let [x, y, w, h] = before.bounds.ok_or("instruments bounds")?;
@@ -959,6 +984,9 @@ fn narrow_browser_keeps_names_and_keyboard_activation() -> TestResult {
     let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
     open(&mut lab, Workspace::Arrangement, "timeline")?;
     compact(&mut lab)?;
+    // The column hides usage only in a window this narrow.
+    lab.ui.set_viewport(Viewport::new(640., 600., 1.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
     let panels = lab
         .ui
         .find_descendant(&lab.root, "arrangement-panels")?

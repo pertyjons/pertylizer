@@ -51,7 +51,7 @@ Playback work and identity-preserving Make unique remain separate.
 
 The [panel tests](src/app/tests/audition_ui/interval_grid/editor_panels.rs)
 cover note identity during playback, independent wheel zoom, resizing, browser
-updates, layout reset and restoration. At 640 × 480 and 125% zoom they check
+updates, layout reset and restoration. At 900 × 600 and 125% zoom they check
 the visible grid area and edit velocity after scrolling. Collapsing Piano Roll
 removes its height from the minimum workspace size. The remaining controls
 can still require scrolling at that size.
@@ -76,7 +76,7 @@ with it. Move detailed values into panels as their controls become available.
 For the first trial, select a note in Arrangement during playback, collapse
 the roll, switch to Patterns and back, then reopen the roll. Check that
 playback continues, the same placement and note remain selected, and each
-roll keeps its own viewport. Repeat at 640 × 480 and 125% zoom. Check that
+roll keeps its own viewport. Repeat at 900 × 600 and 125% zoom. Check that
 closing and reopening side panels leaves the grid and its controls reachable.
 
 ### Ideas for later
@@ -200,7 +200,7 @@ measurements visibly distinct from a rendered test note.
   keyboard and a hidden main window. Both host closes pass with pert-ui
   `3129aeb`. The Patch Editor enables independent panel detachment.
   Reopen from the footer or the Patch Editor sidebar button.
-- At 1280 × 820, 900 × 600 and 640 × 480, try both tools, one and neither.
+- At 1920 × 1080, 1280 × 820 and 900 × 600, try both tools, one and neither.
   Repeat with enlarged UI. Check access to selection, status, panel recovery
   and editor commands. Empty interactive areas or unreachable controls fail.
   Compare a compact layout and temporary editor maximization.

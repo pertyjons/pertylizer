@@ -259,6 +259,8 @@ fn inspector_shows_only_the_voice_settings_in_use() -> TestResult {
 fn drag_number(lab: &mut Lab, row: &str) -> TestResult {
     let before = lab.revision();
     let field = lab.setting(row)?.ok_or("numeric field")?;
+    lab.ui.reveal(&field)?;
+    Driver::new(&mut lab.ui).settle()?;
     let r = lab.ui.bounds(&field)?.ok_or("bounds")?;
     let start = Point::new(r.x() + r.width() - 12., r.y() + r.height() / 2.)?;
     let button = PointerButton::Primary;
@@ -599,8 +601,7 @@ fn patch_overlay_moves_only_the_view_until_arrange_and_undo_restores_the_layout(
     let before = bounds(&lab, "node-42")?;
     let tools = bounds(&lab, "patch-tools")?;
     let canvas = bounds(&lab, "canvas")?;
-    assert!((tools.y() - canvas.y() - 8.).abs() < 0.1);
-    assert!((tools.x() + tools.width() + 8. - canvas.x() - canvas.width()).abs() < 0.1);
+    assert!(tools.y() + tools.height() <= canvas.y());
     lab.click("patch-zoom-in")?;
     assert!((bounds(&lab, "node-42")?.width() / before.width() - 1.1).abs() < 0.001);
     lab.click("patch-zoom-out")?;

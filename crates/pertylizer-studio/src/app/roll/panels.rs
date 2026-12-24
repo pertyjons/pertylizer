@@ -2,8 +2,8 @@
 pub(in crate::app) mod source;
 use super::*;
 use crate::app::context::Instruments;
-use crate::components::panels::{self, Browser};
-use pert_ui::{Dynamic, EdgeMode, Icon, ToolEdge, ToolWindow, ToolWindowLayout};
+use crate::components::panels;
+use pert_ui::{Dynamic, EdgeMode, ToolEdge, ToolWindow, ToolWindowLayout};
 use source::{BrowserRow, Item, Transfer};
 use std::collections::BTreeMap;
 use synth_project_v2::timeline::Placement;
@@ -105,14 +105,13 @@ pub(in crate::app) fn layout(
                 .window(ui, session, &inspector.poly, editor)?,
         )
         .window(
-            Browser::Timeline
-                .window(
-                    "pattern-browser",
-                    "Patterns",
-                    ScrollArea::new(list.key("pattern-list")).key("pattern-scroll"),
-                    Icon::Folder,
-                )
-                .expanded(true),
+            panels::browser(
+                "pattern-browser",
+                "Patterns",
+                ScrollArea::new(list.key("pattern-list")).key("pattern-scroll"),
+                session.nav.icons.tools.pattern.clone(),
+            )
+            .expanded(true),
         )
         .window(instruments(ui, session, controller, editor)?))
 }
@@ -176,14 +175,13 @@ fn instruments(
             .align(pert_ui::Align::Stretch)
             .key("instruments")
     });
-    Ok(Browser::Timeline
-        .window(
-            "instrument-browser",
-            "Instruments",
-            ScrollArea::new(list.key("instrument-list")).key("instrument-scroll"),
-            Icon::Tune,
-        )
-        .group(pert_ui::StripeGroup::End))
+    Ok(panels::browser(
+        "instrument-browser",
+        "Instruments",
+        ScrollArea::new(list.key("instrument-list")).key("instrument-scroll"),
+        session.nav.icons.piano.clone(),
+    )
+    .group(pert_ui::StripeGroup::End))
 }
 
 pub(in crate::app) enum Editor {
@@ -240,7 +238,7 @@ impl Component for EditorSpace {
         // Keep both stripes and the browser reachable without starving the grid.
         let stripes = 2. * cx.metric(pert_ui::MetricRole::ControlHeight);
         let width = match self.editor {
-            Editor::Patterns => GRID_WIDTH + 1. + 200.,
+            Editor::Patterns => GRID_WIDTH + 1. + f32::from(panels::BROWSER_WIDTH),
             Editor::Arrangement { .. } => crate::app::arrangement::TIMELINE_WIDTH + 80.,
         };
         let details = if self.inspecting { 400. } else { 0. };
@@ -254,17 +252,18 @@ impl Component for EditorSpace {
         use pert_ui::MetricRole;
         let row = cx.metric(MetricRole::ControlHeight);
         let gap = cx.metric(MetricRole::ItemGap);
-        // Both editors have two action rows and a status line. Arrangement
-        // also has clip controls and a bottom stripe. Patterns has the grid
-        // controls and space for the optional numeric editor instead.
-        let chrome = 5. * row + 2. * gap;
+        let bar = row + 2. * cx.metric(MetricRole::ControlPaddingY);
         let height = match self.editor {
-            Editor::Patterns => chrome + GRID_HEIGHT + controls::LANE,
+            // The tracker or the numeric note editor can add a row.
+            Editor::Patterns => row + GRID_HEIGHT + controls::LANE,
             Editor::Arrangement { .. } => {
-                let mut height = chrome + crate::app::arrangement::TIMELINE_HEIGHT;
+                // The bottom stripe comes below the timeline.
+                let mut height = row + crate::app::arrangement::TIMELINE_HEIGHT;
                 if self.roll_open {
-                    // Panel title, grid tools, note properties and divider.
-                    height += 3. * row + gap + GRID_HEIGHT + cx.metric(MetricRole::ResizeWidth);
+                    // Panel title, grid tools, a row that the tracker or the
+                    // numeric note editor can add, and the divider.
+                    height +=
+                        2. * row + bar + gap + GRID_HEIGHT + cx.metric(MetricRole::ResizeWidth);
                 }
                 height
             }

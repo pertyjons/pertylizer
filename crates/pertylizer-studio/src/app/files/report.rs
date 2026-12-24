@@ -1,11 +1,12 @@
 //! The conversion report shown after a V1 import.
 use super::*;
+use crate::components::toolbar;
 
 pub(in crate::app) fn report_view(
     ui: &Runtime,
     owner: &Rc<RefCell<Song>>,
     report: &synth_v1_import::conversion::report::ConversionReport,
-) -> Element {
+) -> Result<Element, RuntimeError> {
     use synth_v1_import::conversion::report::{ConversionReport, ReportAction};
     const PAGE_SIZE: usize = 12;
     fn page_text(report: &ConversionReport, page: usize, total: usize) -> String {
@@ -32,14 +33,20 @@ pub(in crate::app) fn report_view(
     let current = Rc::new(Cell::new(0usize));
     let text = ui.signal(page_text(report, 0, total));
     let buttons = [
-        ("previous", "Previous page", false),
-        ("next", "Next page", true),
+        (
+            "previous",
+            pert_ui::Icon::ChevronLeft,
+            "Previous page",
+            false,
+        ),
+        ("next", pert_ui::Icon::ChevronRight, "Next page", true),
     ]
-    .map(|(key, label, next)| {
+    .map(|(key, icon, label, next)| {
         let owner = owner.clone();
         let current = current.clone();
         let text = text.clone();
-        Button::new(label, move |_| {
+        let help = format!("Show the {} of the report", label.to_lowercase());
+        toolbar::action(key, icon, label, help, true, move |_| {
             let page = if next {
                 (current.get() + 1).min(total - 1)
             } else {
@@ -51,10 +58,14 @@ pub(in crate::app) fn report_view(
             }
             Ok(())
         })
-        .key(key)
     });
-    RegionLayout::new()
-        .top(Row::new(buttons).key("pages"))
-        .center(Label::new(text.read_only()).key("entries"))
-        .key("report")
+    let entries = pert_ui::Container::page(Label::new(text.read_only()).key("entries"));
+    Ok(RegionLayout::new()
+        .top(
+            toolbar::Tools::default()
+                .essential(buttons)
+                .build(ui, "pages")?,
+        )
+        .center(entries.key("page"))
+        .key("report"))
 }

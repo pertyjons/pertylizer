@@ -1,5 +1,6 @@
 //! Numeric banks keep their native ordering. A preset is one history entry.
 use super::*;
+use crate::components::toolbar;
 use synth_project_v2::note_grid::{
     ArpMode, ChordPrefixCount, ChordSelection, ChromaticInterval, ScaleMask,
 };
@@ -29,7 +30,11 @@ pub(super) fn scales(
         let token = serde_json::to_string(&mask)?;
         items.push(MenuItem::new(name, name, move |_| write(&at, &token)));
     }
-    Ok(Menu::new(ui, caption, items)?.key("scale-preset"))
+    Ok(toolbar::explained(
+        "scale-preset",
+        Menu::new(ui, caption, items)?,
+        "Choose the notes of the scale",
+    ))
 }
 
 fn presets(
@@ -75,16 +80,19 @@ fn presets(
             Commit::apply(&at, &fields, at.revision())
         }));
     }
-    Ok(Menu::new(
-        ui,
-        if chord {
-            "Chord preset"
-        } else {
-            "Custom pattern"
-        },
-        items,
-    )?
-    .key("preset"))
+    let (caption, help) = if chord {
+        ("Chord preset", "Replace the offsets with those of a chord")
+    } else {
+        (
+            "Custom pattern",
+            "Replace the steps with a ready-made pattern",
+        )
+    };
+    Ok(toolbar::explained(
+        "preset",
+        Menu::new(ui, caption, items)?,
+        help,
+    ))
 }
 
 pub(super) fn controls(
@@ -128,7 +136,11 @@ pub(super) fn controls(
     if !values.is_empty() {
         let token = serde_json::to_string(&values[..values.len() - 1])?;
         let at = target.clone();
-        actions.push(Button::new("−", move |_| write(&at, &token)).key("remove-last"));
+        actions.push(toolbar::explained(
+            "remove-last",
+            Button::new("−", move |_| write(&at, &token)),
+            "Remove the last value",
+        ));
     }
     let unit = if widget == Widget::Steps {
         "steps"
@@ -141,7 +153,11 @@ pub(super) fn controls(
         longer.push(Value::from(0));
         let token = serde_json::to_string(&longer)?;
         let at = target.clone();
-        actions.push(Button::new("+", move |_| write(&at, &token)).key("append"));
+        actions.push(toolbar::explained(
+            "append",
+            Button::new("+", move |_| write(&at, &token)),
+            "Add a value",
+        ));
     }
     rows.push(Row::new(actions).gap(2).key("length"));
     Ok(rows)

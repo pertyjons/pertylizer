@@ -35,6 +35,7 @@ fn play_from_bound_patterns_and_return_to_the_same_graph() -> TestResult {
                 .ui
                 .find_descendant(&tab, "related-object")?
                 .ok_or("link")?;
+            unfold(&mut lab.ui, &link)?;
             lab.ui.focus(&link)?;
             Driver::new(&mut lab.ui).key(KeyCode::Enter)?;
             Driver::new(&mut lab.ui).settle()?;

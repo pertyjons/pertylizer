@@ -1,5 +1,6 @@
 //! Compact editors for structured fields. The field binding remains the sole writer.
 use super::{Commit, Control, Fields, Kind, Registered, Target};
+use crate::components::toolbar;
 use crate::document::Error;
 use pert_ui::{Dynamic, InlineText, InlineToggle, Menu, MenuItem, TextArea, prelude::*};
 use serde_json::Value;
@@ -235,7 +236,11 @@ fn rate(
             draft.token(encoded.clone())
         }));
     }
-    let mut rows = vec![Menu::new(ui, caption, items)?.key("division")];
+    let mut rows = vec![toolbar::explained(
+        "division",
+        Menu::new(ui, caption, items)?,
+        "How often the module steps",
+    )];
     if let Value::Object(object) = serde_json::to_value(current)?
         && let Some((key, value)) = object.into_iter().next()
     {

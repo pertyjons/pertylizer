@@ -1,6 +1,7 @@
 //! Instrument-track mixes, upstream of the project master and WAV export.
 mod binding;
 use super::{Session, SongOwner, preview::Workspace, workspace::Editor};
+use crate::components::{status, toolbar};
 use crate::document::{Error, app_error};
 use binding::{Binding, Field};
 use pert_ui::{
@@ -230,11 +231,13 @@ fn volume(binding: &Binding) -> Element {
         .key("volume")
 }
 
-fn channel(items: Vec<Element>, key: &str) -> Element {
+/// The heading stays at the top and the fader at the bottom of every channel.
+fn channel(heading: Vec<Element>, fader: Vec<Element>, key: &str) -> Element {
+    let part = |items, key: &str| Column::new(items).align(Align::Center).gap(6).key(key);
     Container::new(
-        Column::new(items)
+        Column::new([part(heading, "heading"), part(fader, "fader")])
             .align(Align::Center)
-            .justify(pert_ui::Justify::End)
+            .justify(pert_ui::Justify::SpaceBetween)
             .gap(6)
             .key("controls"),
     )
@@ -244,31 +247,26 @@ fn channel(items: Vec<Element>, key: &str) -> Element {
     .key(key)
 }
 
-pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
+pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let bank = session.mixer.clone();
     let owner = session.owner.clone();
     let nav = &session.nav;
-    let mut tools = vec![Label::new("Mixer").key("heading")];
-    for dest in [
-        Workspace::Arrangement,
-        Workspace::Analyze,
-        Workspace::Modulation,
-    ] {
-        let (key, name) = dest.destination();
-        tools.push(Link::new(name, nav.open(Editor::Preview(dest))).key(format!("open-{key}")));
-    }
-    let top = Column::new([
-        Row::new(tools).gap(12).key("mixer-tools"),
-        Label::new(session.audition.analyze.meter()?)
-            .style(TextStyle::Caption)
-            .key("monitor-readout"),
-    ])
-    .key("monitor-tools");
-    let header = if let Some(strip) = nav.objects.strip(nav, Workspace::Mixer)? {
-        Column::new([top, strip]).key("mixer-header")
-    } else {
-        top
-    };
+    let view = Workspace::Mixer;
+    let header = toolbar::Tools::default()
+        .essential(nav.objects.navigator(nav, view)?)
+        .links([
+            nav.objects.related(nav, view),
+            nav.link(Editor::Preview(Workspace::Arrangement)),
+            nav.link(Editor::Preview(Workspace::Analyze)),
+        ])
+        .build(ui, "mixer-tools")?;
+    let hint = session.audition.analyze.meter()?.map(|reading| {
+        if reading.is_empty() {
+            "Drag a fader or knob to change it · Double-click to reset · Solo mutes the other tracks".to_owned()
+        } else {
+            reading.clone()
+        }
+    })?;
     let message = ReadSignal::combine(
         (&bank.status.read_only(), &bank.headers.read_only()),
         |(error, headers)| {
@@ -280,7 +278,7 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
             }
         },
     )?;
-    let status = Label::new(message).key("mix-status");
+    let status = status::line("mix-status", &message, &hint)?;
     let peaks = session.audition.peaks().map(|p| p.dbfs())?;
     let mut meters = Vec::new();
     for (index, side) in ["L", "R"].into_iter().enumerate() {
@@ -308,7 +306,7 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
             let Some(strip) = strips.get(&id) else {
                 continue;
             };
-            row.push(track_strip(&icons, &owner, &bank, h, strip, title_size));
+            row.push(track_strip(&owner, &bank, h, strip, title_size));
         }
         if row.is_empty() {
             row.push(Label::new("Add an instrument track in Arrangement.").key("empty"));
@@ -329,9 +327,11 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
             );
             master.push(ProgressBar::bound(bar.clone()).key(format!("level-{side}")));
         }
-        master.push(volume(&bank.master));
-        master.push(Label::new("Gain").key("gain"));
-        row.push(channel(master, "master"));
+        let fader = vec![
+            volume(&bank.master),
+            Label::new("Gain").style(TextStyle::Caption).key("gain"),
+        ];
+        row.push(channel(master, fader, "master"));
         Row::new(row).align(Align::Stretch).gap(6).key("strips")
     });
     let body = ScrollArea::new(channels.key("channels"))
@@ -346,7 +346,6 @@ pub(super) fn view(session: &Session) -> Result<Element, RuntimeError> {
 }
 
 fn track_strip(
-    icons: &crate::icons::Icons,
     owner: &SongOwner,
     bank: &Rc<Mixer>,
     h: &Header,
@@ -355,13 +354,31 @@ fn track_strip(
 ) -> Element {
     let id = h.id;
     let mut buttons = Vec::new();
-    for (key, label) in [
-        ("mute", if h.muted { "Unmute" } else { "Mute" }),
-        ("solo", if h.solo { "Restore" } else { "Solo" }),
+    for (key, letter, on, help) in [
+        (
+            "mute",
+            "M",
+            h.muted,
+            if h.muted {
+                "Unmute this track"
+            } else {
+                "Mute this track"
+            },
+        ),
+        (
+            "solo",
+            "S",
+            h.solo,
+            if h.solo {
+                "End solo and restore the other tracks' mutes"
+            } else {
+                "Solo this track by muting the others"
+            },
+        ),
     ] {
         let (owner, bank) = (owner.clone(), bank.clone());
         buttons.push(
-            Button::new(label, move |_| {
+            pert_ui::InlineToggle::controlled(on, help, move |_, _| {
                 let result = if key == "mute" {
                     mute(&owner, id)
                 } else {
@@ -370,11 +387,7 @@ fn track_strip(
                 bank.status
                     .set(result.err().map_or_else(String::new, |e| e.to_string()))
             })
-            .leading_icon(if key == "mute" {
-                icons.mute.clone()
-            } else {
-                icons.solo.clone()
-            })
+            .glyph(letter)
             .key(format!("{key}-{}", id.as_u64())),
         );
     }
@@ -385,9 +398,11 @@ fn track_strip(
                 .style(TextStyle::Caption)
                 .key("number"),
             Container::new(
-                Label::new(h.name.clone())
+                Row::new([Label::new(h.name.clone())
                     .overflow(pert_ui::TextOverflow::Ellipsis)
-                    .key("name"),
+                    .key("name")])
+                .justify(pert_ui::Justify::Center)
+                .key("title-row"),
             )
             .preferred_size(title_size)
             .key("title"),
@@ -397,8 +412,12 @@ fn track_strip(
                 .show_value(true)
                 .key("pan"),
             Label::new("Pan").style(TextStyle::Caption).key("pan-title"),
+        ],
+        vec![
             volume(&strip.volume),
-            Label::new(if h.muted { "Muted" } else { "Volume" }).key("volume-title"),
+            Label::new(if h.muted { "Muted" } else { "Volume" })
+                .style(TextStyle::Caption)
+                .key("volume-title"),
         ],
         &key,
     )

@@ -246,7 +246,7 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
         Visit::Open,
     )?;
     Driver::new(&mut lab.ui).settle()?;
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     let node = lab
         .ui
         .find_descendant(&lab.root, "note-editor")?

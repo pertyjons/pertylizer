@@ -37,7 +37,7 @@ def items(messages):
 def scene(run, gallery, row):
     key = row["scene"]
     _, width, zoom, theme = key.split("-")
-    height = {"640": 480, "900": 600, "1280": 820}[width]
+    height = {"900": 600, "1280": 820, "1920": 1080}[width]
     title = f"{width} × {height} · {zoom}% · {theme}"
     image = link(run, gallery / f"{key}.png", title, thumbnail=True) if gallery else ""
     return (f'<article>{image}<h3>{title}</h3>'

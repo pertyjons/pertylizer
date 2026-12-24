@@ -71,9 +71,9 @@ impl Palette {
         let (shown, said) = (editing.clone(), feedback.clone());
         let content = Dynamic::new(editing.read_only(), move |cx, target| {
             let Some(target) = target.clone() else {
-                return Label::new("Choose Edit source on a Script card.")
-                    .style(pert_ui::TextStyle::Caption)
-                    .key("hint");
+                return crate::components::panels::inspector::empty(
+                    "Choose Edit source on a Script card.",
+                );
             };
             let Some(palette) = palette.upgrade() else {
                 return Label::new("Studio is closed").key("error");

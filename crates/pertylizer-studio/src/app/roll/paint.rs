@@ -79,7 +79,6 @@ impl Roll {
     }
 
     fn paint_keys(&self, p: &mut Painter, g: Geometry, bar: &Bar) -> Result<(), DrawError> {
-        let ink = p.color(ColorRole::OnSurface);
         let line = p.color(ColorRole::Outline);
         let size = p.size();
         let active_keys = self.active_keys(bar);
@@ -101,16 +100,11 @@ impl Roll {
                     let key_width = if black { LEFT * 0.78 } else { LEFT - 1. };
                     let sounding = self.key == Some(note) || active_keys[usize::from(note.as_u8())];
                     let key_color = if sounding {
-                        ColorRole::Primary
-                    } else if black {
-                        ColorRole::OnSurface
+                        p.color(ColorRole::Primary)
                     } else {
-                        ColorRole::SurfaceContainer
+                        crate::app::keyboard::key_color(note)
                     };
-                    p.fill_rect(
-                        Rect::new(0., y, key_width, g.height - 1.)?,
-                        p.color(key_color),
-                    );
+                    p.fill_rect(Rect::new(0., y, key_width, g.height - 1.)?, key_color);
                     if g.height >= 14. || note.pitch_class() == 0 {
                         let label = p.text(&note_name(note), None, pert_ui::TextStyle::Caption)?;
                         let top = y + (g.height - label.size().height()) / 2.;
@@ -119,10 +113,8 @@ impl Roll {
                             Point::new(4., top)?,
                             if sounding {
                                 p.color(ColorRole::OnPrimary)
-                            } else if black {
-                                p.color(ColorRole::Surface)
                             } else {
-                                ink
+                                crate::app::keyboard::key_ink(note)
                             },
                         )?;
                     }

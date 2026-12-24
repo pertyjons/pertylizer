@@ -24,6 +24,14 @@ pub(super) fn panels(
     let target = context.target()?;
     let pinned = context.pin();
     let caption = pinned.map(|pin| if pin.is_some() { "Unpin" } else { "Pin" }.to_owned())?;
+    let pin_help = pinned.map(|pin| {
+        if pin.is_some() {
+            "Unpin: let the keyboard follow the selected instrument"
+        } else {
+            "Pin: keep the keyboard on this instrument"
+        }
+        .to_owned()
+    })?;
     let names = context.names();
     let instrument = ReadSignal::combine((&target, &pinned, &names), |(id, pin, names)| {
         let name = id
@@ -40,15 +48,11 @@ pub(super) fn panels(
     .frameless()
     .key("pin-instrument");
     let controls = Row::new([
-        pert_ui::Tooltip::new(
-            pert_ui::InlineToggle::new(latch.hold(), "Hold")
-                .icon(icons.sustain_pedal.clone())
-                .on_change(move |_, on| latch.hold_changed(on))
-                .key("keyboard-hold"),
-            "Hold",
-        )
-        .key("keyboard-hold-help"),
-        pert_ui::Tooltip::new(pin, caption).key("pin-instrument-help"),
+        pert_ui::InlineToggle::new(latch.hold(), "Hold notes after the keys are released")
+            .icon(icons.sustain_pedal.clone())
+            .on_change(move |_, on| latch.hold_changed(on))
+            .key("keyboard-hold"),
+        pert_ui::Tooltip::new(pin, pin_help).key("pin-instrument-help"),
     ])
     .gap(0);
     let detach = crate::components::panels::header_action(
@@ -123,6 +127,32 @@ struct Keys {
 
 fn is_black(note: MidiNote) -> bool {
     matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10)
+}
+
+fn dark_key() -> Color {
+    Color::from_srgb8(28, 33, 42, 255)
+}
+
+fn light_key() -> Color {
+    Color::from_srgb8(232, 237, 244, 255)
+}
+
+/// Text on a piano key.
+pub(super) fn key_ink(note: MidiNote) -> Color {
+    if is_black(note) {
+        light_key()
+    } else {
+        dark_key()
+    }
+}
+
+/// Piano keys look the same in both themes, as on an instrument.
+pub(super) fn key_color(note: MidiNote) -> Color {
+    if is_black(note) {
+        dark_key()
+    } else {
+        light_key()
+    }
 }
 
 impl Component for Keys {
@@ -258,16 +288,12 @@ impl Component for Keys {
     }
 
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let dark = Color::from_srgb8(28, 33, 42, 255);
-        let light = Color::from_srgb8(232, 237, 244, 255);
         let held = self.audition.held();
         for &(note, r) in self.keys.borrow().iter() {
             let color = if held.is_some_and(|(_, key)| key == note) {
                 p.color(ColorRole::Primary)
-            } else if is_black(note) {
-                dark
             } else {
-                light
+                key_color(note)
             };
             p.draw_shape(r, Shape::rounded(Length::new(2.)?), ShapeStyle::fill(color))?;
             if note.pitch_class() == 0 && r.width() > 18. && r.height() > 48. {
@@ -282,7 +308,7 @@ impl Component for Keys {
                         r.x() + (r.width() - t.size().width()) / 2.,
                         r.height() - t.size().height() - 4.,
                     )?,
-                    dark,
+                    dark_key(),
                 )?;
             }
         }

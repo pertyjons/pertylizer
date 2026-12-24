@@ -35,8 +35,14 @@ pub(super) struct Editors {
     root: Rc<RefCell<Option<WidgetId>>>,
     states: RefCell<BTreeMap<GraphId, panels::State>>,
     memories: RefCell<BTreeMap<GraphId, CanvasMemory<GridEdit>>>,
+    nav: std::cell::OnceCell<Box<dyn Fn() -> Option<Navigation>>>,
 }
 impl Editors {
+    /// Sets how to reach the navigation, once, when it is created.
+    pub(super) fn navigate_with(&self, nav: impl Fn() -> Option<Navigation> + 'static) {
+        self.nav.get_or_init(|| Box::new(nav));
+    }
+
     pub(super) fn new(
         owner: SongOwner,
         objects: Browser,
@@ -50,6 +56,7 @@ impl Editors {
             root,
             states: RefCell::default(),
             memories: RefCell::default(),
+            nav: std::cell::OnceCell::new(),
         })
     }
     fn selected(&self, view: Workspace) -> Result<Option<GraphId>, Error> {
@@ -59,29 +66,10 @@ impl Editors {
     pub(super) fn view(
         self: &Rc<Self>,
         ui: &mut Runtime,
-        nav: &Navigation,
         view: Workspace,
     ) -> Result<Element, RuntimeError> {
-        let mut header = Vec::new();
-        for dest in [Workspace::Patterns, Workspace::Mixer] {
-            if dest == Workspace::Mixer && view == Workspace::Notes {
-                continue;
-            }
-            let (key, label) = dest.destination();
-            header.push(
-                Link::new(label, nav.open(super::workspace::Editor::Preview(dest)))
-                    .key(format!("open-{key}")),
-            );
-        }
-        if let Some(strip) = self.objects.strip(nav, view)? {
-            header.push(strip);
-        }
         let body = self.body(ui, view).map_err(app_error)?;
-        Ok(RegionLayout::new()
-            .fixed()
-            .top(Row::new(header).gap(6).key("grid-header"))
-            .center(Container::new(body).key(host(view)))
-            .key("grid-workspace"))
+        Ok(Container::new(body).key(host(view)))
     }
 
     fn body(self: &Rc<Self>, ui: &mut Runtime, view: Workspace) -> Result<Element, Error> {
@@ -103,11 +91,16 @@ impl Editors {
         };
         let tools = self.tools(ui, view, grid, &status, &state.gate)?;
         let center = self.editor(ui, view, grid, status.clone(), &state)?;
+        let hint = crate::components::status::fixed(
+            ui,
+            "Right-click to add a module · Drag between sockets to connect · Drag titles to move · Middle-drag to pan · Ctrl+wheel to zoom",
+        );
+        let line = crate::components::status::line("grid-status", &status.read_only(), &hint)?;
         Ok(RegionLayout::new()
             .fixed()
             .top(tools)
             .center(center)
-            .bottom(Label::new(status.read_only()).key("grid-status"))
+            .bottom(line)
             .key("grid-body"))
     }
 

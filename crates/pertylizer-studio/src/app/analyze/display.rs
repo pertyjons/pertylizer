@@ -1,5 +1,6 @@
 use super::*;
-use pert_ui::{RegionLayout, ToolWindow, ToolWindowLayout, component::*};
+use crate::components::{status, toolbar};
+use pert_ui::{RegionLayout, ToolWindow, component::*};
 struct Graph {
     frame: ReadSignal<Frame>,
     current: Frame,
@@ -8,6 +9,12 @@ struct Graph {
     single: Option<usize>,
     enabled: Arc<AtomicBool>,
     opened: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+/// What a choice's button shows.
+enum Face {
+    Letter(&'static str),
+    Icon(pert_ui::IconGlyph),
 }
 
 impl Editor {
@@ -23,37 +30,24 @@ impl Editor {
             }
         })
     }
-    fn button(
+    /// Sends the action for the shown capture, or says why it cannot. An action
+    /// that needs a capture returns none without one.
+    fn send(
         &self,
-        key: &str,
-        label: &str,
-        action: impl Fn(&Frame) -> Action + 'static,
-    ) -> Element {
-        self.action_button(key, label, action).key(key.to_owned())
-    }
-    fn action_button(
-        &self,
-        key: &str,
-        label: &str,
-        action: impl Fn(&Frame) -> Action + 'static,
-    ) -> Button {
+        action: impl Fn(&Frame) -> Option<Action> + 'static,
+    ) -> impl Fn() -> Result<(), RuntimeError> + 'static {
         let cancellation = self.jobs.cancellation.clone();
-        let key_is_freeze = key == "freeze";
         let enabled = self.enabled.clone();
         let tx = self.actions.clone();
         let signal = self.frame.clone();
         let message = self.message.clone();
-        Button::new(label.to_owned(), move |_: &mut EventContext| {
+        move || {
             let current = signal.get()?;
-            let request = action(&current);
+            let Some(request) = action(&current) else {
+                return message.set("Play a note first".into());
+            };
             if matches!(request, Action::Delta) && !current.0.has_reference {
                 return message.set("Pin a compatible A first".into());
-            }
-            if key_is_freeze && current.0.clip.is_none() {
-                return message.set("Play a note first".into());
-            }
-            if matches!(request, Action::Pin(_)) && current.0.clip.is_none() {
-                return message.set("Play a note first".into());
             }
             if matches!(request, Action::Freeze(_)) {
                 cancellation.cancel();
@@ -66,8 +60,10 @@ impl Editor {
                 Err(TrySendError::Full(_)) => "Analysis busy".into(),
                 Err(TrySendError::Disconnected(_)) => "Analysis unavailable".into(),
             })
-        })
+        }
     }
+
+    /// The sources of the patch's probes, or those of the mixer.
     fn tap_list(&self, frame: &ReadSignal<Frame>, probes: bool) -> Result<Element, RuntimeError> {
         let pick = self.picker();
         let notice = self.message.clone();
@@ -78,26 +74,27 @@ impl Editor {
                 let key = format!("tap-{target:?}");
                 let notice = notice.clone();
                 let pick = pick.clone();
-                rows.push(
+                rows.push(toolbar::explained(
+                    &key,
                     Button::new(name.clone(), move |_| {
                         notice.set(if pick(target.clone())? {
                             String::new()
                         } else {
                             "Cannot switch source".into()
                         })
-                    })
-                    .key(key),
-                );
+                    }),
+                    format!("Analyze {name}"),
+                ));
             }
             if rows.is_empty() {
-                rows.push(
+                rows.push(crate::components::panels::form(vec![
                     Label::new(if probes {
                         "Play a key or start transport"
                     } else {
                         "Start playback"
                     })
                     .key("idle"),
-                );
+                ]));
             }
             Column::new(rows).gap(4).key("destinations")
         });
@@ -107,14 +104,194 @@ impl Editor {
             "mix-targets"
         }))
     }
+
+    /// Buttons for one choice, with the current one lit.
+    fn choice<T: Copy + PartialEq + 'static>(
+        &self,
+        key: &str,
+        current: impl Fn(&View) -> T + 'static,
+        action: impl Fn(T) -> Action + Copy + 'static,
+        options: impl IntoIterator<Item = (&'static str, T, Face, &'static str)>,
+    ) -> Result<Element, RuntimeError> {
+        let options: Vec<_> = options
+            .into_iter()
+            .map(|(key, value, face, help)| {
+                let send = std::rc::Rc::new(self.send(move |_| Some(action(value))));
+                (key, value, face, help, send)
+            })
+            .collect();
+        let current = self.frame.read_only().map(move |f| current(&f.0))?;
+        Ok(Dynamic::new(current, move |_, current| {
+            Row::new(options.iter().map(|(key, value, face, help, send)| {
+                let send = send.clone();
+                let toggle =
+                    pert_ui::InlineToggle::controlled(current == value, *help, move |_, _| send());
+                match face {
+                    Face::Letter(letter) => toggle.glyph(*letter),
+                    Face::Icon(icon) => toggle.icon(icon.clone()),
+                }
+                .key(*key)
+            }))
+            .gap(MetricRole::IconGap)
+            .key("options")
+        })
+        .key(key.to_owned()))
+    }
+
+    /// The Analyze tab's own toolbar.
+    fn tools(
+        &self,
+        ui: &Runtime,
+        session: &crate::app::Session,
+        compare: &Signal<bool>,
+    ) -> Result<Element, RuntimeError> {
+        use crate::app::{preview::Workspace, workspace::Editor as Destination};
+        let nav = &session.nav;
+        let icons = &nav.icons.tools;
+        let live = self.send(|_| Some(Action::Freeze(None)));
+        let freeze = self.send(|f| f.0.clip.clone().map(|clip| Action::Freeze(Some(clip))));
+        let pin = self.send(|f| f.0.clip.is_some().then(|| Action::Pin(f.clone())));
+        let delta = self.send(|_| Some(Action::Delta));
+        let enabled = self.enabled.clone();
+        let notice = self.message.clone();
+        let samples = std::rc::Rc::downgrade(&session.samples);
+        let selected = self.frame.clone();
+        let destination = Destination::Preview(Workspace::Samples);
+        let mut open = nav.open(destination);
+        let help = "Open Samples at the analyzed sample";
+        let samples = toolbar::action(
+            "open-samples",
+            destination.icon(&nav.icons),
+            "Samples",
+            help,
+            true,
+            move |cx| {
+                if let Some(source) = selected.get()?.0.clip.as_ref().and_then(|c| c.sample)
+                    && let Some(editor) = samples.upgrade()
+                {
+                    editor.reveal(cx, source)?;
+                }
+                open(cx)
+            },
+        );
+        let channels = self.choice(
+            "channel",
+            |view| view.channel,
+            Action::Channel,
+            [
+                (
+                    "left",
+                    Channel::Left,
+                    Face::Letter("L"),
+                    "Analyze the left channel",
+                ),
+                (
+                    "right",
+                    Channel::Right,
+                    Face::Letter("R"),
+                    "Analyze the right channel",
+                ),
+                (
+                    "mid",
+                    Channel::Mid,
+                    Face::Letter("M"),
+                    "Analyze the mid signal (L + R)",
+                ),
+                (
+                    "side",
+                    Channel::Side,
+                    Face::Letter("S"),
+                    "Analyze the side signal (L − R)",
+                ),
+            ],
+        )?;
+        let position = self.choice(
+            "span",
+            |view| view.position,
+            Action::At,
+            [
+                (
+                    "attack",
+                    Position::Start,
+                    Face::Icon(icons.span_start.clone()),
+                    "Analyze the start of the capture",
+                ),
+                (
+                    "middle",
+                    Position::Middle,
+                    Face::Icon(icons.span_middle.clone()),
+                    "Analyze the middle of the capture",
+                ),
+                (
+                    "end",
+                    Position::End,
+                    Face::Icon(icons.span_end.clone()),
+                    "Analyze the end of the capture",
+                ),
+            ],
+        )?;
+        toolbar::Tools::default()
+            .group([
+                toolbar::action(
+                    "resume-live",
+                    icons.live.clone(),
+                    "Live",
+                    "Follow the live signal",
+                    true,
+                    move |_| live(),
+                ),
+                toolbar::action(
+                    "freeze",
+                    icons.freeze.clone(),
+                    "Freeze",
+                    "Hold the shown capture",
+                    true,
+                    move |_| freeze(),
+                ),
+                toolbar::action(
+                    "disarm",
+                    icons.live_off.clone(),
+                    "Disarm",
+                    "Stop new captures until Live is pressed",
+                    true,
+                    move |_| {
+                        enabled.store(false, Ordering::Release);
+                        notice.set("New captures off · Live to resume".into())
+                    },
+                ),
+            ])
+            .group([
+                toolbar::primary(
+                    "pin-a",
+                    nav.icons.audio_capture.clone(),
+                    "Pin A",
+                    "Keep the shown capture as reference A",
+                    move |_| pin(),
+                ),
+                toolbar::toggle(
+                    "compare",
+                    compare,
+                    icons.compare.clone(),
+                    "Show reference A behind the current capture B",
+                ),
+                toolbar::explained(
+                    "difference",
+                    Button::new("B − A", move |_| delta()).frameless(),
+                    "Show or hide the difference between B and A",
+                ),
+            ])
+            .group([channels])
+            .group([position])
+            .links([samples, nav.link(Destination::Preview(Workspace::Mixer))])
+            .build(ui, "analyze-actions")
+    }
+
     pub(in crate::app) fn view(
         &self,
         ui: &Runtime,
         session: &crate::app::Session,
     ) -> Result<Element, RuntimeError> {
-        use crate::app::{preview::Workspace, workspace::Editor as Destination};
-        let nav = &session.nav;
-        let icons = &nav.icons;
+        let icons = &session.nav.icons;
         let compare = ui.signal(true);
         let frame = self.frame.read_only();
         let initial = frame.get()?;
@@ -132,50 +309,8 @@ impl Editor {
                 },
             )
         };
-        let tools = Row::new([
-            self.button("resume-live", "Live", |_| Action::Freeze(None)),
-            self.button("freeze", "Freeze", |f| Action::Freeze(f.0.clip.clone())),
-            self.action_button("pin-a", "Pin A", |f| Action::Pin(f.clone()))
-                .leading_icon(icons.audio_capture.clone())
-                .key("pin-a"),
-            pert_ui::InlineToggle::new(compare.clone(), "Compare with A")
-                .glyph("A")
-                .key("compare"),
-            self.button("difference", "B − A", |_| Action::Delta),
-        ])
-        .key("analyze-actions");
-        let enabled = self.enabled.clone();
-        let notice = self.message.clone();
-        let samples = std::rc::Rc::downgrade(&session.samples);
-        let selected = self.frame.clone();
-        let mut open = nav.open(Destination::Preview(Workspace::Samples));
-        let sources = Column::new([
-            Button::new("Disarm", move |_| {
-                enabled.store(false, Ordering::Release);
-                notice.set("New captures off · Live to resume".into())
-            })
-            .key("disarm"),
-            Link::new("Samples", move |cx| {
-                if let Some(source) = selected.get()?.0.clip.as_ref().and_then(|c| c.sample)
-                    && let Some(editor) = samples.upgrade()
-                {
-                    editor.reveal(cx, source)?;
-                }
-                open(cx)
-            })
-            .key("open-samples"),
-            Link::new("Mixer", nav.open(Destination::Preview(Workspace::Mixer))).key("open-mixer"),
-            Label::new("Fixed voice slots and monitors").key("probe-label"),
-            self.tap_list(&frame, true)?,
-            self.button("left", "Left", |_| Action::Channel(Channel::Left)),
-            self.button("right", "Right", |_| Action::Channel(Channel::Right)),
-            self.button("mid", "Mid", |_| Action::Channel(Channel::Mid)),
-            self.button("side", "Side", |_| Action::Channel(Channel::Side)),
-            self.button("attack", "Start", |_| Action::At(Position::Start)),
-            self.button("middle", "Middle", |_| Action::At(Position::Middle)),
-            self.button("end", "End", |_| Action::At(Position::End)),
-        ])
-        .key("sources");
+        let tools = self.tools(ui, session, &compare)?;
+        let probes = self.tap_list(&frame, true)?;
         let buses = self.tap_list(&frame, false)?;
         let signal = ReadSignal::combine((&frame, &self.revision), |(f, revision)| {
             if f.0
@@ -192,11 +327,14 @@ impl Editor {
         let monitor = |key: &str, single| {
             RegionLayout::new()
                 .fixed()
-                .top(Label::new(signal.clone()).key("source"))
+                .top(crate::components::panels::form(vec![
+                    Label::new(signal.clone()).key("source"),
+                ]))
                 .center(graph(key, single))
                 .key(format!("{key}-panel"))
         };
-        let layout = ToolWindowLayout::new(self.detail.tabs(graph("comparison", None), icons))
+        let center = self.detail.tabs(graph("comparison", None), icons);
+        let layout = crate::components::panels::editor(center, &self.panels)
             .detachable(true)
             .window(
                 ToolWindow::new("render-settings", "Render", self.render_panel(ui, session)?)
@@ -208,10 +346,10 @@ impl Editor {
                 ToolWindow::new(
                     "browser",
                     "Sources",
-                    pert_ui::ScrollArea::new(sources).key("source-scroll"),
+                    pert_ui::ScrollArea::new(probes).key("source-scroll"),
                 )
                 .icon(icons.signal_source.clone())
-                .extent(Length::new(275.)?)
+                .extent(crate::components::panels::BROWSER_WIDTH.into())
                 .expanded(true),
             )
             .window(
@@ -221,7 +359,9 @@ impl Editor {
                     pert_ui::ScrollArea::new(buses).key("tap-scroll"),
                 )
                 .icon(icons.mixer_tap.clone())
-                .extent(Length::new(270.)?),
+                .extent(crate::components::panels::BROWSER_WIDTH.into())
+                .group(pert_ui::StripeGroup::End)
+                .expanded(true),
             )
             .window(
                 ToolWindow::new("scope-tool", "Scope", monitor("scope-graph", Some(0)))
@@ -243,29 +383,36 @@ impl Editor {
                 ToolWindow::new(
                     "levels-tool",
                     "Levels",
-                    Column::new([
+                    crate::components::panels::form(vec![
                         Label::new(signal.clone()).key("source"),
                         Label::new(self.readings()?).key("levels"),
-                    ])
-                    .key("readout"),
+                    ]),
                 )
                 .icon(icons.module("level_meter"))
                 .edge(pert_ui::ToolEdge::Right),
             );
+        // The readings are the view's resting status.
+        let hint = frame.map(|f| {
+            if f.0.details.is_empty() {
+                "Play a note, or choose a mixer tap, to analyze it".to_owned()
+            } else {
+                f.0.details.clone()
+            }
+        })?;
         Ok(RegionLayout::new()
             .fixed()
             .top(
-                Column::new([tools, Label::new(signal.clone()).key("signal")])
-                    .key("analysis-header"),
+                Column::new([
+                    tools,
+                    Container::new(Label::new(signal.clone()).key("signal"))
+                        .padding_x(MetricRole::ControlPaddingX)
+                        .key("signal-row"),
+                ])
+                .align(pert_ui::Align::Stretch)
+                .key("analysis-header"),
             )
             .center(layout.key("local-tools"))
-            .bottom(
-                Column::new([
-                    Label::new(frame.map(|f| f.0.details.clone())?).key("readings"),
-                    Label::new(self.message.read_only()).key("notice"),
-                ])
-                .key("analysis-footer"),
-            )
+            .bottom(status::line("notice", &self.message.read_only(), &hint)?)
             .key("preview"))
     }
 }

@@ -6,17 +6,11 @@ pub(super) mod objects;
 pub(super) mod preferences;
 pub(super) mod workspace;
 use super::{Session, commands::Commands, keyboard, patch::PATCH_HELP, workspace::Editor};
+use crate::components::toolbar;
 use pert_ui::{
-    EdgeMode, Icon, InlineReadout, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup,
-    ToolWindowLayout, Toolbar, prelude::*,
+    EdgeMode, Icon, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup, ToolWindowLayout,
+    Toolbar, prelude::*,
 };
-
-fn unavailable(key: &str, caption: &str, icon: Icon) -> Element {
-    Button::icon(icon, caption, |_| Ok(()))
-        .frameless()
-        .enabled(false)
-        .key(key)
-}
 
 fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     let song = session.owner.borrow();
@@ -43,59 +37,68 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     })?;
     let audio = session.audition.clone();
     let panic = session.audition.clone();
-    let readout = |key: &str,
-                   name: &'static str,
-                   icon: &pert_ui::IconGlyph,
-                   value: ReadSignal<String>,
-                   hint: &str| {
-        let row = Row::new([
-            Label::new(pert_ui::RichText::new().icon(icon.clone())).key("symbol"),
-            InlineReadout::new(value).width_hint(hint).key(key),
-        ])
-        .gap(4)
-        .key("readout");
-        pert_ui::Tooltip::new(row, name).key(format!("{key}-help"))
-    };
+    let readout =
+        |key: &str,
+         name: &'static str,
+         icon: &pert_ui::IconGlyph,
+         value: ReadSignal<String>,
+         hint: &str| toolbar::readout(key, icon.clone(), value, hint, name);
     let transport = Toolbar::new(
         ui,
         [
             ToolGroup::new(
                 "playback",
                 [
-                    Button::icon(Icon::PlayArrow, "Play arrangement", move |_| play.play())
-                        .frameless()
-                        .key("play"),
-                    Button::icon(Icon::Stop, "Stop", move |_| stop.output_changed())
-                        .frameless()
-                        .key("stop"),
-                    pert_ui::Tooltip::new(
-                        pert_ui::InlineToggle::new(repeat.repeat(), "Loop song")
-                            .icon(Icon::Repeat)
-                            .on_change(move |_, on| {
-                                repeat.repeat_changed(on);
-                                Ok(())
-                            })
-                            .key("loop-song"),
-                        "Loop song",
-                    )
-                    .key("loop-song-help"),
-                    unavailable("record", "Record", Icon::Record),
-                    pert_ui::Tooltip::new(
-                        Button::icon(nav.icons.panic.clone(), "Panic", move |_| panic.stop())
-                            .frameless()
-                            .key("audition-panic"),
-                        "Panic · Stop all notes",
-                    )
-                    .key("panic-help"),
+                    toolbar::action(
+                        "play",
+                        Icon::PlayArrow,
+                        "Play arrangement",
+                        "Play the arrangement",
+                        true,
+                        move |_| play.play(),
+                    ),
+                    toolbar::action(
+                        "stop",
+                        Icon::Stop,
+                        "Stop",
+                        "Stop playback",
+                        true,
+                        move |_| stop.output_changed(),
+                    ),
+                    pert_ui::InlineToggle::new(repeat.repeat(), "Loop the whole song")
+                        .icon(Icon::Repeat)
+                        .on_change(move |_, on| {
+                            repeat.repeat_changed(on);
+                            Ok(())
+                        })
+                        .key("loop-song"),
+                    toolbar::action(
+                        "record",
+                        Icon::Record,
+                        "Record",
+                        "Recording is not available yet",
+                        false,
+                        |_| Ok(()),
+                    ),
+                    toolbar::action(
+                        "audition-panic",
+                        nav.icons.panic.clone(),
+                        "Panic",
+                        "Panic: stop all notes at once",
+                        true,
+                        move |_| panic.stop(),
+                    ),
                 ],
             )
             .essential(),
+            ToolGroup::separator("after-playback"),
             ToolGroup::new("navigation", [nav.navigator(ui)?]),
+            ToolGroup::separator("after-navigation"),
             ToolGroup::new(
                 "tempo",
                 [readout(
                     "bpm",
-                    "Tempo (BPM)",
+                    "Project tempo in beats per minute",
                     &nav.icons.metronome,
                     tempo.read_only(),
                     "120",
@@ -107,30 +110,27 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
                 [
                     readout(
                         "time-signature",
-                        "Meter",
+                        "Project time signature",
                         &nav.icons.time_signature,
                         meter.read_only(),
                         "4/4",
                     ),
                     readout(
                         "position",
-                        "Position",
+                        "Playback position as bar and beat",
                         &nav.icons.timeline_marker,
                         position,
                         "001:01",
                     ),
                 ],
             ),
+            ToolGroup::separator("after-position"),
             ToolGroup::new(
                 "audio",
-                [pert_ui::Tooltip::new(
-                    pert_ui::InlineToggle::new(audio.audio(), "Audio")
-                        .icon(nav.icons.headphones.clone())
-                        .on_change(move |_, _| audio.output_changed())
-                        .key("audio-status"),
-                    "Audio",
-                )
-                .key("audio-status-help")],
+                [pert_ui::InlineToggle::new(audio.audio(), "Audio output")
+                    .icon(nav.icons.headphones.clone())
+                    .on_change(move |_, _| audio.output_changed())
+                    .key("audio-status")],
             ),
         ],
     )?;

@@ -1,69 +1,92 @@
-//! The tools above the timeline.
+//! The Arrangement tab's own toolbar.
 use super::*;
-use crate::components::interval::Geometry;
+use crate::components::{interval::Geometry, toolbar};
+use pert_ui::Icon;
 use std::{cell::Cell, rc::Rc};
 
 pub(super) fn header(
+    ui: &Runtime,
     session: &Session,
     shared: &Shared,
     observed: Rc<Cell<Option<Geometry>>>,
+    source: &ReadSignal<Option<PatternId>>,
+    inspector: &roll::inspector::Inspector,
 ) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
-    let mut tools = vec![
-        pert_ui::Toggle::new(shared.follow.clone(), "Follow").key("follow-song"),
-        pert_ui::Toggle::new(shared.patterns.clone(), "Follow clips").key("follow-clips"),
-    ];
-    tools.extend(scroll(shared));
-    tools.extend([
-        more_tracks(session, shared),
-        add_track(session, shared)?,
-        remove_placement(session, shared, observed),
-    ]);
-    for dest in [Workspace::Patterns, Workspace::Mixer] {
-        let (key, title) = dest.destination();
-        tools.push(Link::new(title, nav.open(Editor::Preview(dest))).key(format!("open-{key}")));
-    }
-    Ok(Column::new([
-        roll::panels::toolbar(
-            Row::new(tools).key("arrangement-tools"),
-            "arrangement-actions",
-        ),
-        nav.objects
-            .strip(nav, Workspace::Arrangement)?
-            .ok_or(RuntimeError::Unmounted)?,
-    ])
-    .key("arrangement-header"))
+    let icons = &nav.icons.tools;
+    let view = Workspace::Arrangement;
+    let [earlier, later] = scroll(session, shared);
+    toolbar::Tools::default()
+        .essential(nav.objects.navigator(nav, view)?)
+        .group([
+            add_track(session, shared)?,
+            remove_placement(session, shared, observed)?,
+        ])
+        .group(source::pattern(session, shared, source, inspector)?)
+        .group(source::clip(session, shared)?)
+        .secondary([earlier, later, more_tracks(session, shared)])
+        .group([
+            toolbar::toggle(
+                "follow-song",
+                &shared.follow,
+                icons.follow_playhead.clone(),
+                "Scroll along with the playhead",
+            ),
+            toolbar::toggle(
+                "follow-clips",
+                &shared.patterns,
+                nav.icons.follow_selection.clone(),
+                "Select each clip as it plays",
+            ),
+        ])
+        .links([
+            nav.objects.related(nav, view),
+            nav.link(Editor::Preview(Workspace::Mixer)),
+        ])
+        .build(ui, "arrangement-tools")
 }
 
-fn scroll(shared: &Shared) -> [Element; 2] {
-    [(false, "Earlier", "earlier"), (true, "Later", "later")].map(|(forward, label, key)| {
+fn scroll(session: &Session, shared: &Shared) -> [Element; 2] {
+    let icons = &session.nav.icons.tools;
+    [
+        (false, "Earlier", "earlier", icons.scroll_back.clone()),
+        (true, "Later", "later", icons.scroll_forward.clone()),
+    ]
+    .map(|(forward, name, key, icon)| {
         let at = shared.start.clone();
         let tracking = shared.follow.clone();
         let feedback = shared.message.clone();
-        Button::new(label, move |_| {
+        let help = format!("Scroll one bar {}", name.to_lowercase());
+        toolbar::action(key, icon, name, help, true, move |_| {
             tracking.set(false)?;
             let delta = if forward { 1 } else { -1 };
             at.set(at.get()?.saturating_add(delta))?;
             feedback.set(String::new())
         })
-        .key(key)
     })
 }
 
 fn more_tracks(session: &Session, shared: &Shared) -> Element {
     let owner = session.owner.clone();
     let page = shared.offset.clone();
-    Button::new("More tracks", move |_| {
-        let next = page.get()? + usize::from(ROWS);
-        page.set(
-            if next < edit::tracks(&owner.borrow().core.snapshot()).count() {
-                next
-            } else {
-                0
-            },
-        )
-    })
-    .key("more-tracks")
+    let help = "Show the next tracks, then start over from the first";
+    toolbar::action(
+        "more-tracks",
+        Icon::ChevronDown,
+        "More tracks",
+        help,
+        true,
+        move |_| {
+            let next = page.get()? + usize::from(ROWS);
+            page.set(
+                if next < edit::tracks(&owner.borrow().core.snapshot()).count() {
+                    next
+                } else {
+                    0
+                },
+            )
+        },
+    )
 }
 
 fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError> {
@@ -71,48 +94,65 @@ fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError
     let target = session.instruments.target()?;
     let feedback = shared.message.clone();
     let page = shared.offset.clone();
-    Ok(Button::new("Add track", move |_| {
-        let Some(id) = target.get()? else {
-            return feedback.set("Choose a keyboard instrument".into());
-        };
-        let snapshot = owner.borrow().core.snapshot();
-        if let Err(e) = edit::add_track(&snapshot, id).and_then(|op| owner.borrow_mut().apply(op)) {
-            return feedback.set(e.to_string());
-        }
-        let count = edit::tracks(&snapshot).count();
-        page.set(count / usize::from(ROWS) * usize::from(ROWS))?;
-        feedback.set(format!("Added track for instrument {}", id.as_u64()))
-    })
-    .key("add-track"))
+    let icon = session.nav.icons.tools.track_add.clone();
+    let help = "Add a track that plays the selected keyboard instrument";
+    Ok(toolbar::primary(
+        "add-track",
+        icon,
+        "Add track",
+        help,
+        move |_| {
+            let Some(id) = target.get()? else {
+                return feedback.set("Choose a keyboard instrument".into());
+            };
+            let snapshot = owner.borrow().core.snapshot();
+            if let Err(e) =
+                edit::add_track(&snapshot, id).and_then(|op| owner.borrow_mut().apply(op))
+            {
+                return feedback.set(e.to_string());
+            }
+            let count = edit::tracks(&snapshot).count();
+            page.set(count / usize::from(ROWS) * usize::from(ROWS))?;
+            feedback.set(format!("Added track for instrument {}", id.as_u64()))
+        },
+    ))
 }
 
 fn remove_placement(
     session: &Session,
     shared: &Shared,
     observed: Rc<Cell<Option<Geometry>>>,
-) -> Element {
+) -> Result<Element, RuntimeError> {
+    let selected = session.nav.objects.placement()?.map(Option::is_some)?;
+    let help = "Remove the selected clip. Its pattern stays in the project";
     let owner = session.owner.clone();
     let browser = session.nav.objects.clone();
     let feedback = shared.message.clone();
-    Button::new("Remove placement", move |_| {
-        let Some(Object::Placement(id)) = browser.current(Workspace::Arrangement)? else {
-            return feedback.set("Select a placement first".into());
-        };
-        let snapshot = owner.borrow().core.snapshot();
-        let visible = edit::regular_meter(&snapshot)
-            && observed.get().is_some_and(|g| shows(g, &snapshot, id));
-        if !visible {
-            return feedback.set("Choose a visible placement to remove".into());
-        }
-        let result = owner
-            .borrow_mut()
-            .apply(Op::Delete(DeleteEntity::Placement(id)));
-        feedback.set(match result {
-            Ok(()) => "Placement removed. Pattern retained".into(),
-            Err(e) => e.to_string(),
-        })
-    })
-    .key("remove-placement")
+    Ok(toolbar::action(
+        "remove-placement",
+        Icon::Delete,
+        "Remove clip",
+        help,
+        selected,
+        move |_| {
+            let Some(Object::Placement(id)) = browser.current(Workspace::Arrangement)? else {
+                return feedback.set("Select a placement first".into());
+            };
+            let snapshot = owner.borrow().core.snapshot();
+            let visible = edit::regular_meter(&snapshot)
+                && observed.get().is_some_and(|g| shows(g, &snapshot, id));
+            if !visible {
+                return feedback.set("Choose a visible placement to remove".into());
+            }
+            let result = owner
+                .borrow_mut()
+                .apply(Op::Delete(DeleteEntity::Placement(id)));
+            feedback.set(match result {
+                Ok(()) => "Placement removed. Pattern retained".into(),
+                Err(e) => e.to_string(),
+            })
+        },
+    ))
 }
 
 /// Whether some part of a placement lies inside the timeline's columns and rows.

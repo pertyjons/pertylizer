@@ -39,7 +39,7 @@ class Review(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             run = Path(folder)
             (run / "capture.log").touch()
-            rows = [{"scene": "lab-640-100-dark"}] * 12
+            rows = [{"scene": "lab-900-100-dark"}] * 12
             (run / "layout-test.json").write_text(json.dumps(rows), encoding="utf-8")
             self.assertIn("Incomplete layout matrix", ui.report(run, 0))
 

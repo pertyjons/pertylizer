@@ -20,6 +20,15 @@ impl Workspace {
         Self::Samples,
         Self::Analyze,
     ];
+    /// The view that its objects are most closely connected to.
+    pub(super) fn related(self) -> Self {
+        match self {
+            Self::Patterns => Self::Notes,
+            Self::Mixer => Self::Modulation,
+            Self::Modulation => Self::Mixer,
+            _ => Self::Patterns,
+        }
+    }
     pub(super) fn destination(self) -> (&'static str, &'static str) {
         match self {
             Self::Arrangement => ("arrangement", "Arrangement"),
@@ -40,8 +49,8 @@ impl Workspace {
         match self {
             Self::Arrangement => super::arrangement::view(ui, session),
             Self::Patterns => super::roll::view(ui, session),
-            Self::Mixer => super::mixer::view(session),
-            Self::Notes | Self::Modulation => session.nav.grids.view(ui, &session.nav, self),
+            Self::Mixer => super::mixer::view(ui, session),
+            Self::Notes | Self::Modulation => session.nav.grids.view(ui, self),
             Self::Samples => session.samples.view(ui),
             Self::Analyze => session.audition.analyze.view(ui, session),
         }

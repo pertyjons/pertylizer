@@ -1,5 +1,7 @@
 //! The project browser and its selection per workspace.
 use super::*;
+use crate::components::toolbar;
+use pert_ui::Icon;
 
 #[derive(Clone)]
 pub(in crate::app) struct Browser {
@@ -149,76 +151,90 @@ impl Browser {
         Ok(caption)
     }
 
-    pub(in crate::app) fn strip(
+    /// Steps through the view's project objects and names the selected one.
+    pub(in crate::app) fn navigator(
         &self,
         nav: &Navigation,
         view: Workspace,
-    ) -> Result<Option<Element>, RuntimeError> {
+    ) -> Result<Vec<Element>, RuntimeError> {
         let Some(selection) = self.selection(view) else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         let label = selection.map(|item| {
             item.as_ref()
-                .map_or_else(|| "No project selection".to_owned(), |i| i.caption.clone())
+                .map_or_else(|| "Nothing selected".to_owned(), |i| i.caption.clone())
         })?;
-        let mut controls = vec![Label::new("Project").key("source")];
-        for (key, name, forward) in [
-            ("previous-object", "Previous", false),
-            ("next-object", "Next", true),
-        ] {
-            let nav = nav.clone();
-            controls.push(
-                Button::new(name, move |cx| {
-                    let nav = nav.clone();
-                    cx.defer(move |ui| {
-                        let current = nav.objects.current(view)?;
-                        let items = nav.objects.items(view);
-                        let Some(edge) = (if forward { items.first() } else { items.last() })
-                        else {
-                            return nav.status.set("No project objects in this editor.".into());
-                        };
-                        let next = items
-                            .iter()
-                            .position(|i| Some(i.target) == current)
-                            .and_then(|index| {
-                                if forward {
-                                    items.get(index + 1)
-                                } else {
-                                    index.checked_sub(1).and_then(|i| items.get(i))
-                                }
-                            })
-                            .unwrap_or(edge);
-                        nav.show(
-                            ui,
-                            Editor::Object(next.target),
-                            if forward {
-                                Visit::Next
-                            } else {
-                                Visit::Previous
-                            },
-                        )
-                    })?;
-                    Ok(())
-                })
-                .key(key),
-            );
-        }
-        let title = match view {
-            Workspace::Patterns => "Note FX",
-            Workspace::Mixer => "Mod Grid",
-            Workspace::Modulation => "Open track",
-            _ => "Open pattern",
+        let what = match view {
+            Workspace::Arrangement => "clip",
+            Workspace::Patterns => "pattern",
+            Workspace::Mixer => "track",
+            _ => "grid",
         };
+        let step = |key, icon, name: &str, forward| {
+            let nav = nav.clone();
+            toolbar::action(
+                key,
+                icon,
+                format!("{name} {what}"),
+                format!("Select the {} {what}", name.to_lowercase()),
+                true,
+                move |cx| {
+                    let nav = nav.clone();
+                    cx.defer(move |ui| nav.step(ui, view, forward))?;
+                    Ok(())
+                },
+            )
+        };
+        Ok(vec![
+            step("previous-object", Icon::ChevronLeft, "Previous", false),
+            step("next-object", Icon::ChevronRight, "Next", true),
+            toolbar::caption("selection", label)?,
+        ])
+    }
+
+    /// Opens what the selected object is connected to in another view.
+    pub(in crate::app) fn related(&self, nav: &Navigation, view: Workspace) -> Element {
+        let help = match view {
+            Workspace::Patterns => "Open this pattern's Note Grid",
+            Workspace::Mixer => "Open this track's Mod Grid",
+            Workspace::Modulation => "Open this grid's track in the Mixer",
+            Workspace::Notes => "Open this grid's pattern",
+            _ => "Open this clip's pattern",
+        };
+        let icon = Editor::Preview(view.related()).icon(&nav.icons);
         let nav = nav.clone();
-        controls.push(
-            Link::new(title, move |cx| {
-                let nav = nav.clone();
-                cx.defer(move |ui| nav.open_related(ui, view))?;
-                Ok(())
+        toolbar::action("related-object", icon, help, help, true, move |cx| {
+            let nav = nav.clone();
+            cx.defer(move |ui| nav.open_related(ui, view))?;
+            Ok(())
+        })
+    }
+}
+
+impl Navigation {
+    /// Selects the neighbor of the current object, or wraps around.
+    fn step(&self, ui: &mut Runtime, view: Workspace, forward: bool) -> Result<(), RuntimeError> {
+        let current = self.objects.current(view)?;
+        let items = self.objects.items(view);
+        let Some(edge) = (if forward { items.first() } else { items.last() }) else {
+            return self.status.set("No project objects in this editor.".into());
+        };
+        let next = items
+            .iter()
+            .position(|i| Some(i.target) == current)
+            .and_then(|index| {
+                if forward {
+                    items.get(index + 1)
+                } else {
+                    index.checked_sub(1).and_then(|i| items.get(i))
+                }
             })
-            .key("related-object"),
-        );
-        controls.push(Label::new(label).key("selection"));
-        Ok(Some(Row::new(controls).key("project-objects")))
+            .unwrap_or(edge);
+        let visit = if forward {
+            Visit::Next
+        } else {
+            Visit::Previous
+        };
+        self.show(ui, Editor::Object(next.target), visit)
     }
 }

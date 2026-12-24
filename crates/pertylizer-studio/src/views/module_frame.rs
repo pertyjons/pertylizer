@@ -3,11 +3,9 @@ mod layout;
 mod paint;
 use super::ports::{self, Port, SignalStyle};
 use super::style::*;
+use crate::components::toolbar;
 use pert_ui::component::*;
-use pert_ui::{
-    Button, Icon, IntoElement, Label, ListSelection, Menu, MenuItem, Popover, Runtime, Tooltip,
-    View,
-};
+use pert_ui::{Icon, Label, ListSelection, Menu, MenuItem, Popover, Runtime, Tooltip, View};
 use std::cell::Cell;
 use synth_project_v2::authoring::presentation::{Category, PortDirection};
 
@@ -109,11 +107,14 @@ impl ModuleFrame {
         let info_open = ui.signal(false);
         let info = Popover::new(
             info_open.clone(),
-            Button::icon(Icon::Info, format!("About {title}"), move |_| {
-                info_open.set(true)
-            })
-            .frameless()
-            .key("show-info"),
+            toolbar::action(
+                "show-info",
+                Icon::Info,
+                format!("About {title}"),
+                format!("What {title} does"),
+                true,
+                move |_| info_open.set(true),
+            ),
             Element::new("description", Label::new(chrome.about)),
         );
         let mut children = vec![

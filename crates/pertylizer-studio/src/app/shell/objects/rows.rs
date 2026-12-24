@@ -41,6 +41,10 @@ pub(super) fn rows_for(
         }
         Workspace::Notes => {
             let mut bound = std::collections::BTreeSet::new();
+            let name = |id| {
+                let grid = data.note_graphs.iter().find(|grid| grid.id == id);
+                grid.map_or_else(String::new, |grid| format!(" · {}", grid.name))
+            };
             for p in &data.patterns {
                 let mut binding = |note: Option<NoteId>, graph: GraphId| {
                     bound.insert(graph);
@@ -54,9 +58,10 @@ pub(super) fn rows_for(
                     push(
                         Object::NoteFx(p.id, note, graph),
                         format!(
-                            "Pattern {} · {owner} → Graph {}",
+                            "Pattern {} · {owner} → Graph {}{}",
                             p.id.as_u64(),
-                            graph.as_u64()
+                            graph.as_u64(),
+                            name(graph)
                         ),
                     );
                 };

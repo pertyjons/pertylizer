@@ -1,5 +1,6 @@
 //! Vibrato rows.
 use super::*;
+use crate::components::toolbar;
 
 fn default_vibrato() -> Result<Vibrato, Error> {
     Ok(Vibrato {
@@ -34,6 +35,7 @@ impl Form {
         rows.push(self.toggle(
             ui,
             "vibrato",
+            "Vary the pitch while the note sounds",
             vibrato_label,
             all_vibrato,
             move |s, enabled| {
@@ -103,7 +105,7 @@ impl Form {
         rows.push(Property::new(
             "shape",
             "Waveform",
-            shape_select.key("music-shape"),
+            toolbar::explained("music-shape", shape_select, "Waveform of the vibrato"),
         ));
 
         let rate_initial = common(notes, |n| {

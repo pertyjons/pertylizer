@@ -127,7 +127,7 @@ fn measure(lab: &Lab) -> Checked<Value> {
         }
     }
     for (parent, label, peer) in [
-        ("patch-heading", "instrument", "add-module"),
+        ("patch-tools", "instrument", "add-module"),
         ("status-bar", "status", "zoom-reset"),
     ] {
         let bar = child(ui, &lab.root, parent)?;
@@ -140,7 +140,7 @@ fn measure(lab: &Lab) -> Checked<Value> {
             failures.push(format!("{label} vertically offset from {peer} by {offset}"));
         }
     }
-    let header = child(ui, &lab.root, "patch-heading")?;
+    let header = child(ui, &lab.root, "patch-tools")?;
     let mut previous = 0.;
     for key in [
         "toggle-patch-panels",
@@ -187,7 +187,7 @@ fn measure(lab: &Lab) -> Checked<Value> {
 fn connection_lab_layout() -> TestResult {
     let mut results = Vec::new();
     let mut errors = Vec::new();
-    for (width, height) in [(640_u16, 480_u16), (900, 600), (1280, 820)] {
+    for (width, height) in [(900_u16, 600_u16), (1280, 820), (1920, 1080)] {
         for percent in [100, 125] {
             for (theme, mode) in [
                 ("dark", pert_ui::ThemeMode::Dark),

@@ -4,7 +4,7 @@ use pert_ui::{
     EdgeMode, Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowLayout, prelude::*,
 };
 
-const INSET: u16 = 6;
+pub(crate) const INSET: u16 = 6;
 
 pub(crate) fn editor(center: Element, controller: &ToolWindowController) -> ToolWindowLayout {
     ToolWindowLayout::new(center)
@@ -13,28 +13,28 @@ pub(crate) fn editor(center: Element, controller: &ToolWindowController) -> Tool
         .edge(ToolEdge::Right, EdgeMode::Stripe)
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Browser {
-    Graph,
-    Timeline,
+/// The controls of a tool panel in one inset column.
+pub(crate) fn form(rows: Vec<Element>) -> Element {
+    let rows = Column::new(rows)
+        .gap(INSET)
+        .align(pert_ui::Align::Stretch)
+        .key("rows");
+    pert_ui::Container::new(rows).padding(INSET).key("inset")
 }
 
-impl Browser {
-    pub(crate) fn window(
-        self,
-        key: &str,
-        title: &str,
-        body: Element,
-        icon: impl Into<pert_ui::IconSource>,
-    ) -> ToolWindow {
-        let width = match self {
-            Self::Graph => 224,
-            Self::Timeline => 200,
-        };
-        ToolWindow::new(key, title.to_owned(), body)
-            .icon(icon)
-            .extent(width.into())
-    }
+/// The width of the lists at the left edge of every editor.
+pub(crate) const BROWSER_WIDTH: u16 = 224;
+
+/// A list at the left edge of an editor.
+pub(crate) fn browser(
+    key: &str,
+    title: &str,
+    body: Element,
+    icon: impl Into<pert_ui::IconSource>,
+) -> ToolWindow {
+    ToolWindow::new(key, title.to_owned(), body)
+        .icon(icon)
+        .extent(BROWSER_WIDTH.into())
 }
 
 /// Match the adjacent panel menu and hide actions.

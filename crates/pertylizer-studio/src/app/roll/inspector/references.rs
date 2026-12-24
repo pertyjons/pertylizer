@@ -1,5 +1,6 @@
 //! Reference choices are view-local and never enter the project.
 use super::*;
+use crate::components::toolbar;
 use pert_ui::{Choice, InlineInteger, Select, StripeGroup, Toggle};
 
 #[derive(Clone)]
@@ -67,7 +68,7 @@ impl Inspector {
                 options.push(Choice::new(Some(id), "Removed pattern"));
             }
             match Select::new(ui, source.clone(), options) {
-                Ok(s) => s.key("ghost-source"),
+                Ok(s) => toolbar::explained("ghost-source", s, "Pattern to show behind this one"),
                 Err(e) => Label::new(e.to_string()).key("error"),
             }
         });
@@ -88,10 +89,18 @@ impl Inspector {
             .range(0, 100)
             .map_err(pert_ui::ApplicationError::new)?;
         let body = Column::new([
-            Toggle::new(settings.enabled.clone(), "Show ghost notes").key("show-ghosts"),
+            toolbar::explained(
+                "show-ghosts",
+                Toggle::new(settings.enabled.clone(), "Show ghost notes"),
+                "Show notes from other patterns behind the pattern",
+            ),
             grid([
                 Property::new("reference", "Source", selector.key("source-choice")),
-                Property::new("color", "Color", colors.key("ghost-color")),
+                Property::new(
+                    "color",
+                    "Color",
+                    toolbar::explained("ghost-color", colors, "Color of the ghost notes"),
+                ),
                 Property::new("opacity", "Opacity %", opacity.key("ghost-opacity")),
             ]),
         ])
@@ -123,7 +132,7 @@ impl Inspector {
         )?;
         let list = Dynamic::new(watch, move |_, state| {
             let Some((_, id)) = state else {
-                return Label::new("Choose a pattern").key("empty");
+                return crate::components::panels::inspector::empty("Choose a pattern.");
             };
             let snapshot = owner.borrow().core.snapshot();
             let data = snapshot.document().data();
@@ -143,14 +152,17 @@ impl Inspector {
                     notes::position(ClipTick::new(p.start.as_u64()))
                 );
                 let nav = nav.clone();
-                Button::new(label, move |cx| {
-                    if nav.objects.select(Object::Placement(pid))?.is_none() {
-                        return nav.status.set("Clip removed".into());
-                    }
-                    nav.objects.jump.set(Some(pid))?;
-                    nav.open(Editor::Preview(Workspace::Arrangement))(cx)
-                })
-                .key(format!("occurrence-{}", pid.as_u64()))
+                toolbar::explained(
+                    &format!("occurrence-{}", pid.as_u64()),
+                    Button::new(label, move |cx| {
+                        if nav.objects.select(Object::Placement(pid))?.is_none() {
+                            return nav.status.set("Clip removed".into());
+                        }
+                        nav.objects.jump.set(Some(pid))?;
+                        nav.open(Editor::Preview(Workspace::Arrangement))(cx)
+                    }),
+                    "Show this clip in Arrangement",
+                )
             });
             Column::new(rows)
                 .align(pert_ui::Align::Stretch)

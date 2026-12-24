@@ -261,7 +261,7 @@ fn render(directory: &Path) -> Result<Value, Error> {
         }
         cards.push(entry);
     }
-    for (w, h) in [(1280_u16, 820_u16), (900, 600), (640, 480)] {
+    for (w, h) in [(1920_u16, 1080_u16), (1280, 820), (900, 600)] {
         for percent in [100, 125] {
             let mut entry = json!({"width":w,"height":h,"zoom":percent});
             for (theme, mode) in themes {

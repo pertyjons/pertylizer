@@ -1,6 +1,9 @@
-//! Toolbar actions use stable project IDs, including the explicit Note Grid output.
+//! The grid tabs' toolbars. Actions use stable project IDs, including the
+//! explicit Note Grid output.
 use super::*;
-use pert_ui::{InlineToggle, Menu, MenuItem};
+use crate::app::workspace::Editor;
+use crate::components::toolbar::{self, Tools};
+use pert_ui::{Icon, Menu, MenuItem};
 use synth_project_v2::note_grid::NoteGridOutput;
 
 impl Editors {
@@ -12,92 +15,146 @@ impl Editors {
         status: &Signal<String>,
         gate: &Signal<bool>,
     ) -> Result<Element, Error> {
-        let action = |edit| self.action(view, status, edit, None);
+        let nav = self.nav.get().and_then(|nav| nav());
+        let nav = nav.ok_or("Navigation closed")?;
         let create = if view == Workspace::Notes {
             GridEdit::CreateNote
         } else {
             GridEdit::CreateMod
         };
-        let mut items = vec![Button::new("New grid", action(create)).key("new-grid")];
+        let new = toolbar::primary(
+            "new-grid",
+            self.icons.tools.grid_new.clone(),
+            "New grid",
+            format!("Create an empty {}", view.destination().1),
+            self.action(view, status, create, None),
+        );
+        let mut tools = Tools::default()
+            .essential(self.objects.navigator(&nav, view)?)
+            .group([new]);
         if let Some(grid) = grid {
-            let graph = grid.id();
-            items.push(Label::new(grid.name().to_owned()).key("grid-name"));
-            let add = self.palette(view, grid, status, false)?;
-            let names = grid::Names::new(grid)?;
-            let name = |node| names.node(node).map(str::to_owned);
-            let mut cables = Vec::new();
-            for route in names.routes(grid)? {
-                cables.push(MenuItem::new(
-                    format!("edge-{}", route.edge.as_u64()),
-                    route.label,
-                    action(GridEdit::Disconnect {
-                        graph,
-                        edge: route.edge,
-                    }),
-                ));
-            }
-            if let Grid::Notes(g) = grid {
-                let weak = Rc::downgrade(self);
-                let message = status.clone();
-                items.push(
-                    pert_ui::Dynamic::new(self.objects.revision(), move |cx, _| {
-                        let Some(editors) = weak.upgrade() else {
-                            return Label::new("").key("closed");
-                        };
-                        match editors.patterns(cx, graph, &message) {
-                            Ok(Some(menu)) => menu,
-                            Ok(None) => Label::new("No available patterns").key("none"),
-                            Err(error) => Label::new(error.to_string()).key("error"),
-                        }
-                    })
-                    .key("pattern-menu"),
-                );
-                let mut outputs = vec![MenuItem::new(
-                    "source",
-                    "Source",
-                    action(GridEdit::Output {
-                        graph,
-                        output: NoteGridOutput::Source,
-                    }),
-                )];
-                for n in &g.nodes {
-                    if n.config.stream_output() {
-                        outputs.push(MenuItem::new(
-                            format!("node-{}", n.id.as_u64()),
-                            name(n.id)?,
-                            action(GridEdit::Output {
-                                graph,
-                                output: NoteGridOutput::Node(n.id),
-                            }),
-                        ));
-                    }
-                }
-                let output = match g.output {
-                    NoteGridOutput::Source => "Source".to_owned(),
-                    NoteGridOutput::Node(n) => name(n)?,
-                };
-                items.push(Menu::new(ui, format!("Output · {output}"), outputs)?.key("output"));
-                items.push(InlineToggle::new(gate.clone(), "Gate cables").key("gate"));
-            }
-            items.push(
-                Menu::new(ui, "Add module", add)?
-                    .key(format!("{}-add-module", view.destination().0)),
-            );
-            let mut remove = Vec::new();
-            for (id, title) in names.into_nodes() {
-                remove.push(MenuItem::new(
-                    format!("remove-{}", id.as_u64()),
-                    title,
-                    action(GridEdit::Remove { graph, node: id }),
-                ));
-            }
-            if !remove.is_empty() {
-                items.push(Menu::new(ui, "Remove", remove)?.key("remove-module"));
-            }
-            if !cables.is_empty() {
-                items.push(Menu::new(ui, "Disconnect", cables)?.key("disconnect"));
+            tools = tools.group(self.modules(ui, view, grid, status)?);
+            if let Grid::Notes(notes) = grid {
+                tools = tools.group(self.note_routing(ui, notes, grid, status, gate)?);
             }
         }
-        Ok(Row::new(items).gap(6).key("grid-tools"))
+        // A Mod Grid also reaches notes through the patterns that trigger it.
+        let mut links = vec![self.objects.related(&nav, view)];
+        if view == Workspace::Modulation {
+            links.push(nav.link(Editor::Preview(Workspace::Patterns)));
+        }
+        Ok(tools.links(links).build(ui, "grid-tools")?)
+    }
+
+    /// Adds and removes modules and cables.
+    fn modules(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        view: Workspace,
+        grid: Grid<'_>,
+        status: &Signal<String>,
+    ) -> Result<Vec<Element>, Error> {
+        let graph = grid.id();
+        let names = grid::Names::new(grid)?;
+        let key = format!("{}-add-module", view.destination().0);
+        let add = Menu::new(ui, "Add module", self.palette(view, grid, status, false)?)?;
+        let mut tools = vec![toolbar::explained(
+            &key,
+            add,
+            "Add a module. Right-click the canvas to add one at the pointer",
+        )];
+        let cables: Vec<_> = names
+            .routes(grid)?
+            .into_iter()
+            .map(|route| {
+                let edge = route.edge;
+                let edit = GridEdit::Disconnect { graph, edge };
+                let run = self.action(view, status, edit, None);
+                MenuItem::new(format!("edge-{}", edge.as_u64()), route.label, run)
+            })
+            .collect();
+        let modules: Vec<_> = names
+            .into_nodes()
+            .map(|(node, title)| {
+                let edit = GridEdit::Remove { graph, node };
+                let run = self.action(view, status, edit, None);
+                MenuItem::new(format!("remove-{}", node.as_u64()), title, run)
+            })
+            .collect();
+        if !modules.is_empty() {
+            let menu = Menu::icon(ui, Icon::Delete, "Remove a module", modules)?;
+            tools.push(menu.key("remove-module"));
+        }
+        if !cables.is_empty() {
+            let icon = self.icons.tools.cable_remove.clone();
+            let menu = Menu::icon(ui, icon, "Disconnect a cable", cables)?;
+            tools.push(menu.key("disconnect"));
+        }
+        Ok(tools)
+    }
+
+    /// Which patterns a Note Grid processes and which module they hear.
+    fn note_routing(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        notes: &synth_project_v2::note_grid::NoteGrid,
+        grid: Grid<'_>,
+        status: &Signal<String>,
+        gate: &Signal<bool>,
+    ) -> Result<Vec<Element>, Error> {
+        let graph = notes.id;
+        let names = grid::Names::new(grid)?;
+        let name = |node| names.node(node).map(str::to_owned);
+        let weak = Rc::downgrade(self);
+        let message = status.clone();
+        let bindings = pert_ui::Dynamic::new(self.objects.revision(), move |cx, _| {
+            let Some(editors) = weak.upgrade() else {
+                return Label::new("").key("closed");
+            };
+            match editors.patterns(cx, graph, &message) {
+                Ok(Some(menu)) => menu,
+                Ok(None) => Label::new("No available patterns").key("none"),
+                Err(error) => Label::new(error.to_string()).key("error"),
+            }
+        });
+        let choose = |output| {
+            self.action(
+                Workspace::Notes,
+                status,
+                GridEdit::Output { graph, output },
+                None,
+            )
+        };
+        let mut outputs = vec![MenuItem::new(
+            "source",
+            "Source",
+            choose(NoteGridOutput::Source),
+        )];
+        for node in notes.nodes.iter().filter(|n| n.config.stream_output()) {
+            outputs.push(MenuItem::new(
+                format!("node-{}", node.id.as_u64()),
+                name(node.id)?,
+                choose(NoteGridOutput::Node(node.id)),
+            ));
+        }
+        let output = match notes.output {
+            NoteGridOutput::Source => "Source".to_owned(),
+            NoteGridOutput::Node(node) => name(node)?,
+        };
+        let output = Menu::new(ui, format!("Output · {output}"), outputs)?;
+        Ok(vec![
+            toolbar::explained(
+                "pattern-menu",
+                bindings,
+                "Choose the patterns whose notes pass through this grid",
+            ),
+            toolbar::explained("output", output, "Choose the module whose notes are heard"),
+            toolbar::toggle(
+                "gate",
+                gate,
+                self.icons.tools.gate.clone(),
+                "Draw gate cables instead of note cables",
+            ),
+        ])
     }
 }

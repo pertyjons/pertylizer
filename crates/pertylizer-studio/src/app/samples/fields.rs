@@ -72,7 +72,7 @@ impl Editor {
         snap: &ProjectSnapshot,
         s: &SampleAsset,
         rows: &mut Vec<Element>,
-        tools: &mut Vec<Element>,
+        tools: &mut Actions,
     ) -> Result<Element, Error> {
         let pcm = asset(snap, s)?;
         let shape = pcm.pcm_shape().ok_or("Missing PCM")?;
@@ -118,14 +118,18 @@ impl Editor {
         };
         let save = Rc::new(save);
         let enable = save.clone();
-        rows.push(self.button("apply-loop", "Apply root + loop", move |e, _| {
-            enable(e, true)
-        }));
-        rows.push(
-            self.button("disable-loop", "Apply root · no loop", move |e, _| {
-                save(e, false)
-            }),
-        );
+        rows.push(self.button(
+            "apply-loop",
+            "Apply root + loop",
+            "Save the root key and loop as this sample's defaults",
+            move |e, _| enable(e, true),
+        ));
+        rows.push(self.button(
+            "disable-loop",
+            "Apply root · no loop",
+            "Save the root key and turn the default loop off",
+            move |e, _| save(e, false),
+        ));
         rows.push(Label::new("Defaults apply to new zones.").key("hint"));
         for m in snap
             .document()
@@ -143,6 +147,7 @@ impl Editor {
             rows.push(self.select(
                 &format!("used-{}", m.id().as_u64()),
                 format!("Open {}", m.name()),
+                "Open this sample map at the zone that uses the sample",
                 Selection {
                     mapping: true,
                     map: Some(m.id()),
@@ -151,10 +156,18 @@ impl Editor {
                 },
             ));
         }
-        tools.push(self.analyze("Analyze raw", move || Ok(AnalysisSource::Raw(id))));
-        tools.push(self.button("listen", "Audition", move |e, _| {
-            e.listen(Preview::new(id, settings, settings.root_key()))
-        }));
+        tools.analyze = Some(self.analyze(
+            "Analyze sample",
+            "Open Analyze with the whole unprocessed sample",
+            move || Ok(AnalysisSource::Raw(id)),
+        ));
+        tools.controls.push(toolbar::primary(
+            "listen",
+            Icon::PlayArrow,
+            "Audition",
+            "Play the sample at its root key",
+            self.run(move |e, _| e.listen(Preview::new(id, settings, settings.root_key()))),
+        ));
         chart::wave(s, pcm)
     }
 
@@ -199,7 +212,7 @@ impl Editor {
         map: &SampleMap,
         zone: Option<SampleZone>,
         rows: &mut Vec<Element>,
-        tools: &mut Vec<Element>,
+        tools: &mut Actions,
     ) -> Result<Element, Error> {
         let state = self.selection.get();
         let id = map.id();
@@ -228,26 +241,35 @@ impl Editor {
         let chart = chart::map(map, state.zone, note.clone(), vel.clone());
         if let Some(selected) = zone {
             let key_field = note.clone();
-            tools.push(self.analyze("Analyze zone", move || {
-                Ok(AnalysisSource::Zone(id, selected.id(), key(&key_field)?))
-            }));
+            tools.analyze = Some(self.analyze(
+                "Analyze zone",
+                "Open Analyze with the selected zone at the audition key",
+                move || Ok(AnalysisSource::Zone(id, selected.id(), key(&key_field)?)),
+            ));
         }
-        tools.push(self.button("listen-map", "Audition map", move |e, s| {
-            let pitch = key(&note)?;
-            let strength = velocity(&vel)?;
-            let z = s
-                .document()
-                .data()
-                .sampling
-                .maps()
-                .iter()
-                .find(|m| m.id() == id)
-                .and_then(|m| m.select_zone(pitch, strength))
-                .ok_or("No matching zone")?;
-            e.listen(Preview::new(z.sample(), z.settings(), pitch))?;
-            e.status.set(format!("Matched zone {}", z.id().as_u64()))?;
-            Ok(())
-        }));
+        let help = "Play the zone that matches the audition key and velocity";
+        tools.controls.push(toolbar::primary(
+            "listen-map",
+            Icon::PlayArrow,
+            "Audition map",
+            help,
+            self.run(move |e, s| {
+                let pitch = key(&note)?;
+                let strength = velocity(&vel)?;
+                let z = s
+                    .document()
+                    .data()
+                    .sampling
+                    .maps()
+                    .iter()
+                    .find(|m| m.id() == id)
+                    .and_then(|m| m.select_zone(pitch, strength))
+                    .ok_or("No matching zone")?;
+                e.listen(Preview::new(z.sample(), z.settings(), pitch))?;
+                e.status.set(format!("Matched zone {}", z.id().as_u64()))?;
+                Ok(())
+            }),
+        ));
         if let Some(sample) = state.sample {
             let s = view.sample(sample)?;
             let settings = library::settings(
@@ -257,6 +279,7 @@ impl Editor {
             rows.push(self.button(
                 "append",
                 format!("Add zone · {}", s.name()),
+                "Add a zone that plays the selected sample",
                 move |e, s| e.edit(s, id, SampleMapAction::Append { sample, settings }),
             ));
         }
@@ -274,6 +297,7 @@ impl Editor {
                     z.id().as_u64(),
                     view.sample(z.sample())?.name()
                 ),
+                "Select this zone",
                 Selection {
                     zone: Some(z.id()),
                     ..state
@@ -284,6 +308,7 @@ impl Editor {
             rows.push(self.select(
                 "show-source",
                 "Open zone waveform",
+                "Show the waveform of the zone's sample",
                 Selection {
                     sample: Some(z.sample()),
                     mapping: false,
@@ -294,6 +319,7 @@ impl Editor {
                 rows.push(self.button(
                     "replace-source",
                     format!("Use {}", view.sample(sample)?.name()),
+                    "Play the selected sample in this zone instead",
                     move |e, snap| {
                         e.edit(
                             snap,
@@ -341,46 +367,63 @@ impl Editor {
         );
         let bounds = LoopFields::new(ui, rows, s.loop_region(), s.region());
         let looping = ui.signal(s.loop_region().is_some());
-        rows.push(pert_ui::InlineToggle::new(looping.clone(), "Zone loop").key("loop"));
-        rows.push(self.button("apply-zone", "Apply zone", move |e, snap| {
-            let settings = SampleZoneSettings::new(
-                KeyRange::new(key(&low)?, key(&high)?)?,
-                VelocityRange::new(velocity(&soft)?, velocity(&loud)?)?,
-                key(&root)?,
-                s.fine_tune(),
-                s.region(),
-                looping.get()?.then(|| bounds.read()).transpose()?,
-                s.gain(),
-            )?;
-            e.edit(
-                snap,
-                id,
-                SampleMapAction::SetZone {
-                    zone,
-                    sample: z.sample(),
-                    settings,
-                },
-            )
-        }));
+        rows.push(toolbar::explained(
+            "loop",
+            pert_ui::Toggle::new(looping.clone(), "Zone loop"),
+            "Loop this zone between Loop start and Loop end",
+        ));
+        rows.push(self.button(
+            "apply-zone",
+            "Apply zone",
+            "Save the zone's range, root key and loop",
+            move |e, snap| {
+                let settings = SampleZoneSettings::new(
+                    KeyRange::new(key(&low)?, key(&high)?)?,
+                    VelocityRange::new(velocity(&soft)?, velocity(&loud)?)?,
+                    key(&root)?,
+                    s.fine_tune(),
+                    s.region(),
+                    looping.get()?.then(|| bounds.read()).transpose()?,
+                    s.gain(),
+                )?;
+                e.edit(
+                    snap,
+                    id,
+                    SampleMapAction::SetZone {
+                        zone,
+                        sample: z.sample(),
+                        settings,
+                    },
+                )
+            },
+        ));
         if let Some(first) = map
             .zones()
             .first()
             .map(|z| z.id())
             .filter(|first| *first != zone)
         {
-            rows.push(self.button("first", "Move to first", move |e, s| {
-                e.edit(
-                    s,
-                    id,
-                    SampleMapAction::MoveBefore {
-                        zone,
-                        before: Some(first),
-                    },
-                )
-            }));
+            rows.push(self.button(
+                "first",
+                "Move to first",
+                "Try this zone before all others",
+                move |e, s| {
+                    e.edit(
+                        s,
+                        id,
+                        SampleMapAction::MoveBefore {
+                            zone,
+                            before: Some(first),
+                        },
+                    )
+                },
+            ));
         }
-        rows.push(self.button("remove", "Remove zone", move |e, s| {
-            e.edit(s, id, SampleMapAction::Remove { zone })
-        }));
+        rows.push(self.button(
+            "remove",
+            "Remove zone",
+            "Remove this zone. Its sample stays in the project",
+            move |e, s| e.edit(s, id, SampleMapAction::Remove { zone }),
+        ));
     }
 }

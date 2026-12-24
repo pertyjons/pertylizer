@@ -1,5 +1,6 @@
 //! Tracker display settings and tools.
 use super::*;
+use crate::components::toolbar;
 
 #[derive(Clone)]
 pub(in crate::app::roll) struct Settings {
@@ -33,6 +34,7 @@ impl Settings {
     pub fn tools(
         &self,
         ui: &impl pert_ui::StateOwner,
+        icons: &crate::icons::Icons,
         prefix: &str,
     ) -> Result<Element, RuntimeError> {
         use pert_ui::{Choice, InlineSelect, Toggle};
@@ -58,41 +60,77 @@ impl Settings {
             })
             .collect::<Result<Vec<_>, _>>()
             .map_err(pert_ui::ApplicationError::new)?;
-        let tools = Row::new([
-            Toggle::new(self.record.clone(), "Step Record").key(format!("{prefix}-step-record")),
-            InlineSelect::new(ui, self.octave.clone(), pitches)
-                .map_err(pert_ui::ApplicationError::new)?
-                .label("Base")
-                .key("octave"),
-            InlineSelect::new(ui, self.velocity.clone(), levels)
-                .map_err(pert_ui::ApplicationError::new)?
-                .label("Vel")
-                .key("velocity"),
-            InlineSelect::new(ui, self.length.clone(), ticks())
-                .map_err(pert_ui::ApplicationError::new)?
-                .label("Length")
-                .key("length"),
-            InlineSelect::new(
-                ui,
-                self.advance.clone(),
-                std::iter::once(Choice::new(TickSpan::new(0), "Stay")).chain(ticks()),
-            )
-            .map_err(pert_ui::ApplicationError::new)?
-            .label("Advance")
-            .key("advance"),
-            InlineSelect::new(
-                ui,
-                self.spacing.clone(),
-                std::iter::once(Choice::new(None, "Project"))
-                    .chain(lengths().map(|(name, n)| Choice::new(Some(TickSpan::new(n)), name))),
-            )
-            .map_err(pert_ui::ApplicationError::new)?
-            .label("Rows")
-            .key("spacing"),
-            Toggle::new(self.hex.clone(), "Hex").key(format!("{prefix}-hex")),
-            Toggle::new(self.compact.clone(), "Compact").key("compact"),
-        ])
-        .key("step-tools");
-        Ok(panels::toolbar(tools, "tracker-actions"))
+        let select =
+            |select: InlineSelect<_>, key: &str, label: &'static str, help: &'static str| {
+                toolbar::explained(key, select.label(label), help)
+            };
+        let icons = &icons.tools;
+        toolbar::Tools::default()
+            .group([
+                toolbar::toggle(
+                    &format!("{prefix}-step-record"),
+                    &self.record,
+                    icons.step_record.clone(),
+                    "Step record: played keys write notes at the cursor",
+                ),
+                toolbar::explained(
+                    "octave",
+                    InlineSelect::new(ui, self.octave.clone(), pitches)
+                        .map_err(pert_ui::ApplicationError::new)?
+                        .label("Base"),
+                    "Octave of the lowest computer key",
+                ),
+                toolbar::explained(
+                    "velocity",
+                    InlineSelect::new(ui, self.velocity.clone(), levels)
+                        .map_err(pert_ui::ApplicationError::new)?
+                        .label("Vel"),
+                    "Velocity of new notes",
+                ),
+                select(
+                    InlineSelect::new(ui, self.length.clone(), ticks())
+                        .map_err(pert_ui::ApplicationError::new)?,
+                    "length",
+                    "Length",
+                    "Length of new notes",
+                ),
+                select(
+                    InlineSelect::new(
+                        ui,
+                        self.advance.clone(),
+                        std::iter::once(Choice::new(TickSpan::new(0), "Stay")).chain(ticks()),
+                    )
+                    .map_err(pert_ui::ApplicationError::new)?,
+                    "advance",
+                    "Advance",
+                    "How far the cursor moves after each new note",
+                ),
+            ])
+            .group([
+                toolbar::explained(
+                    "spacing",
+                    InlineSelect::new(
+                        ui,
+                        self.spacing.clone(),
+                        std::iter::once(Choice::new(None, "Project")).chain(
+                            lengths().map(|(name, n)| Choice::new(Some(TickSpan::new(n)), name)),
+                        ),
+                    )
+                    .map_err(pert_ui::ApplicationError::new)?
+                    .label("Rows"),
+                    "Time between tracker rows",
+                ),
+                toolbar::explained(
+                    &format!("{prefix}-hex"),
+                    Toggle::new(self.hex.clone(), "Hex"),
+                    "Show row numbers and velocities in hexadecimal",
+                ),
+                toolbar::explained(
+                    "compact",
+                    Toggle::new(self.compact.clone(), "Compact"),
+                    "Show only notes, without velocity and length, to fit more voices",
+                ),
+            ])
+            .build(ui, "tracker-actions")
     }
 }

@@ -288,6 +288,7 @@ fn graph_links_return_to_the_binding_owner() -> TestResult {
                 .find(&tabs, &[from.workspace().destination().0])?
                 .ok_or("tab")?;
             let link = ui.find_descendant(&tab, "related-object")?.ok_or("link")?;
+            unfold(&mut ui, &link)?;
             ui.focus(&link)?;
             let mut driver = Driver::new(&mut ui);
             driver.key(KeyCode::Enter)?;
@@ -364,6 +365,7 @@ fn failed_link_keeps_forward_branch() -> TestResult {
     assert!(before.can_go_forward());
     ui.set_window_visible(false)?;
     ui.select_window(&window)?;
+    unfold(&mut ui, &link)?;
     Driver::new(&mut ui).click(&link)?;
     Driver::new(&mut ui).settle()?;
     assert!(

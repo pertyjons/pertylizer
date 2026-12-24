@@ -44,12 +44,6 @@ impl<'a> Grid<'a> {
             Self::Mod(g) => g.id,
         }
     }
-    pub fn name(self) -> &'a str {
-        match self {
-            Self::Notes(g) => &g.name,
-            Self::Mod(g) => &g.name,
-        }
-    }
     pub fn nodes(self) -> Vec<(NodeId, GridSource<'a>)> {
         match self {
             Self::Notes(g) => g

@@ -1,5 +1,6 @@
 //! Properties of an arrangement clip.
 use super::*;
+use crate::components::toolbar;
 
 pub(super) fn clip(data: &ProjectCandidate, id: PlacementId) -> Result<&PatternPlacement, Error> {
     clips(data)
@@ -100,15 +101,22 @@ impl Form {
             Property::new(
                 "source",
                 "Pattern",
-                Button::new(name.clone(), move |_| {
-                    if form.objects.select(Object::Pattern(source))?.is_none() {
-                        return form.message.set("Pattern removed".into());
-                    }
-                    form.inspector.pattern(source)
-                })
-                .key("music-source"),
+                toolbar::explained(
+                    "music-source",
+                    Button::new(name.clone(), move |_| {
+                        if form.objects.select(Object::Pattern(source))?.is_none() {
+                            return form.message.set("Pattern removed".into());
+                        }
+                        form.inspector.pattern(source)
+                    }),
+                    "Show the properties of the clip's pattern",
+                ),
             ),
-            Property::new("track", "Track", selector.key("music-track")),
+            Property::new(
+                "track",
+                "Track",
+                toolbar::explained("music-track", selector, "Track that plays the clip"),
+            ),
             self.text(
                 ui,
                 "clip-start",
@@ -144,6 +152,7 @@ impl Form {
             self.toggle(
                 ui,
                 "repeat",
+                "Start the pattern again when the clip is longer than it",
                 "Repeat",
                 p.loop_mode == LoopMode::Repeat,
                 move |s, v| {

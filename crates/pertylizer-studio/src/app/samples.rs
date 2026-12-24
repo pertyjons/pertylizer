@@ -10,6 +10,7 @@ mod library;
 mod tests;
 
 use super::{SongOwner, playback};
+use crate::components::{status, toolbar};
 use crate::document::{Error, app_error};
 pub(super) use audio::Preview;
 use pert_ui::{
@@ -46,6 +47,14 @@ pub(super) struct Editor {
     status: Signal<String>,
 }
 
+/// What the selected sample or map adds to the toolbar.
+#[derive(Default)]
+struct Actions {
+    controls: Vec<Element>,
+    /// Opens Analyze with the selection. Without one the toolbar links to the view.
+    analyze: Option<Element>,
+}
+
 impl Editor {
     pub(super) fn new(
         ui: &Runtime,
@@ -54,10 +63,10 @@ impl Editor {
         playback: Rc<playback::Controller>,
     ) -> Rc<Self> {
         Rc::new(Self {
+            browsers: browser::Browsers::new(ui, &nav.icons),
             owner,
             nav,
             playback,
-            browsers: browser::Browsers::new(ui),
             selection: Cell::default(),
             status: ui.signal(String::new()),
         })
@@ -72,15 +81,14 @@ impl Editor {
         }
         Ok(())
     }
-    fn button(
+    /// Runs an edit, then shows its result or why it was refused.
+    fn run(
         self: &Rc<Self>,
-        key: &str,
-        label: impl Into<String>,
         run: impl Fn(&Self, &ProjectSnapshot) -> Result<(), Error> + 'static,
-    ) -> Element {
+    ) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
         let weak = Rc::downgrade(self);
         let run = Rc::new(run);
-        Button::new(label.into(), move |cx: &mut EventContext| {
+        move |cx| {
             let weak = weak.clone();
             let run = run.clone();
             cx.defer(move |ui| {
@@ -104,11 +112,25 @@ impl Editor {
                 Ok(())
             })?;
             Ok(())
-        })
-        .key(key.to_owned())
+        }
     }
-    fn select(self: &Rc<Self>, key: &str, label: impl Into<String>, next: Selection) -> Element {
-        self.button(key, label, move |editor, _| {
+    fn button(
+        self: &Rc<Self>,
+        key: &str,
+        label: impl Into<String>,
+        help: &'static str,
+        run: impl Fn(&Self, &ProjectSnapshot) -> Result<(), Error> + 'static,
+    ) -> Element {
+        toolbar::explained(key, Button::new(label.into(), self.run(run)), help)
+    }
+    fn select(
+        self: &Rc<Self>,
+        key: &str,
+        label: impl Into<String>,
+        help: &'static str,
+        next: Selection,
+    ) -> Element {
+        self.button(key, label, help, move |editor, _| {
             editor.selection.set(next);
             Ok(())
         })
@@ -148,16 +170,7 @@ impl Editor {
             .copied();
         state.zone = zone.map(SampleZone::id);
         self.selection.set(state);
-        let mut tools = vec![self.button("sample-stop", "Stop", |e, _| Ok(e.playback.stop()?))];
-        tools.push(
-            Link::new(
-                "Analyze",
-                self.nav.open(super::workspace::Editor::Preview(
-                    super::preview::Workspace::Analyze,
-                )),
-            )
-            .key("open-analyze"),
-        );
+        let mut tools = Actions::default();
         let mut properties = Vec::new();
         let center = if state.mapping {
             if let Some(m) = map {
@@ -170,12 +183,37 @@ impl Editor {
         } else {
             Label::new("Import a WAV or add a test tone to begin.").key("empty-library")
         };
+        tools.controls.push(toolbar::action(
+            "sample-stop",
+            Icon::Stop,
+            "Stop",
+            "Stop the audition",
+            true,
+            self.run(|e, _| Ok(e.playback.stop()?)),
+        ));
+        let tools = toolbar::Tools::default()
+            .group([self.import_tool()])
+            .group(tools.controls)
+            .links([tools.analyze.unwrap_or_else(|| {
+                self.nav.link(super::workspace::Editor::Preview(
+                    super::preview::Workspace::Analyze,
+                ))
+            })])
+            .build(ui, "sample-tools")?;
+        let hint = status::fixed(
+            ui,
+            "Select a sample to see its waveform, or a map to edit its key and velocity zones",
+        );
         let layout = self.layout(ui, data, center, properties)?;
         Ok(RegionLayout::new()
             .fixed()
-            .top(Row::new(tools).gap(6).key("sample-tools"))
+            .top(tools)
             .center(layout)
-            .bottom(Label::new(self.status.read_only()).key("sample-status"))
+            .bottom(status::line(
+                "sample-status",
+                &self.status.read_only(),
+                &hint,
+            )?)
             .key("samples-body"))
     }
 }

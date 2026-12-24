@@ -1,5 +1,6 @@
 //! Inspector content derived from the same metadata and parameter order as the card.
 use super::spec::{ModuleSpec, ModuleType};
+use crate::components::toolbar;
 use pert_ui::{Property, PropertyGrid, prelude::*};
 
 use crate::{document::Error, song::Song, views::outline::Modules};
@@ -181,9 +182,11 @@ impl ModuleSpec<'_> {
         if items.is_empty() {
             return Ok(None);
         }
-        Ok(Some(
-            pert_ui::Menu::new(ui, "Reset parameter", items)?.key("inspector-reset-parameter"),
-        ))
+        Ok(Some(toolbar::explained(
+            "inspector-reset-parameter",
+            pert_ui::Menu::new(ui, "Reset parameter", items)?,
+            "Set a parameter back to its default",
+        )))
     }
 
     /// The adapters supply contextual metadata and navigation, never the page layout.

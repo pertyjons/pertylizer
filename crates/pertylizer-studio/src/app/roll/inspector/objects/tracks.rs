@@ -1,5 +1,6 @@
 //! Properties of an instrument track.
 use super::*;
+use crate::components::toolbar;
 
 impl Form {
     pub(in crate::app::roll::inspector) fn track(
@@ -79,8 +80,24 @@ impl Form {
                     })])
                 },
             ),
-            Property::new("instrument", "Instrument", selector.key("music-instrument")),
-            Property::new("color", "Color", picker.key("music-color")),
+            Property::new(
+                "instrument",
+                "Instrument",
+                toolbar::explained(
+                    "music-instrument",
+                    selector,
+                    "Instrument that plays the track",
+                ),
+            ),
+            Property::new(
+                "color",
+                "Color",
+                toolbar::explained(
+                    "music-color",
+                    picker.into_popover(),
+                    "Choose the track's color",
+                ),
+            ),
         ]);
         let mix = grid([
             self.text(
@@ -105,11 +122,18 @@ impl Form {
                     Ok(vec![Op::Track(TrackEdit::SetMix { track: id, mix })])
                 },
             ),
-            self.toggle(ui, "mute", "Mute", t.mix.mute, move |s, v| {
-                let mut mix = track(s.document().data(), id)?.mix.clone();
-                mix.mute = v;
-                Ok(vec![Op::Track(TrackEdit::SetMix { track: id, mix })])
-            }),
+            self.toggle(
+                ui,
+                "mute",
+                "Silence the track",
+                "Mute",
+                t.mix.mute,
+                move |s, v| {
+                    let mut mix = track(s.document().data(), id)?.mix.clone();
+                    mix.mute = v;
+                    Ok(vec![Op::Track(TrackEdit::SetMix { track: id, mix })])
+                },
+            ),
         ]);
         let mut routing = vec![
             Label::new(format!(
@@ -141,7 +165,12 @@ impl Form {
                 ("enabled", "Enabled", send.enabled),
                 ("pre", "Pre-fader", send.pre_fader),
             ] {
-                rows.push(self.toggle(ui, key, label, initial, move |s, v| {
+                let tip = if key == "enabled" {
+                    "Send the track's audio to this return"
+                } else {
+                    "Take the send before the track's volume fader"
+                };
+                rows.push(self.toggle(ui, key, tip, label, initial, move |s, v| {
                     let mut sends = track(s.document().data(), id)?.sends.clone();
                     let send = sends
                         .iter_mut()

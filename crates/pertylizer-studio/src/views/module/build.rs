@@ -9,6 +9,7 @@ use super::{
     plan::{self, Plan, Section},
     routes::{self, Choices, Scope},
 };
+use crate::components::toolbar;
 use crate::{
     components::ProgressiveKnob,
     document::{Error, app_error},
@@ -99,7 +100,11 @@ pub(in crate::views) fn panel(
             && let Some(edit) = scope.and_then(|s| s.edit.clone())
         {
             let id = group.node;
-            content.push(pert_ui::Button::new("Edit source", move |_| edit(id)).key("edit-script"));
+            content.push(toolbar::explained(
+                "edit-script",
+                pert_ui::Button::new("Edit source", move |_| edit(id)),
+                "Open this Script in the Script editor",
+            ));
         }
         let matrix = match (&spec.extension, scope) {
             (Extension::Matrix(matrix), Some(scope)) if root => {

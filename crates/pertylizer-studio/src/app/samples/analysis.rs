@@ -155,27 +155,35 @@ impl Editor {
     pub(super) fn analyze(
         self: &Rc<Self>,
         label: &str,
+        help: &'static str,
         source: impl Fn() -> Result<Source, Error> + 'static,
     ) -> Element {
         let weak = Rc::downgrade(self);
         let mut open = self.nav.open(super::super::workspace::Editor::Preview(
             super::super::preview::Workspace::Analyze,
         ));
-        Button::new(label.to_owned(), move |cx| {
-            let Some(editor) = weak.upgrade() else {
-                return Ok(());
-            };
-            let source = match source() {
-                Ok(s) => s,
-                Err(e) => return editor.status.set(e.to_string()),
-            };
-            let snapshot = editor.owner.borrow().core.snapshot();
-            if editor.playback.analyze.sample(snapshot, source)? {
-                open(cx)
-            } else {
-                editor.status.set("Capture queue busy".into())
-            }
-        })
-        .key("inspect-sample-source")
+        let icon = self.nav.icons.audio_analyze.clone();
+        toolbar::action(
+            "inspect-sample-source",
+            icon,
+            label,
+            help,
+            true,
+            move |cx| {
+                let Some(editor) = weak.upgrade() else {
+                    return Ok(());
+                };
+                let source = match source() {
+                    Ok(s) => s,
+                    Err(e) => return editor.status.set(e.to_string()),
+                };
+                let snapshot = editor.owner.borrow().core.snapshot();
+                if editor.playback.analyze.sample(snapshot, source)? {
+                    open(cx)
+                } else {
+                    editor.status.set("Capture queue busy".into())
+                }
+            },
+        )
     }
 }

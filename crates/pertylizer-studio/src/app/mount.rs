@@ -120,6 +120,7 @@ pub(super) fn mount_with_commands(
     let mut live = crate::views::module::Live::default();
     let view = crate::views::module::project_parameters(ui, &owner, &mut live)?;
     let parameters = pert_ui::Container::new(Retained::new(view, live).key("other-graphs"))
+        .padding(crate::components::panels::INSET)
         .key("parameter-host");
 
     let song = owner.borrow();
@@ -127,7 +128,8 @@ pub(super) fn mount_with_commands(
     let report = song
         .import_report
         .as_ref()
-        .map(|report| files::report_view(ui, &owner, report));
+        .map(|report| files::report_view(ui, &owner, report))
+        .transpose()?;
     let tabs = workspace::tabs(ui, &session, patch.view, parameters, report)?;
     let mut initial_status = match synth_native_render::owned_patch::jobs::inspect_arrangement(
         &snapshot,

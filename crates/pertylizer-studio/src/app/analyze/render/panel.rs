@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::Session;
+use crate::components::{panels, toolbar};
 use pert_ui::{ScrollArea, TextField, component::EventContext};
 
 fn field(
@@ -47,7 +48,8 @@ impl Editor {
         let cancel = self.jobs.cancellation.clone();
         let message = self.message.clone();
         let controller = std::rc::Rc::downgrade(&session.audition);
-        rows.push(
+        rows.push(toolbar::explained(
+            "render-note",
             Button::new("Render note", move |_| {
                 let Some(id) = instruments.resolve(selection.get()?.as_deref()) else {
                     return message.set("Select a patch instrument".into());
@@ -76,18 +78,19 @@ impl Editor {
                 }
                 cancel.replace(token);
                 message.set("Rendering…".into())
-            })
-            .key("render-note"),
-        );
+            }),
+            "Render one note of this instrument and analyze it",
+        ));
         let cancel = self.jobs.cancellation.clone();
         let message = self.message.clone();
-        rows.push(
+        rows.push(toolbar::explained(
+            "cancel-render",
             Button::new("Cancel render", move |_| {
                 cancel.cancel();
                 message.set("Render cancelled".into())
-            })
-            .key("cancel-render"),
-        );
+            }),
+            "Stop the render in progress",
+        ));
         let path = field(ui, &mut rows, "capture-path", "New WAV or JSON path", "");
         let start = field(ui, &mut rows, "listen-start", "Listen from · ms", "0");
         let end = field(
@@ -104,7 +107,8 @@ impl Editor {
             let actions = self.actions.clone();
             let notice = self.message.clone();
             let cancel = self.jobs.cancellation.clone();
-            rows.push(
+            rows.push(toolbar::explained(
+                "inspect-interval",
                 Button::new("Inspect B range", move |_| {
                     let Some(clip) = frame.get()?.0.clip.clone() else {
                         return notice.set("No B capture".into());
@@ -119,9 +123,9 @@ impl Editor {
                         }
                         Err(e) => notice.set(e.to_string()),
                     }
-                })
-                .key("inspect-interval"),
-            );
+                }),
+                "Analyze only the part of B between Listen from and Until",
+            ));
         }
         for name in ["A", "B"] {
             let frame = self.frame.clone();
@@ -138,7 +142,8 @@ impl Editor {
             let start = start.clone();
             let end = end.clone();
             let play = selected.clone();
-            rows.push(
+            rows.push(toolbar::explained(
+                &format!("listen-{name}"),
                 Button::new(format!("Play {name}"), move |_| {
                     let Some(clip) = play()? else {
                         return message.set(format!("No {name} capture"));
@@ -159,13 +164,14 @@ impl Editor {
                     } else {
                         format!("Preview unavailable · {}", player.status().get()?)
                     })
-                })
-                .key(format!("listen-{name}")),
-            );
+                }),
+                format!("Play capture {name} between Listen from and Until"),
+            ));
             let tx = self.jobs.tx.clone();
             let message = self.message.clone();
             let path = path.clone();
-            rows.push(
+            rows.push(toolbar::explained(
+                &format!("export-{name}"),
                 Button::new(format!("Export {name}"), move |_: &mut EventContext| {
                     let Some(clip) = selected()? else {
                         return message.set(format!("No {name} capture"));
@@ -174,20 +180,21 @@ impl Editor {
                         return message.set("Export queue busy".into());
                     }
                     message.set(format!("Exporting {name}…"))
-                })
-                .key(format!("export-{name}")),
-            );
+                }),
+                format!("Save capture {name} to the path above"),
+            ));
         }
         let player = std::rc::Rc::downgrade(&session.audition);
-        rows.push(
+        rows.push(toolbar::explained(
+            "stop-capture",
             Button::new("Stop", move |_| {
                 if let Some(p) = player.upgrade() {
                     p.stop()?;
                 }
                 Ok(())
-            })
-            .key("stop-capture"),
-        );
-        Ok(ScrollArea::new(Column::new(rows).gap(4).key("settings")).key("render-scroll"))
+            }),
+            "Stop playback",
+        ));
+        Ok(ScrollArea::new(panels::form(rows)).key("render-scroll"))
     }
 }

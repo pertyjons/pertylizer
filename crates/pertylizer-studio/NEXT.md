@@ -50,8 +50,7 @@ covers four cards and the resize matrix. Run the [UI review](README.md#ui-review
 for replay, geometry and visual evidence. The separate
 [parameter checks](README.md#parameter-coverage) exercise all 558 native
 fields on isolated outline rows and 557 on cards. The compact layout check covers transport
-overflow, keyboard actions and a round trip through 640 × 480 at 125%
-zoom. On 2026-12-16 Modules reopened after closing it with Mixer
+overflow and keyboard actions in windows from 900 × 600 at 125% zoom. On 2026-12-16 Modules reopened after closing it with Mixer
 active and Keyboard reopened with a working Hold toggle after closing it
 with the main window minimized (GNOME Wayland, `649352f3`). Next check
 manually adjusted panel splits when the workspace design stabilizes. Keep
@@ -135,7 +134,7 @@ D starts with the [audible patch demonstration](audition-plan.md).
 
 ## Workspace integration — 2026-12-21
 
-Studio uses the root workspace and pert-ui, extras and test-only Noto 0.3.183 at `1aa24762`. Run the checks
+Studio uses the root workspace and pert-ui, extras and test-only Noto 0.3.204 at `3620eddb`. Run the checks
 below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
 and the pinned public API before introducing any generic widget.
 

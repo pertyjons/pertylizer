@@ -30,16 +30,7 @@ impl pert_ui::component::Component for InstrumentViews {
     fn stacks_children(&self) -> bool {
         true
     }
-    fn child_stacking_priority(&self, key: &str) -> i32 {
-        i32::from(key == "patch-tools")
-    }
     fn child_visible(&self, key: &str) -> bool {
-        if key == "patch-tools" {
-            return self
-                .selected
-                .as_ref()
-                .is_some_and(|key| key.starts_with("instrument-"));
-        }
         self.selected.as_deref() == Some(key.strip_prefix("slot-").unwrap_or(key))
     }
     fn measure(
@@ -58,18 +49,7 @@ impl pert_ui::component::Component for InstrumentViews {
         size: Size,
     ) -> Result<(), RuntimeError> {
         for i in 0..cx.len() {
-            let rect = if cx.measurement().key(i)? == "patch-tools" {
-                let tools = cx.measure(i, pert_ui::component::Constraints::default())?;
-                pert_ui::Rect::new(
-                    (size.width() - tools.width() - 8.).max(0.),
-                    8.,
-                    tools.width(),
-                    tools.height(),
-                )?
-            } else {
-                pert_ui::Rect::from_size(size)
-            };
-            cx.place(i, rect)?;
+            cx.place(i, pert_ui::Rect::from_size(size))?;
         }
         Ok(())
     }

@@ -1,6 +1,7 @@
 mod clips;
 mod tracks;
 use super::*;
+use crate::components::toolbar;
 use clips::check_space;
 use synth_core_v2::{Gain, Semitones};
 use synth_project_v2::{
@@ -79,15 +80,16 @@ impl Form {
                 |t| t.metadata.name.clone(),
             );
             let form = self.clone();
-            rows.push(
+            rows.push(toolbar::explained(
+                &format!("placement-{}", pid.as_u64()),
                 Button::new(format!("{name} · tick {}", p.start.as_u64()), move |_| {
                     if form.objects.select(Object::Placement(pid))?.is_none() {
                         return form.message.set("Clip removed".into());
                     }
                     form.inspector.clip(pid)
-                })
-                .key(format!("placement-{}", pid.as_u64())),
-            );
+                }),
+                "Select this clip and show its properties",
+            ));
         }
         if rows.is_empty() {
             rows.push(Label::new("Unused pattern").key("unused"));
@@ -169,13 +171,14 @@ impl Form {
             let n = by_id.get(note).ok_or("Missing ordered note")?;
             let inspector = self.inspector.clone();
             let key = *note;
-            notes.push(
+            notes.push(toolbar::explained(
+                &format!("inspect-note-{}", note.as_u64()),
                 Button::new(
                     format!("{} · tick {}", note_name(n.pitch), n.start.as_u64()),
                     move |_| inspector.notes(id, &BTreeSet::from([key])),
-                )
-                .key(format!("inspect-note-{}", note.as_u64())),
-            );
+                ),
+                "Select this note and show its properties",
+            ));
         }
         if notes.is_empty() {
             notes.push(Label::new("No notes").key("empty"));

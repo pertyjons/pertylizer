@@ -1,5 +1,6 @@
 //! Runtime-local glyphs from Pertylizer Font 1.428.
 //! Codepoints follow assets/icons/codepoints.json in the font repository.
+mod tools;
 use pert_ui::{FontData, Icon, IconGlyph, Runtime, RuntimeError};
 use std::rc::Rc;
 use synth_project_v2::authoring::presentation::Category;
@@ -8,6 +9,7 @@ use synth_project_v2::authoring::presentation::Category;
 const FONT_FAMILY: char = '\u{E190}';
 
 pub(crate) struct Icons {
+    pub(crate) tools: tools::ToolIcons,
     pub(crate) zoom_actual_size: IconGlyph,
     pub(crate) theme_light: IconGlyph,
     pub(crate) theme_dark: IconGlyph,
@@ -25,8 +27,6 @@ pub(crate) struct Icons {
     pub(crate) metronome: IconGlyph,
     pub(crate) time_signature: IconGlyph,
     pub(crate) timeline_marker: IconGlyph,
-    pub(crate) mute: IconGlyph,
-    pub(crate) solo: IconGlyph,
     pub(crate) master_track: IconGlyph,
     pub(crate) home: IconGlyph,
     pub(crate) patch_cable: IconGlyph,
@@ -109,6 +109,7 @@ impl Icons {
         )))?;
         let glyph = |code| fonts.icon_glyph(face.clone(), code);
         let icons = Rc::new(Self {
+            tools: tools::ToolIcons::register(glyph)?,
             modules: MODULES
                 .iter()
                 .map(|&(name, code)| Ok((name, glyph(code)?)))
@@ -129,8 +130,6 @@ impl Icons {
             metronome: glyph('\u{E060}')?,
             time_signature: glyph('\u{E18F}')?,
             timeline_marker: glyph('\u{E06F}')?,
-            mute: glyph('\u{E047}')?,
-            solo: glyph('\u{E046}')?,
             master_track: glyph('\u{E04B}')?,
             home: glyph('\u{E0C2}')?,
             patch_cable: glyph('\u{E134}')?,

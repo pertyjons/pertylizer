@@ -1,12 +1,41 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras and test-only Noto Sans at Git commit `1aa24762`
-(0.3.183). The commit matters because two source trees can report the same
+Studio targets the facade, extras and test-only Noto Sans at Git commit `3620eddb`
+(0.3.204). The commit matters because two source trees can report the same
 version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
 The Linux [read-only MCP host](README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
+
+## Upgrade from 1aa24762 to 3620eddb · 2026-12-24
+
+| pert-ui addition | Use in Studio |
+|---|---|
+| `PickItem::icon` | Add module shows the same icon as the context menu and the card. |
+| `InlineReadout::leading_icon` | [`toolbar::readout`](src/components/toolbar.rs) draws tempo, meter, position and the steppers. The separate icon label is gone. The help text is also the accessible name. |
+| `Runtime::set_command_icon` | [Commands](src/app/shell/commands.rs) for undo, redo, search and the views have icons in the palette, menus and buttons. |
+| `NavigationHistory::visit_with_icon` | History shows the icon of each visited view. |
+| `InlineToggle::icon`, `glyph` | Switches in the toolbars, and M and S in Mixer, stay lit while they are on. |
+
+`DocumentCompletion::icon`, `Property::leading_icon` and `Toast::leading_icon`
+have no use yet. The Script editor is being changed separately.
+
+Each editor builds its toolbar with [`Tools`](src/components/toolbar.rs) and its
+message line with [`status::line`](src/components/status.rs). A control without
+built-in help goes through `toolbar::explained`. The test
+`every_control_explains_itself` opens each view and each of its panels, and fails
+for a visible control without help. `every_inspector_page_explains_its_controls`
+does the same for each inspector page of a module, instrument, pattern, note,
+clip and track.
+`view_sheet` writes pictures of all views in both themes to `STUDIO_VIEWS`.
+
+A VirtualList keeps its first source when it is described again under the same
+key. Samples now updates one `ListSource` signal per list, which
+`an_imported_sample_is_listed_with_its_map` checks.
+
+Studio is designed for windows from 900 × 600. The layout checks and
+references cover 900 × 600, 1280 × 820 and 1920 × 1080 at 100% and 125% zoom.
 
 ## Upgrade from 8e03fd1c to 1aa24762 · 2026-12-22
 
@@ -62,7 +91,7 @@ editors reuse that handle. Keep all three direct dependencies at one revision.
 | Studio workflow | Check and outcome |
 |---|---|
 | Patterns and Arrangement | `browser_emphasis_keeps_long_names_and_usage_in_place` switches rows at 100% and 125%. Selected labels use bold Noto. Names truncate inside unchanged row and usage bounds. |
-| Compact tool stripe | `scrolled_instruments_button_stays_under_pointer_until_release` opens and closes Instruments at 640 × 480 and 125%. The visible button stays in place through pointer press. Keep keyboard coverage in `narrow_browser_keeps_names_and_keyboard_activation`. |
+| Compact tool stripe | `scrolled_instruments_button_stays_under_pointer_until_release` opens and closes Instruments at 900 × 600 and 125%. The visible button stays in place through pointer press. Keep keyboard coverage in `narrow_browser_keeps_names_and_keyboard_activation`. |
 | Module browser | `on_row_press` handles repeated selection. The selection callback handles new selections, including keyboard movement. Enter activates the current module. See the [navigation check](#module-navigation--2026-12-18). |
 | Inspector numbers | InlineDecimal and InlineInteger use `on_range_request` with native validation. The temporary replacement includes the full current range. After the response the binding restores the base range extended only for the actual value. `inspector_cutoff_accepts_native_values_outside_dial_travel` checks cancellation, 10 Hz, rejection of −1, 50 kHz, the card and undo. Retain the card's exact editor for its compact formatting and custom stepper. |
 | Nested panels | Removing ScrollArea and EditorSpace still produces `EscapesParent` for `clear-color` in `resized_workspace`. Keep both until the compact color row fits without them. |
@@ -320,7 +349,7 @@ Check `dragged_modules_are_saved_undone_and_reopened_in_place`.
 - The stock tool layout can leave only 64 logical pixels for nested tabs.
   Studio wraps the tabs in a ScrollArea. EditorSpace reports a minimum of
   one tab row and seven control rows, then fills the allocated space. Check
-  both browsers at 640 × 480 with 125% zoom in `resized_workspace`.
+  both browsers at 900 × 600 with 125% zoom.
 - `replace_root` preserves focus on invalid candidates. Its transaction
   covers widgets only. Studio retains the staged mount because a native
   close intent can still fail after widget validation. See

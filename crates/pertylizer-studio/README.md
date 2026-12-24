@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `1aa24762`.
+pert-ui revision `3620eddb`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -123,18 +123,20 @@ For an intended change, inspect both themes at original size, explain
 the change in review, copy only the affected PNGs into `visual/` and
 rerun the check. The checker never updates references. Matching images
 can preserve known defects. The current window references include
-joined tabs, a flexible patch heading and a bottom tool stripe above the
+joined tabs, the patch toolbar and a bottom tool stripe above the
 status and zoom controls. Card and window references use Pertylizer Font
 1.428 and the current pert-ui control spacing.
 
-At 640 × 480 and 125% zoom, use the transport overflow for navigation,
-meter, position and audio. Action feedback shares the heading with the instrument.
-The heading shows the active instrument. Hover for the project name and
-patch shortcuts, or hover over feedback for the full message. The sidebar
-button above the left stripe hides Instruments and Modules together when
+Every editor tab except Start and Project parameters has its own toolbar.
+The selected object comes first, then edits and display switches, with links
+to related views at the far end. Hover over any control to see what it does.
+Controls that do not fit move to **…**. The line below the editor shows the
+latest message, or what you can do in the view.
+
+In Patch Editor the toolbar shows the active instrument. The sidebar
+button before the name hides Instruments and Modules together when
 both are docked there in their default groups. Otherwise it restores both
-to the left. Scroll the editor to reach the module list. Add module and
-Connections stay on the right. The reset icon opens a parameter picker
+to the left. The reset icon opens a parameter picker
 when a module is selected.
 
 **Modules** lists one row per module, followed by the channel inserts in
@@ -314,7 +316,7 @@ In **Render**, select the MIDI key, velocity, hold and tail for the current patc
 **Render note** replaces B on success. Use **Pin A** before changing the patch.
 Play either capture over the same millisecond interval. Export writes the full
 capture to a new float WAV or JSON metrics file. **Live** resumes monitoring.
-**Analyze raw** in Samples reads up to 20 seconds of original PCM, before crop,
+**Analyze sample** in Samples reads up to 20 seconds of original PCM, before crop,
 gain or looping. **Analyze zone** follows the selected zone and audition key
 even when another zone would win a map lookup. Crossfaded loops require sampler
 playback. **Samples** in Analyze returns to the source by ID.
@@ -332,8 +334,8 @@ The [Analyze plan](../../plans/studio-analyze.md) tracks remaining sources and t
 
 Open **Samples**. The two left panels work like the Patch Editor browsers.
 Choose a sample to open **Waveform** or a map to open **Sample Map Editor**.
-Switch between them with the center tabs. Click **+** in the Samples panel
-to open **Import** and enter a local WAV file path. **Import WAV**
+Switch between them with the center tabs. Click **Import** in the toolbar
+to open the panel and enter a local WAV file path. **Import WAV**
 accepts 16-bit or 24-bit PCM and 32-bit float WAV files up to 16 MiB. Each
 import creates a project sample and a separate one-zone map. **Add test tone**
 creates a one-second A4 without a file. Neither action changes the instrument.
@@ -575,8 +577,8 @@ exercise with a free first beat. Click the first row and enter a chord.
 The answer on beat two includes a note seven ticks after its displayed row.
 
 In **Patterns**, create or select a pattern. In **Arrangement**, select a
-pattern clip and open the bottom Piano Roll. Toggle **Tracker** in either
-editor. The notes, selection, Inspector, undo history and playback stay in
+pattern clip and open the bottom Piano Roll. Choose **Piano Roll** or **Tracker**
+in the toolbar of either editor. The notes, selection, Inspector, undo history and playback stay in
 that editor. Edits to a linked source affect all its placements.
 
 1. Click a pitch cell. Play Z S X D C V G B H N J M for the chromatic octave
@@ -794,7 +796,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui,
-pert-ui-extras and pert-ui-noto 0.3.183 at Git revision `1aa24762`.
+pert-ui-extras and pert-ui-noto 0.3.204 at Git revision `3620eddb`.
 A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
 Studio starts with system fonts unless the user has chosen others.
 Headless `--capture` uses system defaults and ignores user preferences.

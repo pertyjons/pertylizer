@@ -122,6 +122,7 @@ impl PartialEq for Frame {
 }
 
 pub(super) struct Editor {
+    panels: pert_ui::ToolWindowController,
     modes: std::cell::RefCell<std::collections::BTreeMap<ObservationTarget, Signal<bool>>>,
     arming: Arming,
     detail: detail::Inspector,
@@ -203,6 +204,7 @@ impl Editor {
             .map_err(pert_ui::ApplicationError::new)?;
         Ok((
             Self {
+                panels: pert_ui::ToolWindowController::new(),
                 arming: input.arming.clone(),
                 modes: Default::default(),
                 detail,

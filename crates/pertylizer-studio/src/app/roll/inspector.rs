@@ -5,6 +5,7 @@ mod objects;
 mod references;
 
 use super::*;
+use crate::components::toolbar;
 use crate::{
     components::panels::inspector::{Mode, mode_menu, page, titled, window},
     document::Error,
@@ -161,7 +162,9 @@ impl Inspector {
         let message = message.clone();
         let body = Dynamic::new(source, move |cx, state| {
             let Some((target, revision)) = state else {
-                return Label::new("Select a pattern, note, clip or track.").key("empty");
+                return crate::components::panels::inspector::empty(
+                    "Select a pattern, note, clip or track.",
+                );
             };
             let snapshot = owner.borrow().core.snapshot();
             let form = Form {
@@ -179,7 +182,11 @@ impl Inspector {
             };
             result.unwrap_or_else(|e| Label::new(e.to_string()).key("unavailable"))
         });
-        Ok(window(body.key("music-inspector"), actions))
+        Ok(window(
+            &session.nav.icons,
+            body.key("music-inspector"),
+            actions,
+        ))
     }
 }
 
@@ -244,6 +251,7 @@ impl Form {
         &self,
         ui: &impl StateOwner,
         key: &'static str,
+        tip: &'static str,
         label: &'static str,
         initial: bool,
         edit: impl Fn(&ProjectSnapshot, bool) -> Edits + 'static,
@@ -256,7 +264,11 @@ impl Form {
             }
             Ok(())
         });
-        Property::new(key, label, control.key(format!("music-{key}")))
+        Property::new(
+            key,
+            label,
+            toolbar::explained(&format!("music-{key}"), control, tip),
+        )
     }
 }
 

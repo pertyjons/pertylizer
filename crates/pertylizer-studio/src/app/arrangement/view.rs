@@ -2,6 +2,7 @@
 mod source;
 mod tools;
 use super::*;
+use crate::components::status;
 
 /// What the tools and the timeline both change.
 struct Shared {
@@ -23,10 +24,9 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         patterns: ui.signal(false),
     };
     let grid = IntervalGrid::default();
-    let header = tools::header(session, &shared, grid.observer())?;
     let source = session.nav.objects.pattern()?;
     let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
-    let controls = source::controls(session, &shared, &source, &inspector)?;
+    let header = tools::header(ui, session, &shared, grid.observer(), &source, &inspector)?;
     let timeline = timeline(ui, session, &shared, grid, &source, &inspector)?;
     let message = shared.message;
     let controller = &inspector.controller;
@@ -63,18 +63,27 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         .extent(Length::new(266.)?)
         .movable(false),
     );
-    Ok(roll::panels::viewport(
-        RegionLayout::new()
-            .fixed()
-            .top(Column::new([header, controls]).key("timeline-header"))
-            .center(panels.key("arrangement-panels"))
-            .bottom(Label::new(message.read_only()).key("placement-status"))
-            .key("arrange"),
-        editor,
-        "arrangement-viewport",
-        inspector.details_open(ui)?,
-        inspector.transform.clone(),
-    ))
+    let hint = status::fixed(
+        ui,
+        "Click an empty bar to place the source pattern · Drag clips to move · Drag edges to resize · Ctrl+wheel to zoom",
+    );
+    // The toolbar and the status line stay in place while the panels scroll.
+    Ok(RegionLayout::new()
+        .fixed()
+        .top(header)
+        .center(roll::panels::viewport(
+            panels.key("arrangement-panels"),
+            editor,
+            "arrangement-viewport",
+            inspector.details_open(ui)?,
+            inspector.transform.clone(),
+        ))
+        .bottom(status::line(
+            "placement-status",
+            &message.read_only(),
+            &hint,
+        )?)
+        .key("arrange"))
 }
 
 fn timeline(

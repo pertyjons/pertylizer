@@ -1,5 +1,6 @@
 //! Glide rows and pitch checks.
 use super::*;
+use crate::components::toolbar;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GlideMode {
@@ -162,8 +163,13 @@ impl Form {
             "Glide"
         };
         let glide_ids = ids.clone();
-        rows.push(
-            self.toggle(ui, "glide", glide_label, all_glide, move |s, enabled| {
+        rows.push(self.toggle(
+            ui,
+            "glide",
+            "Slide into the note from another pitch",
+            glide_label,
+            all_glide,
+            move |s, enabled| {
                 articulation_edits(s, pattern, &glide_ids, |draft| {
                     if enabled {
                         if draft.glide.is_none() {
@@ -174,8 +180,8 @@ impl Form {
                     }
                     Ok(())
                 })
-            }),
-        );
+            },
+        ));
 
         if !any_glide {
             return Ok(());
@@ -221,7 +227,11 @@ impl Form {
         rows.push(Property::new(
             "glide-mode",
             "Glide mode",
-            mode_select.key("music-glide-mode"),
+            toolbar::explained(
+                "music-glide-mode",
+                mode_select,
+                "Give the start as an interval or as a fixed pitch",
+            ),
         ));
 
         let source_initial = common(notes, |n| {
@@ -322,7 +332,7 @@ impl Form {
         rows.push(Property::new(
             "curve",
             "Interpolation",
-            curve_select.key("music-curve"),
+            toolbar::explained("music-curve", curve_select, "Shape of the glide"),
         ));
         Ok(())
     }

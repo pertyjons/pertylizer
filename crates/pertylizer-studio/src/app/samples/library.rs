@@ -15,10 +15,18 @@ impl Editor {
         vec![
             Label::new("WAV file path").key("path-label"),
             TextField::new(path.clone()).key("wav-path"),
-            self.button("import-wav", "Import WAV", move |e, _| {
-                e.import(wav(std::path::Path::new(&path.get()?))?)
-            }),
-            self.button("add-tone", "Add test tone", |e, _| e.import(tone()?)),
+            self.button(
+                "import-wav",
+                "Import WAV",
+                "Add the WAV file at this path, with a sample map",
+                move |e, _| e.import(wav(std::path::Path::new(&path.get()?))?),
+            ),
+            self.button(
+                "add-tone",
+                "Add test tone",
+                "Add a one-second 440 Hz tone, with a sample map",
+                |e, _| e.import(tone()?),
+            ),
         ]
     }
     fn import(&self, op: ProjectOperation) -> Result<(), Error> {

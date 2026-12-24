@@ -1,6 +1,7 @@
 //! A workspace-local visual draft. Only Apply writes to the source pattern.
 mod math;
 use super::*;
+use crate::components::toolbar;
 use crate::document::Error;
 use math::{Settings, Tool};
 use pert_ui::{
@@ -160,7 +161,11 @@ impl Transform {
         });
         let content = Column::new([
             Label::new(summary).key("transform-selection"),
-            selector.key("transform-tool"),
+            toolbar::explained(
+                "transform-tool",
+                selector,
+                "How to change the selected notes",
+            ),
             form.key("transform-fields"),
             Label::new(self.status.read_only()).key("transform-status"),
         ])
@@ -174,7 +179,14 @@ impl Transform {
                 "transform-panel",
                 Panel {
                     transform: self.clone(),
-                    child: Some(ScrollArea::new(content).key("transform-scroll")),
+                    child: Some(
+                        ScrollArea::new(
+                            pert_ui::Container::new(content)
+                                .padding(crate::components::panels::INSET)
+                                .key("inset"),
+                        )
+                        .key("transform-scroll"),
+                    ),
                 },
             ),
         )
@@ -200,7 +212,11 @@ impl Transform {
                 .map(|d| Choice::new(TickSpan::new(phrase::BAR.as_u64() / d), format!("1/{d}")));
             let control =
                 Select::new(ui, grid.clone(), choices)?.on_change(move |_, _| state.cancel());
-            rows.push(Property::new("grid", "Grid", control.key("transform-grid")));
+            rows.push(Property::new(
+                "grid",
+                "Grid",
+                toolbar::explained("transform-grid", control, "Step that notes move towards"),
+            ));
         }
         let mut fields = Vec::new();
         for (index, &(label, min, max, initial)) in tool.fields().iter().enumerate() {
@@ -266,9 +282,13 @@ impl Transform {
         let cancel = Button::new("Cancel", move |_| state.cancel()).enabled(active);
         body.push(
             Row::new([
-                preview.key("transform-preview"),
-                apply.key("transform-apply"),
-                cancel.key("transform-cancel"),
+                toolbar::explained(
+                    "transform-preview",
+                    preview,
+                    "Show the result in the editor without changing the pattern",
+                ),
+                toolbar::explained("transform-apply", apply, "Change the pattern as previewed"),
+                toolbar::explained("transform-cancel", cancel, "Remove the preview"),
             ])
             .gap(6)
             .key("actions"),

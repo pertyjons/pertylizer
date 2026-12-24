@@ -4,6 +4,7 @@
 //! Nothing is written until Apply. A reference with no binding is marked, and
 //! a name match is offered as a proposal the user confirms.
 mod references;
+use crate::components::toolbar;
 use references::{Offer, Reference, Use, describe, offered, offers, references, summary};
 mod completion;
 
@@ -100,11 +101,19 @@ pub(crate) fn editor(
     });
     let apply = {
         let (draft, bindings, apply) = (draft.clone(), bindings.clone(), actions.apply.clone());
-        Button::new("Apply", move |cx| apply(cx, draft.get()?, bindings.get()?)).key("apply")
+        toolbar::explained(
+            "apply",
+            Button::new("Apply", move |cx| apply(cx, draft.get()?, bindings.get()?)),
+            "Save the source and bindings to the project",
+        )
     };
     let revert = {
         let revert = actions.revert.clone();
-        Button::new("Revert", move |cx| revert(cx)).key("revert")
+        toolbar::explained(
+            "revert",
+            Button::new("Revert", move |cx| revert(cx)),
+            "Discard the changes and read the project's Script again",
+        )
     };
     Ok(Column::new([
         Label::new(heading).style(TextStyle::Caption).key("heading"),

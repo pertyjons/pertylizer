@@ -79,7 +79,9 @@ pub(super) fn panel(
     let weak = Rc::downgrade(palette);
     let body = Dynamic::new(source, move |cx, state| {
         let Some((target, _, routing)) = state else {
-            return Label::new("Select an instrument or a module.").key("inspect-empty");
+            return crate::components::panels::inspector::empty(
+                "Select an instrument or a module.",
+            );
         };
         let Some(palette) = weak.upgrade() else {
             return Label::new("Document closed").key("inspect-closed");
@@ -90,7 +92,7 @@ pub(super) fn panel(
         }
         .unwrap_or_else(|error| Label::new(error.to_string()).key("inspect-error"))
     });
-    let window = window(body.key("inspector-body"), actions);
+    let window = window(&palette.icons, body.key("inspector-body"), actions);
     Ok((window, follow))
 }
 

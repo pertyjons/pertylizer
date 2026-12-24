@@ -10,7 +10,7 @@ fn tracker_step_chord_and_roll_share_one_undo() -> TestResult {
         return Err("pattern".into());
     };
     let before = lab.snapshot();
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     lab.click("note-editor-step-record")?;
     let node = lab
         .ui
@@ -42,7 +42,7 @@ fn tracker_step_chord_and_roll_share_one_undo() -> TestResult {
             .iter()
             .all(|(_, n)| n.start.as_u64() == 0 && n.length == STEP)
     );
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Piano Roll")?;
     assert_eq!(after.revision(), lab.revision());
     lab.history(pert_ui::KeyChord::primary('z'))?;
     // Undo restores musical state but never reuses allocated note identities.
@@ -89,7 +89,7 @@ fn tracker_off_grid_velocity_and_view_switch_preserve_native_fields() -> TestRes
         let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
         open(&mut lab, view, key)?;
         let before = lab.snapshot();
-        lab.click(&format!("{key}-tracker"))?;
+        lab.edit_as(key, "Tracker")?;
         let node = lab.ui.find_descendant(&lab.root, key)?.ok_or("tracker")?;
         let r = lab.ui.bounds(&node)?.ok_or("bounds")?;
         Driver::new(&mut lab.ui).click_at(Point::new(r.x() + 132., r.y() + 34.)?)?;
@@ -110,7 +110,7 @@ fn tracker_off_grid_velocity_and_view_switch_preserve_native_fields() -> TestRes
             expected == edited.document().candidate(),
             "velocity in {key}"
         );
-        lab.click(&format!("{key}-tracker"))?;
+        lab.edit_as(key, "Piano Roll")?;
         lab.history(pert_ui::KeyChord::primary('z'))?;
         assert_eq!(before.document(), lab.snapshot().document());
     }
@@ -126,7 +126,7 @@ fn tracker_play_cancel_repeat_and_step_advance() -> TestResult {
         return Err("pattern".into());
     };
     let before = lab.revision();
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     let node = lab
         .ui
         .find_descendant(&lab.root, "note-editor")?
@@ -172,7 +172,7 @@ fn tracker_loop_accepts_explicit_voice_moves_only() -> TestResult {
     let rev = lab.revision();
     lab.click("loop-bar")?;
     lab.wait("Rendering Pattern")?;
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     lab.click("note-editor-follow")?;
     let node = lab
         .ui
@@ -191,7 +191,7 @@ fn tracker_loop_accepts_explicit_voice_moves_only() -> TestResult {
     Driver::new(&mut lab.ui).key(KeyCode::Minus)?;
     Driver::new(&mut lab.ui).settle()?;
     assert_ne!(rev, lab.revision());
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Piano Roll")?;
     assert!(lab.session.audition.looping());
     lab.click("stop-bar")?;
     Ok(())
@@ -204,7 +204,7 @@ fn tracker_lane_hints_and_velocity_share_the_selected_identity() -> TestResult {
     let before = lab.snapshot();
     let pattern = lab.session.nav.objects.pattern()?.get()?.ok_or("pattern")?;
     let (id, original) = Bar::grid(&before, pattern)?.notes[0];
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     let node = lab
         .ui
         .find_descendant(&lab.root, "note-editor")?
@@ -226,7 +226,7 @@ fn tracker_lane_hints_and_velocity_share_the_selected_identity() -> TestResult {
     Driver::new(&mut lab.ui).settle()?;
     let changed = Bar::grid(&lab.snapshot(), pattern)?;
     assert_ne!(changed.note(id)?.velocity, original.velocity);
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Piano Roll")?;
     lab.history(pert_ui::KeyChord::primary('z'))?;
     assert_eq!(assigned.document(), lab.snapshot().document());
     lab.history(pert_ui::KeyChord::primary('z'))?;
@@ -285,7 +285,7 @@ fn tracker_colliding_starts_and_overhangs_remain_individually_editable() -> Test
     open(&mut lab, Workspace::Patterns, "note-editor")?;
     let before = lab.snapshot();
     assert!(Bar::read(&before, id).is_err());
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     let node = lab
         .ui
         .find_descendant(&lab.root, "note-editor")?
@@ -331,7 +331,7 @@ fn tracker_numeric_entry_keeps_the_other_fields_and_switches_base() -> TestResul
     let pattern = lab.session.nav.objects.pattern()?.get()?.ok_or("pattern")?;
     let before = lab.snapshot();
     let (id, original) = Bar::grid(&before, pattern)?.notes[0];
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     lab.click("note-editor-step-record")?;
     let node = lab
         .ui
@@ -382,7 +382,7 @@ fn tracker_map_and_scrollbar_move_the_viewport_without_editing() -> TestResult {
     let mut lab = Lab::mount(Song::phrase_lab().map_err(app_error)?)?;
     open(&mut lab, Workspace::Patterns, "note-editor")?;
     lab.click("new-bar")?;
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     lab.click("note-editor-step-record")?;
     let pattern = lab.session.nav.objects.pattern()?.get()?.ok_or("pattern")?;
     let node = lab
@@ -435,7 +435,7 @@ fn tracker_margin_and_rapid_edits_keep_focus() -> TestResult {
     open(&mut lab, Workspace::Patterns, "note-editor")?;
     let pattern = lab.session.nav.objects.pattern()?.get()?.ok_or("pattern")?;
     let (id, original) = Bar::grid(&lab.snapshot(), pattern)?.notes[0];
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     let node = lab
         .ui
         .find_descendant(&lab.root, "note-editor")?
@@ -467,7 +467,7 @@ fn tracker_multi_selection_keeps_the_edited_note_focused() -> TestResult {
     let pattern = lab.session.nav.objects.pattern()?.get()?.ok_or("pattern")?;
     let before = Bar::grid(&lab.snapshot(), pattern)?;
     let (id, original) = before.notes[1];
-    lab.click("note-editor-tracker")?;
+    lab.edit_as("note-editor", "Tracker")?;
     let node = lab
         .ui
         .find_descendant(&lab.root, "note-editor")?
@@ -503,7 +503,7 @@ fn tracker_range_velocity_is_one_history_step_in_both_editors() -> TestResult {
     ] {
         let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
         open(&mut lab, view, key)?;
-        lab.click(&format!("{key}-tracker"))?;
+        lab.edit_as(key, "Tracker")?;
         let node = lab.ui.find_descendant(&lab.root, key)?.ok_or("tracker")?;
         lab.ui.focus(&node)?;
         let before = lab.snapshot();

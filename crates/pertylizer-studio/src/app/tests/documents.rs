@@ -61,20 +61,19 @@ fn preview_links_keep_global_tools_and_return_to_the_pattern() -> TestResult {
     };
     assert!(visible(&ui, "embedded-roll") && visible(&ui, "timeline"));
     let mut current = "arrangement";
-    for next in [
-        "piano-roll",
-        "note-grid",
-        "piano-roll",
-        "mod-grid",
-        "mixer",
-        "analyze",
-        "samples",
-        "analyze",
+    for (next, link) in [
+        ("piano-roll", "related-object"),
+        ("note-grid", "related-object"),
+        ("piano-roll", "related-object"),
+        ("mod-grid", "open-mod-grid"),
+        ("mixer", "related-object"),
+        ("analyze", "open-analyze"),
+        ("samples", "open-samples"),
+        ("analyze", "open-analyze"),
     ] {
         let tab = ui.find(&tabs, &[current])?.ok_or("source")?;
-        let button = ui
-            .find_descendant(&tab, &format!("open-{next}"))?
-            .ok_or("destination")?;
+        let button = ui.find_descendant(&tab, link)?.ok_or("destination")?;
+        unfold(&mut ui, &button)?;
         Driver::new(&mut ui).click(&button)?;
         Driver::new(&mut ui).settle()?;
         assert!(visible(&ui, next), "{next}");

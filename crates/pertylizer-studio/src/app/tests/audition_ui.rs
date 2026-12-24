@@ -57,8 +57,26 @@ impl Lab {
     }
     fn click(&mut self, key: &str) -> TestResult {
         let button = self.ui.find_descendant(&self.root, key)?.ok_or("control")?;
+        unfold(&mut self.ui, &button)?;
         Driver::new(&mut self.ui).click(&button)?;
         Driver::new(&mut self.ui).settle()?;
+        Ok(())
+    }
+    /// Chooses Piano Roll or Tracker in an editor's toolbar.
+    fn edit_as(&mut self, editor: &str, name: &str) -> TestResult {
+        let key = format!("{editor}-editors");
+        let choice = self
+            .ui
+            .find_descendant(&self.root, &key)?
+            .ok_or("editors")?;
+        let mut driver = Driver::new(&mut self.ui);
+        let items = driver.semantics(&choice)?.items;
+        let segment = items
+            .into_iter()
+            .find(|item| item.name.as_deref() == Some(name));
+        let [x, y, w, h] = segment.and_then(|item| item.bounds).ok_or("segment")?;
+        driver.click_at(pert_ui::Rect::new(x, y, w, h)?.center())?;
+        driver.settle()?;
         Ok(())
     }
     fn press(&mut self) -> TestResult {

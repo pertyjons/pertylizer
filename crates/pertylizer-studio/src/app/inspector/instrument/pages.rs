@@ -1,5 +1,6 @@
 //! The property pages of an instrument.
 use super::*;
+use crate::components::toolbar;
 
 impl Settings {
     pub(in crate::app::inspector) fn element(
@@ -39,10 +40,17 @@ impl Settings {
             .name("Instrument color")
             .on_change(move |_, value| color.save(value));
         let color = Row::new([
-            picker.into_popover().key("color-picker"),
-            Button::new("No color", move |_| clear.save(true))
-                .enabled(instance.color.is_some())
-                .key("clear-color"),
+            toolbar::explained(
+                "color-picker",
+                picker.into_popover(),
+                "Choose the instrument's color",
+            ),
+            toolbar::explained(
+                "clear-color",
+                Button::new("No color", move |_| clear.save(true))
+                    .enabled(instance.color.is_some()),
+                "Remove the instrument's own color",
+            ),
         ])
         .gap(6);
         let patch = PropertyGrid::new([
@@ -64,6 +72,7 @@ impl Settings {
                     ui,
                     "category",
                     "Category",
+                    "Group that lists the instrument in the browsers",
                     &self.identity.category,
                     categories(),
                 )?,
@@ -102,6 +111,7 @@ impl Settings {
             ui,
             "stealing",
             "Voice stealing",
+            "Which note stops when all voices are in use",
             &self.voices.stealing,
             strategies,
         )?;
@@ -116,6 +126,7 @@ impl Settings {
                 ui,
                 "allocation",
                 "Allocation",
+                "How notes share the instrument's voices",
                 &self.voices.allocation,
                 modes,
             )?,
@@ -138,13 +149,17 @@ impl Settings {
             rows.push(self.percent("spread", "Unison spread", &self.voices.spread)?);
         }
         rows.push(
-            switch("own-glide", "Own glide", &self.voices.own_glide).help(
-                if performance.glide_override.is_some() {
-                    "Replaces the project's glide."
-                } else {
-                    "Follows the project's glide."
-                },
-            ),
+            switch(
+                "own-glide",
+                "Own glide",
+                "Use a glide time of its own instead of the project's",
+                &self.voices.own_glide,
+            )
+            .help(if performance.glide_override.is_some() {
+                "Replaces the project's glide."
+            } else {
+                "Follows the project's glide."
+            }),
         );
         if performance.glide_override.is_some() {
             rows.push(Property::new(
@@ -178,7 +193,14 @@ impl Settings {
             let tuning = TuningSelection::Definition { tuning: t.id() };
             (tuning, t.name().to_owned())
         }));
-        let mut tuning = choice(ui, "tuning", "Tuning", &self.playing.tuning, tunings)?;
+        let mut tuning = choice(
+            ui,
+            "tuning",
+            "Tuning",
+            "Tuning that the instrument's keys play",
+            &self.playing.tuning,
+            tunings,
+        )?;
         if let (TuningSelection::ProjectDefault {}, Some(standard)) =
             (self.playing.tuning.value.get()?, standard)
         {
@@ -234,6 +256,7 @@ impl Settings {
                     ui,
                     "midi-channel",
                     "MIDI channel",
+                    "MIDI channel that the instrument listens to",
                     &self.playing.midi,
                     channels,
                 )?
@@ -295,13 +318,14 @@ impl Settings {
                     .format(self.formats.pan.clone())
                     .key("value"),
             ),
-            switch("mute", "Mute", &self.output.mute),
+            switch("mute", "Mute", "Silence the instrument", &self.output.mute),
             trim("trim", "Trim", &self.output.trim)?,
             trim("patch-trim", "Patch trim", &self.output.patch_trim)?,
             choice(
                 ui,
                 "oversampling",
                 "Oversampling",
+                "Run at a higher rate to reduce aliasing, at more CPU cost",
                 &self.output.oversampling,
                 [
                     (Oversampling::One, "Off"),
@@ -313,6 +337,7 @@ impl Settings {
                 ui,
                 "sidechain",
                 "Sidechain",
+                "Audio that modules can use as a sidechain",
                 &self.output.sidechain,
                 sources,
             )?,
@@ -328,6 +353,7 @@ impl Settings {
                 ui,
                 "sidechain-tap",
                 "Sidechain tap",
+                "Where in the source's channel the sidechain is taken",
                 &self.output.tap,
                 positions,
             )?);

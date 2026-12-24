@@ -11,6 +11,7 @@ mod sockets;
 mod tool_windows;
 mod ui_pilot;
 mod wishlist;
+mod workspaces;
 use super::*;
 use pert_ui::host::HostIntegration;
 use pert_ui::{NativeWindowOptions, Point, PointerButton, PointerEvent, PointerKind};
@@ -66,4 +67,30 @@ fn canvas_trace(ui: &Runtime) -> Result<(String, String), Box<dyn std::error::Er
         _ => Err(format!("missing {key}")),
     };
     Ok((text("highlighted_cables")?, text("selected_module")?))
+}
+
+/// Opens the overflow menu that holds a control, when its toolbar is too narrow for it.
+fn unfold(ui: &mut Runtime, id: &WidgetId) -> TestResult {
+    let components = ui.inspect().components;
+    let of = |id: u64| components.iter().find(|c| c.id == id);
+    let mut above = of(ui_pilot::inspect(ui, id)?.id);
+    if above.is_none_or(|control| control.visible) {
+        return Ok(());
+    }
+    while let Some(widget) = above {
+        if widget.details.properties.contains_key("collapsed_keys") {
+            let more = components
+                .iter()
+                .find(|c| c.parent == Some(widget.id) && c.key == "more")
+                .and_then(|c| c.details.box_model.border_box)
+                .ok_or("overflow button")?;
+            let [x, y, w, h] = more;
+            let mut driver = Driver::new(ui);
+            driver.click_at(pert_ui::Rect::new(x, y, w, h)?.center())?;
+            driver.settle()?;
+            return Ok(());
+        }
+        above = widget.parent.and_then(of);
+    }
+    Ok(())
 }

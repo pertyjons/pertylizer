@@ -13,7 +13,7 @@ STUDIO = Path(__file__).resolve().parent
 ROOT = STUDIO.parents[1]
 BASELINES = STUDIO / "visual"
 CARDS = ("oscillator", "sampler", "mod_matrix", "script")
-WINDOWS = tuple(f"lab-{width}-{zoom}" for width in (1280, 900, 640) for zoom in (100, 125))
+WINDOWS = tuple(f"lab-{width}-{zoom}" for width in (1920, 1280, 900) for zoom in (100, 125))
 NAMES = tuple(f"{key}-{theme}.png" for key in (*CARDS, *WINDOWS) for theme in ("dark", "light"))
 
 

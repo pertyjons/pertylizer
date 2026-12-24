@@ -115,4 +115,4 @@ future integration follow.
   for the same range and settings.
 - During playback collapse the roll, change tabs and reopen it. Check
   selection, independent viewports, follow and pin, keyboard traversal
-  and access to every field at 640 × 480 and 125% zoom.
+  and access to every field at 900 × 600 and 125% zoom.

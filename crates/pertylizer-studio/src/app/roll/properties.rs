@@ -1,5 +1,6 @@
 //! Numeric editing uses the same note checks and replacement operation as dragging.
 use super::*;
+use crate::components::toolbar;
 use pert_ui::{Dynamic, InlineInteger};
 
 #[derive(Clone, Copy)]
@@ -105,11 +106,12 @@ pub(super) fn panel(
         };
         let mut fields = Vec::new();
         let length = phrase::BAR.as_u64() * 4096;
-        for (field, key, title, value, low, high) in [
+        for (field, key, title, help, value, low, high) in [
             (
                 Field::Pitch,
                 "pitch",
                 "MIDI",
+                "MIDI pitch of the selected note",
                 u64::from(tone.pitch.as_u8()),
                 0,
                 127,
@@ -118,6 +120,7 @@ pub(super) fn panel(
                 Field::Start,
                 "start",
                 "Start (ticks)",
+                "Start of the note from the start of the pattern. A quarter note is 960 ticks",
                 tone.start.as_u64(),
                 0,
                 length - 1,
@@ -126,6 +129,7 @@ pub(super) fn panel(
                 Field::Length,
                 "length",
                 "Length (ticks)",
+                "Length of the note. A quarter note is 960 ticks",
                 tone.length.as_u64(),
                 1,
                 length,
@@ -134,6 +138,7 @@ pub(super) fn panel(
                 Field::Velocity,
                 "velocity",
                 "Velocity",
+                "Velocity of the note, 0–127",
                 (tone.velocity.as_unit().as_normalized().as_f32() * 127.).round() as u64,
                 0,
                 127,
@@ -152,38 +157,38 @@ pub(super) fn panel(
             else {
                 return Label::new("Invalid note limits").key("range");
             };
-            fields.push(
-                control
-                    .on_save(move |_, value| {
-                        let allow = poly.get()?;
-                        let result = (|| -> Result<(), crate::document::Error> {
-                            let snapshot = owner.borrow().core.snapshot();
-                            if snapshot.revision() != revision {
-                                return Err("Pattern changed. Select the note again".into());
-                            }
-                            let ops = changes(
-                                &snapshot,
-                                pattern,
-                                &BTreeSet::from([note]),
-                                field.parse_integer(value)?,
-                                allow,
-                            )?;
-                            if ops.is_empty() {
-                                return Ok(());
-                            }
-                            owner.borrow_mut().apply_all(
-                                synth_project_v2::authoring::operations::AtomicEdit::new(ops),
-                            )
-                        })();
-                        if let Err(error) = result {
-                            signal.set(initial)?;
-                            message.set(error.to_string())
-                        } else {
-                            message.set(String::new())
+            fields.push(toolbar::explained(
+                &format!("{name}-note-{key}"),
+                control.on_save(move |_, value| {
+                    let allow = poly.get()?;
+                    let result = (|| -> Result<(), crate::document::Error> {
+                        let snapshot = owner.borrow().core.snapshot();
+                        if snapshot.revision() != revision {
+                            return Err("Pattern changed. Select the note again".into());
                         }
-                    })
-                    .key(format!("{name}-note-{key}")),
-            );
+                        let ops = changes(
+                            &snapshot,
+                            pattern,
+                            &BTreeSet::from([note]),
+                            field.parse_integer(value)?,
+                            allow,
+                        )?;
+                        if ops.is_empty() {
+                            return Ok(());
+                        }
+                        owner.borrow_mut().apply_all(
+                            synth_project_v2::authoring::operations::AtomicEdit::new(ops),
+                        )
+                    })();
+                    if let Err(error) = result {
+                        signal.set(initial)?;
+                        message.set(error.to_string())
+                    } else {
+                        message.set(String::new())
+                    }
+                }),
+                help,
+            ));
         }
         Row::new(fields).key("fields")
     })

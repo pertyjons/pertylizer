@@ -119,6 +119,13 @@ impl Commands {
                     log.print(crate::console::Source::History, &outcome);
                     Ok(())
                 })?;
+            ui.set_command_icon(
+                &id,
+                Some(match direction {
+                    Undo => pert_ui::Icon::Undo.into(),
+                    Redo => pert_ui::Icon::Redo.into(),
+                }),
+            )?;
             let active = current.clone();
             ui.command_enabled(&id, move |_, _| {
                 active
@@ -151,6 +158,12 @@ impl Commands {
                     Ok(())
                 },
             )?;
+            let icon = if back {
+                pert_ui::Icon::Back
+            } else {
+                pert_ui::Icon::Forward
+            };
+            ui.set_command_icon(&id, Some(icon.into()))?;
             let active = current.clone();
             ui.command_enabled(&id, move |_, _| {
                 let Some(session) = active.borrow().upgrade() else {
@@ -175,7 +188,9 @@ impl Commands {
                 session.palette.open(ui, context)
             },
         )?;
+        ui.set_command_icon(&id, Some(pert_ui::Icon::Search.into()))?;
         items.push(("commands", id));
+        let icons = crate::icons::Icons::register(ui)?;
         let mut previews = Vec::new();
         for editor in Editor::all() {
             let (key, name) = editor.destination();
@@ -185,6 +200,7 @@ impl Commands {
                     let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
                     session.nav.show(ui, editor, Visit::Open)
                 })?;
+            ui.set_command_icon(&id, Some(editor.icon(&icons).into()))?;
             if editor == Editor::Report {
                 let active = current.clone();
                 ui.command_enabled(&id, move |_, _| {
@@ -197,7 +213,7 @@ impl Commands {
             previews.push((key, id));
         }
         Ok(Self {
-            icons: crate::icons::Icons::register(ui)?,
+            icons,
             preferences: crate::app::shell::preferences::Preferences::new(ui, console.clone())?,
             console,
             current,
