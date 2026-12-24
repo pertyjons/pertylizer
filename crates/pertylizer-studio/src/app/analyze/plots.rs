@@ -35,7 +35,14 @@ pub(super) fn spectrum(
     Ok(analyzer)
 }
 
+impl Clip {
+    pub(super) fn channel(&self, selected: Channel) -> Channel {
+        if self.mono { Channel::Mid } else { selected }
+    }
+}
+
 pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error> {
+    let channel = clip.channel(settings.channel);
     let rate = clip.rate;
     let data = window(&clip, settings.position, settings.range.clone());
     let mut levels = LevelMeterAnalyzer::new(LevelMeterConfig::default_for(rate))?;
@@ -53,16 +60,16 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
     }
     let mut time = VizScene::new("");
     build_oscilloscope_scene(scope.frame(), &OscilloscopeViewSpec::default(), &mut time);
-    let fft = spectrum(rate, data, settings.channel)?;
+    let fft = spectrum(rate, data, channel)?;
     let reference = settings
         .reference
         .as_ref()
-        .filter(|a| a.rate == rate && settings.channel == settings.pinned_channel)
+        .filter(|a| a.rate == rate && channel == settings.pinned_channel)
         .map(|a| {
             spectrum(
                 rate,
                 window(a, settings.pinned, settings.pinned_range.clone()),
-                settings.channel,
+                channel,
             )
             .map(|s| s.capture_reference())
         })
@@ -84,7 +91,7 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
         freq.title = format!(
             "Spectrum · 2048 Hann · {} frames · {:?}",
             data.len(),
-            settings.channel
+            channel
         );
     }
     if let Some(a) = reference.filter(|_| delta) {
@@ -133,7 +140,7 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
         }
     }
     let reference = match &settings.reference {
-        Some(_) if settings.channel != settings.pinned_channel => {
+        Some(_) if channel != settings.pinned_channel => {
             "A incompatible · different channel".into()
         }
         Some(a) if a.rate != rate => "A incompatible · different sample rate".into(),
@@ -180,18 +187,19 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
     let details = format!(
         "{:?} · {:?} · Peak {:.1} / {:.1} dBFS · RMS {:.1} / {:.1} dBFS · {reference}",
         settings.position,
-        settings.channel,
+        channel,
         reading.peak_db[0],
         reading.peak_db[1],
         reading.rms_db[0],
         reading.rms_db[1]
     );
     Ok(View {
+        status_target: None,
         position: settings.position,
-        channel: settings.channel,
+        channel,
         inspection: detail::Selection::new(&clip, settings),
         reference: None,
-        targets: Vec::new(),
+        targets: Arc::default(),
         clip: Some(clip),
 
         scenes: vec![time, freq],
@@ -200,6 +208,6 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
         has_reference: settings
             .reference
             .as_ref()
-            .is_some_and(|r| r.rate == rate && settings.channel == settings.pinned_channel),
+            .is_some_and(|r| r.rate == rate && channel == settings.pinned_channel),
     })
 }

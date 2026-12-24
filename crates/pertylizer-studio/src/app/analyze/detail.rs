@@ -24,7 +24,7 @@ impl Selection {
         }
         Some(Self {
             clip: clip.clone(),
-            channel: settings.channel,
+            channel: clip.channel(settings.channel),
             bounds: settings.range.clone().unwrap_or(0..clip.samples.len()),
         })
     }

@@ -100,7 +100,12 @@ pub(super) fn mount_with_commands(
     let audition =
         playback::Controller::new(ui, owner.borrow().core.snapshot(), &commands.console)?;
     owner.borrow_mut().dial_preview = Some(audition.dial_preview());
-    let patch = patch::build(ui, &owner, &nav)?;
+    let patch = patch::build(
+        ui,
+        &owner,
+        &nav,
+        crate::app::analyze::monitor::cards(&audition, &nav),
+    )?;
     let session = Rc::new(Session {
         samples: samples::Editor::new(ui, owner.clone(), nav.clone(), audition.clone()),
         pattern_tracker: ui.signal(false),

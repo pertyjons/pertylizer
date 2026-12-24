@@ -1,4 +1,12 @@
 //! Structural edits and saved card positions.
+mod monitor;
+
+pub(super) enum Edit<'a> {
+    Command(&'a str),
+    Connect(synth_project_v2::authoring::operations::GraphConnection),
+    Monitor(synth_project_v2::graph::GraphEndpoint),
+}
+
 use super::*;
 
 /// The edits that save an instrument's module positions as the canvas shows
@@ -91,10 +99,14 @@ impl Palette {
         &self,
         ui: &mut Runtime,
         instrument: &str,
-        kind: &str,
+        action: Edit<'_>,
         position: Option<Point>,
-        proposal: Option<synth_project_v2::authoring::operations::GraphConnection>,
     ) -> Result<(), Error> {
+        let kind = match &action {
+            Edit::Command(kind) => *kind,
+            Edit::Connect(_) => "connect",
+            Edit::Monitor(_) => "signal_monitor",
+        };
         self.action_status.set(String::new())?;
         let editor = self
             .instruments
@@ -144,9 +156,9 @@ impl Palette {
                 .set_active(Some(crate::views::graph::selection_key(root)))?;
             return Ok(());
         } else if kind == "connect" || kind.starts_with("connect/") {
-            let cable = match proposal {
-                Some(cable) => cable,
-                None => {
+            let cable = match action {
+                Edit::Connect(cable) => cable,
+                _ => {
                     use synth_project_v2::{
                         authoring::operations::GraphConnection, graph::GraphEndpoint,
                     };
@@ -204,7 +216,15 @@ impl Palette {
             }];
             let added = spot.map(|spot| (GraphTarget::Existing(graph), spot));
             edits.extend(placement(&editor.memory, data, instance, added)?);
-            song.apply_all(AtomicEdit::new(edits))?;
+            let edit = if let Edit::Monitor(source) = action {
+                edits.push(monitor::branch(GraphTarget::Existing(graph), source)?);
+                let edit = AtomicEdit::new(edits);
+                monitor::preflight(&initial, instance, &edit)?;
+                edit
+            } else {
+                AtomicEdit::new(edits)
+            };
+            song.apply_all(edit)?;
         }
         let updated = song.core.snapshot();
         drop(song);

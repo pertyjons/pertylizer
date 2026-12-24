@@ -35,8 +35,8 @@ pub(in crate::app) struct Replacement {
 }
 
 pub(super) struct Route {
-    plan: CompiledPlan,
-    kind: &'static str,
+    pub(super) plan: CompiledPlan,
+    pub(super) kind: String,
 }
 
 fn name(map: &ObservationMap, target: &ObservationTarget) -> Option<String> {
@@ -68,7 +68,7 @@ fn name(map: &ObservationMap, target: &ObservationTarget) -> Option<String> {
                 }
             ))
         }
-        _ => None,
+        _ => taps::probe_name(map, target),
     }
 }
 
@@ -102,16 +102,19 @@ impl Input {
             hub.subscribe(plan, target.clone(), Decimation::Raw)?;
             Ok(Feed {
                 label: format!("{kind} · {}", name(map, &target).ok_or("Unknown bus")?),
-                rate,
+                base: rate,
+                format: Format::resolve(map, &target, rate)?,
                 hub,
                 target,
                 timing: timing.clone(),
                 key: None,
                 lost: None,
-                route: Some(Route {
+                status_target: None,
+                selection: None,
+                route: Route {
                     plan: plan.clone(),
-                    kind,
-                }),
+                    kind: kind.into(),
+                },
                 received: FrameCount::ZERO,
                 capacity: FrameCount::new(u64::from(rate.as_u32()) * 4),
                 history: VecDeque::new(),
@@ -152,43 +155,70 @@ impl Clock {
 
 impl Feed {
     pub(in crate::app::analyze) fn targets(&self) -> Vec<(ObservationTarget, String)> {
-        if self.route.is_none() {
-            return Vec::new();
-        }
         let map = self.hub.observation_map();
         map.targets()
             .filter_map(|(target, _)| name(map, target).map(|label| (target.clone(), label)))
             .collect()
     }
+    pub(in crate::app::analyze) fn request(&mut self, target: ObservationTarget) {
+        if let Err(reason) = self.select(target) {
+            self.stop_reading(format!(
+                "Source unavailable · {reason} · choose another tap"
+            ));
+        }
+    }
+
+    pub(super) fn stop_reading(&mut self, reason: String) {
+        self.clear_interval();
+        self.lost = Some(match self.release_reader() {
+            Ok(()) => reason,
+            Err(error) => format!("{reason} · {error}"),
+        });
+    }
+
+    fn release_reader(&mut self) -> Result<(), Error> {
+        if self.hub.subscribed_targets().any(|t| t == &self.target)
+            && !self.hub.unsubscribe(&self.target)
+        {
+            return Err("Lost prior subscription".into());
+        }
+        Ok(())
+    }
+
     pub(in crate::app::analyze) fn select(
         &mut self,
         target: ObservationTarget,
     ) -> Result<(), Error> {
-        let route = self
-            .route
-            .as_ref()
-            .ok_or("Start a pattern or arrangement")?;
-        let label = name(self.hub.observation_map(), &target).ok_or("Unavailable source")?;
-        if self.target != target || self.lost.is_some() {
+        if self.lost.is_some() {
+            self.release_reader()?;
+        }
+        let map = self.hub.observation_map();
+        let label = name(map, &target).ok_or("Unavailable source")?;
+        let format = Format::resolve(map, &target, self.base)?;
+        let switched = self.target != target || self.lost.is_some();
+        if switched {
             self.hub
-                .subscribe(&route.plan, target.clone(), Decimation::Raw)?;
-            if !self.hub.unsubscribe(&self.target) {
+                .subscribe(&self.route.plan, target.clone(), Decimation::Raw)?;
+            if self.lost.is_none() && !self.hub.unsubscribe(&self.target) {
                 return Err("Lost prior subscription".into());
             }
             self.target = target;
             self.lost = None;
+        }
+        self.format = format;
+        self.capacity = format.capacity();
+        if switched {
             self.clear_interval();
         }
-        self.label = format!(
-            "{} · {label}",
-            self.route.as_ref().ok_or("Missing plan")?.kind
-        );
+        self.label = format!("{} · {label}", self.route.kind);
         Ok(())
     }
     fn clear_interval(&mut self) {
         self.history.clear();
         self.silence = FrameCount::ZERO;
-        self.received = FrameCount::new(self.timing.submitted.load(Ordering::Acquire));
+        self.received = self.format.frames(FrameCount::new(
+            self.timing.submitted.load(Ordering::Acquire),
+        ));
         self.missed = FrameCount::ZERO;
         self.truncated = false;
     }
@@ -212,6 +242,11 @@ impl Feed {
             }
         }
         if let Some(next) = replacement {
+            // A node can survive with different wiring. Do not silently
+            // inherit a probe through a structural change or skipped plan.
+            if is_probe(&self.target) {
+                self.release_reader()?;
+            }
             let report = match self.hub.sync_plan(&next.plan, next.map, None) {
                 Ok(report) => report,
                 Err(
@@ -224,9 +259,9 @@ impl Feed {
                 }
                 Err(e) => return Err(e.into()),
             };
-            let route = self.route.as_mut().ok_or("Missing observation plan")?;
-            route.plan = next.plan;
+            self.route.plan = next.plan;
             if !report.retained.contains(&self.target) {
+                self.release_reader()?;
                 self.lost = Some(format!(
                     "Source unavailable · {} · choose another tap",
                     self.label

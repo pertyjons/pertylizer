@@ -303,6 +303,13 @@ to compare against another note. Use **B − A** for spectral differences.
 Open Analyze before starting a pattern or arrangement. **Mixer taps** lists
 available post-fader channels, returns and master. Shared track IDs identify
 one channel. Detach Scope, Spectrum or Levels to keep monitoring while editing.
+Right-click a connected voice audio output or cable in Patch Editor to
+add a parallel Signal monitor. Choose **Live** and play a note. **Freeze**
+holds the same clip in both views. **Open in Analyze** on an existing
+monitor or the voice output leaves the document unchanged. The patch card
+uses voice 1. In **Sources** choose another fixed slot from the current or
+last playback plan. A slot can be reassigned to a new note. One live source
+is shared by all cards and Analyze. Select the source again after rewiring.
 In **Render**, select the MIDI key, velocity, hold and tail for the current patch.
 **Render note** replaces B on success. Use **Pin A** before changing the patch.
 Play either capture over the same millisecond interval. Export writes the full

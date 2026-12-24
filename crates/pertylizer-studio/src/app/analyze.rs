@@ -1,7 +1,10 @@
 //! Document-local observation. Only the analysis worker owns the telemetry reader.
+mod arming;
+use arming::{Arming, Choice};
 mod capture;
 mod detail;
 mod display;
+pub(super) mod monitor;
 mod plots;
 mod render;
 pub(super) use render::Excerpt;
@@ -63,6 +66,10 @@ struct Settings {
 
 #[derive(Clone, Debug, PartialEq)]
 struct SourceId {
+    capture: Option<(
+        synth_engine_v2::plan::PlanId,
+        synth_engine_v2::observe::ObservationGeneration,
+    )>,
     target: ObservationTarget,
     key: Option<synth_core_v2::MidiNote>,
 }
@@ -93,6 +100,7 @@ pub(super) struct Clip {
 
 #[derive(Default)]
 struct View {
+    status_target: Option<ObservationTarget>,
     position: Position,
     channel: Channel,
     inspection: Option<detail::Selection>,
@@ -102,7 +110,7 @@ struct View {
     scenes: Vec<VizScene>,
     details: String,
     has_reference: bool,
-    targets: Vec<(ObservationTarget, String)>,
+    targets: Arc<[(ObservationTarget, String)]>,
 }
 
 #[derive(Clone)]
@@ -114,6 +122,8 @@ impl PartialEq for Frame {
 }
 
 pub(super) struct Editor {
+    modes: std::cell::RefCell<std::collections::BTreeMap<ObservationTarget, Signal<bool>>>,
+    arming: Arming,
     detail: detail::Inspector,
     opened: std::rc::Rc<std::cell::Cell<bool>>,
     enabled: Arc<AtomicBool>,
@@ -127,6 +137,7 @@ pub(super) struct Editor {
 
 #[derive(Clone)]
 pub(super) struct Input {
+    arming: Arming,
     pending: Arc<Mutex<Option<Result<Feed, String>>>>,
     enabled: Arc<AtomicBool>,
     thread: Arc<std::sync::OnceLock<std::thread::Thread>>,
@@ -139,7 +150,7 @@ enum Action {
     Pin(Frame),
     Channel(Channel),
     Delta,
-    Target(ObservationTarget),
+    Target,
 
     At(Position),
 }
@@ -172,6 +183,7 @@ impl Editor {
         })?;
         let (actions, rx) = mpsc::sync_channel(16);
         let input = Input {
+            arming: Arming::default(),
             pending: Arc::default(),
             enabled: Arc::default(),
             thread: Arc::default(),
@@ -191,6 +203,8 @@ impl Editor {
             .map_err(pert_ui::ApplicationError::new)?;
         Ok((
             Self {
+                arming: input.arming.clone(),
+                modes: Default::default(),
                 detail,
                 opened: Default::default(),
                 enabled: input.enabled.clone(),
@@ -204,6 +218,15 @@ impl Editor {
             input,
         ))
     }
+}
+
+fn is_probe(target: &ObservationTarget) -> bool {
+    matches!(
+        target,
+        ObservationTarget::VoiceObserverNode { .. }
+            | ObservationTarget::ObserverNode { .. }
+            | ObservationTarget::InstrumentVoiceOutput { .. }
+    )
 }
 
 impl Worker {
@@ -221,7 +244,10 @@ impl Worker {
     fn run(mut self) {
         self.input.thread.get_or_init(std::thread::current);
         let mut active: Option<Feed> = None;
+        let mut targets: Arc<[_]> = Arc::default();
         let mut live = None;
+        let mut wait_for_plan = false;
+        let mut status_target = None;
         let mut status = String::from("Waiting for audio");
         let mut last = Instant::now();
         let mut dirty = false;
@@ -233,16 +259,24 @@ impl Worker {
                 .unwrap_or_else(|e| e.into_inner())
                 .take();
             if let Some(next) = pending {
+                wait_for_plan = false;
                 live = None;
                 if self.settings.frozen.is_none() {
                     self.settings.position = Position::End;
                 }
+                targets = Arc::default();
                 active = match next {
                     Ok(feed) => {
-                        status = format!("Waiting · {}", feed.label);
+                        targets = feed.targets().into();
+                        status_target = feed.status_target.clone();
+                        status = feed
+                            .lost
+                            .clone()
+                            .unwrap_or_else(|| format!("Waiting · {}", feed.label));
                         Some(feed)
                     }
                     Err(reason) => {
+                        status_target = None;
                         status = reason;
                         None
                     }
@@ -252,16 +286,40 @@ impl Worker {
             if let Some(feed) = &mut active {
                 match feed.reconcile() {
                     Ok(true) => {
+                        targets = feed.targets().into();
+                        feed.clear_lost(&self.input.arming, Choice::Rewired);
                         live = None;
                         dirty = true;
-                        status = feed
-                            .lost
-                            .clone()
-                            .unwrap_or_else(|| format!("Resuming · {}", feed.label));
+                        if wait_for_plan {
+                            match self.input.arming.current() {
+                                Choice::Selected(target) if feed.available(&target) => {
+                                    feed.arm(&self.input.arming, target);
+                                    wait_for_plan = false;
+                                }
+                                Choice::Selected(target) => {
+                                    status_target = Some((*target).clone());
+                                }
+                                Choice::Rewired(target) => {
+                                    status_target = Some((*target).clone());
+                                    status = "Patch changed · select the source again".into();
+                                }
+                                Choice::Automatic => {
+                                    wait_for_plan = false;
+                                }
+                            }
+                        }
+                        if !wait_for_plan {
+                            status_target = feed.status_target.clone();
+                            status = feed
+                                .lost
+                                .clone()
+                                .unwrap_or_else(|| format!("Resuming · {}", feed.label));
+                        }
                     }
                     Ok(false) => {}
                     Err(e) => {
                         active = None;
+                        targets = Arc::default();
                         live = None;
                         dirty = true;
                         status = e.to_string();
@@ -271,8 +329,12 @@ impl Worker {
             if let Some(feed) = &mut active {
                 let ended = feed.poll();
                 if ended || last.elapsed() >= Duration::from_millis(33) {
-                    live = feed.clip(ended);
-                    if ended && live.is_none() {
+                    live = if wait_for_plan {
+                        None
+                    } else {
+                        feed.clip(ended)
+                    };
+                    if ended && !wait_for_plan && live.is_none() && feed.lost.is_none() {
                         status = format!("No signal · {}", feed.label);
                     }
                     last = Instant::now();
@@ -319,17 +381,41 @@ impl Worker {
                         self.settings.pinned = frame.0.position;
                         self.settings.pinned_channel = frame.0.channel;
                     }
-                    Action::Target(target) => {
+                    Action::Target => {
+                        let Choice::Selected(target) = self.input.arming.current() else {
+                            continue;
+                        };
+                        if active.as_ref().is_some_and(|feed| !feed.accepts(&target)) {
+                            continue;
+                        }
                         self.settings.frozen = None;
                         self.settings.range = None;
                         self.settings.position = Position::End;
-                        if let Some(feed) = &mut active {
+                        if live
+                            .as_ref()
+                            .and_then(|clip| clip.source.as_ref())
+                            .is_none_or(|s| s.target != *target)
+                        {
                             live = None;
-                            status = match feed.select(target) {
-                                Ok(()) => format!("Waiting · {}", feed.label),
-                                Err(e) => format!("Source unavailable · {e}"),
-                            };
                         }
+                        status_target = Some((*target).clone());
+                        status = if let Some(feed) = &mut active {
+                            // A card can belong to another instrument or a newer patch.
+                            // Leave its selection armed for the next prepared feed.
+                            wait_for_plan = !feed.available(&target);
+                            if wait_for_plan {
+                                status = "Source armed · start its instrument or restart playback"
+                                    .into();
+                                dirty = true;
+                                continue;
+                            }
+                            feed.arm(&self.input.arming, target);
+                            feed.lost
+                                .clone()
+                                .unwrap_or_else(|| format!("Waiting · {}", feed.label))
+                        } else {
+                            "Source armed · start playback or play a key".into()
+                        };
                     }
                     Action::Channel(c) => self.settings.channel = c,
                     Action::Delta => self.settings.delta = !self.settings.delta,
@@ -345,13 +431,12 @@ impl Worker {
                         ..View::default()
                     }),
                     None => View {
+                        status_target: status_target.clone(),
                         status: status.clone(),
                         ..View::default()
                     },
                 };
-                if let Some(feed) = &active {
-                    view.targets = feed.targets();
-                }
+                view.targets = targets.clone();
                 view.reference = self.settings.reference.clone();
                 self.publish(view);
                 dirty = false;

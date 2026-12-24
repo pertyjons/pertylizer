@@ -17,6 +17,7 @@ pub(super) fn mount(
     navigation: &outline::ModuleNavigation,
     editing: &Signal<Option<canvas::Editing>>,
     action_status: &Signal<String>,
+    monitor: &patch::MonitorCard,
 ) -> Result<Mounted, RuntimeError> {
     let mut mounted = Mounted::default();
     for instrument in &data.instruments {
@@ -30,6 +31,7 @@ pub(super) fn mount(
             &layouts,
             crate::views::patch::Surroundings {
                 navigation,
+                monitor,
                 edit: Some(edit.clone()),
                 origin: crate::views::graph::Origin::of(&layouts),
             },

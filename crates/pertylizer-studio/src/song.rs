@@ -1,7 +1,6 @@
 //! Studio document editing and native file operations.
 mod connections;
-#[cfg(test)]
-use connections::check_cable;
+pub(crate) use connections::check_cable;
 mod drafts;
 mod fields;
 mod followers;

@@ -53,6 +53,7 @@ pub(in crate::app) struct Roster {
 pub(in crate::app) type MapChoices = Rc<[(synth_project_v2::identity::SampleMapId, String)]>;
 
 pub(crate) struct Palette {
+    pub(in crate::app) monitor: patch::MonitorCard,
     pub(in crate::app) icons: Rc<crate::icons::Icons>,
     pub navigation: crate::views::outline::ModuleNavigation,
     pub(in crate::app) roster: Roster,

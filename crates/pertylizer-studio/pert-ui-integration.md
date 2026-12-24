@@ -406,3 +406,17 @@ At `1aa24762` Studio also enables the `plot` feature of pert-ui-extras.
 and PlotLink for the shared time window. Studio paints audio-specific
 VizScene primitives from synth_native_render with the facade Painter.
 The feature shares thiserror with document and adds no dependency edge.
+
+## Patch monitor cards
+
+The four audio observers reuse Analyze's immutable VizScene and painter
+inside a fixed-size card. Standard Button and InlineToggle controls route
+actions to the same analysis worker. No card subscribes to audio itself.
+Check `monitor_buttons_drive_the_shared_analyze_frame` for Live, Freeze and
+spectrum switching, and `analysis_modules_follow_the_signal_path_and_preserve_audio` for card
+reconstruction after adding and undoing observers.
+
+Right-click uses the pinned ContextMenuController on the existing patch
+canvas. Studio tests the same orthogonal path that it paints and resolves
+the typed output before opening the appropriate menu. Check
+`parallel_monitor_is_one_edit_and_listening_is_transient` and `background_menu_adds_an_effect_at_the_pointer`.

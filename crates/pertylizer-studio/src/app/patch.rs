@@ -32,6 +32,7 @@ pub(super) fn build(
     ui: &mut Runtime,
     owner: &SongOwner,
     nav: &Navigation,
+    monitor: patch::MonitorCard,
 ) -> Result<Patch, RuntimeError> {
     let song = owner.borrow();
     let snapshot = song.core.snapshot();
@@ -74,7 +75,15 @@ pub(super) fn build(
         inventory,
         mut canvases,
         editors,
-    } = instruments::mount(ui, owner, data, &navigation, &editing, &action_status)?;
+    } = instruments::mount(
+        ui,
+        owner,
+        data,
+        &navigation,
+        &editing,
+        &action_status,
+        &monitor,
+    )?;
     let patch_modules = modules_of(&inventory, default.as_deref());
     let instrument_tree = outline::instruments(&nav.icons, &inventory);
     let groups = pert_ui::TreeItems::roots(&instrument_tree);
@@ -105,6 +114,7 @@ pub(super) fn build(
         },
     )?;
     let projection = Rc::new(canvas::Palette {
+        monitor,
         icons: nav.icons.clone(),
         navigation: navigation.clone(),
         editing,

@@ -68,6 +68,45 @@ impl Editor {
             })
         })
     }
+    fn tap_list(&self, frame: &ReadSignal<Frame>, probes: bool) -> Result<Element, RuntimeError> {
+        let pick = self.picker();
+        let notice = self.message.clone();
+        let list = Dynamic::new(frame.map(|f| f.0.targets.clone())?, move |_, targets| {
+            let mut rows = Vec::new();
+            for (target, name) in targets.iter().filter(|(t, _)| is_probe(t) == probes) {
+                let target = target.clone();
+                let key = format!("tap-{target:?}");
+                let notice = notice.clone();
+                let pick = pick.clone();
+                rows.push(
+                    Button::new(name.clone(), move |_| {
+                        notice.set(if pick(target.clone())? {
+                            String::new()
+                        } else {
+                            "Cannot switch source".into()
+                        })
+                    })
+                    .key(key),
+                );
+            }
+            if rows.is_empty() {
+                rows.push(
+                    Label::new(if probes {
+                        "Play a key or start transport"
+                    } else {
+                        "Start playback"
+                    })
+                    .key("idle"),
+                );
+            }
+            Column::new(rows).gap(4).key("destinations")
+        });
+        Ok(list.key(if probes {
+            "patch-targets"
+        } else {
+            "mix-targets"
+        }))
+    }
     pub(in crate::app) fn view(
         &self,
         ui: &Runtime,
@@ -126,6 +165,8 @@ impl Editor {
             })
             .key("open-samples"),
             Link::new("Mixer", nav.open(Destination::Preview(Workspace::Mixer))).key("open-mixer"),
+            Label::new("Fixed voice slots and monitors").key("probe-label"),
+            self.tap_list(&frame, true)?,
             self.button("left", "Left", |_| Action::Channel(Channel::Left)),
             self.button("right", "Right", |_| Action::Channel(Channel::Right)),
             self.button("mid", "Mid", |_| Action::Channel(Channel::Mid)),
@@ -135,35 +176,7 @@ impl Editor {
             self.button("end", "End", |_| Action::At(Position::End)),
         ])
         .key("sources");
-        let tx = self.actions.clone();
-        let notice = self.message.clone();
-        let cancellation = self.jobs.cancellation.clone();
-        let buses = Dynamic::new(frame.map(|f| f.0.targets.clone())?, move |_, targets| {
-            let mut rows = Vec::new();
-            for (target, name) in targets {
-                let target = target.clone();
-                let name = name.clone();
-                let key = format!("tap-{target:?}");
-                let tx = tx.clone();
-                let notice = notice.clone();
-                let cancellation = cancellation.clone();
-                rows.push(
-                    Button::new(name, move |_| {
-                        cancellation.cancel();
-                        notice.set(match tx.try_send(Action::Target(target.clone())) {
-                            Ok(()) => String::new(),
-                            Err(_) => "Cannot switch source".into(),
-                        })
-                    })
-                    .key(key),
-                );
-            }
-            if rows.is_empty() {
-                rows.push(Label::new("Start a pattern or arrangement").key("idle"));
-            }
-            Column::new(rows).gap(4).key("destinations")
-        })
-        .key("mix-targets");
+        let buses = self.tap_list(&frame, false)?;
         let signal = ReadSignal::combine((&frame, &self.revision), |(f, revision)| {
             if f.0
                 .clip
@@ -198,7 +211,7 @@ impl Editor {
                     pert_ui::ScrollArea::new(sources).key("source-scroll"),
                 )
                 .icon(icons.signal_source.clone())
-                .extent(Length::new(145.)?)
+                .extent(Length::new(275.)?)
                 .expanded(true),
             )
             .window(

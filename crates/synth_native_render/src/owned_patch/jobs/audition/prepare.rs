@@ -46,13 +46,39 @@ impl Audition {
         rate: DeviceSampleRate,
         controls: CutoffControls,
     ) -> Result<Self, JobError> {
-        Self::prepare_with_control_budget(snapshot, instrument, key, rate, controls, HOST_BYTES)
+        Self::prepare_with_control_budget(
+            snapshot,
+            instrument,
+            Some(key),
+            rate,
+            controls,
+            HOST_BYTES,
+        )
+    }
+
+    /// Cold preflight for an authored observer edit. Compile once, choosing a
+    /// playable key from the instrument's own range. Never start the stream.
+    pub fn probe_observation(
+        snapshot: &ProjectSnapshot,
+        instrument: InstrumentId,
+        rate: DeviceSampleRate,
+        target: &super::super::ObservationTarget,
+    ) -> Result<bool, JobError> {
+        let audition = Self::prepare_with_control_budget(
+            snapshot,
+            instrument,
+            None,
+            rate,
+            CutoffControls::Available,
+            HOST_BYTES,
+        )?;
+        Ok(audition.observation.resolve(target).is_some())
     }
 
     pub(super) fn prepare_with_control_budget(
         snapshot: &ProjectSnapshot,
         instrument: InstrumentId,
-        key: MidiNote,
+        key: Option<MidiNote>,
         rate: DeviceSampleRate,
         controls: CutoffControls,
         control_budget: PreparedBytes,
@@ -71,7 +97,9 @@ impl Audition {
             .map_err(preparation)?;
         let range = performance.key_range;
         let transpose = performance.transpose.as_semitones();
-        let key = mapped_key(key, range, transpose)?;
+        let requested = key
+            .map(|note| mapped_key(note, range, transpose))
+            .transpose()?;
         let (_, host, limits) = offline_export::audition_settings(rate)?;
         let host = host
             .with_stealing_release_headroom(voices)
@@ -99,7 +127,16 @@ impl Audition {
             }
         };
         let tuning = tuning.clone();
-        check_pitch(&tuning, key, rate)?;
+        let key = if let Some(key) = requested {
+            check_pitch(&tuning, key, rate)?;
+            key
+        } else {
+            (range.low().as_u8()..=range.high().as_u8())
+                .filter_map(|raw| MidiNote::new(raw).ok())
+                .filter_map(|note| mapped_key(note, range, transpose).ok())
+                .find(|&key| check_pitch(&tuning, key, rate).is_ok())
+                .ok_or_else(|| preparation("No playable key in the instrument range"))?
+        };
         let source = SimulatedNoteInput::new(
             EndpointId::new("Studio patch preview".into()).map_err(preparation)?,
             InputLimits {

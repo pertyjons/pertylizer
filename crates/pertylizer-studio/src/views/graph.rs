@@ -90,6 +90,15 @@ pub(super) struct Cable {
 pub(crate) trait Adapter: 'static {
     type Connection: Clone + 'static;
     const NAME: &'static str;
+    fn inspect_audio(
+        &self,
+        _cx: &mut EventContext,
+        _local: Point,
+        _node: NodeId,
+        _socket: Option<Endpoint>,
+    ) -> Result<bool, RuntimeError> {
+        Ok(false)
+    }
     fn connect(&self, from: Endpoint, to: Endpoint) -> Result<Self::Connection, &'static str>;
     fn hint(&self, cable: &Self::Connection) -> Result<&'static str, &'static str>;
     fn related(

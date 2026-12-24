@@ -131,6 +131,7 @@ impl Request {
             samples,
             rate: self.rate,
             source: Some(SourceId {
+                capture: None,
                 target: ObservationTarget::InstrumentChannel {
                     channel: instrument.channel.id,
                 },

@@ -1,3 +1,6 @@
+mod taps;
+use synth_engine_v2::quantities::ChannelLayout;
+use taps::Format;
 mod transport;
 use super::*;
 use synth_project_v2::identity::ChannelId;
@@ -51,13 +54,16 @@ impl Drop for Clock {
 
 pub(super) struct Feed {
     pub(super) label: String,
-    rate: DeviceSampleRate,
+    base: DeviceSampleRate,
+    format: Format,
     hub: LiveObservationHub,
     pub(super) lost: Option<String>,
-    route: Option<transport::Route>,
+    route: transport::Route,
     target: ObservationTarget,
+    pub(super) status_target: Option<ObservationTarget>,
+    selection: Option<Arc<ObservationTarget>>,
     timing: Arc<Timing>,
-    key: Option<synth_core_v2::MidiNote>,
+    key: Option<(synth_core_v2::MidiNote, ChannelId)>,
     received: FrameCount,
     capacity: FrameCount,
     history: VecDeque<[f32; 2]>,
@@ -82,7 +88,7 @@ impl Input {
         }
         let timing = Arc::new(Timing::default());
         let next = (|| -> Result<Feed, Error> {
-            let consumer = plan.enable_telemetry(TapCount::limit(1)?)?;
+            let consumer = plan.enable_telemetry(TapCount::limit(2)?)?;
             let target = ObservationTarget::InstrumentChannel { channel };
             let mut hub = LiveObservationHub::new(
                 consumer,
@@ -93,13 +99,19 @@ impl Input {
             hub.subscribe(plan.plan(), target.clone(), Decimation::Raw)?;
             Ok(Feed {
                 label,
-                rate,
+                base: rate,
+                format: Format::resolve(plan.observation(), &target, rate)?,
                 hub,
                 lost: None,
-                route: None,
+                status_target: None,
+                selection: None,
+                route: transport::Route {
+                    plan: plan.plan().clone(),
+                    kind: format!("Key {}", key.as_u8()),
+                },
                 target,
                 timing: timing.clone(),
-                key: Some(key),
+                key: Some((key, channel)),
                 received: FrameCount::ZERO,
                 capacity: FrameCount::new(u64::from(rate.as_u32()) * 4),
                 history: VecDeque::new(),
@@ -115,9 +127,22 @@ impl Input {
     fn install(
         &self,
         timing: Arc<Timing>,
-        next: Result<Feed, String>,
+        mut next: Result<Feed, String>,
         fresh: bool,
     ) -> Option<Clock> {
+        // This runs during preparation, before the first rendered block.
+        if let Ok(feed) = &mut next {
+            match self.arming.current() {
+                Choice::Selected(target) if feed.accepts(&target) => {
+                    feed.arm(&self.arming, target);
+                }
+                Choice::Rewired(target) => {
+                    feed.status_target = Some((*target).clone());
+                    feed.stop_reading("Patch changed · select the source again".into())
+                }
+                _ => {}
+            }
+        }
         let armed = next.is_ok();
         self.pending
             .lock()
@@ -136,6 +161,47 @@ impl Input {
     }
 }
 impl Feed {
+    pub(super) fn arm(&mut self, arming: &Arming, target: Arc<ObservationTarget>) {
+        self.status_target = Some((*target).clone());
+        self.request((*target).clone());
+        self.selection = Some(target);
+        self.clear_lost(arming, |_| Choice::Automatic);
+    }
+
+    pub(super) fn clear_lost(
+        &mut self,
+        arming: &Arming,
+        probe_fallback: impl FnOnce(Arc<ObservationTarget>) -> Choice,
+    ) {
+        // PlanMismatch keeps the subscription until the matching plan arrives.
+        if self.lost.is_some()
+            && !self.hub.subscribed_targets().any(|t| t == &self.target)
+            && let Some(target) = self.selection.take()
+        {
+            arming.clear_if_current(
+                &target,
+                if is_probe(&target) {
+                    probe_fallback(target.clone())
+                } else {
+                    Choice::Automatic
+                },
+            );
+        }
+    }
+
+    pub(super) fn available(&self, target: &ObservationTarget) -> bool {
+        self.hub.observation_map().resolve(target).is_some()
+    }
+
+    // A mixer preference is for transport. A key always starts on its own
+    // instrument channel unless the user has chosen an explicit probe.
+    pub(super) fn accepts(&self, target: &ObservationTarget) -> bool {
+        let Some((_, channel)) = self.key else {
+            return true;
+        };
+        is_probe(target) || *target == ObservationTarget::InstrumentChannel { channel }
+    }
+
     pub(super) fn poll(&mut self) -> bool {
         let ended = self.timing.ended.load(Ordering::Acquire);
         if self.lost.is_some() {
@@ -145,7 +211,9 @@ impl Feed {
             .hub
             .poll_target_samples(&self.target, &mut self.scratch)
         {
-            if read.plan != self.hub.active_plan() {
+            if read.plan != self.hub.active_plan()
+                || self.hub.observation_map().metadata(&self.target) != Some(read.metadata)
+            {
                 self.history.clear();
                 return ended;
             }
@@ -158,11 +226,14 @@ impl Feed {
             // The arrangement may discard part of a quantum at each wrap.
             // Anchor to the current submitted frame count instead of accumulating
             // discarded samples as ever-growing device latency.
-            if self.route.is_some() {
+            if self.key.is_none() {
                 let submitted = self.timing.submitted.load(Ordering::Acquire);
                 self.received = FrameCount::new(
-                    submitted
-                        .saturating_sub(u64::from(synth_engine_v2::time::QUANTUM_FRAMES))
+                    self.format
+                        .frames(FrameCount::new(submitted.saturating_sub(u64::from(
+                            synth_engine_v2::time::QUANTUM_FRAMES,
+                        ))))
+                        .as_u64()
                         .saturating_sub(read.behind.as_u64()),
                 );
             }
@@ -173,13 +244,17 @@ impl Feed {
                     FrameCount::new(self.missed.as_u64().saturating_add(read.dropped.as_u64()));
             }
             let released = self.timing.released.load(Ordering::Acquire);
-            for &sample in self
-                .scratch
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .take(read.frames.as_usize().unwrap_or(0))
-            {
+            let frames = read.frames.as_usize().unwrap_or(0);
+            let lanes = match self.format.layout {
+                ChannelLayout::Mono => 1,
+                ChannelLayout::Stereo => 2,
+            };
+            for frame in self.scratch.chunks_exact(lanes).take(frames) {
+                let sample = match *frame {
+                    [v] => [v, v],
+                    [l, r] => [l, r],
+                    _ => unreachable!("one or two lanes"),
+                };
                 if released && sample.iter().all(|v| v.abs() <= 1e-6) && !self.history.is_empty() {
                     self.silence = FrameCount::new(self.silence.as_u64().saturating_add(1));
                     continue;
@@ -209,9 +284,13 @@ impl Feed {
             0
         } else {
             usize::try_from(
-                self.received
-                    .as_u64()
-                    .saturating_sub(self.timing.consumed.load(Ordering::Acquire)),
+                self.received.as_u64().saturating_sub(
+                    self.format
+                        .frames(FrameCount::new(
+                            self.timing.consumed.load(Ordering::Acquire),
+                        ))
+                        .as_u64(),
+                ),
             )
             .ok()?
         };
@@ -246,15 +325,19 @@ impl Feed {
             sample: None,
             loop_range: None,
             sample_revision: None,
-            mono: false,
+            mono: self.format.layout == ChannelLayout::Mono,
             receipt: None,
             label: self.label.clone(),
-            rate: self.rate,
+            rate: self.format.rate,
             samples,
             state,
             source: Some(SourceId {
                 target: self.target.clone(),
-                key: self.key,
+                capture: self
+                    .hub
+                    .meter(&self.target)
+                    .map(|m| (m.status.plan, m.status.generation)),
+                key: self.key.map(|(note, _)| note),
             }),
             missed: self.missed,
             truncated: self.truncated || start != 0,

@@ -95,7 +95,8 @@ impl Selection {
             r.true_peak_db[0], r.true_peak_db[1], r.clip_count[0], r.clip_count[1]
         );
         let meters = format!(
-            "LUFS · 400 ms {} · 3 s {} · integrated {}",
+            "{}LUFS · 400 ms {} · 3 s {} · integrated {}",
+            if clip.mono { "Dual mono · " } else { "" },
             loudness(r.momentary_lufs, 0.4),
             loudness(r.short_term_lufs, 3.),
             loudness(r.integrated_lufs, 0.4)

@@ -1,7 +1,9 @@
 //! The canvas element and its context menu.
+use super::edit::Edit;
 mod actions;
 mod gestures;
 mod pick;
+mod probes;
 use super::*;
 
 impl Palette {
@@ -34,7 +36,7 @@ impl Palette {
                             .instruments
                             .get(&key)
                             .and_then(|e| e.memory.menu_position.take());
-                        let result = owner.apply_action(ui, &key, &kind, position, None);
+                        let result = owner.apply_action(ui, &key, Edit::Command(&kind), position);
                         owner.action_status.set(match result {
                             Ok(()) => format!("Added {label}"),
                             Err(error) => error.to_string(),
@@ -54,14 +56,17 @@ impl Palette {
                     .leading_icon(self.icons.category(category)),
             );
         }
-        Ok(Element::new(
-            "module-context",
-            pert_ui::ContextMenu::new(
-                ui,
-                canvas,
-                vec![MenuItem::submenu("new", "New", groups).leading_icon(pert_ui::Icon::Add)],
-            )?,
-        ))
+        self.probe_menus(
+            ui,
+            Element::new(
+                "module-context",
+                pert_ui::ContextMenu::new(
+                    ui,
+                    canvas,
+                    vec![MenuItem::submenu("new", "New", groups).leading_icon(pert_ui::Icon::Add)],
+                )?,
+            ),
+        )
     }
 
     pub fn element(self: Rc<Self>, ui: &Runtime) -> Result<Element, RuntimeError> {

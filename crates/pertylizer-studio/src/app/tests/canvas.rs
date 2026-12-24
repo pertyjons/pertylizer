@@ -526,6 +526,38 @@ fn add_analysis_modules(owner: &SongOwner) -> TestResult {
             assert_eq!(module.name, query);
             order.push(node.id);
         }
+        let id = if query == "Signal monitor" {
+            instance
+                .patch
+                .graph
+                .nodes
+                .iter()
+                .find(|node| {
+                    matches!(
+                        node.definition,
+                        synth_project_v2::graph::NodeDefinition::SignalMonitor(_)
+                    )
+                })
+                .ok_or("voice monitor")?
+                .id
+        } else {
+            *order.last().ok_or("insert")?
+        };
+        let module = ui
+            .find_descendant(&root, &format!("node-{}", id.as_u64()))?
+            .ok_or("observer card")?;
+        for key in [
+            "monitor-graph",
+            "monitor-live",
+            "monitor-freeze",
+            "monitor-mode",
+            "monitor-open",
+        ] {
+            assert!(
+                ui.find_descendant(&module, key)?.is_some(),
+                "{query} missing {key}"
+            );
+        }
         assert_eq!(channel.insert_order, order);
         assert!(channel.inserts.edges.is_empty());
     }
@@ -541,6 +573,9 @@ fn add_analysis_modules(owner: &SongOwner) -> TestResult {
         let mut driver = Driver::new(&mut ui);
         driver.chord(chord, KeyCode::KeyZ)?;
         driver.settle()?;
+        if let Some(card) = ui.find_descendant(&root, &last)? {
+            assert!(ui.find_descendant(&card, "monitor-graph")?.is_some());
+        }
         assert_eq!(ui.find_descendant(&root, &last)?.is_some(), visible);
         assert_eq!(
             owner.borrow().core.snapshot().document().data().instruments[0]
@@ -624,5 +659,102 @@ fn analysis_modules_follow_the_signal_path_and_preserve_audio() -> TestResult {
         assert_eq!(a.map(f32::to_bits), b.map(f32::to_bits));
     }
     assert!(audible);
+    Ok(())
+}
+
+#[test]
+fn parallel_monitor_is_one_edit_and_listening_is_transient() -> TestResult {
+    parallel_monitor(false)?;
+    parallel_monitor(true)
+}
+
+fn parallel_monitor(on_cable: bool) -> TestResult {
+    let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+    let cable = song.case.take().ok_or("cable")?.cable;
+    song.connect(cable.clone())
+        .map_err(crate::document::app_error)?;
+    if on_cable {
+        let prior = song.core.snapshot();
+        let mut data = prior.document().candidate();
+        let note = synth_core_v2::MidiNote::C4;
+        data.instruments[0].performance.key_range =
+            synth_project_v2::sampling::KeyRange::new(note, note)?;
+        song.core = crate::document::open_core(data, prior.assets().clone())
+            .map_err(crate::document::app_error)?;
+    }
+    let before = song.core.snapshot();
+    let original = &before.document().data().instruments[0].patch.graph;
+    let owner = Rc::new(std::cell::RefCell::new(song));
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(1800., 1100., 1.)?)?;
+    let commands = commands::Commands::new(&mut ui)?;
+    let root = mount_with_commands(
+        &mut ui,
+        owner.clone(),
+        None,
+        None,
+        "test".into(),
+        commands,
+        None,
+    )?;
+    Driver::new(&mut ui).settle()?;
+    let menu = |ui: &mut Runtime, point, key: &str| -> TestResult {
+        pointer(ui, point, PointerKind::Press(PointerButton::Secondary))?;
+        pointer(ui, point, PointerKind::Release(PointerButton::Secondary))?;
+        let menu = ui.find_descendant(&root, key)?.ok_or("menu")?;
+        let mut driver = Driver::new(ui);
+        let list = driver.exposed_part(&menu, "items")?;
+        driver.click_item(&list, 0)?;
+        driver.settle()?;
+        Ok(())
+    };
+    let osc = ui.find_descendant(&root, "node-42")?.ok_or("oscillator")?;
+    let output = ui.find_descendant(&osc, "out-out")?.ok_or("out")?;
+    let point = ui.bounds(&output)?.ok_or("socket")?.center();
+    let point = if on_cable {
+        let filter = ui.find_descendant(&root, "node-43")?.ok_or("filter")?;
+        let input = ui.find_descendant(&filter, "in-in")?.ok_or("input")?;
+        let other = ui.bounds(&input)?.ok_or("input bounds")?.center();
+        Point::new((point.x() + other.x()) * 0.5, (point.y() + other.y()) * 0.5)?
+    } else {
+        point
+    };
+    menu(&mut ui, point, "monitor-context")?;
+    let after = owner.borrow().core.snapshot();
+    let graph = &after.document().data().instruments[0].patch.graph;
+    assert_eq!(graph.nodes.len(), original.nodes.len() + 1);
+    assert_eq!(graph.edges.len(), original.edges.len() + 1);
+    assert!(original.edges.iter().all(|edge| graph.edges.contains(edge)));
+    let branch = graph
+        .edges
+        .iter()
+        .find(|e| !original.edges.contains(e))
+        .ok_or("branch")?;
+    assert_eq!(branch.from, cable.from);
+    let key = format!("node-{}", branch.to.node.as_u64());
+    for (chord, expected) in [
+        (pert_ui::KeyChord::primary('z'), original),
+        (pert_ui::KeyChord::primary('z').shifted(), graph),
+    ] {
+        let mut driver = Driver::new(&mut ui);
+        driver.chord(chord, KeyCode::KeyZ)?;
+        driver.settle()?;
+        assert_eq!(
+            &owner.borrow().core.snapshot().document().data().instruments[0]
+                .patch
+                .graph,
+            expected
+        );
+    }
+    let revision = owner.borrow().core.snapshot().revision();
+    let card = ui.find_descendant(&root, &key)?.ok_or("monitor")?;
+    let bounds = ui.bounds(&card)?.ok_or("bounds")?;
+    menu(
+        &mut ui,
+        Point::new(bounds.x() + 20., bounds.y() + 10.)?,
+        "listen-context",
+    )?;
+    assert_eq!(revision, owner.borrow().core.snapshot().revision());
+    assert!(ui.find_descendant(&root, "patch-targets")?.is_some());
     Ok(())
 }

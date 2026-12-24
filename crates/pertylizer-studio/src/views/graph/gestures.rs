@@ -74,13 +74,43 @@ impl<A: Adapter> GraphCanvas<A> {
         match event.kind() {
             PointerKind::Press(PointerButton::Secondary) => {
                 let point = self.view.invert(local)?;
-                for node in &self.nodes {
+                if !matches!(self.gesture, Gesture::Idle) {
+                    return Ok(InputOutcome::Handled);
+                }
+                for node in self.nodes.iter().rev() {
                     if self.rect(node)?.contains(point) {
+                        self.adapter
+                            .inspect_audio(cx, local, node.id, self.socket_at(local)?)?;
                         return Ok(InputOutcome::Handled);
                     }
                 }
-                if !matches!(self.gesture, Gesture::Idle) {
-                    return Ok(InputOutcome::Handled);
+                // Test the topmost path first, including traced cables painted last.
+                for traced in [true, false] {
+                    for cable in self
+                        .cables
+                        .iter()
+                        .rev()
+                        .filter(|c| self.highlighted.contains(&c.id) == traced)
+                    {
+                        let Some(path) = self.cable_path(cable)? else {
+                            continue;
+                        };
+                        for [a, b] in path.array_windows() {
+                            let x = local.x().clamp(a.x().min(b.x()), a.x().max(b.x()));
+                            let y = local.y().clamp(a.y().min(b.y()), a.y().max(b.y()));
+                            if (x - local.x()).hypot(y - local.y()) <= 5. {
+                                if self.adapter.inspect_audio(
+                                    cx,
+                                    local,
+                                    cable.from.module,
+                                    Some(cable.from),
+                                )? {
+                                    return Ok(InputOutcome::Handled);
+                                }
+                                break;
+                            }
+                        }
+                    }
                 }
                 self.memory.menu_position.set(Some(point));
                 return Ok(InputOutcome::Ignored);

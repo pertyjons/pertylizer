@@ -86,6 +86,15 @@ fn hybrid_resonator_mixer_sockets_and_cables_follow_the_graph() -> Result<(), Er
                 .find(|s| s.name == "out")
                 .ok_or("Missing outlet")?;
             assert!(out.shown(1).help.contains(label));
+            let mixer = voice
+                .nodes
+                .iter()
+                .find(|n| n.id == cable.from.node)
+                .ok_or("Missing source")?;
+            assert_eq!(
+                probes::can_branch(out.port, &mixer.definition, &voice, &cable.from),
+                expected == Signal::Audio
+            );
         }
         voice.edges.reverse();
         voice.nodes.reverse();

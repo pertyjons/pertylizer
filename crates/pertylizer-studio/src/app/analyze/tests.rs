@@ -46,6 +46,7 @@ fn observed_channel_keeps_audio_and_marks_overflow() -> Result<(), Error> {
     let mut plain = prepare()?;
     let mut measured = prepare()?;
     let input = Input {
+        arming: Arming::default(),
         pending: Arc::default(),
         enabled: Arc::new(AtomicBool::new(true)),
         thread: Arc::default(),
@@ -267,6 +268,7 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
     let data = snapshot.document().data();
     let rate = DeviceSampleRate::DVD_QUALITY;
     let input = Input {
+        arming: Arming::default(),
         pending: Arc::default(),
         enabled: Arc::new(AtomicBool::new(true)),
         thread: Arc::default(),
@@ -299,6 +301,15 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
     let song = crate::song::Song::open_native(&path).map_err(crate::document::app_error)?;
     let snapshot = song.core.snapshot();
     let mut song = ArrangementPlayback::prepare(&snapshot, rate)?;
+    let selected = song
+        .observation()
+        .targets()
+        .find(|(t, _)| matches!(t, ObservationTarget::InstrumentChannel { .. }))
+        .ok_or("channel")?
+        .0
+        .clone();
+    let (tx, _rx) = mpsc::sync_channel(1);
+    input.arming.select(&tx, &input.enabled, selected.clone())?;
     let mut clock = input
         .transport(&mut song, rate, "Arrangement")
         .ok_or("arrangement tap")?;
@@ -308,6 +319,13 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
         .unwrap()
         .take()
         .ok_or("arrangement")??;
+    for _ in 0..5 {
+        let _progress = song.render(&mut [0.; 512], false)?;
+        clock.advance(FrameCount::new(256), FrameCount::ZERO, false);
+        feed.poll();
+    }
+    let initial = feed.clip(false).ok_or("armed channel")?;
+    assert_eq!(initial.source.as_ref().unwrap().target, selected);
     let choices = feed.targets();
     assert!(
         choices
@@ -320,7 +338,14 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
         .ok_or("channel")?
         .0
         .clone();
+    let voice = choices
+        .iter()
+        .find(|(t, _)| matches!(t, ObservationTarget::InstrumentVoiceOutput { .. }))
+        .ok_or("voice")?
+        .0
+        .clone();
     for target in [
+        voice.clone(),
         channel,
         ObservationTarget::MasterBus {
             bus: snapshot.document().data().master.id,
@@ -373,6 +398,28 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
     clock.advance(FrameCount::new(256), FrameCount::ZERO, false);
     feed.poll();
     assert!(feed.clip(false).is_some());
+    // A monitor ID can be reused with a different input after a swap.
+    feed.select(voice.clone())?;
+    let compiled = PreparedArrangementProgram::compile(&snapshot, rate)?;
+    let mut pending = Some(Replacement::prepare(&compiled));
+    assert!(matches!(
+        song.replace_running_compiled(compiled, &Default::default())?,
+        ReplaceCompiledAttempt::Queued
+    ));
+    for _ in 0..64 {
+        let result = song.render(&mut [0.; 512], false)?;
+        clock.advance(FrameCount::new(256), FrameCount::ZERO, false);
+        if result.replacement == Some(ReplacementStatus::Installed) {
+            clock.replacement(&mut pending);
+            assert!(feed.reconcile()?);
+            assert!(feed.lost.is_some());
+            assert!(feed.clip(false).is_none());
+            feed.select(voice)?;
+            assert!(feed.lost.is_none());
+            break;
+        }
+    }
+    assert!(pending.is_none());
     song.stop()?;
     Ok(())
 }
@@ -383,4 +430,88 @@ impl Editor {
         input.enabled.store(true, Ordering::Release);
         Ok((editor, input))
     }
+}
+
+#[test]
+fn monitor_buttons_drive_the_shared_analyze_frame() -> Result<(), Error> {
+    use pert_ui::testing::Driver;
+    use synth_engine_v2::plan::VoiceInstanceIndex;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(pert_ui::Viewport::new(500., 500., 1.)?)?;
+    let (editor, input) = Editor::new(&ui)?;
+    let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+    let cable = song.case.take().ok_or("cable")?.cable;
+    song.connect(cable).map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let owner = std::rc::Rc::new(std::cell::RefCell::new(song));
+    let nav =
+        crate::app::workspace::Navigation::new(&ui, &owner, crate::icons::Icons::register(&ui)?)?;
+    let instrument = &snapshot.document().data().instruments[0];
+    let target = ObservationTarget::InstrumentVoiceOutput {
+        instrument: instrument.id,
+        instance: VoiceInstanceIndex::FIRST,
+    };
+    let root = ui.mount_tree(editor.card(&ui, &nav, target.clone(), false)?)?;
+    Driver::new(&mut ui).settle()?;
+    let click = |ui: &mut Runtime, key: &str| -> Result<(), Error> {
+        let id = ui.find_descendant(&root, key)?.ok_or("button")?;
+        let mut driver = Driver::new(ui);
+        driver.click(&id)?;
+        driver.settle()?;
+        Ok(())
+    };
+    click(&mut ui, "monitor-live")?;
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let note = synth_core_v2::MidiNote::A4;
+    let mut plan = Audition::prepare(
+        &snapshot,
+        instrument.id,
+        note,
+        rate,
+        CutoffControls::Available,
+    )?;
+    let clock = input
+        .key(
+            &mut plan,
+            rate,
+            instrument.channel.id,
+            note,
+            true,
+            "test".into(),
+        )
+        .ok_or("armed")?;
+    plan.press()?;
+    for _ in 0..10 {
+        plan.render(&mut [0.; 512])?;
+    }
+    clock.finish();
+    drop(clock);
+    plan.interrupt()?;
+    let wait = |ui: &mut Runtime, phase: &str| -> Result<Frame, Error> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            Driver::new(ui).settle()?;
+            let frame = editor.frame.get()?;
+            if frame.0.status.contains(phase) {
+                return Ok(frame);
+            }
+            if Instant::now() > deadline {
+                return Err(frame.0.status.clone().into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let held = wait(&mut ui, "Held")?;
+    let clip = held.0.clip.as_ref().ok_or("clip")?;
+    assert_eq!(clip.source.as_ref().ok_or("source")?.target, target);
+    click(&mut ui, "monitor-mode")?;
+    assert!(editor.mode(&ui, &target, false).get()?);
+    click(&mut ui, "monitor-freeze")?;
+    let frozen = wait(&mut ui, "Freeze")?;
+    assert!(Arc::ptr_eq(clip, frozen.0.clip.as_ref().ok_or("freeze")?));
+    assert_eq!(
+        owner.borrow().core.snapshot().revision(),
+        snapshot.revision()
+    );
+    Ok(())
 }

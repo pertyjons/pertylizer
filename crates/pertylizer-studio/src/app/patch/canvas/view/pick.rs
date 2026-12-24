@@ -26,7 +26,7 @@ impl Palette {
         cx.defer(move |ui| {
             done.set(Some(
                 owner
-                    .apply_action(ui, &instrument, &kind, None, None)
+                    .apply_action(ui, &instrument, Edit::Command(&kind), None)
                     .map_err(|e| e.to_string()),
             ))
         })?;

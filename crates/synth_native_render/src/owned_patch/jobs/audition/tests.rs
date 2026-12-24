@@ -59,7 +59,7 @@ fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cuto
         Audition::prepare_with_control_budget(
             &snapshot,
             instrument,
-            key,
+            Some(key),
             rate,
             controls,
             PreparedBytes::measured(0),

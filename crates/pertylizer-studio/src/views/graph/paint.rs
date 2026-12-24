@@ -3,6 +3,32 @@ use super::ports::SignalStyle;
 use super::*;
 
 impl<A: Adapter> GraphCanvas<A> {
+    pub(super) fn cable_path(&self, cable: &Cable) -> Result<Option<[Point; 4]>, GeometryError> {
+        let (from, to) = (cable.from, cable.to);
+
+        let Some(start) = self.endpoint_position(from)? else {
+            return Ok(None);
+        };
+        let Some(end) = self.endpoint_position(to)? else {
+            return Ok(None);
+        };
+        let signal = cable.signal;
+        let modulation = matches!(
+            signal,
+            ports::Signal::Control | ports::Signal::Gate | ports::Signal::Value
+        );
+        let middle = if modulation {
+            end.x() - (SOCKET_INSET + 12.0) * self.child_transform().scale().get()
+        } else {
+            (start.x() + end.x()) / 2.0
+        };
+        Ok(Some([
+            start,
+            Point::new(middle, start.y())?,
+            Point::new(middle, end.y())?,
+            end,
+        ]))
+    }
     pub(super) fn background(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let background = painter.color(ColorRole::Background);
         painter.fill_rect(Rect::from_size(painter.size()), background);
@@ -26,36 +52,18 @@ impl<A: Adapter> GraphCanvas<A> {
             .filter(|c| !highlighted(c))
             .chain(self.cables.iter().filter(|c| highlighted(c)))
         {
-            let (from, to) = (cable.from, cable.to);
+            let Some(path) = self.cable_path(cable)? else {
+                continue;
+            };
             let traced = highlighted(cable);
-            let Some(start) = self.endpoint_position(from)? else {
-                continue;
-            };
-            let Some(end) = self.endpoint_position(to)? else {
-                continue;
-            };
             let signal = cable.signal;
-            let modulation = matches!(
-                signal,
-                ports::Signal::Control | ports::Signal::Gate | ports::Signal::Value
-            );
             let color = painter.color(if traced {
                 ColorRole::FocusRing
             } else {
                 signal.role()
             });
-            let middle = if modulation {
-                end.x() - (SOCKET_INSET + 12.0) * view.scale().get()
-            } else {
-                (start.x() + end.x()) / 2.0
-            };
             painter.stroke_polyline(
-                &[
-                    start,
-                    Point::new(middle, start.y())?,
-                    Point::new(middle, end.y())?,
-                    end,
-                ],
+                &path,
                 StrokeStyle::new(Length::new(
                     (if traced { 4.0 } else { signal.weight() }) * view.scale().get(),
                 )?),

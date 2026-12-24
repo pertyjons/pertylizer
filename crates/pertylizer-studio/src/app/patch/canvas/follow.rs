@@ -128,6 +128,7 @@ impl Palette {
             &crate::views::patch::saved_positions(data, instance),
             crate::views::patch::Surroundings {
                 navigation: &self.navigation,
+                monitor: &self.monitor,
                 edit: Some(editor.edit.clone()),
                 origin: editor.memory.origin(),
             },

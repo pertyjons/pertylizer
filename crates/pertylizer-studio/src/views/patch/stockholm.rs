@@ -84,6 +84,7 @@ fn signals(sockets: &BTreeMap<NodeId, Vec<Socket>>, edges: &[&GraphEdge]) -> Vec
 
 /// The shared module navigation and Script editor.
 pub(crate) struct Surroundings<'a> {
+    pub monitor: &'a MonitorCard,
     pub navigation: &'a crate::views::outline::ModuleNavigation,
     pub edit: Option<module::EditScript>,
     /// Where the document's saved positions lie on this canvas.
@@ -98,6 +99,7 @@ pub(crate) fn instrument(
     around: Surroundings<'_>,
 ) -> Result<GraphCanvas<Patch>, Error> {
     let Surroundings {
+        monitor,
         navigation,
         edit,
         origin,
@@ -225,7 +227,12 @@ pub(crate) fn instrument(
             edit: edit.clone(),
         };
         let chrome = chrome(&navigation.icons, name, &spec.kind);
-        let panel = module::panel(ui, &owner, spec, name, links, Some(&scope), &mut scene.live)?;
+        let mut panel =
+            module::panel(ui, &owner, spec, name, links, Some(&scope), &mut scene.live)?;
+        if let Some(plot) = (monitor.card)(ui, node)? {
+            use pert_ui::{Column, IntoElement};
+            panel.content = Column::new([plot, panel.content]).gap(6).key("content");
+        }
         let frame = scene.frame(ui, id, chrome, panel, &node_sockets)?;
         for socket in &node_sockets {
             addresses.push((
@@ -247,6 +254,9 @@ pub(crate) fn instrument(
         scene.push(id, frame.routed(outputs));
     }
     let patch = Patch {
+        instrument: instrument.id,
+        menus: monitor.menus.clone(),
+        notice: monitor.notice.clone(),
         song: owner,
         sockets: addresses,
         routes: routes.read_only(),

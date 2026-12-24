@@ -21,7 +21,7 @@ impl Palette {
             instrument.memory.on_connect(move |ui, cable| {
                 let owner = owner.upgrade().ok_or(RuntimeError::Unmounted)?;
                 let result = cable.map_err(Error::from).and_then(|cable| {
-                    owner.apply_action(ui, &instrument_key, "connect", None, Some(cable))
+                    owner.apply_action(ui, &instrument_key, Edit::Connect(cable), None)
                 });
                 owner.action_status.set(match result {
                     Ok(()) => "Connected".to_owned(),

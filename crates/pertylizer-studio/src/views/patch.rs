@@ -43,7 +43,11 @@ pub(crate) fn saved_positions(
         .collect()
 }
 
+pub(crate) mod probes;
 pub(crate) struct Patch {
+    instrument: synth_project_v2::identity::InstrumentId,
+    menus: Rc<probes::Menus>,
+    notice: Signal<String>,
     song: Rc<RefCell<Song>>,
     sockets: Vec<(Endpoint, GraphId, GraphEndpoint)>,
     routes: ReadSignal<Vec<crate::scripting::matrix::RouteEnds>>,
@@ -53,6 +57,15 @@ pub(crate) struct Patch {
 impl Adapter for Patch {
     type Connection = GraphConnection;
     const NAME: &'static str = "Patch canvas";
+    fn inspect_audio(
+        &self,
+        cx: &mut EventContext,
+        local: Point,
+        node: NodeId,
+        socket: Option<Endpoint>,
+    ) -> Result<bool, RuntimeError> {
+        self.probe(cx, local, node, socket)
+    }
     fn connect(&self, from: Endpoint, to: Endpoint) -> Result<GraphConnection, &'static str> {
         let address = |ep: Endpoint| {
             self.sockets
@@ -91,6 +104,21 @@ impl Adapter for Patch {
     }
 }
 
+pub(crate) struct MonitorCard {
+    pub card: CardBuilder,
+    pub menus: Rc<probes::Menus>,
+    pub notice: Signal<String>,
+    pub open: OpenMonitor,
+}
+type OpenMonitor = Rc<
+    dyn Fn(
+        &mut Runtime,
+        synth_native_render::owned_patch::jobs::ObservationTarget,
+    ) -> Result<(), RuntimeError>,
+>;
+pub(crate) type CardBuilder = Rc<
+    dyn Fn(&Runtime, &synth_project_v2::graph::GraphNode) -> Result<Option<Element>, RuntimeError>,
+>;
 mod names;
 pub(crate) use names::PatchNames;
 mod stockholm;
