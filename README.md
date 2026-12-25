@@ -1,3 +1,6 @@
+> [!NOTE]
+> This repository will likely not receive many more updates. [pertylizer-studio](https://github.com/pertyjons/pertylizer-studio) is completely rewritten from scratch with a brand-new interface and audio engine, and is currently under development.
+
 <p align="center">
   <img src="crates/pertylizer/assets/images/pertylizer.png" alt="Pertylizer logo" width="320">
 </p>
